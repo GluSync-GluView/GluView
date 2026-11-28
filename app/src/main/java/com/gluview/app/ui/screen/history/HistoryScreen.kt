@@ -8,6 +8,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.gluview.app.R
 import com.gluview.app.ui.components.FollowedSubjectBanner
 import com.gluview.app.ui.components.kit.AppTopBar
@@ -56,26 +58,24 @@ fun HistoryScreen(
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             subjectName?.let { FollowedSubjectBanner(it) }
             SecondaryTabRow(selectedTabIndex = pagerState.currentPage) {
-                Tab(
-                    selected = pagerState.currentPage == 0,
-                    onClick  = { scope.launch { pagerState.animateScrollToPage(0) } },
-                    text     = { Text(stringResource(R.string.home_shortcut_chart)) }
+                val labels = listOf(
+                    stringResource(R.string.home_shortcut_chart),
+                    stringResource(R.string.calendar_title),
+                    stringResource(R.string.home_shortcut_tir),
+                    stringResource(R.string.home_shortcut_pattern)
                 )
-                Tab(
-                    selected = pagerState.currentPage == 1,
-                    onClick  = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text     = { Text(stringResource(R.string.calendar_title), maxLines = 1, softWrap = false) }
-                )
-                Tab(
-                    selected = pagerState.currentPage == 2,
-                    onClick  = { scope.launch { pagerState.animateScrollToPage(2) } },
-                    text     = { Text(stringResource(R.string.home_shortcut_tir)) }
-                )
-                Tab(
-                    selected = pagerState.currentPage == 3,
-                    onClick  = { scope.launch { pagerState.animateScrollToPage(3) } },
-                    text     = { Text(stringResource(R.string.home_shortcut_pattern)) }
-                )
+                labels.forEachIndexed { i, label ->
+                    // Com 4 abas, o padding de 16dp do Tab(text=) cortava "Calendário" (S23 FE, 28/11/2026):
+                    // aqui o rótulo usa quase toda a largura da aba e nunca quebra em 2 linhas.
+                    Tab(
+                        selected = pagerState.currentPage == i,
+                        onClick  = { scope.launch { pagerState.animateScrollToPage(i) } },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(label, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
             }
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (TAB_KEYS[page]) {

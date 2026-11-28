@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -273,7 +274,8 @@ private fun LegendRow(color: Color, text: String) {
 @Composable
 internal fun DaySheet(date: LocalDate, detail: DayDetail?, unit: GlucoseUnit, timeFormat: TimeFormat, onOpenChart: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md).padding(bottom = Spacing.lg),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md)
+            .navigationBarsPadding().padding(bottom = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         Text(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)).replaceFirstChar { it.titlecase(Locale.getDefault()) },
@@ -395,8 +397,9 @@ private fun DayMiniChart(detail: DayDetail, modifier: Modifier) {
     val high = detail.profile.targetHighMgDl.toDouble()
     GluCard {
         Canvas(modifier.semantics { contentDescription = "" }) {
-            val maxV = maxOf(300.0, pts.maxOfOrNull { it.mgDl } ?: 0.0)
-            val minV = 40.0
+            // Escala cobre o dia inteiro: um 39 não pode sair pela borda de baixo (visto no S23, 21/11).
+            val maxV = maxOf(300.0, (pts.maxOfOrNull { it.mgDl } ?: 0.0) + 10)
+            val minV = minOf(40.0, (pts.minOfOrNull { it.mgDl } ?: 40.0) - 5)
             fun x(t: Long) = ((t - from).toFloat() / (to - from)) * size.width
             fun y(v: Double) = (size.height * (1 - (v - minV) / (maxV - minV))).toFloat()
             drawRect(band, topLeft = Offset(0f, y(high)), size = androidx.compose.ui.geometry.Size(size.width, y(low) - y(high)))
