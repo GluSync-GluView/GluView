@@ -1,0 +1,1 @@
+Accu-Chek SmartGuide: validado com sensor real (aquecimento, horário de início, calibração e leitura contínua) e agora aparece como "Funciona" na lista de sensores, sem o aviso "Sem teste com sensor real" ao configurar.

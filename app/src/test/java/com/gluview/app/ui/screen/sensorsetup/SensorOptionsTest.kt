@@ -35,7 +35,7 @@ class SensorOptionsTest {
 
     @Test fun `sensores antes em beta agora entram com rotulo honesto`() {
         val options = buildSensorOptions(null, null, allUsable).associateBy { it.variant.id }
-        listOf("ACCU_CHEK_SMARTGUIDE", "MEDLEVENSOHN_SMART2", "SIBIONICS_GS1_SA", "DEXCOM_G6", "DEXCOM_G7").forEach { id ->
+        listOf("MEDLEVENSOHN_SMART2", "SIBIONICS_GS1_SA", "DEXCOM_G6", "DEXCOM_G7").forEach { id ->
             val option = options.getValue(id)
             assertTrue("$id deveria estar disponível", option.isSupported)
             assertTrue("$id não pode aparecer como Funciona", option.maturity != SensorMaturity.WORKS)
@@ -44,7 +44,7 @@ class SensorOptionsTest {
 
     @Test fun `so o que foi validado em sensor real aparece como Funciona`() {
         val works = SensorVariantCatalog.all.filter { it.maturity == SensorMaturity.WORKS }.map { it.id }.toSet()
-        assertEquals(setOf("GLUSYNC", "LIBRE2PLUS_SA", "SIBIONICS_GS1_CN"), works)
+        assertEquals(setOf("GLUSYNC", "LIBRE2PLUS_SA", "SIBIONICS_GS1_CN", "ACCU_CHEK_SMARTGUIDE"), works)
     }
 
     @Test fun `variante sem protocolo implementado fica em Em breve`() {

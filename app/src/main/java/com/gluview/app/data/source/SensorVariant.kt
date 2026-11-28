@@ -76,7 +76,8 @@ object SensorVariantCatalog {
         SensorVariant("SIBIONICS_GS1_CN", R.string.sensor_model_sibionics_gs1, SensorRegion.CN, DataSourceType.SIBIONICS_CHINES, SensorMaturity.WORKS),
         SensorVariant("SIBIONICS_GS1_SA", R.string.sensor_model_sibionics_gs1, SensorRegion.SA, DataSourceType.SIBIONICS_NACIONAL, SensorMaturity.TESTING),
         single(DataSourceType.SIBIONICS_GS3, SensorMaturity.UNTESTED),
-        single(DataSourceType.ACCU_CHEK_SMARTGUIDE, SensorMaturity.UNTESTED),
+        // Validado em sensor real pelo Felipe (S23, 28/11/2026): aquecimento, horário de início, calibração e leitura contínua.
+        single(DataSourceType.ACCU_CHEK_SMARTGUIDE, SensorMaturity.WORKS),
         single(DataSourceType.MEDLEVENSOHN_SMART2, SensorMaturity.UNTESTED),
         // PT-3: Dexcom pelo código (G6: ID do transmissor; G7: pareado pelo app oficial + código).
         single(DataSourceType.DEXCOM_G6, SensorMaturity.UNTESTED),

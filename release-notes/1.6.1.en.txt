@@ -1,0 +1,1 @@
+Accu-Chek SmartGuide: validated with a real sensor (warm-up, session start time, calibration and continuous readings) and now shows as "Works" in the sensor list, without the "Not tested with a real sensor" warning during setup.

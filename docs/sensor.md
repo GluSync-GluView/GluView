@@ -28,7 +28,7 @@ Cada sensor aparece na lista com um rótulo honesto:
 | FreeStyle Libre 2 / 2 Plus **EU** (Europa) | Em breve — protocolo europeu ainda não implementado |
 | Sibionics GS1 **CN** (China) | Funciona — caixa chinesa 硅基动感 |
 | Sibionics GS1 **SA** (América do Sul) | Em teste |
-| Accu-Chek SmartGuide | Sem teste com sensor real |
+| Accu-Chek SmartGuide | Funciona — testado com sensor real |
 | Smart 2.0 Medlevensohn | Sem teste com sensor real |
 | Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
 | Dexcom G7 | Sem teste com sensor real — exige o G7 já pareado pelo app oficial da Dexcom no mesmo celular e o código de pareamento de 4 dígitos |
