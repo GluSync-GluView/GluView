@@ -360,7 +360,7 @@
     <string name="settings_display_name_saved">Name saved.</string>
     <string name="settings_display_name_error">Couldn\'t save the name. Please try again.</string>
     <string name="settings_account_section">Account</string>
-    <string name="settings_account_section_subtitle">Profile, password, passkeys and applications</string>
+    <string name="settings_account_section_subtitle">Name, password, passkeys and applications</string>
     <string name="settings_account_title">Account</string>
     <string name="settings_change_password">Change password</string>
     <string name="settings_change_password_helper">We\'ll send a verification code to your email before changing your password.</string>
@@ -2059,4 +2059,133 @@
     <string name="search_kw_settings_glucose_display_mode">reading mode</string>
     <string name="search_kw_settings_sibionics_reuse_transmitter_title">transmitter</string>
     <string name="search_kw_sensorscan_connect_section">bluetooth, ble</string>
+    <!-- Plan 24 — Profile, sensor moments, calendar and period comparison -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_settings_subtitle">Diabetes type, target range and usual times</string>
+    <string name="profile_wizard_title">Your profile</string>
+    <string name="profile_intro">This helps GluView color the calendar, find the moments of the day on the sensor curve and build the summary. Everything is optional except the target range.</string>
+    <string name="profile_wizard_intro">Tell us a little about you. GluView uses it to color the calendar and find fasting and post-meal values on the sensor curve. You can skip and fill it in later in Settings › Profile.</string>
+    <string name="profile_section_about">About you</string>
+    <string name="profile_name">Display name</string>
+    <string name="profile_diabetes_type">Diabetes type</string>
+    <string name="profile_type_none">Not set</string>
+    <string name="profile_type_dm1">Type 1</string>
+    <string name="profile_type_dm2">Type 2</string>
+    <string name="profile_type_lada">LADA</string>
+    <string name="profile_type_gestational">Gestational</string>
+    <string name="profile_type_mody">MODY</string>
+    <string name="profile_type_other">Other</string>
+    <string name="profile_type_prefer_not">Prefer not to say</string>
+    <string name="profile_diagnosis_year">Year of diagnosis</string>
+    <string name="profile_diagnosis_year_invalid">Use a year between 1900 and %1$d</string>
+    <string name="profile_optional">Optional</string>
+    <plurals name="profile_diagnosis_ago">
+        <item quantity="one">%1$d year ago</item>
+        <item quantity="other">%1$d years ago</item>
+    </plurals>
+    <string name="profile_section_target">Target range</string>
+    <string name="profile_target_desc">The range your doctor recommended. The consensus default is 70–180 mg/dL.</string>
+    <string name="profile_target_low">Low (%1$s)</string>
+    <string name="profile_target_high">High (%1$s)</string>
+    <string name="profile_target_invalid">Low must be below high, between %1$s and %2$s %3$s.</string>
+    <string name="profile_target_alerts_note">The range changes the colors of the calendar, moments and summary. Alerts keep the limits in Settings › Alerts.</string>
+    <string name="profile_section_times">Usual times</string>
+    <string name="profile_times_desc">Used to find the moments of the day on the sensor curve when the meal was not logged in the diary.</string>
+    <string name="profile_time_wake">Wake up</string>
+    <string name="profile_time_breakfast">Breakfast</string>
+    <string name="profile_time_lunch">Lunch</string>
+    <string name="profile_time_dinner">Dinner</string>
+    <string name="profile_time_bed">Bedtime</string>
+    <string name="profile_post_meal">Post-meal measured after</string>
+    <string name="profile_post_meal_hours">%1$d h</string>
+    <string name="profile_therapy_link_subtitle">Insulin, sensitivity and carb ratio</string>
+    <string name="profile_save">Save</string>
+    <string name="profile_continue">Continue</string>
+    <string name="profile_skip">Skip for now</string>
+    <string name="profile_saved">Profile saved.</string>
+    <string name="profile_saved_local_only">Profile saved on this device. The cloud did not answer; it will retry on the next save.</string>
+    <string name="search_kw_profile_about">diabetes, type 1, type 2, diagnosis, name</string>
+    <string name="search_kw_profile_target">target, goal, range, tir</string>
+    <string name="search_kw_profile_times">time, breakfast, lunch, dinner, wake, bed, fasting, post-meal</string>
+    <string name="home_profile_prompt_title">Complete your profile</string>
+    <string name="home_profile_prompt_body">Target range and usual times make the calendar and summary more accurate.</string>
+    <string name="home_profile_prompt_dismiss">Not now</string>
+    <string name="home_last7_label">7 days</string>
+    <string name="home_last7_values">avg %1$s · %2$s in range · %3$d lows</string>
+
+    <string name="moments_title">Moments of the day</string>
+    <string name="moments_desc">Read from the sensor curve, at the diary meal time or at the usual time from your profile.</string>
+    <string name="moment_night">Overnight</string>
+    <string name="moment_fasting">Fasting</string>
+    <string name="moment_pre_breakfast">Before breakfast</string>
+    <string name="moment_post_breakfast">After breakfast</string>
+    <string name="moment_pre_lunch">Before lunch</string>
+    <string name="moment_post_lunch">After lunch</string>
+    <string name="moment_pre_dinner">Before dinner</string>
+    <string name="moment_post_dinner">After dinner</string>
+    <string name="moment_bedtime">Bedtime</string>
+    <string name="moment_source_diary">from diary</string>
+    <string name="moment_source_habitual">usual time</string>
+    <string name="moment_source_fixed">fixed time</string>
+    <string name="moment_peak">peak %1$s</string>
+    <string name="moment_no_reading">no reading</string>
+
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_prev_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <plurals name="calendar_days_with_data">
+        <item quantity="one">%1$d day with data</item>
+        <item quantity="other">%1$d days with data</item>
+    </plurals>
+    <string name="calendar_color_by_tir">Color by time in range</string>
+    <string name="calendar_color_by_mean">Color by average</string>
+    <string name="calendar_legend_tir_good" formatted="false">70% or more of the day in range</string>
+    <string name="calendar_legend_tir_attention" formatted="false">50% to 69% in range</string>
+    <string name="calendar_legend_tir_bad" formatted="false">Less than 50% in range</string>
+    <string name="calendar_legend_mean_in">Average in range</string>
+    <string name="calendar_legend_mean_high">Average above range</string>
+    <string name="calendar_legend_mean_low">Average below range</string>
+    <string name="calendar_legend_hypo">Had a low (below 70 for 15 min or more)</string>
+    <string name="calendar_legend_low_coverage">Faded day: the sensor had no data for more than 30% of the day.</string>
+    <string name="calendar_hint">Tap a day to see the chart, moments and diary.</string>
+    <string name="calendar_load_error">Could not build the calendar.</string>
+    <string name="calendar_follower_unavailable">The calendar uses the readings stored on the sensor wearer\'s phone. Open it on the patient\'s phone.</string>
+    <string name="calendar_day_no_data">No sensor readings on this day.</string>
+    <string name="calendar_day_good">Day in control</string>
+    <string name="calendar_day_attention">Day needing attention</string>
+    <string name="calendar_day_bad">Day out of range</string>
+    <string name="calendar_day_summary">Avg %1$s %2$s · %3$d%% in range · min %4$s · max %5$s</string>
+    <plurals name="calendar_day_hypos">
+        <item quantity="one">%1$d low on this day</item>
+        <item quantity="other">%1$d lows on this day</item>
+    </plurals>
+    <string name="calendar_day_low_coverage">The sensor covered only %1$d%% of the day: numbers are not reliable.</string>
+    <string name="calendar_day_diary">Diary</string>
+    <string name="calendar_open_chart">Open in chart</string>
+
+    <string name="summary_title">Period comparison</string>
+    <string name="summary_vs_previous">Compared with the previous %1$d days</string>
+    <string name="summary_no_data">No sensor readings in this period.</string>
+    <string name="summary_no_previous">No data from the previous period to compare.</string>
+    <string name="summary_mean">Average</string>
+    <string name="summary_gmi">Estimated A1c (GMI)</string>
+    <string name="summary_tir">Time in range</string>
+    <string name="summary_tbr">Time below</string>
+    <string name="summary_tbr54">below 54: %1$s</string>
+    <string name="summary_tar">Time above</string>
+    <string name="summary_tar250">above 250: %1$s</string>
+    <string name="summary_cv">Variability (CV)</string>
+    <string name="summary_hypos">Lows (events)</string>
+    <string name="summary_hypers">Highs (events)</string>
+    <string name="summary_coverage">Sensor had data for %1$d%% of the period.</string>
+    <string name="summary_better">better</string>
+    <string name="summary_worse">worse</string>
+    <plurals name="summary_insight_night_hypos">
+        <item quantity="one">%1$d of %2$d low was between midnight and 6 am.</item>
+        <item quantity="other">%1$d of the %2$d lows were between midnight and 6 am.</item>
+    </plurals>
+    <string name="summary_insight_tir_up">Time in range rose %1$d points compared with the previous %2$d days.</string>
+    <string name="summary_insight_tir_down">Time in range fell %1$d points compared with the previous %2$d days.</string>
+    <string name="summary_insight_highest_moment">%1$s was the highest moment (avg %2$s %3$s).</string>
+    <string name="summary_insight_low_coverage">Comparison not reliable: the sensor had no data for part of the period.</string>
 </resources>

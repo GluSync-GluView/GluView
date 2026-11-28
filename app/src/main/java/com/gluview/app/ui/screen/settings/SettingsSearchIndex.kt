@@ -20,6 +20,7 @@ internal enum class SearchScreen(
     val parent: SearchScreen? = null,
     val gate: SearchGate = SearchGate.ALL
 ) {
+    PROFILE(R.string.profile_title, Screen.Profile.createRoute(), gate = SearchGate.PATIENT),
     GENERAL(R.string.settings_general_section, Screen.SettingsGeneral.route),
     HOME(R.string.settings_home_title, Screen.SettingsHome.route, gate = SearchGate.PATIENT),
     FLOATING(R.string.floating_title, Screen.SettingsFloating.route),
@@ -94,6 +95,10 @@ internal object SettingsSearchIndex {
         SettingsSearchItem(res, screen, gate, kw)
 
     val items: List<SettingsSearchItem> = listOf(
+        // Perfil (Plano 24)
+        i(R.string.profile_section_about, SearchScreen.PROFILE, SearchGate.PATIENT, R.string.search_kw_profile_about),
+        i(R.string.profile_section_target, SearchScreen.PROFILE, SearchGate.PATIENT, R.string.search_kw_profile_target),
+        i(R.string.profile_section_times, SearchScreen.PROFILE, SearchGate.PATIENT, R.string.search_kw_profile_times),
         // Geral
         i(R.string.settings_display_section, SearchScreen.GENERAL),
         i(R.string.settings_unit, SearchScreen.GENERAL, SearchGate.ALL, R.string.search_kw_settings_unit),

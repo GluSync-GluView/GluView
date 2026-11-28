@@ -42,6 +42,12 @@ interface GluSyncApi {
     @PUT("auth/me")
     suspend fun updateMe(@Body request: UpdateProfileRequestDto): Response<Unit>
 
+    @GET("profile/settings")
+    suspend fun getProfileSettings(): ProfileSettingsDto
+
+    @PUT("profile/settings")
+    suspend fun updateProfileSettings(@Body request: UpdateProfileSettingsDto): ProfileSettingsDto
+
     @POST("auth/refresh")
     suspend fun refresh(@Body request: RefreshRequestDto): TokenResponseDto
 

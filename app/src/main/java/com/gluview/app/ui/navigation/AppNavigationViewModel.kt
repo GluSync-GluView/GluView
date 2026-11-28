@@ -48,6 +48,14 @@ class AppNavigationViewModel @Inject constructor(
             sibionicsMac.isBlank() && libre2Mac.isBlank()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    /** Plano 24, P1 — passo "Seu perfil" no primeiro uso: só quem nunca viu o perfil nem pulou o passo. */
+    val needsProfileStep: StateFlow<Boolean> = combine(
+        preferences.profileWizardDone,
+        preferences.profileOpened,
+        preferences.isFollowerOnly
+    ) { done, opened, follower -> !done && !opened && !follower }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _insulinPumpTabEnabled = MutableStateFlow(false)
     val insulinPumpTabEnabled: StateFlow<Boolean> = _insulinPumpTabEnabled.asStateFlow()
 

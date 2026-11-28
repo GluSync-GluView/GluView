@@ -1,5 +1,7 @@
 package com.gluview.app.data.datastore
 
+import com.gluview.app.domain.profile.DiabetesType
+import com.gluview.app.domain.profile.PatientProfile
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
@@ -399,6 +401,22 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         val KEY_NOTIFY_FOLLOWERS_ENABLED  = booleanPreferencesKey("notify_followers_enabled")
         // JSON array de UUIDs (String) de seguidores específicos; vazio = notifica todos
         val KEY_NOTIFY_FOLLOWERS_IDS_JSON = stringPreferencesKey("notify_followers_ids_json")
+
+        // ── Plano 24 — Perfil do paciente + Calendário ────────────────────────
+        val KEY_TARGET_LOW                = floatPreferencesKey("profile_target_low")
+        val KEY_TARGET_HIGH               = floatPreferencesKey("profile_target_high")
+        val KEY_PROFILE_DISPLAY_NAME      = stringPreferencesKey("profile_display_name")
+        val KEY_PROFILE_DIABETES_TYPE     = stringPreferencesKey("profile_diabetes_type")
+        val KEY_PROFILE_DIAGNOSIS_YEAR    = intPreferencesKey("profile_diagnosis_year")
+        val KEY_PROFILE_WAKE_MIN          = intPreferencesKey("profile_wake_min")
+        val KEY_PROFILE_BREAKFAST_MIN     = intPreferencesKey("profile_breakfast_min")
+        val KEY_PROFILE_LUNCH_MIN         = intPreferencesKey("profile_lunch_min")
+        val KEY_PROFILE_DINNER_MIN        = intPreferencesKey("profile_dinner_min")
+        val KEY_PROFILE_BED_MIN           = intPreferencesKey("profile_bed_min")
+        val KEY_PROFILE_POST_MEAL_HOURS   = intPreferencesKey("profile_post_meal_hours")
+        val KEY_PROFILE_OPENED            = booleanPreferencesKey("profile_opened")
+        val KEY_PROFILE_WIZARD_DONE       = booleanPreferencesKey("profile_wizard_done")
+        val KEY_CALENDAR_COLOR_BY_MEAN    = booleanPreferencesKey("calendar_color_by_mean")
     }
 
     private fun <T> Flow<Preferences>.safeMap(default: T, block: (Preferences) -> T): Flow<T> =
@@ -442,6 +460,55 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         combine(urgentLowThreshold, lowThreshold, highThreshold, urgentHighThreshold) { ul, l, h, uh ->
             GlucoseThresholds(ul, l, h, uh)
         }
+
+    // ── Plano 24 — Perfil do paciente (independente dos limites de alerta) ────
+    val targetLowMgDl: Flow<Float> = dataStore.data.safeMap(70f) { it[KEY_TARGET_LOW] ?: 70f }
+    val targetHighMgDl: Flow<Float> = dataStore.data.safeMap(180f) { it[KEY_TARGET_HIGH] ?: 180f }
+    val profileOpened: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_PROFILE_OPENED] ?: false }
+    val profileWizardDone: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_PROFILE_WIZARD_DONE] ?: false }
+    val calendarColorByMean: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_CALENDAR_COLOR_BY_MEAN] ?: false }
+
+    val patientProfile: Flow<PatientProfile> = dataStore.data.safeMap(
+        PatientProfile()
+    ) { p ->
+        PatientProfile(
+            displayName = p[KEY_PROFILE_DISPLAY_NAME] ?: "",
+            diabetesType = DiabetesType.fromKey(p[KEY_PROFILE_DIABETES_TYPE]),
+            diagnosisYear = p[KEY_PROFILE_DIAGNOSIS_YEAR],
+            targetLowMgDl = p[KEY_TARGET_LOW] ?: PatientProfile.DEFAULT_TARGET_LOW,
+            targetHighMgDl = p[KEY_TARGET_HIGH] ?: PatientProfile.DEFAULT_TARGET_HIGH,
+            wakeTimeMin = p[KEY_PROFILE_WAKE_MIN] ?: PatientProfile.DEFAULT_WAKE_MIN,
+            breakfastTimeMin = p[KEY_PROFILE_BREAKFAST_MIN] ?: PatientProfile.DEFAULT_BREAKFAST_MIN,
+            lunchTimeMin = p[KEY_PROFILE_LUNCH_MIN] ?: PatientProfile.DEFAULT_LUNCH_MIN,
+            dinnerTimeMin = p[KEY_PROFILE_DINNER_MIN] ?: PatientProfile.DEFAULT_DINNER_MIN,
+            bedTimeMin = p[KEY_PROFILE_BED_MIN] ?: PatientProfile.DEFAULT_BED_MIN,
+            postMealHours = p[KEY_PROFILE_POST_MEAL_HOURS] ?: PatientProfile.DEFAULT_POST_MEAL_HOURS
+        )
+    }
+
+    suspend fun savePatientProfile(
+        profile: PatientProfile,
+        markOpened: Boolean = true
+    ) = dataStore.edit {
+        it[KEY_PROFILE_DISPLAY_NAME] = profile.displayName.trim()
+        if (profile.diabetesType != null) it[KEY_PROFILE_DIABETES_TYPE] = profile.diabetesType.key
+        else it.remove(KEY_PROFILE_DIABETES_TYPE)
+        if (profile.diagnosisYear != null) it[KEY_PROFILE_DIAGNOSIS_YEAR] = profile.diagnosisYear
+        else it.remove(KEY_PROFILE_DIAGNOSIS_YEAR)
+        it[KEY_TARGET_LOW] = profile.targetLowMgDl
+        it[KEY_TARGET_HIGH] = profile.targetHighMgDl
+        it[KEY_PROFILE_WAKE_MIN] = profile.wakeTimeMin.coerceIn(0, 1439)
+        it[KEY_PROFILE_BREAKFAST_MIN] = profile.breakfastTimeMin.coerceIn(0, 1439)
+        it[KEY_PROFILE_LUNCH_MIN] = profile.lunchTimeMin.coerceIn(0, 1439)
+        it[KEY_PROFILE_DINNER_MIN] = profile.dinnerTimeMin.coerceIn(0, 1439)
+        it[KEY_PROFILE_BED_MIN] = profile.bedTimeMin.coerceIn(0, 1439)
+        it[KEY_PROFILE_POST_MEAL_HOURS] = if (profile.postMealHours == 1) 1 else 2
+        if (markOpened) it[KEY_PROFILE_OPENED] = true
+    }
+
+    suspend fun markProfileOpened() = dataStore.edit { it[KEY_PROFILE_OPENED] = true }
+    suspend fun markProfileWizardDone() = dataStore.edit { it[KEY_PROFILE_WIZARD_DONE] = true }
+    suspend fun saveCalendarColorByMean(byMean: Boolean) = dataStore.edit { it[KEY_CALENDAR_COLOR_BY_MEAN] = byMean }
 
     // access_token agora mora no securePrefs cifrado (achado #3) — combina com o resto,
     // que continua no DataStore normal.
@@ -1465,6 +1532,19 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         p[KEY_FLOATING_CONFIG]?.let { o.put("floating_config", it) }
         p[KEY_THERAPY_PROFILE]?.let { o.put("therapy_profile", it) }
         p[KEY_SMOOTHING]?.let { o.put("smoothing_method", it) }
+        // Perfil do paciente (Plano 24)
+        o.put("profile_target_low", p[KEY_TARGET_LOW] ?: 70f)
+        o.put("profile_target_high", p[KEY_TARGET_HIGH] ?: 180f)
+        p[KEY_PROFILE_DISPLAY_NAME]?.let { o.put("profile_display_name", it) }
+        p[KEY_PROFILE_DIABETES_TYPE]?.let { o.put("profile_diabetes_type", it) }
+        p[KEY_PROFILE_DIAGNOSIS_YEAR]?.let { o.put("profile_diagnosis_year", it) }
+        o.put("profile_wake_min", p[KEY_PROFILE_WAKE_MIN] ?: 390)
+        o.put("profile_breakfast_min", p[KEY_PROFILE_BREAKFAST_MIN] ?: 420)
+        o.put("profile_lunch_min", p[KEY_PROFILE_LUNCH_MIN] ?: 750)
+        o.put("profile_dinner_min", p[KEY_PROFILE_DINNER_MIN] ?: 1170)
+        o.put("profile_bed_min", p[KEY_PROFILE_BED_MIN] ?: 1380)
+        o.put("profile_post_meal_hours", p[KEY_PROFILE_POST_MEAL_HOURS] ?: 2)
+        o.put("calendar_color_by_mean", p[KEY_CALENDAR_COLOR_BY_MEAN] ?: false)
         // Toggles de alerta (21 chaves)
         val alertZones = listOf(GlucoseZone.URGENT_LOW, GlucoseZone.LOW, GlucoseZone.HIGH,
             GlucoseZone.URGENT_HIGH, GlucoseZone.STALE, GlucoseZone.QUICK_DROP)
@@ -1531,6 +1611,18 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
             // junto no backup; quem quiser liga de novo e concede ali).
             if (o.has("floating_config")) p[KEY_FLOATING_CONFIG] =
                 com.gluview.app.overlay.FloatingConfig.decode(o.getString("floating_config")).copy(enabled = false).encode()
+            if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
+            if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()
+            if (o.has("profile_display_name")) p[KEY_PROFILE_DISPLAY_NAME] = o.getString("profile_display_name")
+            if (o.has("profile_diabetes_type")) p[KEY_PROFILE_DIABETES_TYPE] = o.getString("profile_diabetes_type")
+            if (o.has("profile_diagnosis_year")) p[KEY_PROFILE_DIAGNOSIS_YEAR] = o.getInt("profile_diagnosis_year")
+            if (o.has("profile_wake_min")) p[KEY_PROFILE_WAKE_MIN] = o.getInt("profile_wake_min")
+            if (o.has("profile_breakfast_min")) p[KEY_PROFILE_BREAKFAST_MIN] = o.getInt("profile_breakfast_min")
+            if (o.has("profile_lunch_min")) p[KEY_PROFILE_LUNCH_MIN] = o.getInt("profile_lunch_min")
+            if (o.has("profile_dinner_min")) p[KEY_PROFILE_DINNER_MIN] = o.getInt("profile_dinner_min")
+            if (o.has("profile_bed_min")) p[KEY_PROFILE_BED_MIN] = o.getInt("profile_bed_min")
+            if (o.has("profile_post_meal_hours")) p[KEY_PROFILE_POST_MEAL_HOURS] = o.getInt("profile_post_meal_hours")
+            if (o.has("calendar_color_by_mean")) p[KEY_CALENDAR_COLOR_BY_MEAN] = o.getBoolean("calendar_color_by_mean")
             // Toggles de alerta
             if (o.has("alert_toggles")) {
                 val at = o.getJSONObject("alert_toggles")

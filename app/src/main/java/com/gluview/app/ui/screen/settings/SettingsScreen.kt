@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
@@ -61,6 +62,8 @@ fun SettingsScreen(
     onSyncSettings: () -> Unit,
     onSupportSettings: () -> Unit,
     onAccountSettings: () -> Unit,
+    // Plano 24, P1 — Ajustes › Perfil.
+    onProfile: () -> Unit = {},
     onCaregiver: () -> Unit,
     // ADR-0029 — Wearables saiu da barra inferior (deu lugar à Bomba); a tela em si não muda,
     // só ganha esta porta de entrada nova (mesmo padrão de quando o Mi Band saiu de Ajustes).
@@ -156,7 +159,7 @@ fun SettingsScreen(
         debugSeedEnabled = debugSeedEnabled, debugBusy = debugBusy,
         nav = SettingsNav(onAccountSettings, onGeneralSettings, onSyncSettings, onAlertSettings, onWatchFaces,
             onCaregiver, onIntegrations, onSupportSettings, onUpdates, onDonate, onDiary, onReminders, onHealthConnect,
-            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout),
+            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile),
         updateAvailableName = updatesUi.available?.versionName,
         showDonate = donationsEnabled,
         onDebugSeedToggle = viewModel::onDebugSeedToggle,
@@ -215,7 +218,9 @@ internal data class SettingsNav(
     // Plano 21, F3 — calibração e suavização (com padrão, mesmo motivo).
     val calibration: () -> Unit = {},
     // Plano 21, F5 — painel Nightscout (com padrão, mesmo motivo).
-    val nightscout: () -> Unit = {}
+    val nightscout: () -> Unit = {},
+    // Plano 24, P1 — perfil do paciente (com padrão, mesmo motivo).
+    val profile: () -> Unit = {}
 )
 
 /**
@@ -263,11 +268,15 @@ internal fun SettingsContent(
             // Com texto, só os resultados (o hub sai para não confundir com a lista).
             if (searchQuery.isNotBlank()) return@Page
         }
-        // Conta: um item só, sem cabeçalho de grupo (seria "Conta" duas vezes).
-        if (!isLocalOnly) {
+        // Perfil (Plano 24) e Conta no topo, sem cabeçalho de grupo (seria "Conta" duas vezes).
+        if (!isFollowerOnly || !isLocalOnly) {
             GluCard {
-                NavRow(stringResource(R.string.settings_account_section), nav.account, icon = Icons.Default.AccountCircle,
-                    subtitle = stringResource(R.string.settings_account_section_subtitle))
+                RowGroup(buildList {
+                    if (!isFollowerOnly) add { NavRow(stringResource(R.string.profile_title), nav.profile, icon = Icons.Default.Person,
+                        subtitle = stringResource(R.string.profile_settings_subtitle)) }
+                    if (!isLocalOnly) add { NavRow(stringResource(R.string.settings_account_section), nav.account, icon = Icons.Default.AccountCircle,
+                        subtitle = stringResource(R.string.settings_account_section_subtitle)) }
+                })
             }
         }
         GluSection(stringResource(R.string.settings_group_app)) {

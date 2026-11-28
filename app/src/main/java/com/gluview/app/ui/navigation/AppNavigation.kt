@@ -94,6 +94,7 @@ fun AppNavigation(
     val navVm: AppNavigationViewModel = hiltViewModel()
     val isFollowerOnly by navVm.isFollowerOnly.collectAsState()
     val needsSensorSetup by navVm.needsSensorSetup.collectAsState()
+    val needsProfileStep by navVm.needsProfileStep.collectAsState()
     // ADR-0029 — aba "Bomba" no lugar de Wearables (que migrou pra Ajustes); flag de rollout
     // gradual, independente do modo de cadastro.
     val insulinPumpTabEnabled by navVm.insulinPumpTabEnabled.collectAsState()
@@ -143,7 +144,9 @@ fun AppNavigation(
                     // acabou de instalar chega numa Home vazia e precisa adivinhar que o caminho
                     // está em Ajustes > Sensor. Ao concluir (ou voltar), o wizard cai na Home.
                     val destino = if (needsSensorSetup) Screen.SensorSetup.route else Screen.Home.route
-                    nav.navigate(destino) {
+                    // Plano 24, P1 — "Seu perfil" antes da escolha do sensor (pulável).
+                    val primeiro = if (needsProfileStep) Screen.Profile.createRoute(wizard = true, next = destino) else destino
+                    nav.navigate(primeiro) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 }
@@ -154,7 +157,15 @@ fun AppNavigation(
                 onNavigateToSettings     = { nav.navigate(Screen.Settings.route) },
                 onNavigateToAlertHistory = { nav.navigate(Screen.AlertHistory.route) },
                 onNavigateToDiary        = { type -> nav.navigate(Screen.Diary.createRoute(type)) },
-                onNavigateToDiaryCatalog = { nav.navigate(Screen.DiaryCatalog.route) }
+                onNavigateToDiaryCatalog = { nav.navigate(Screen.DiaryCatalog.route) },
+                onNavigateToProfile      = { nav.navigate(Screen.Profile.createRoute()) },
+                // Abre o Histórico já na aba TIR (onde fica o resumo), sem restaurar a aba antiga.
+                onNavigateToSummary      = {
+                    nav.navigate(Screen.Chart.createRoute("tir")) {
+                        popUpTo(nav.graph.findStartDestination().id)
+                        launchSingleTop = true
+                    }
+                }
             )
         }
         composable(Screen.Settings.route) {
@@ -165,6 +176,7 @@ fun AppNavigation(
                 onSyncSettings    = { nav.navigate(Screen.SettingsSync.route) },
                 onSupportSettings = { nav.navigate(Screen.SettingsSupport.route) },
                 onAccountSettings = { nav.navigate(Screen.SettingsAccount.route) },
+                onProfile         = { nav.navigate(Screen.Profile.createRoute()) },
                 onCaregiver       = { nav.navigate(Screen.Caregiver.route) },
                 // ADR-0029 — Wearables saiu da barra inferior (deu lugar à Bomba), mas continua
                 // acessível daqui — a tela em si (WatchFaceManagerScreen) não muda em nada.
@@ -211,6 +223,24 @@ fun AppNavigation(
         composable(Screen.Bolus.route) {
             com.gluview.app.ui.screen.therapy.BolusScreen(onBack = { nav.popBackStack() },
                 onProfile = { nav.navigate(Screen.TherapyProfile.route) })
+        }
+        composable(
+            route = Screen.Profile.route,
+            arguments = listOf(
+                navArgument("wizard") { type = NavType.BoolType; defaultValue = false },
+                navArgument("next") { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) { entry ->
+            val wizard = entry.arguments?.getBoolean("wizard") ?: false
+            val next = entry.arguments?.getString("next") ?: Screen.Home.route
+            com.gluview.app.ui.screen.profile.ProfileScreen(
+                onBack = if (wizard) null else ({ nav.popBackStack() }),
+                wizard = wizard,
+                onDone = {
+                    nav.navigate(next) { popUpTo(Screen.Profile.route) { inclusive = true } }
+                },
+                onTherapy = { nav.navigate(Screen.TherapyProfile.route) }
+            )
         }
         composable(Screen.TherapyProfile.route) {
             com.gluview.app.ui.screen.therapy.TherapyProfileScreen(onBack = { nav.popBackStack() })

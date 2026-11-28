@@ -78,7 +78,8 @@ fun TirScreen(
         state = state,
         onPeriodSelected = vm::onPeriodSelected,
         chartDark = rememberChartAppearance().dark,
-        onRetry = vm::retry
+        onRetry = vm::retry,
+        header = { com.gluview.app.ui.screen.summary.PeriodSummaryCard() }
     )
 }
 
@@ -93,7 +94,9 @@ internal fun TirContent(
     state: TirUiState,
     onPeriodSelected: (TirPeriod) -> Unit,
     chartDark: Boolean = false,
-    onRetry: (() -> Unit)? = null
+    onRetry: (() -> Unit)? = null,
+    // Plano 24, P4 — resumo comparado (7/15/30 dias) acima do TIR.
+    header: @Composable () -> Unit = {}
 ) {
     var showExplanation by remember { mutableStateOf(false) }
 
@@ -105,6 +108,7 @@ internal fun TirContent(
             .padding(top = Spacing.xxs, bottom = Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
+        header()
         // Topo: com os chips em 2 linhas, a ajuda fica ao lado da primeira.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             ChoiceChips(

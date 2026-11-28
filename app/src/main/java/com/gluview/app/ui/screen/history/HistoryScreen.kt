@@ -17,7 +17,7 @@ import com.gluview.app.ui.screen.dailypattern.DailyPatternScreen
 import com.gluview.app.ui.screen.tir.TirScreen
 import kotlinx.coroutines.launch
 
-private val TAB_KEYS = listOf("chart", "tir", "pattern")
+private val TAB_KEYS = listOf("chart", "calendar", "tir", "pattern")
 
 /**
  * Histórico unificado — antes eram 3 telas separadas (Gráfico/TIR/Padrão), cada uma com sua
@@ -35,6 +35,11 @@ fun HistoryScreen(
     chartTab:   @Composable () -> Unit = { ChartScreen() },
     tirTab:     @Composable () -> Unit = { TirScreen() },
     patternTab: @Composable () -> Unit = { DailyPatternScreen() },
+    // Plano 24, P3 — calendário; [openChart] leva o gráfico ao dia tocado (mesmo ChartViewModel da aba).
+    calendarTab: @Composable (openChart: () -> Unit) -> Unit = { open ->
+        val chartVm: com.gluview.app.ui.screen.chart.ChartViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+        com.gluview.app.ui.screen.calendar.CalendarScreen(onOpenChart = { d -> chartVm.onDateSelected(d); open() })
+    },
     // Modo seguidor: nome do paciente cujos dados aparecem (null = os do próprio usuário).
     subjectName: String? = rememberFollowedSubject()
 ) {
@@ -59,18 +64,24 @@ fun HistoryScreen(
                 Tab(
                     selected = pagerState.currentPage == 1,
                     onClick  = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text     = { Text(stringResource(R.string.home_shortcut_tir)) }
+                    text     = { Text(stringResource(R.string.calendar_title), maxLines = 1, softWrap = false) }
                 )
                 Tab(
                     selected = pagerState.currentPage == 2,
                     onClick  = { scope.launch { pagerState.animateScrollToPage(2) } },
+                    text     = { Text(stringResource(R.string.home_shortcut_tir)) }
+                )
+                Tab(
+                    selected = pagerState.currentPage == 3,
+                    onClick  = { scope.launch { pagerState.animateScrollToPage(3) } },
                     text     = { Text(stringResource(R.string.home_shortcut_pattern)) }
                 )
             }
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 when (TAB_KEYS[page]) {
-                    "chart"   -> chartTab()
-                    "tir"     -> tirTab()
+                    "chart"    -> chartTab()
+                    "calendar" -> calendarTab { scope.launch { pagerState.animateScrollToPage(0) } }
+                    "tir"      -> tirTab()
                     "pattern" -> patternTab()
                 }
             }

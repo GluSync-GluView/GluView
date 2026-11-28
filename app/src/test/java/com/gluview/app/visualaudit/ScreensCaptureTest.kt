@@ -142,6 +142,8 @@ class ScreensCaptureTest {
                         )
                     },
                     tirTab = { TirContent(state = case.tir, onPeriodSelected = {}, chartDark = v.dark, onRetry = {}) },
+                    // Plano 24: aba Calendário sem Hilt (vazia aqui; capturas próprias em Plano24CaptureTest).
+                    calendarTab = { _ -> },
                     patternTab = {
                         DailyPatternContent(
                             period = PatternPeriod.D14, points = Scenarios.patternPoints,

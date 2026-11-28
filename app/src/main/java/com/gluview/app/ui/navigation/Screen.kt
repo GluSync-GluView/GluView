@@ -49,6 +49,11 @@ sealed class Screen(val route: String) {
     // Plano 21, F4 — calculadora de bolus e perfil de terapia
     data object Bolus : Screen("bolus")
     data object TherapyProfile : Screen("therapy_profile")
+    // Plano 24, P1 — perfil do paciente. wizard=true: passo do primeiro uso, depois vai para [next].
+    data object Profile : Screen("profile?wizard={wizard}&next={next}") {
+        fun createRoute(wizard: Boolean = false, next: String? = null) =
+            if (!wizard) "profile" else "profile?wizard=true&next=${android.net.Uri.encode(next ?: Home.route)}"
+    }
     // Plano 21, F3 — calibração com ponta de dedo e suavização
     data object Calibration : Screen("calibration")
     // Plano 21, F5 — painel Nightscout (idades, bomba/alça) e relatórios

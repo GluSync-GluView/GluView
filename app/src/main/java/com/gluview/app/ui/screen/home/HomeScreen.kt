@@ -80,6 +80,8 @@ fun HomeScreen(
     onNavigateToAlertHistory:  () -> Unit,
     onNavigateToDiary:         (String?) -> Unit = {},
     onNavigateToDiaryCatalog:  () -> Unit = {},
+    onNavigateToProfile:       () -> Unit = {},
+    onNavigateToSummary:       () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val isFollowerOnly by viewModel.isFollowerOnly.collectAsState()
@@ -93,6 +95,8 @@ fun HomeScreen(
             onNavigateToAlertHistory = onNavigateToAlertHistory,
             onNavigateToDiary        = onNavigateToDiary,
             onNavigateToDiaryCatalog = onNavigateToDiaryCatalog,
+            onNavigateToProfile      = onNavigateToProfile,
+            onNavigateToSummary      = onNavigateToSummary,
             viewModel                = viewModel
         )
     }
@@ -105,6 +109,8 @@ private fun PatientHomeScreen(
     onNavigateToAlertHistory:  () -> Unit,
     onNavigateToDiary:         (String?) -> Unit,
     onNavigateToDiaryCatalog:  () -> Unit,
+    onNavigateToProfile:       () -> Unit = {},
+    onNavigateToSummary:       () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val diaryToday   by viewModel.diaryToday.collectAsState()
@@ -173,7 +179,13 @@ private fun PatientHomeScreen(
         onHomeGraphHoursChange   = viewModel::onHomeGraphHoursChange,
         onNavigateToAlertHistory = onNavigateToAlertHistory,
         onOpenDiary              = onNavigateToDiary,
-        onQuickAdd               = { quickAdd = true }
+        onQuickAdd               = { quickAdd = true },
+        insightsRows             = {
+            com.gluview.app.ui.screen.summary.HomeInsightsRows(
+                onOpenProfile = onNavigateToProfile,
+                onOpenSummary = onNavigateToSummary
+            )
+        }
     )
 }
 
@@ -217,7 +229,9 @@ internal fun PatientHomeContent(
     onOpenDiary:              (String?) -> Unit = {},
     onQuickAdd:               () -> Unit = {},
     onHideStats:              () -> Unit = {},
-    onHideDiary:              () -> Unit = {}
+    onHideDiary:              () -> Unit = {},
+    // Plano 24 — "Complete seu perfil" e "Seus últimos 7 dias" (vazio no harness visual).
+    insightsRows:             @Composable () -> Unit = {}
 ) {
     val uiState          = state.uiState
     val homeReadings     = state.homeReadings
@@ -375,6 +389,8 @@ internal fun PatientHomeContent(
                         }
 
                         if (state.showDiary) state.diaryToday?.let { d -> DiaryTodayRow(d, onOpenDiary) { hideAsk = HomeRow.DIARY } }
+
+                        insightsRows()
 
                         HomeChart(
                             readings      = homeReadings,
