@@ -70,7 +70,7 @@ class GraphLayout(
         private fun window(readings: List<GraphReading>, spec: GraphSpec): Pair<Long, Long> = when (val w = spec.window) {
             is GraphWindow.Trailing -> {
                 val right = rightEdgeFor(readings, spec.nowMs)
-                (right - w.hours * 3_600_000L) to right
+                (right - w.hours * 3_600_000L) to (right + spec.futureMs.coerceAtLeast(0L))
             }
             is GraphWindow.Fixed -> w.fromMs to w.toMs
         }

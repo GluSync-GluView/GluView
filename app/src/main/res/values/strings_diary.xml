@@ -231,6 +231,7 @@
     <string name="widget_quickadd_button">Registrar no diário</string>
     <string name="widget_quickadd_short">Diário</string>
     <string name="home_chart_last_hours">Últimas %1$d h · arraste para ver antes</string>
+    <string name="home_chart_last_hours_short">Últimas %1$d h</string>
     <string name="home_chart_range">%1$s – %2$s</string>
     <string name="home_chart_now">Agora</string>
     <string name="home_diary_compact">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>

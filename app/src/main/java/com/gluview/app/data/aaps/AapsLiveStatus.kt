@@ -51,7 +51,9 @@ object AapsLiveStatus {
             profileName = (x["profile"] as? String)?.takeIf { it.isNotBlank() },
             glucoseMgdl = dbl(x["glucoseMgdl"])?.takeIf { it > 0 },
             glucoseAtMs = long(x["glucoseTimeStamp"])?.takeIf { it > 0 },
-            fromPhone = true
+            fromPhone = true,
+            predictions = com.gluview.app.nightscout.parsePredBgs(suggested?.optJSONObject("predBGs")),
+            predictionsAtMs = suggestedAt
         )
     }
 
@@ -64,6 +66,10 @@ object AapsLiveStatus {
         putOpt("uploaderBatteryPct", s.uploaderBatteryPct); putOpt("baseBasal", s.baseBasal)
         putOpt("tempBasalPercent", s.tempBasalPercent); putOpt("profileName", s.profileName)
         putOpt("glucoseMgdl", s.glucoseMgdl); putOpt("glucoseAtMs", s.glucoseAtMs)
+        if (s.predictions.isNotEmpty()) put("predBGs", JSONObject().apply {
+            s.predictions.forEach { (k, v) -> put(k, org.json.JSONArray(v)) }
+        })
+        putOpt("predictionsAtMs", s.predictionsAtMs)
     }.toString()
 
     fun fromJson(raw: String): AapsStatus? = runCatching {
@@ -76,7 +82,9 @@ object AapsLiveStatus {
             loopAtMs = o.l("loopAtMs"), enacted = o.optBoolean("enacted"), reason = o.s("reason"),
             uploaderBatteryPct = o.i("uploaderBatteryPct"), baseBasal = o.d("baseBasal"),
             tempBasalPercent = o.i("tempBasalPercent"), profileName = o.s("profileName"),
-            glucoseMgdl = o.d("glucoseMgdl"), glucoseAtMs = o.l("glucoseAtMs"), fromPhone = true
+            glucoseMgdl = o.d("glucoseMgdl"), glucoseAtMs = o.l("glucoseAtMs"), fromPhone = true,
+            predictions = com.gluview.app.nightscout.parsePredBgs(o.optJSONObject("predBGs")),
+            predictionsAtMs = o.l("predictionsAtMs")
         )
     }.getOrNull()
 

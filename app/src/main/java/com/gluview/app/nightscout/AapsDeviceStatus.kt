@@ -33,8 +33,24 @@ data class AapsStatus(
     val glucoseMgdl: Double? = null,
     val glucoseAtMs: Long? = null,
     /** true = veio do AAPS neste celular (sem internet); false = veio da nuvem (GluSync). */
-    val fromPhone: Boolean = false
+    val fromPhone: Boolean = false,
+    /**
+     * Plano 25, L1.4 — curvas previstas do último ciclo (`predBGs`: IOB, ZT, COB, UAM, aCOB), em
+     * mg/dL de 5 em 5 min a partir de [predictionsAtMs] (o índice 0 é o próprio "agora" do ciclo).
+     */
+    val predictions: Map<String, List<Int>> = emptyMap(),
+    val predictionsAtMs: Long? = null
 )
+
+/** `predBGs` do openaps/AAPS → nome da curva → valores (mg/dL). Tolerante: ignora o que não for número. */
+internal fun parsePredBgs(o: JSONObject?): Map<String, List<Int>> {
+    o ?: return emptyMap()
+    return listOf("IOB", "ZT", "COB", "UAM", "aCOB").mapNotNull { k ->
+        val arr = o.optJSONArray(k) ?: return@mapNotNull null
+        val values = (0 until arr.length()).mapNotNull { i -> arr.optDouble(i).takeIf { !it.isNaN() && it > 0 }?.toInt() }
+        if (values.size > 1) k to values else null
+    }.toMap()
+}
 
 object AapsDeviceStatus {
     /** O registro mais novo do array, ou null se não houver nada útil. */
@@ -71,7 +87,9 @@ object AapsDeviceStatus {
             enacted = enactedOk,
             reason = (loopObj?.optString("reason"))?.takeIf { it.isNotBlank() },
             uploaderBatteryPct = o.optJSONObject("uploader")?.optInt("battery", -1)?.takeIf { it >= 0 }
-                ?: o.optInt("uploaderBattery", -1).takeIf { it >= 0 }
+                ?: o.optInt("uploaderBattery", -1).takeIf { it >= 0 },
+            predictions = parsePredBgs(suggested?.optJSONObject("predBGs")),
+            predictionsAtMs = suggested?.let { time(it.optString("timestamp")) ?: it.optLong("deliverAt").takeIf { v -> v > 0 } }
         )
     }
 

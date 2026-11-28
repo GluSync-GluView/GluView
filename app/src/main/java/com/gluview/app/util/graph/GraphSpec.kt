@@ -59,5 +59,10 @@ data class GraphSpec(
     /** Marca "LO"/"HI" em valores fora da escala 40–300 (decisão 5.2 #4). */
     val outOfRangeMarkers: Boolean = false,
     /** Gráfico claro com linhas e pontos um tom mais escuros, >= 3:1 (decisão 5.2 #8). */
-    val highContrastLight: Boolean = false
+    val highContrastLight: Boolean = false,
+    /**
+     * Plano 25, L1.4 — espaço depois de "agora" (previsões do AAPS), só na janela que anda. A parte
+     * passada continua com as mesmas horas. 0 = desenho de hoje.
+     */
+    val futureMs: Long = 0L
 )

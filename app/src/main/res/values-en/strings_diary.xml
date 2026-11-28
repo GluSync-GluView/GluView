@@ -230,6 +230,7 @@
     <string name="widget_quickadd_button">Log to diary</string>
     <string name="widget_quickadd_short">Diary</string>
     <string name="home_chart_last_hours">Last %1$d h · drag to see earlier</string>
+    <string name="home_chart_last_hours_short">Last %1$d h</string>
     <string name="home_chart_range">%1$s – %2$s</string>
     <string name="home_chart_now">Now</string>
     <string name="home_diary_compact">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>

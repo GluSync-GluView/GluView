@@ -110,7 +110,8 @@ fun appChartSpec(
     appearance: ChartAppearance,
     labelSizePx: Float?,
     xTickStepHours: Int? = null,
-    gapBreakMs: Long? = CHART_GAP_BREAK_MS
+    gapBreakMs: Long? = CHART_GAP_BREAK_MS,
+    futureMs: Long = 0L
 ): GraphSpec = GraphSpec(
     widthPx = widthPx,
     heightPx = heightPx,
@@ -129,7 +130,8 @@ fun appChartSpec(
     gapBreakMs = gapBreakMs,
     xTickStepHours = xTickStepHours,
     outOfRangeMarkers = true,
-    highContrastLight = true
+    highContrastLight = true,
+    futureMs = futureMs
 )
 
 /** Tamanho do rótulo do gráfico em px: [size] em sp com a escala de fonte limitada a [maxScale]. */
@@ -166,7 +168,11 @@ fun GlucoseChart(
     /** Registros do diário (plano 17) desenhados por cima da curva. */
     markers: List<ChartMarker> = emptyList(),
     /** Rolagem e zoom (Home, como no xDrip); null = gráfico parado. */
-    gestures: ChartGestures? = null
+    gestures: ChartGestures? = null,
+    /** Plano 25, L1.4 — curvas previstas (AAPS), desenhadas depois de "agora". */
+    predictions: List<ChartPrediction> = emptyList(),
+    /** Espaço depois de "agora" na janela que anda (só com [predictions]). */
+    futureMs: Long = 0L
 ) {
     val panel = chartPanelColor(appearance.dark)
     val ink = if (appearance.dark) Color.White else Color.Black
@@ -193,7 +199,8 @@ fun GlucoseChart(
                         ErrorState(state.message.asString(), onRetry, scroll.padding(Spacing.md), detail = state.detail)
                     }
                     is LoadState.Ready -> ChartCanvas(state.data, window, appearance, labelSize, interactive,
-                        xTickStepHours, gapBreakMs, bubbleText, description, markers, gestures)
+                        xTickStepHours, gapBreakMs, bubbleText, description, markers, gestures,
+                        predictions, if (predictions.isEmpty()) 0L else futureMs)
                 }
             }
         }
@@ -219,7 +226,9 @@ private fun ChartCanvas(
     bubbleText: ((GraphReading) -> BubbleText)?,
     descriptionOverride: String?,
     markers: List<ChartMarker> = emptyList(),
-    gestures: ChartGestures? = null
+    gestures: ChartGestures? = null,
+    predictions: List<ChartPrediction> = emptyList(),
+    futureMs: Long = 0L
 ) {
     val clock = LocalClock.current
     // Janela que anda: re-desenha a cada minuto mesmo sem leitura nova (o eixo X não para no
@@ -240,10 +249,11 @@ private fun ChartCanvas(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.coerceAtLeast(1)
         val heightPx = constraints.maxHeight.coerceAtLeast(1)
-        val layout = remember(readings, window, appearance, widthPx, heightPx, labelPx, minuteTick, xTickStepHours, gapBreakMs) {
+        val layout = remember(readings, window, appearance, widthPx, heightPx, labelPx, minuteTick, xTickStepHours, gapBreakMs, futureMs) {
             GraphLayout.compute(
                 readings,
-                appChartSpec(widthPx, heightPx, window, clock(), appearance, labelPx, xTickStepHours, gapBreakMs),
+                appChartSpec(widthPx, heightPx, window, clock(), appearance, labelPx, xTickStepHours, gapBreakMs,
+                    if (window is GraphWindow.Trailing) futureMs else 0L),
                 GlucoseGraphRenderer.measureText
             )
         }
@@ -265,6 +275,30 @@ private fun ChartCanvas(
                     } else Modifier
                 )
         )
+
+        if (predictions.isNotEmpty()) {
+            val nowLine = if (appearance.dark) Color.White.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.30f)
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val geo = layout.geometry
+                    // Linha de "agora": o que fica à direita é previsão, não leitura.
+                    val nowMs = clock()
+                    if (nowMs in geo.fromMs..geo.nowMs) {
+                        val x = geo.xOf(nowMs)
+                        drawLine(nowLine, Offset(x, geo.padT), Offset(x, geo.padT + geo.chartH),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                    }
+                    val r = 2.dp.toPx()
+                    predictions.forEach { p ->
+                        p.points.forEach { (ts, mg) ->
+                            if (ts < geo.fromMs || ts > geo.nowMs) return@forEach
+                            drawCircle(Color(p.argb), radius = r, center = Offset(geo.xOf(ts), geo.yOf(mg.toFloat())))
+                        }
+                    }
+                }
+            )
+        }
 
         if (markers.isNotEmpty()) {
             val ring = if (appearance.dark) Color.Black else Color.White

@@ -136,19 +136,19 @@ fun GlucoseHeroCard(
                 // ("Conecta/do" com fonte grande).
                 // Hora SEMPRE no centro (alinhada com o valor e a unidade): antes, com SpaceBetween,
                 // um lado mais largo ("Sensor 14d ⚠") empurrava a hora para fora do meio (S23, 14/11).
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else Spacing.xxs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { statusStart?.invoke() }
-                    if (timeText != null) {
-                        Text(timeText, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Clip,
+                // Com fonte grande ou tela estreita os três não cabem: a hora sobe para uma linha só
+                // dela e conexão/sensor ficam embaixo, inteiros (antes "Conecta" cortado).
+                HeroFooter(
+                    start = statusStart,
+                    time = timeText?.let { t -> {
+                        Text(t, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false,
                             color = if (timeIsOld) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = Spacing.xs).clearAndSetSemantics { })
-                    }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { statusEnd?.invoke() }
-                }
+                            modifier = Modifier.clearAndSetSemantics { })
+                    } },
+                    end = statusEnd,
+                    modifier = Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else Spacing.xxs)
+                )
             }
             below?.invoke()
         }
@@ -163,4 +163,61 @@ private fun zoneLabelRes(zone: GlucoseZone): Int = when (zone) {
     GlucoseZone.URGENT_HIGH -> R.string.zone_urgent_high
     GlucoseZone.QUICK_DROP -> R.string.zone_quick_drop
     GlucoseZone.STALE -> R.string.zone_stale
+}
+
+/**
+ * Rodapé do cartão: conexão à esquerda, hora NO CENTRO (alinhada com o valor) e sensor à direita.
+ * Se um dos lados não cabe na sua metade, a hora vai para uma linha só dela, em cima, e os lados
+ * ficam na linha de baixo (ou um em cada linha, se nem assim couberem). Nunca corta palavra.
+ */
+@Composable
+private fun HeroFooter(
+    start: (@Composable () -> Unit)?,
+    time: (@Composable () -> Unit)?,
+    end: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Box { start?.invoke() }
+            Box { time?.invoke() }
+            Box { end?.invoke() }
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val maxW = constraints.maxWidth
+        val gap = Spacing.xs.roundToPx()
+        val (mStart, mTime, mEnd) = measurables
+        val inf = androidx.compose.ui.unit.Constraints.Infinity
+        val sW = mStart.maxIntrinsicWidth(inf)
+        val tW = mTime.maxIntrinsicWidth(inf)
+        val eW = mEnd.maxIntrinsicWidth(inf)
+        val side = ((maxW - tW) / 2 - gap).coerceAtLeast(0)
+        fun c(w: Int) = androidx.compose.ui.unit.Constraints(maxWidth = w.coerceIn(0, maxW))
+        if (sW <= side && eW <= side) {
+            val ps = mStart.measure(c(side)); val pt = mTime.measure(c(maxW)); val pe = mEnd.measure(c(side))
+            val h = maxOf(ps.height, pt.height, pe.height)
+            layout(maxW, h) {
+                ps.place(0, (h - ps.height) / 2)
+                pt.place((maxW - pt.width) / 2, (h - pt.height) / 2)
+                pe.place(maxW - pe.width, (h - pe.height) / 2)
+            }
+        } else {
+            val pt = mTime.measure(c(maxW))
+            val sideBySide = sW + eW + gap <= maxW
+            val ps = mStart.measure(c(if (sideBySide) sW else maxW))
+            val pe = mEnd.measure(c(if (sideBySide) maxW - ps.width - gap else maxW))
+            val row2 = if (sideBySide) maxOf(ps.height, pe.height) else ps.height + pe.height
+            layout(maxW, pt.height + row2) {
+                pt.place((maxW - pt.width) / 2, 0)
+                if (sideBySide) {
+                    ps.place(0, pt.height + (row2 - ps.height) / 2)
+                    pe.place(maxW - pe.width, pt.height + (row2 - pe.height) / 2)
+                } else {
+                    ps.place(0, pt.height)
+                    pe.place(maxW - pe.width, pt.height + ps.height)
+                }
+            }
+        }
+    }
 }

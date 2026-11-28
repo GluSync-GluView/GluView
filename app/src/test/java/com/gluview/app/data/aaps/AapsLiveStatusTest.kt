@@ -16,7 +16,8 @@ class AapsLiveStatusTest {
         "bolusIob" to 1.0, "basalIob" to 0.25, "iob" to 1.25, "cob" to 18.0, "futureCarbs" to 0.0,
         "phoneBattery" to 80, "rigBattery" to 80,
         "suggestedTimeStamp" to now - 60_000L,
-        "suggested" to """{"eventualBG":110,"reason":"COB: 18, Dev: 4","COB":18,"IOB":1.25}""",
+        "suggested" to """{"eventualBG":110,"reason":"COB: 18, Dev: 4","COB":18,"IOB":1.25,
+            "predBGs":{"IOB":[132,128,124,120],"ZT":[132,126,119],"COB":[132,140,"x",150],"UAM":[132]}}""",
         "enactedTimeStamp" to now - 50_000L,
         "enacted" to """{"rate":1.2,"duration":30,"reason":"Temp 1.2<1.0"}""",
         "basalTimeStamp" to now, "baseBasal" to 0.8, "profile" to "Padrão",
@@ -42,6 +43,10 @@ class AapsLiveStatusTest {
         assertEquals("Padrão", s.profileName)
         assertEquals(now - 120_000L, s.glucoseAtMs)
         assertTrue(s.fromPhone)
+        assertEquals(listOf(132, 128, 124, 120), s.predictions["IOB"])
+        assertEquals(listOf(132, 140, 150), s.predictions["COB"])   // o que não é número sai
+        assertNull(s.predictions["UAM"])                             // só o "agora": nada a prever
+        assertEquals(now - 60_000L, s.predictionsAtMs)
     }
 
     @Test fun absolute_temp_basal_wins_and_missing_cob_is_null() {

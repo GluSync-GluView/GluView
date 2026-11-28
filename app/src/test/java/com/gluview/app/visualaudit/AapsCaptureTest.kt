@@ -54,10 +54,15 @@ class AapsCaptureTest {
         if (::savedZone.isInitialized) TimeZone.setDefault(savedZone)
     }
 
+    // Curvas de 3 h (37 pontos de 5 em 5 min) partindo dos 132 mg/dL de agora.
+    private val iob = (0..36).map { 132 - it * 22 / 36 }
+    private val cob = (0..36).map { 132 + (if (it < 12) it * 4 else 48 - (it - 12) * 2).coerceAtLeast(-10) }
+    private val zt = (0..36).map { (132 - it * 2).coerceAtLeast(80) }
+    private val uam = (0..36).map { 132 + it }
     private val status = AapsLiveStatus.parse(mapOf(
         "glucoseMgdl" to 132.0, "glucoseTimeStamp" to now - 60_000L,
         "iob" to 1.25, "basalIob" to 0.25, "cob" to 18.0,
-        "suggestedTimeStamp" to now - 60_000L, "suggested" to """{"eventualBG":110,"reason":"COB 18"}""",
+        "suggestedTimeStamp" to now - 60_000L, "suggested" to """{"eventualBG":110,"reason":"COB 18","predBGs":{"IOB":$iob,"COB":$cob,"ZT":$zt,"UAM":$uam}}""",
         "basalTimeStamp" to now - 60_000L, "baseBasal" to 0.8, "profile" to "Padrão",
         "tempBasalStart" to now - 10 * 60_000L, "tempBasalDurationInMinutes" to 30L, "tempBasalPercent" to 150,
         "pumpReservoir" to 112.5, "pumpBattery" to 60, "pumpStatus" to "Normal"

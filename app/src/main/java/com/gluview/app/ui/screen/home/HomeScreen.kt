@@ -406,7 +406,8 @@ internal fun PatientHomeContent(
                                 state.urgentLowThreshold, state.urgentHighThreshold),
                             modifier      = if (tight) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().weight(1f),
                             fill          = !tight,
-                            markers       = state.diaryMarkers
+                            markers       = state.diaryMarkers,
+                            aapsStatus    = state.aapsStatus
                         )
                     }
                 }
@@ -457,7 +458,9 @@ internal fun HomeChart(
     appearance: ChartAppearance,
     modifier: Modifier = Modifier,
     fill: Boolean = false,
-    markers: List<com.gluview.app.ui.components.chart.ChartMarker> = emptyList()
+    markers: List<com.gluview.app.ui.components.chart.ChartMarker> = emptyList(),
+    /** Plano 25, L1.4 — estado do AAPS; com previsão recente, o gráfico mostra o futuro. */
+    aapsStatus: com.gluview.app.nightscout.AapsStatus? = null
 ) {
     val clock = LocalClock.current
     var hours by remember(selectedHours) { mutableStateOf(selectedHours.coerceIn(1, 24)) }
@@ -488,6 +491,17 @@ internal fun HomeChart(
     LaunchedEffect(hours) { if (hours != selectedHours) onHoursChangeNow(hours) }
     val window = if (offsetMs <= 0L) GraphWindow.Trailing(hours)
                  else (clock() - offsetMs).let { to -> GraphWindow.Fixed(to - spanMs, to) }
+    // Previsões do AAPS: só ao vivo (não ao arrastar para o passado) e só se o ciclo é recente —
+    // o tique de 1 min apaga a previsão quando o AAPS para de mandar.
+    var predTick by remember { mutableLongStateOf(clock() / 60_000L) }
+    LaunchedEffect(aapsStatus != null) {
+        while (aapsStatus != null) { delay(60_000L); predTick = clock() / 60_000L }
+    }
+    val series = remember(aapsStatus, offsetMs, predTick) {
+        if (offsetMs > 0L) emptyList() else com.gluview.app.data.aaps.AapsPredictions.series(aapsStatus, clock())
+    }
+    val predictions = remember(series) { com.gluview.app.ui.components.chart.ChartPrediction.from(series) }
+    val futureMs = com.gluview.app.data.aaps.AapsPredictions.futureMs(series, hours, clock())
 
     GlucoseChartPanel(
         title = null,
@@ -496,11 +510,18 @@ internal fun HomeChart(
             // Altura fixa: com ou sem o botão "Agora" a linha mede o mesmo e o gráfico não muda de
             // tamanho ao arrastar (pedido do Felipe, 15/11/2026).
             Row(Modifier.fillMaxWidth().height(HOME_CHART_HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                // Fonte grande ou tela estreita: se a frase não cabe, fica só "Últimas N h" (antes
+                // cortava no meio). A linha tem altura fixa, então não dá para quebrar em duas.
+                val long = if (window is GraphWindow.Fixed) chartRangeLabel(window.fromMs, window.toMs, appearance.timeFormat)
+                           else stringResource(R.string.home_chart_last_hours, hours)
+                val short = if (window is GraphWindow.Fixed) long else stringResource(R.string.home_chart_last_hours_short, hours)
+                var useShort by remember(long) { mutableStateOf(false) }
                 Text(
-                    if (window is GraphWindow.Fixed) chartRangeLabel(window.fromMs, window.toMs, appearance.timeFormat)
-                    else stringResource(R.string.home_chart_last_hours, hours),
+                    if (useShort) short else long,
                     maxLines = 1,
+                    softWrap = false,
                     style = MaterialTheme.typography.titleSmall,
+                    onTextLayout = { if (it.hasVisualOverflow && !useShort && short != long) useShort = true },
                     modifier = Modifier.weight(1f).semantics { heading() }
                 )
                 if (offsetMs > 0L) TextButton(onClick = { offsetMs = 0L }) { Text(stringResource(R.string.home_chart_now)) }
@@ -519,7 +540,9 @@ internal fun HomeChart(
             modifier = if (fill) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(900f / 400f),
             markers = markers,
             gestures = gestures,
-            description = null
+            description = null,
+            predictions = predictions,
+            futureMs = futureMs
         )
     }
 }
@@ -795,8 +818,8 @@ internal fun AapsHomeRow(s: com.gluview.app.nightscout.AapsStatus, nowMs: Long) 
             parts.joinToString(" · "),
             style = MaterialTheme.typography.bodyMedium,
             color = if (old) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            // Duas linhas, como a do diário: com fonte grande ou tela estreita não corta o número.
-            maxLines = 2,
+            // Até três linhas: com fonte grande ou tela estreita não corta o número.
+            maxLines = 3,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
@@ -812,6 +835,10 @@ private fun HomeStatsRow(min: String, avg: String, max: String, onLongPress: () 
     val lMax = stringResource(R.string.home_stat_max)
     val period = stringResource(R.string.home_stats_24h)
     val a11y = "${stringResource(R.string.home_last_24_hours)}: $lMin $min, $lAvg $avg, $lMax $max"
+    val periodStyle = MaterialTheme.typography.labelMedium
+    val labelStyle = MaterialTheme.typography.bodyMedium
+    val valueStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    val stats = listOf(lMin to min, lAvg to avg, lMax to max)
     Surface(
         modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .combinedClickable(onClick = {}, onLongClick = onLongPress)
@@ -820,15 +847,42 @@ private fun HomeStatsRow(min: String, avg: String, max: String, onLongPress: () 
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(period, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            listOf(lMin to min, lAvg to avg, lMax to max).forEach { (label, value) ->
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(label + " ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Cabe numa linha (pedido do Felipe, 14/11/2026)? Com fonte grande ou tela estreita os
+            // números quebravam um dígito por linha ("1/4/9"): aí o rótulo vai em cima do número.
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            // As três colunas têm a mesma largura: cada "rótulo valor" tem de caber na sua.
+            val periodPx = measurer.measure(period, periodStyle).size.width
+            val cellPx = (constraints.maxWidth - periodPx - with(density) { 32.dp.roundToPx() }) / 3 - with(density) { 4.dp.roundToPx() }
+            val oneLine = stats.all { (l, v) ->
+                measurer.measure("$l ", labelStyle).size.width + measurer.measure(v, valueStyle).size.width <= cellPx
+            }
+            if (oneLine) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(period, style = periodStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    stats.forEach { (label, value) ->
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Text(label + " ", style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value, style = valueStyle)
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(period, style = periodStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth()) {
+                        stats.forEach { (label, value) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(label, style = labelStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, softWrap = false)
+                                Text(value, style = valueStyle, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
                 }
             }
         }
