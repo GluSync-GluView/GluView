@@ -87,6 +87,9 @@ class XdripBroadcaster @Inject constructor(
     @Volatile private var lastSentMs = 0L
     @Volatile private var lastSentMgdl: Double? = null
 
+    /** Hora da última leitura enviada (0 = nada desde que o app abriu). Plano 25, L1.2: conferir o AAPS. */
+    val lastSentAtMs: Long get() = lastSentMs
+
     /** Apps instalados que recebem o broadcast do xDrip (para a pessoa escolher). */
     fun installedReceivers(): List<Pair<String, String>> = runCatching {
         val pm = context.packageManager

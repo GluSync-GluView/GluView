@@ -24,7 +24,16 @@ data class AapsStatus(
     val loopAtMs: Long?,
     val enacted: Boolean,
     val reason: String?,
-    val uploaderBatteryPct: Int?
+    val uploaderBatteryPct: Int?,
+    // Plano 25, L1.3 — só o estado que chega direto do AAPS no celular traz estes.
+    val baseBasal: Double? = null,
+    val tempBasalPercent: Int? = null,
+    val profileName: String? = null,
+    /** Glicemia que o AAPS usou no último ciclo (mg/dL) e a hora dela. */
+    val glucoseMgdl: Double? = null,
+    val glucoseAtMs: Long? = null,
+    /** true = veio do AAPS neste celular (sem internet); false = veio da nuvem (GluSync). */
+    val fromPhone: Boolean = false
 )
 
 object AapsDeviceStatus {

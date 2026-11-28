@@ -40,8 +40,11 @@ interface EventLogDao {
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND deleted = 0 ORDER BY occurredAt ASC")
     suspend fun getAll(owner: String): List<EventLogEntity>
 
-    /** Pendentes de envio à nuvem (inclui os apagados que já tinham ido). */
-    @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND dirty = 1 ORDER BY occurredAt ASC LIMIT :limit")
+    /**
+     * Pendentes de envio à nuvem (inclui os apagados que já tinham ido). O que veio do AndroidAPS
+     * nunca sai daqui: o AAPS já sobe o dele, e reenviar faria ele contar a mesma dose duas vezes.
+     */
+    @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND dirty = 1 AND source != 'aaps' ORDER BY occurredAt ASC LIMIT :limit")
     suspend fun getDirty(owner: String, limit: Int = 200): List<EventLogEntity>
 
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND remoteId IS NOT NULL AND deleted = 0 AND occurredAt >= :fromMs")

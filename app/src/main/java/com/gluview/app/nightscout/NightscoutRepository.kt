@@ -27,7 +27,8 @@ class NightscoutRepository @Inject constructor(
     private val sensorHistoryDao: SensorHistoryDao,
     private val glucose: GlucoseRepository,
     private val preferences: AppPreferences,
-    private val api: GluSyncApi
+    private val api: GluSyncApi,
+    private val aaps: com.gluview.app.data.aaps.AapsIntegration
 ) {
     suspend fun ages(nowMs: Long = System.currentTimeMillis()): CareAges {
         val events = diary.getBetween(nowMs - 60L * 86_400_000L, nowMs + 60_000L).filter { !it.deleted && it.type == DiaryType.NOTE.key }
@@ -41,9 +42,13 @@ class NightscoutRepository @Inject constructor(
         diary.save(EventLogEntity(occurredAt = atMs, type = DiaryType.NOTE.key, subtype = e.subtype, notes = note))
     }
 
-    /** Status mais novo do AAPS guardado no GluSync, ou null (sem conta, sem dados ou sem rede). */
-    suspend fun aapsStatus(): AapsStatus? {
-        if (preferences.localOnlyMode.first()) return null
+    /**
+     * Status mais novo do AAPS: o que chegou direto do AAPS deste celular (plano 25, L1.3) quando é
+     * recente; senão o guardado no GluSync, ou null (sem conta, sem dados ou sem rede).
+     */
+    suspend fun aapsStatus(now: Long = System.currentTimeMillis()): AapsStatus? {
+        aaps.status.first()?.takeIf { now - it.atMs <= LOCAL_FRESH_MS }?.let { return it }
+        if (preferences.localOnlyMode.first()) return aaps.status.first()
         val r = runCatching { api.getDeviceStatus(5) }.getOrNull() ?: return null
         if (!r.isSuccessful) return null
         return r.body()?.string()?.let(AapsDeviceStatus::parseLatest)
@@ -54,5 +59,10 @@ class NightscoutRepository @Inject constructor(
 
     suspend fun limits(): RLimits = preferences.glucoseThresholds.first().let {
         RLimits(it.urgentLow.toDouble(), it.low.toDouble(), it.high.toDouble(), it.urgentHigh.toDouble())
+    }
+
+    private companion object {
+        /** Estado local mais velho que isto: a nuvem pode ter coisa mais nova. */
+        const val LOCAL_FRESH_MS = 15 * 60_000L
     }
 }

@@ -60,5 +60,7 @@ data class EventLogEntity(
         const val SOURCE_REMINDER = "reminder"
         const val SOURCE_CLOUD = "cloud"
         const val SOURCE_BACKUP = "backup"
+        /** Plano 25, L1.5 — veio do AndroidAPS deste celular: só leitura e nunca vai à nuvem pelo GluView. */
+        const val SOURCE_AAPS = "aaps"
     }
 }

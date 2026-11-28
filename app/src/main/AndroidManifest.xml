@@ -215,6 +215,19 @@
             android:name=".service.UpdateInstallReceiver"
             android:exported="false" />
 
+        <!-- Plano 25, L1.3/L1.5: o AndroidAPS do celular manda o estado da alça ("Aplicativos
+             complementares externos") e os bolus/carbo (sincronização "xDrip+") a todo app que
+             declara estas ações. Só é usado com a integração ligada, e só para MOSTRAR. -->
+        <receiver
+            android:name=".data.aaps.AapsReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="info.nightscout.androidaps.status" />
+                <action android:name="info.nightscout.client.NEW_FOOD" />
+                <action android:name="info.nightscout.client.NEW_TREATMENT" />
+            </intent-filter>
+        </receiver>
+
         <!-- S31 — GluViewWidget: widget de glicemia na home screen -->
         <receiver
             android:name=".widget.GluViewWidgetReceiver"

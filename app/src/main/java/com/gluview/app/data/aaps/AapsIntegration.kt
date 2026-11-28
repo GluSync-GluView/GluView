@@ -1,0 +1,141 @@
+package com.gluview.app.data.aaps
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import com.gluview.app.data.broadcast.XdripBroadcaster
+import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.local.dao.EventLogDao
+import com.gluview.app.data.local.entity.EventLogEntity
+import com.gluview.app.nightscout.AapsStatus
+import com.gluview.app.util.AppLogger
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Plano 25, L1 — integração do GluView com o AndroidAPS original deste celular, sem internet:
+ * - GluView → AAPS: cada leitura no broadcast do xDrip (já existia; L1.1 corrigiu o nome do sensor);
+ * - AAPS → GluView: estado da alça (L1.3) e bolus/carbo (L1.5), por broadcasts que o AAPS manda a
+ *   qualquer app que os declare.
+ *
+ * Tudo desligado por padrão. Desligado, o GluView ignora o que chegar do AAPS.
+ * O GluView nunca manda comando ao AAPS: só a glicemia e, pela nuvem, os registros do diário (L1.7).
+ */
+@Singleton
+class AapsIntegration @Inject constructor(
+    private val preferences: AppPreferences,
+    private val dao: EventLogDao,
+    private val broadcaster: XdripBroadcaster,
+    private val glucose: com.gluview.app.data.repository.GlucoseRepository,
+    private val logger: AppLogger
+) {
+    val enabled: Flow<Boolean> = preferences.aapsIntegration
+
+    /** Último estado que chegou do AAPS no celular (null = desligado ou nunca chegou). */
+    val status: Flow<AapsStatus?> = combine(preferences.aapsIntegration, preferences.aapsLastStatusJson) { on, raw ->
+        if (on && raw.isNotBlank()) AapsLiveStatus.fromJson(raw) else null
+    }
+
+    /** Apps do AndroidAPS instalados que recebem a glicemia (pacotes `info.nightscout.*`). */
+    fun installedAaps(): List<Pair<String, String>> =
+        broadcaster.installedReceivers().filter { it.first.startsWith(AAPS_PACKAGE_PREFIX) }
+
+    /** Liga: também liga o envio local da glicemia para o AAPS. Desliga: para de ouvir o AAPS. */
+    suspend fun setEnabled(on: Boolean) {
+        preferences.saveAapsIntegration(on)
+        if (on) {
+            val aaps = installedAaps().map { it.first }
+            if (aaps.isNotEmpty()) {
+                preferences.saveLocalBroadcastEnabled(true)
+                preferences.saveLocalBroadcastPackages(preferences.localBroadcastPackages.first() + aaps)
+            }
+        } else {
+            preferences.saveAapsLastStatusJson("")
+        }
+        logger.usage(LOG, if (on) "Integração com o AndroidAPS ligada" else "Integração com o AndroidAPS desligada")
+    }
+
+    suspend fun onStatus(extras: Map<String, Any?>, now: Long = System.currentTimeMillis()) {
+        if (!preferences.aapsIntegration.first()) return
+        val s = AapsLiveStatus.parse(extras, now) ?: return
+        preferences.saveAapsLastStatusJson(AapsLiveStatus.toJson(s))
+    }
+
+    /** Bolus e carbo do AAPS entram no diário só para leitura, sem duplicar nem ecoar o que é do GluView. */
+    suspend fun onTreatments(raw: String?, now: Long = System.currentTimeMillis()) {
+        if (!preferences.aapsIntegration.first()) return
+        val items = AapsTreatments.parse(raw)
+        if (items.isEmpty()) return
+        val owner = preferences.userEmail.first()
+        var added = 0; var changed = 0; var removed = 0
+        for (item in items) {
+            val byNsId = item.nsId?.let { dao.getByUuid(it) }
+            val nearby = dao.getBetween(owner, item.atMs - 2_000L, item.atMs + 2_000L)
+            if (AapsTreatments.isEchoOfGluView(item, byNsId, nearby)) continue
+            val local = dao.getByUuid(item.uuid)
+            when {
+                !item.valid -> if (local != null && local.source == EventLogEntity.SOURCE_AAPS) { dao.hardDelete(local.id); removed++ }
+                local == null -> { dao.insert(AapsTreatments.toEntry(item, owner, now).copy(sgvAtEvent = sensorAt(item.atMs))); added++ }
+                local.source == EventLogEntity.SOURCE_AAPS && kotlin.math.abs(local.value - item.amount) >= 0.01 -> {
+                    dao.update(local.copy(value = item.amount, updatedAt = now, dirty = false)); changed++
+                }
+            }
+        }
+        if (added + changed + removed > 0) {
+            logger.usage(LOG, "Tratamentos do AndroidAPS no diário", mapOf("novos" to "$added", "alterados" to "$changed", "removidos" to "$removed"))
+        }
+    }
+
+    /** Glicemia do sensor no horário (até 10 min), como o diário faz; 0 = sem leitura. */
+    private suspend fun sensorAt(at: Long): Double =
+        glucose.getReadingsBetween(at - 600_000L, at + 600_000L).minByOrNull { kotlin.math.abs(it.dateMs - at) }?.sgvMgDl ?: 0.0
+
+    companion object {
+        const val AAPS_PACKAGE_PREFIX = "info.nightscout."
+        private const val LOG = "AAPS"
+    }
+}
+
+/**
+ * Recebe do AndroidAPS: estado da alça e tratamentos. Exportado porque o AAPS é outro app; por isso
+ * o que chega é só mostrado e registrado como "vindo do AAPS", nunca usado para calcular dose.
+ */
+@AndroidEntryPoint
+class AapsReceiver : BroadcastReceiver() {
+    @Inject lateinit var integration: AapsIntegration
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val extras = intent.extras ?: return
+        val action = intent.action ?: return
+        val pending = goAsync()
+        scope.launch {
+            try {
+                when (action) {
+                    AapsLiveStatus.ACTION -> integration.onStatus(extras.toMap())
+                    AapsTreatments.ACTION_NEW_FOOD, AapsTreatments.ACTION_NEW_TREATMENT ->
+                        integration.onTreatments(extras.getString(AapsTreatments.EXTRA_TREATMENTS))
+                }
+            } catch (_: Exception) {
+                // Dado estranho de outro app não pode derrubar o GluView.
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun Bundle.toMap(): Map<String, Any?> = keySet().associateWith { runCatching { get(it) }.getOrNull() }
+
+    private companion object {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}

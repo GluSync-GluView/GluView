@@ -59,6 +59,19 @@ object DiaryTreatmentMapper {
         return o
     }
 
+    /**
+     * Plano 25, L1.7 — a mudança altera uma dose que o AndroidAPS pode ter importado (carbo ou
+     * insulina rápida, antes ou depois)? O AAPS não atualiza valor nem hora de um registro que já
+     * conhece; então essas mudanças viram "apaga o antigo + cria um novo".
+     */
+    fun needsNewIdentifier(old: EventLogEntity, new: EventLogEntity): Boolean {
+        fun isDose(e: EventLogEntity) = e.type == DiaryType.MEAL.key ||
+            (e.type == DiaryType.INSULIN.key && InsulinKind.of(e.subtype) == InsulinKind.RAPID)
+        if (!isDose(old) && !isDose(new)) return false
+        return old.type != new.type || old.subtype != new.subtype ||
+            kotlin.math.abs(old.value - new.value) >= 0.001 || old.occurredAt != new.occurredAt
+    }
+
     /** Treatment do GluView → registro local; null se não veio do GluView (ou veio quebrado). */
     fun fromTreatment(t: JSONObject, owner: String): EventLogEntity? {
         val g = t.optJSONObject(GLUVIEW_KEY) ?: return null

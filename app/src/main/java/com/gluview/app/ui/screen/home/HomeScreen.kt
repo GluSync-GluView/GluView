@@ -119,6 +119,7 @@ private fun PatientHomeScreen(
     val activityToday by viewModel.activityToday.collectAsStateWithLifecycle()
     val showStats by viewModel.homeShowStats.collectAsState()
     val showDiary by viewModel.homeShowDiary.collectAsState()
+    val aapsStatus by viewModel.aapsStatus.collectAsState()
     var quickAdd     by remember { mutableStateOf(false) }
     if (quickAdd) {
         com.gluview.app.ui.screen.diary.QuickAddFlow(
@@ -169,7 +170,8 @@ private fun PatientHomeScreen(
             diaryMarkers     = diaryMarkers,
             activityToday    = activityToday,
             showStats        = showStats,
-            showDiary        = showDiary
+            showDiary        = showDiary,
+            aapsStatus       = aapsStatus
         ),
         onHideStats              = viewModel::hideHomeStats,
         onHideDiary              = viewModel::hideHomeDiary,
@@ -214,7 +216,9 @@ internal data class PatientHomeState(
     val activityToday:    com.gluview.app.data.health.TodayActivity = com.gluview.app.data.health.TodayActivity(),
     // Ajustes › Home: linhas acima do gráfico (ocultas = o gráfico ocupa o espaço).
     val showStats:        Boolean = true,
-    val showDiary:        Boolean = true
+    val showDiary:        Boolean = true,
+    // Plano 25, L1.4 — estado do AndroidAPS deste celular; null = não mostra a linha.
+    val aapsStatus:       com.gluview.app.nightscout.AapsStatus? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -389,6 +393,8 @@ internal fun PatientHomeContent(
                         }
 
                         if (state.showDiary) state.diaryToday?.let { d -> DiaryTodayRow(d, onOpenDiary) { hideAsk = HomeRow.DIARY } }
+
+                        state.aapsStatus?.let { AapsHomeRow(it, nowMs) }
 
                         insightsRows()
 
@@ -761,6 +767,41 @@ private fun DiaryTodayRow(d: com.gluview.app.data.diary.DaySummary, onOpen: (Str
     }
 }
 
+
+/**
+ * Plano 25, L1.4 — estado do AndroidAPS numa linha, do tamanho da linha do diário: IOB, COB,
+ * basal (a temporária, quando houver) e a idade. Só para ver: nada daqui entra em cálculo.
+ */
+@Composable
+internal fun AapsHomeRow(s: com.gluview.app.nightscout.AapsStatus, nowMs: Long) {
+    val ageMin = ((nowMs - s.atMs) / 60_000L).toInt().coerceAtLeast(0)
+    val old = ageMin > 15
+    val nf = { v: Double, d: Int -> String.format(java.util.Locale.getDefault(), "%.${d}f", v) }
+    val parts = listOfNotNull(
+        "AAPS",
+        s.iob?.let { stringResource(R.string.aaps_home_iob, nf(it, 2)) },
+        s.cob?.let { stringResource(R.string.aaps_home_cob, nf(it, 0)) },
+        (s.tempBasalRate ?: s.baseBasal)?.let { stringResource(R.string.aaps_home_basal, nf(it, 2)) },
+        stringResource(R.string.aaps_home_age, ageMin)
+    )
+    val desc = stringResource(R.string.aaps_home_desc)
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = desc + ": " + parts.joinToString(", ") },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Text(
+            parts.joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (old) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            // Duas linhas, como a do diário: com fonte grande ou tela estreita não corta o número.
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        )
+    }
+}
 
 /** Mínima, média e máxima das últimas 24 h numa linha, do mesmo tamanho da linha do diário. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

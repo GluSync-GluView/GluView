@@ -307,8 +307,10 @@ class GluSyncService : LifecycleService() {
         xdripSendJob = lifecycleScope.launch {
             repository.currentReading.filterNotNull().collect { reading ->
                 runCatching {
+                    // Plano 25, L1.1: o nome do sensor que o AndroidAPS reconhece (não o rótulo do GluView).
                     xdripBroadcaster.onNewReading(reading, sensorStatusHolder.status.value.sensorStartMs,
-                        com.gluview.app.data.source.DataSourceType.fromId(preferences.dataSource.first()).label)
+                        com.gluview.app.data.aaps.AapsSensorName.of(
+                            com.gluview.app.data.source.DataSourceType.fromId(preferences.dataSource.first())))
                 }
             }
         }

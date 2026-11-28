@@ -135,6 +135,8 @@ fun DiaryScreen(
     val suggestions by vm.suggestions.collectAsState()
     var editing by remember { mutableStateOf<EventLogEntity?>(null) }
     var deleting by remember { mutableStateOf<EventLogEntity?>(null) }
+    // Plano 25, L1.5: registro vindo do AndroidAPS só se vê (mudar ou apagar é no AAPS).
+    var aapsInfo by remember { mutableStateOf(false) }
     var handledInitial by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -162,7 +164,13 @@ fun DiaryScreen(
         onNextDay = vm::nextDay,
         onToday = vm::goToday,
         onAdd = { type -> if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type, insulins) },
-        onOpen = { e -> if (e.type == DiaryType.MEAL.key) onMeal(e.uuid) else editing = e },
+        onOpen = { e ->
+            when {
+                e.source == EventLogEntity.SOURCE_AAPS -> aapsInfo = true
+                e.type == DiaryType.MEAL.key -> onMeal(e.uuid)
+                else -> editing = e
+            }
+        },
         onDelete = { deleting = it },
         onCatalog = onCatalog,
         onReminders = onReminders,
@@ -190,6 +198,13 @@ fun DiaryScreen(
             confirmLabel = stringResource(R.string.watchface_delete_button),
             onConfirm = { vm.delete(entry); deleting = null },
             onDismiss = { deleting = null }
+        )
+    }
+    if (aapsInfo) {
+        com.gluview.app.ui.components.kit.AppDialog(
+            title = stringResource(R.string.diary_aaps_title),
+            body = stringResource(R.string.diary_aaps_body),
+            onDismiss = { aapsInfo = false }
         )
     }
 }
@@ -389,13 +404,14 @@ private fun EntryRow(
                 if (level != KetoneLevel.NORMAL) StatusBadge(stringResource(ketoneLevelLabel(level)), tone = ketoneTone(level))
             }
             if (e.notes.isNotBlank()) Text(e.notes, style = MaterialTheme.typography.bodyMedium)
+            if (e.source == EventLogEntity.SOURCE_AAPS) StatusBadge(stringResource(R.string.diary_from_aaps), tone = Tone.Info)
             Text(
                 if (type == DiaryType.FINGERSTICK) formatTime(e.occurredAt, timeFormat)
                 else stringResource(R.string.eventlog_time_glucose2, formatTime(e.occurredAt, timeFormat), glucose),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        IconButton(onClick = onDelete) {
+        if (e.source != EventLogEntity.SOURCE_AAPS) IconButton(onClick = onDelete) {
             Icon(Icons.Outlined.Delete, stringResource(R.string.watchface_delete_button), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

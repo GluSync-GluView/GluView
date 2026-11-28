@@ -204,6 +204,9 @@ class AppPreferences @Inject constructor(
         // PT-7 Fase A: envio local no formato do xDrip, só para os apps escolhidos.
         val KEY_LOCAL_BROADCAST_ENABLED     = booleanPreferencesKey("local_broadcast_enabled")
         val KEY_LOCAL_BROADCAST_PACKAGES    = stringSetPreferencesKey("local_broadcast_packages")
+        // Plano 25, L1 — integração com o AndroidAPS deste celular (desligada por padrão).
+        val KEY_AAPS_INTEGRATION            = booleanPreferencesKey("aaps_integration")
+        val KEY_AAPS_LAST_STATUS            = stringPreferencesKey("aaps_last_status_json")
         // Plano 17, Fase 3 — Health Connect (tudo desligado por padrão; cada tipo liga separado).
         val KEY_HC_WRITE_GLUCOSE            = booleanPreferencesKey("hc_write_glucose")
         val KEY_HC_READ_GLUCOSE             = booleanPreferencesKey("hc_read_glucose")
@@ -570,6 +573,11 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
     val localBroadcastPackages: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) { it[KEY_LOCAL_BROADCAST_PACKAGES] ?: emptySet() }
     suspend fun saveLocalBroadcastEnabled(enabled: Boolean) = dataStore.edit { it[KEY_LOCAL_BROADCAST_ENABLED] = enabled }
     suspend fun saveLocalBroadcastPackages(pkgs: Set<String>) = dataStore.edit { it[KEY_LOCAL_BROADCAST_PACKAGES] = pkgs }
+    /** Plano 25, L1 — integração com o AndroidAPS: recebe o estado da alça e os tratamentos dele. */
+    val aapsIntegration: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_AAPS_INTEGRATION] ?: false }
+    suspend fun saveAapsIntegration(on: Boolean) = dataStore.edit { it[KEY_AAPS_INTEGRATION] = on }
+    val aapsLastStatusJson: Flow<String> = dataStore.data.safeMap("") { it[KEY_AAPS_LAST_STATUS] ?: "" }
+    suspend fun saveAapsLastStatusJson(json: String) = dataStore.edit { it[KEY_AAPS_LAST_STATUS] = json }
     /** Home: linha de mínima/média/máxima das últimas 24 h. */
     val homeShowStats: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_HOME_SHOW_STATS] ?: true }
     suspend fun saveHomeShowStats(show: Boolean) = dataStore.edit { it[KEY_HOME_SHOW_STATS] = show }

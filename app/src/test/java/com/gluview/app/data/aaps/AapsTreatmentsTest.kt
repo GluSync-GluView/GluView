@@ -1,0 +1,75 @@
+package com.gluview.app.data.aaps
+
+import com.gluview.app.data.diary.DiaryType
+import com.gluview.app.data.local.entity.EventLogEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** JSON como as extensões `toJson` do plugin "xDrip+" do AAPS 4.0.0 montam cada tratamento. */
+class AapsTreatmentsTest {
+    private val t = 1_800_000_000_000L
+
+    private fun bolus(u: Double, smb: Boolean = false, type: String = if (smb) "SMB" else "NORMAL", valid: Boolean = true, id: String? = null) =
+        """{"eventType":"${if (smb) "Correction Bolus" else "Meal Bolus"}","insulin":$u,"created_at":"2027-01-15T08:00:00Z","date":$t,
+           "type":"$type","notes":null,"isValid":$valid,"isSMB":$smb${id?.let { ",\"_id\":\"$it\"" } ?: ""}}"""
+
+    private fun carbs(g: Double, valid: Boolean = true, id: String? = null) =
+        """{"eventType":"${if (g < 12) "Carb Correction" else "Meal Bolus"}","carbs":$g,"notes":null,"created_at":"2027-01-15T08:00:00Z",
+           "isValid":$valid,"date":$t${id?.let { ",\"_id\":\"$it\"" } ?: ""}}"""
+
+    private val wizard = """{"eventType":"Bolus Wizard","created_at":"x","isValid":true,"bolusCalculatorResult":"{}","date":$t,"glucose":120,"units":"mg/dl"}"""
+    private val tempBasal = """{"created_at":"x","eventType":"Temp Basal","isValid":true,"duration":30,"rate":1.2,"absolute":1.2,"date":$t}"""
+
+    @Test fun keeps_normal_bolus_and_carbs_only() {
+        val items = AapsTreatments.parse("[${bolus(4.5)},${carbs(45.0)},${bolus(0.2, smb = true)},${bolus(0.7, type = "PRIMING")},$wizard,$tempBasal]")
+        assertEquals(2, items.size)
+        assertEquals(AapsTreatments.Kind.BOLUS, items[0].kind); assertEquals(4.5, items[0].amount, 1e-9)
+        assertEquals(AapsTreatments.Kind.CARBS, items[1].kind); assertEquals(45.0, items[1].amount, 1e-9)
+        assertEquals(t, items[1].atMs)
+    }
+
+    @Test fun uuid_does_not_change_when_the_cloud_id_arrives_later() {
+        val before = AapsTreatments.parse("[${carbs(30.0)}]").single()
+        val after = AapsTreatments.parse("[${carbs(30.0, id = "abc123")}]").single()
+        assertEquals(before.uuid, after.uuid)
+        assertTrue(before.uuid.startsWith("aaps-carbs-"))
+        assertEquals("abc123", after.nsId)
+    }
+
+    @Test fun invalid_flag_is_read() {
+        assertFalse(AapsTreatments.parse("[${bolus(2.0, valid = false)}]").single().valid)
+    }
+
+    @Test fun garbage_gives_nothing() {
+        assertTrue(AapsTreatments.parse(null).isEmpty())
+        assertTrue(AapsTreatments.parse("{nao e array").isEmpty())
+        assertTrue(AapsTreatments.parse("""[{"insulin":"x","isSMB":false,"date":$t},{"carbs":0,"date":$t},{"carbs":10}]""").isEmpty())
+    }
+
+    private fun gluviewMeal(uuid: String, g: Double, at: Long = t) =
+        EventLogEntity(occurredAt = at, type = DiaryType.MEAL.key, value = g, uuid = uuid)
+
+    @Test fun echo_of_a_gluview_entry_is_recognized_by_id_or_by_time_and_value() {
+        val item = AapsTreatments.parse("[${carbs(30.0, id = "uuid-gluview")}]").single()
+        val mine = gluviewMeal("uuid-gluview", 30.0)
+        assertTrue(AapsTreatments.isEchoOfGluView(item, mine, emptyList()))
+        val noId = AapsTreatments.parse("[${carbs(30.0)}]").single()
+        assertTrue(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u2", 30.0, t + 500))))
+        // Valor diferente ou outra hora: é do AAPS mesmo.
+        assertFalse(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u3", 25.0))))
+        assertFalse(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u4", 30.0, t + 5_000))))
+        // Um registro que já veio do AAPS não conta como "do GluView".
+        val fromAaps = AapsTreatments.toEntry(noId, "eu@example.invalid", t)
+        assertFalse(AapsTreatments.isEchoOfGluView(noId, fromAaps, listOf(fromAaps)))
+    }
+
+    @Test fun entry_is_read_only_kind_and_never_dirty() {
+        val e = AapsTreatments.toEntry(AapsTreatments.parse("[${bolus(3.0)}]").single(), "eu@example.invalid", t)
+        assertEquals(EventLogEntity.SOURCE_AAPS, e.source)
+        assertEquals(DiaryType.INSULIN.key, e.type)
+        assertEquals("rapid", e.subtype)
+        assertFalse(e.dirty)
+    }
+}

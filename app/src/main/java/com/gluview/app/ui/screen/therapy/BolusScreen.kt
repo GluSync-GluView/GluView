@@ -75,6 +75,8 @@ class BolusViewModel @Inject constructor(
     val profile: StateFlow<TherapyProfile?> = preferences.therapyProfile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val enabled: StateFlow<Boolean> = preferences.doseFeatures.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val accepted: StateFlow<Boolean> = preferences.doseIntroAcceptedAt.map { it > 0L }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Plano 25, L1.6 — com o AndroidAPS ligado, a dose é com a calculadora dele. */
+    val aapsOn: StateFlow<Boolean> = preferences.aapsIntegration.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val unit: StateFlow<GlucoseUnit> = preferences.glucoseUnit.map { GlucoseUnit.fromString(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, GlucoseUnit.MG_DL)
     private val _snap = MutableStateFlow<TherapySnapshot?>(null)
@@ -106,9 +108,15 @@ fun BolusScreen(onBack: () -> Unit, onProfile: () -> Unit, vm: BolusViewModel = 
     val snap by vm.snapshot.collectAsState()
     val unit by vm.unit.collectAsState()
     val saved by vm.saved.collectAsState()
+    val aapsOn by vm.aapsOn.collectAsState()
     LaunchedEffect(Unit) { while (true) { vm.refresh(); delay(60_000) } }
 
     Page(title = stringResource(R.string.bolus_title), onBack = onBack) {
+        // Plano 25, L1.6: o GluView não sabe o que a bomba já aplicou — nenhuma sugestão de dose.
+        if (aapsOn) {
+            GluCallout(stringResource(R.string.bolus_aaps_body), tone = Tone.Warning, title = stringResource(R.string.bolus_aaps_title))
+            return@Page
+        }
         if (!enabled || !accepted) {
             IntroCard(onAccept = vm::accept)
             return@Page

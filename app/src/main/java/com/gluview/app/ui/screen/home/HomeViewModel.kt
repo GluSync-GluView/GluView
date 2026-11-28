@@ -83,8 +83,14 @@ class HomeViewModel @Inject constructor(
     // Plano 17 — diário de hoje na Home e marcadores no gráfico.
     diary: com.gluview.app.data.diary.DiaryRepository,
     healthRecords: com.gluview.app.data.local.dao.HealthRecordDao,
-    healthActivity: com.gluview.app.data.health.HealthActivityToday
+    healthActivity: com.gluview.app.data.health.HealthActivityToday,
+    // Plano 25, L1.4 — estado do AndroidAPS deste celular (só com a integração ligada).
+    aaps: com.gluview.app.data.aaps.AapsIntegration
 ) : ViewModel() {
+
+    /** Último estado do AndroidAPS (null = integração desligada ou nada chegou). Só para mostrar. */
+    val aapsStatus: StateFlow<com.gluview.app.nightscout.AapsStatus?> = aaps.status
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * Passos e calorias ativas de hoje (Health Connect, se ligado). Relê a cada 5 min só enquanto a

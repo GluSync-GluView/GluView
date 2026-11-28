@@ -69,9 +69,20 @@ class DiaryRepository @Inject constructor(
      * Grava (novo ou edição, casando pelo uuid). Preenche a glicemia do sensor no horário quando
      * não veio, e a ponta de dedo também alimenta a comparação com o sensor (Diagnóstico).
      */
-    suspend fun save(entry: EventLogEntity, now: Long = System.currentTimeMillis()): EventLogEntity {
+    suspend fun save(original: EventLogEntity, now: Long = System.currentTimeMillis()): EventLogEntity {
         val owner = owner()
-        val existing = dao.getByUuid(entry.uuid)
+        val found = dao.getByUuid(original.uuid)
+        // Plano 25, L1.7 — o AndroidAPS lê carbo e insulina rápida do GluSync pelo uuid e, para um
+        // registro que já conhece, só aceita a EXCLUSÃO (nunca muda valor nem hora: ver
+        // SyncNsCarbsTransaction do AAPS). Então mudar a dose de um registro que já foi à nuvem =
+        // apagar o antigo (o AAPS desconta) e criar um novo com outro uuid (o AAPS conta o novo).
+        val replace = found != null && !found.deleted && found.remoteId != null &&
+            DiaryTreatmentMapper.needsNewIdentifier(found, original)
+        if (replace) dao.update(found!!.copy(deleted = true, dirty = true, updatedAt = now))
+        // Salvar por cima de um apagado (tela aberta com o uuid velho) também nasce novo.
+        val fresh = replace || found?.deleted == true
+        val entry = if (fresh) original.copy(uuid = java.util.UUID.randomUUID().toString(), remoteId = null) else original
+        val existing = if (fresh) null else found
         val sgv = if (entry.sgvAtEvent > 0) entry.sgvAtEvent else sensorAt(entry.occurredAt)
         val toSave = entry.copy(
             id = existing?.id ?: 0,
