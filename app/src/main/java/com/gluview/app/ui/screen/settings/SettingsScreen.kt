@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Groups
@@ -154,6 +155,7 @@ fun SettingsScreen(
         }
     }
 
+    var demoDialog by remember { mutableStateOf(false) }
     SettingsContent(
         isAdmin = isAdmin, isFollowerOnly = isFollowerOnly, isLocalOnly = isLocalOnly,
         debugSeedEnabled = debugSeedEnabled, debugBusy = debugBusy,
@@ -164,7 +166,8 @@ fun SettingsScreen(
         showDonate = donationsEnabled,
         onDebugSeedToggle = viewModel::onDebugSeedToggle,
         onDebugBackfill = viewModel::onDebugBackfillClick,
-        onLogout = ::tryLogout,
+        // Na demonstração, "Sair da conta" = sair da demonstração (a conta fictícia não existe).
+        onLogout = { if (com.gluview.app.demo.DemoMode.isRuntime) demoDialog = true else tryLogout() },
         onBack = onBack,
         snackbarHostState = snackbarHostState,
         searchQuery = searchQuery,
@@ -175,8 +178,24 @@ fun SettingsScreen(
         onSearchHit = { hit ->
             hit.highlight?.let { SettingsSearchTarget.set(it) } ?: SettingsSearchTarget.clear()
             onNavigateRoute(hit.route)
-        }
+        },
+        inDemo = com.gluview.app.demo.DemoMode.isRuntime,
+        onDemo = { demoDialog = true }
     )
+
+    if (demoDialog) {
+        if (com.gluview.app.demo.DemoMode.isRuntime) {
+            val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+            ConfirmDialog(
+                title = stringResource(R.string.demo_exit_confirm_title),
+                message = stringResource(R.string.demo_exit_confirm_body),
+                confirmLabel = stringResource(R.string.demo_exit),
+                onConfirm = { demoDialog = false; activity?.let { com.gluview.app.demo.DemoMode.exit(it) } },
+                onDismiss = { demoDialog = false },
+                destructive = false
+            )
+        } else com.gluview.app.ui.screen.demo.EnterDemoDialog(hasRealData = true, onDismiss = { demoDialog = false })
+    }
 
     if (showLogoutDialog) {
         ConfirmDialog(
@@ -252,7 +271,10 @@ internal fun SettingsContent(
     onSearchQuery: (String) -> Unit = {},
     onSearchClose: () -> Unit = {},
     searchHits: List<SettingsSearchHit> = emptyList(),
-    onSearchHit: (SettingsSearchHit) -> Unit = {}
+    onSearchHit: (SettingsSearchHit) -> Unit = {},
+    /** Plano 24, P5: demonstração aberta (o item vira "Sair da demonstração"). */
+    inDemo: Boolean = false,
+    onDemo: () -> Unit = {}
 ) {
     // Aba principal da barra inferior: sem seta (o voltar do sistema continua).
     Page(
@@ -337,6 +359,10 @@ internal fun SettingsContent(
                     // Doação via Pix: último da lista, nunca disputa atenção com o que é cuidado.
                     if (showDonate) add { NavRow(stringResource(R.string.settings_donate_title), nav.donate, icon = Icons.Default.Favorite,
                         subtitle = stringResource(R.string.settings_donate_subtitle)) }
+                    // Plano 24, P5 — entrar/sair da demonstração com dados fictícios.
+                    add { NavRow(stringResource(if (inDemo) R.string.demo_exit else R.string.demo_enter), onDemo,
+                        icon = Icons.Default.PlayCircle,
+                        subtitle = stringResource(if (inDemo) R.string.demo_exit_subtitle else R.string.demo_enter_subtitle)) }
                 })
             }
         }

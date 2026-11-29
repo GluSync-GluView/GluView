@@ -134,6 +134,10 @@ private class GluAutoScreen(
 
     override fun onGetTemplate(): Template {
         val appName = carContext.getString(R.string.app_name)
+        // Plano 24, P5: o carro não mostra valor fictício.
+        if (com.gluview.app.demo.DemoMode.isRuntime) {
+            return MessageTemplate.Builder(com.gluview.app.demo.DemoMode.blockedMessage(carContext)).setTitle(appName).build()
+        }
 
         // Seguidor sem paciente selecionado — nem tenta ler currentReading (não existe).
         if (isFollowerOnly && !hasActivePatient) {

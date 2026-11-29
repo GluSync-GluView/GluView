@@ -71,6 +71,8 @@ class VoiceGlucoseSpeaker @Inject constructor(
 
     /** Lê a leitura mais nova do banco local e fala. Chamar fora da main thread (consulta o banco). */
     suspend fun speakLatest() {
+        // P5: o atalho de voz não fala valor fictício.
+        if (com.gluview.app.demo.DemoMode.isRuntime) { speak(com.gluview.app.demo.DemoMode.blockedMessage(context)); return }
         val th = preferences.glucoseThresholds.first()
         val text = VoiceGlucoseText.speak(repository.getLatestOnce(), preferences.glucoseUnit.first() == "MMOL_L",
             th.low, th.high, System.currentTimeMillis())

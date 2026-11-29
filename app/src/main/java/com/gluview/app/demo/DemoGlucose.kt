@@ -21,6 +21,8 @@ object DemoGlucose {
 
     /** Intervalo entre leituras sintéticas. */
     const val STEP_MS = 5 * 60_000L
+    const val MIN_MGDL = 52.0
+    const val MAX_MGDL = 300.0
 
     private data class Refeicao(val hora: Double, val pico: Double)
 
@@ -37,13 +39,20 @@ object DemoGlucose {
         v += 8 * sin(dia * 1.7)
         // Amanhecer: sobe um pouco entre 4h e 8h.
         v += 14 * gauss(hora, 6.0, 1.3)
+        // Plano 24, P5: dias diferentes entre si, para o calendário e o resumo da demonstração terem
+        // o que mostrar — 1 em cada 7 dias com refeições bem mais altas, 1 em cada 9 com tudo mais
+        // alto, e uma hipo de madrugada (por volta das 2h40) a cada 6 dias. Sempre igual para o mesmo dia.
+        val n = Math.floorMod(t.toLocalDate().toEpochDay(), 63L)
+        val fatorRefeicao = if (n % 7 == 3L) 1.7 else 1.0
+        if (n % 9 == 5L && n % 7 != 3L) v += 45.0 // nunca no mesmo dia das refeições altas (bateria no teto)
         for (r in refeicoes) {
             val dt = horasDesde(hora, r.hora)
-            if (dt in 0.0..4.0) v += r.pico * (1 + 0.15 * sin(dia + r.hora)) * curvaRefeicao(dt)
+            if (dt in 0.0..4.0) v += r.pico * fatorRefeicao * (1 + 0.15 * sin(dia + r.hora)) * curvaRefeicao(dt)
         }
+        if (n % 6 == 1L) v -= 62.0 * gauss(hora, 2.67, 0.3)
         // Ondulação curta para o traço não parecer régua.
         v += 4 * sin(2 * PI * hora / 1.7 + dia) + 2 * sin(2 * PI * hora / 0.45)
-        return v.coerceIn(72.0, 230.0).roundToInt().toDouble()
+        return v.coerceIn(MIN_MGDL, MAX_MGDL).roundToInt().toDouble()
     }
 
     /** Leituras alinhadas à grade de [STEP_MS] entre [fromMs] e [toMs] (inclusive). */

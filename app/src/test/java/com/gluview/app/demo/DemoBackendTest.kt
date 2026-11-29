@@ -32,7 +32,7 @@ class DemoBackendTest {
     @Test fun `curva e deterministica e fica numa faixa plausivel`() {
         val dia = DemoGlucose.serie(agora - TimeUnit.DAYS.toMillis(1), agora, zona).map { it.second }
         assertEquals(DemoGlucose.mgdl(agora, zona), DemoGlucose.mgdl(agora, zona), 0.0)
-        assertTrue(dia.all { it in 72.0..230.0 })
+        assertTrue(dia.all { it in DemoGlucose.MIN_MGDL..DemoGlucose.MAX_MGDL })
         assertTrue("curva sem variação", dia.max() - dia.min() > 60)
         assertEquals(288, dia.size) // 24h a cada 5 min (14:37 não cai na grade)
     }

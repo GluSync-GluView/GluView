@@ -2,6 +2,10 @@ package com.gluview.app
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.nfc.NfcAdapter
@@ -145,13 +149,26 @@ class MainActivity : AppCompatActivity() {
             }
 
             GluViewTheme(themeMode = themeMode) {
-                AppNavigation(
-                    startDestination  = startDestination,
-                    pendingDeepLink   = deepLinkRoute,
-                    configured        = isConfigured,
-                    onDeepLinkHandled = { deepLinkRoute = null },
-                    onStartService    = ::startGluSyncService
-                )
+                val navigation: @Composable () -> Unit = {
+                    AppNavigation(
+                        startDestination  = startDestination,
+                        pendingDeepLink   = deepLinkRoute,
+                        configured        = isConfigured,
+                        onDeepLinkHandled = { deepLinkRoute = null },
+                        onStartService    = ::startGluSyncService
+                    )
+                }
+                if (com.gluview.app.demo.DemoMode.isRuntime) {
+                    // Plano 24, P5: faixa fixa "DEMONSTRAÇÃO · dados fictícios" em todas as telas. Ela
+                    // já ocupa a barra de status; as telas abaixo não aplicam esse espaço de novo.
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+                        com.gluview.app.ui.screen.demo.DemoBanner()
+                        androidx.compose.foundation.layout.Box(
+                            androidx.compose.ui.Modifier.weight(1f)
+                                .consumeWindowInsets(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                        ) { navigation() }
+                    }
+                } else navigation()
             }
         }
     }

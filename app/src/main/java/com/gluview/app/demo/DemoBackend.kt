@@ -278,7 +278,7 @@ class DemoBackend(private val agora: () -> Long = System::currentTimeMillis) : I
             return if (i < 0) caminho.trim('/') else partes.drop(i).joinToString("/")
         }
 
-        /** O interceptor, só no build demo; nos outros builds, nada. */
-        fun seAtivo(): Interceptor? = if (BuildConfig.DEMO_MODE) DemoBackend() else null
+        /** O interceptor, no build demo e na demonstração ligada pelo app (P5); fora disso, nada. */
+        fun seAtivo(): Interceptor? = if (DemoMode.active) DemoBackend() else null
     }
 }

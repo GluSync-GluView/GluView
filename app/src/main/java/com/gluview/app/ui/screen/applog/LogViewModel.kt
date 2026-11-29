@@ -96,6 +96,7 @@ class LogViewModel @Inject constructor(
 
     /** Junta todos os arquivos de log de texto num único e abre o compartilhamento. */
     fun export() {
+        if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 // Textos no idioma do app (no Android < 13 o contexto da aplicação fica no do sistema).

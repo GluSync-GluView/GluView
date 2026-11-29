@@ -61,6 +61,8 @@ class HealthConnectSync @Inject constructor(
     data class Result(val wrote: Int = 0, val read: Int = 0, val skipped: Boolean = false, val error: String = "")
 
     suspend fun sync(foreground: Boolean, now: Long = System.currentTimeMillis()): Result = mutex.withLock {
+        // Plano 24, P5: nada é lido nem gravado no Health Connect na demonstração.
+        if (com.gluview.app.demo.DemoMode.active) return@withLock Result(skipped = true)
         val toggles = preferences.healthConnectToggles.first()
         if (!toggles.any || gateway.status() != HealthConnectStatus.AVAILABLE) return@withLock Result(skipped = true)
         if (preferences.isFollowerOnly.first()) return@withLock Result(skipped = true)

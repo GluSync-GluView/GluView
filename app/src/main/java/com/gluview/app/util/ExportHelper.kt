@@ -26,6 +26,9 @@ class ExportHelper @Inject constructor(
     private val preferences: AppPreferences
 ) {
 
+    /** Plano 24, P5: exportar/compartilhar é extração de dados — travado na demonstração (avisa e devolve true). */
+    fun blockedInDemo(): Boolean = com.gluview.app.demo.DemoGuard.blocked(context)
+
     private val exportDir: File get() {
         val dir = File(context.cacheDir, "exports")
         if (!dir.exists()) dir.mkdirs()

@@ -82,6 +82,8 @@ class AlertManager @Inject constructor(
 
     // Chamado do GluSyncService (polling ou SignalR) — thread-safe
     fun evaluate(reading: GlucoseReading) {
+        // Plano 24, P5: dados fictícios não disparam alerta (nem som, nem IFTTT, nem relógio).
+        if (com.gluview.app.demo.DemoMode.isRuntime) return
         scope.launch { mutex.withLock { evaluateInternal(reading) } }
     }
 

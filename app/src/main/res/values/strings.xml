@@ -2196,4 +2196,22 @@
     <string name="summary_insight_tir_down">O tempo na meta caiu %1$d pontos em relação aos %2$d dias anteriores.</string>
     <string name="summary_insight_highest_moment">%1$s foi o momento mais alto (média %2$s %3$s).</string>
     <string name="summary_insight_low_coverage">Comparação pouco confiável: o sensor ficou sem dados em parte do período.</string>
+    <!-- Plano 24, P5 — modo demonstração -->
+    <string name="demo_action_blocked">Não é possível realizar essa ação no modo demonstração</string>
+    <string name="demo_title">Demonstração</string>
+    <string name="demo_blocked_body">Na demonstração nada sai do aparelho: exportar, compartilhar, enviar a outros apps, relógios, bomba, sensores e integrações ficam desligados. Para usar de verdade, saia da demonstração.</string>
+    <string name="demo_banner">DEMONSTRAÇÃO · dados fictícios</string>
+    <string name="demo_enter">Conhecer com dados fictícios</string>
+    <string name="demo_enter_subtitle">Abre o app numa demonstração separada dos seus dados</string>
+    <string name="demo_exit">Sair da demonstração</string>
+    <string name="demo_exit_subtitle">Volta para o app com os seus dados</string>
+    <string name="demo_enter_confirm_title">Abrir a demonstração?</string>
+    <string name="demo_enter_confirm_body_new">O app reinicia com 45 dias de glicemia fictícia para você conhecer o calendário, os momentos do dia e o resumo. Nada é enviado e nada fica guardado: ao sair, tudo é apagado.</string>
+    <string name="demo_enter_confirm_body_real">O app reinicia numa demonstração com dados fictícios, separada dos seus dados. Enquanto ela estiver aberta, o GluView NÃO lê o seu sensor nem dispara alertas. Ao sair, tudo volta como estava e a demonstração é apagada.</string>
+    <string name="demo_exit_confirm_title">Sair da demonstração?</string>
+    <string name="demo_exit_confirm_body">O app reinicia com os seus dados de verdade e tudo o que foi feito na demonstração é apagado.</string>
+    <string name="demo_notification_title">Demonstração · %1$s</string>
+    <string name="demo_notification_text">Dados fictícios</string>
+    <string name="demo_login_title">Quer conhecer antes?</string>
+    <string name="demo_login_body">Veja o app funcionando com dados fictícios, sem conta e sem sensor. Nada é enviado.</string>
 </resources>

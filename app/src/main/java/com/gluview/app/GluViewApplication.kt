@@ -36,11 +36,25 @@ class GluViewApplication : Application() {
     @Inject lateinit var wearDaySync: com.gluview.app.wear.WearDaySync
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Inject lateinit var demoSeeder: com.gluview.app.demo.DemoSeeder
+
     override fun onCreate() {
+        // Plano 24, P5: o processo que só reinicia o app (DemoRestartActivity) não sobe nada.
+        if (getProcessName() != packageName) { super.onCreate(); return }
+        // Antes do Hilt: decide banco/preferências da demonstração (P5) para o processo inteiro.
+        com.gluview.app.demo.DemoMode.init(this)
         // Instalado ANTES do super.onCreate() para capturar crash no Hilt e libs nativas.
         installCrashLogger()
         installRxJavaErrorHandler()
         super.onCreate()
+        if (com.gluview.app.demo.DemoMode.isRuntime) {
+            // Primeira abertura da demonstração: conta fictícia + 45 dias de curva antes da 1ª tela
+            // (a MainActivity decide a tela inicial lendo essas preferências).
+            kotlinx.coroutines.runBlocking(Dispatchers.IO) { runCatching { demoSeeder.seedIfNeeded() } }
+            runCatching { reminderNotifier.createChannels() }
+            appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }
+            return
+        }
         // Plano OTA (E6/E7): a checagem de versão nova vive aqui, fora do ciclo do GluSyncService e
         // do logout (KEEP: reabrir o app não reinicia o relógio). E o processo novo, depois de uma
         // atualização, reconcilia o marcador gravado antes da instalação.

@@ -125,6 +125,7 @@ class MirrorManager @Inject constructor(
 
     @Synchronized
     fun start(scope: CoroutineScope) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (this.scope != null) return
         this.scope = scope
         jobs += scope.launch(Dispatchers.IO) {

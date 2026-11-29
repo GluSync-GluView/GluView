@@ -84,6 +84,7 @@ class MiBandUploader @Inject constructor(
 
     suspend fun connectAndUpload(mac: String, key: ByteArray, fw: ByteArray, logger: (String) -> Unit,
                                  profile: HuamiProfile = HuamiProfile.MI_BAND_6): Boolean {
+                                     if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         log = logger
         // Achado no simulador (tools/virtual-sensors/huami.py, 21/11/2026): as filas são do singleton e
         // sobrevivem entre envios — uma resposta atrasada de um envio que falhou seria lida como resposta

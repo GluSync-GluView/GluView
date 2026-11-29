@@ -88,6 +88,7 @@ class FloatingGlucoseWindow @Inject constructor(
 
     /** Nova leitura (já com a idade aplicada pelo serviço). [personLabel] = nome no modo seguidor. */
     fun update(reading: GlucoseReading?, personLabel: String?) = main.post {
+        if (com.gluview.app.demo.DemoMode.isRuntime) return@post // P5: a janela por cima de outros apps não mostra valor fictício.
         this.reading = reading
         this.label = personLabel?.takeIf { it.isNotBlank() }
         render()

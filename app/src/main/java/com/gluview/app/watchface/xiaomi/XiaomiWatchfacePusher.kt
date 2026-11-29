@@ -69,6 +69,7 @@ class XiaomiWatchfacePusher @Inject constructor(
     }
 
     suspend fun maybeAutoSend() {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.xiaomiBandFace.first()) return
         val now = System.currentTimeMillis()
         val minMs = prefs.miBandDayIntervalMin.first().coerceAtLeast(1) * 60_000L
@@ -79,6 +80,7 @@ class XiaomiWatchfacePusher @Inject constructor(
     }
 
     suspend fun send(log: (String) -> Unit): Boolean {
+        if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!mutex.tryLock()) { log("Envio já em andamento."); return false }
         try {
             val mac = prefs.xiaomiBandMac.first().trim()

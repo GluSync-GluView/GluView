@@ -80,6 +80,7 @@ class WearBridge @Inject constructor(
 
     /** Chamado pelo serviço a cada leitura nova. Ignora repetição da mesma medição. */
     suspend fun onNewReading(reading: GlucoseReading) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (reading.epochMs <= 0L) return
         mutex.withLock {
             if (reading.epochMs == lastSentEpochMs) return
@@ -96,6 +97,7 @@ class WearBridge @Inject constructor(
 
     /** Força o reenvio da leitura atual (botão do card; "sincronizar agora" pedido pelo relógio). */
     suspend fun resendCurrent(): Boolean {
+        if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         val reading = repository.currentReading.value ?: return false
         lastSentEpochMs = 0L
         onNewReading(reading)
@@ -129,6 +131,7 @@ class WearBridge @Inject constructor(
      * no prazo (o relógio pode instalar depois, quando o Data Layer entregar).
      */
     suspend fun sendFace(apk: java.io.File, token: String, timeoutMs: Long = 60_000): FaceAck? {
+        if (com.gluview.app.demo.DemoMode.active) return null // Plano 24, P5: nada sai do aparelho na demonstração.
         val answer = kotlinx.coroutines.CompletableDeferred<FaceAck>()
         val listener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { event ->
             if (event.path == WearPaths.WATCHFACE_ACK) FaceAck.decode(event.data)?.let { answer.complete(it) }

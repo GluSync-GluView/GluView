@@ -63,6 +63,8 @@ import com.gluview.app.ui.screen.insulinpump.InsulinPumpScreen
 import com.gluview.app.ui.screen.libre2.Libre2ActivationScreen
 import com.gluview.app.ui.screen.login.LoginScreen
 import com.gluview.app.ui.screen.miband.MiBandScreen
+import com.gluview.app.demo.DemoMode
+import com.gluview.app.ui.screen.demo.DemoBlockedScreen
 import com.gluview.app.ui.screen.onboarding.OnboardingScreen
 import com.gluview.app.ui.screen.report.ReportScreen
 import com.gluview.app.ui.screen.sensorscan.SensorScannerScreen
@@ -202,6 +204,8 @@ fun AppNavigation(
             )
         }
         composable(Screen.InsulinPump.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = null); return@composable }
             InsulinPumpScreen()
         }
         composable(Screen.SettingsGeneral.route) {
@@ -211,13 +215,19 @@ fun AppNavigation(
             com.gluview.app.ui.screen.settings.HomeSettingsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.NightscoutHub.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.nightscout.NightscoutHubScreen(onBack = { nav.popBackStack() },
                 onReports = { nav.navigate(Screen.NightscoutReports.route) })
         }
         composable(Screen.NightscoutReports.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.nightscout.NightscoutReportsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Calibration.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.therapy.CalibrationScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Bolus.route) {
@@ -246,21 +256,29 @@ fun AppNavigation(
             com.gluview.app.ui.screen.therapy.TherapyProfileScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Mirror.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.mirror.MirrorScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.SettingsFloating.route) {
             com.gluview.app.ui.screen.settings.FloatingSettingsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.ExternalIntegrations.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             // Integrações (decisão 5.5 #4): externas + chaves de API.
             ExternalIntegrationScreen(onBack = { nav.popBackStack() }, onApiKeys = { nav.navigate(Screen.ApiKeys.route) })
         }
         // Achado 2026-09-26 — histórico de candidaturas (bomba/sensor beta)
         composable(Screen.MyAccessRequests.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             MyAccessRequestsScreen(onBack = { nav.popBackStack() })
         }
         // Status do pedido de acesso ao app (ainda sem conta), reachável direto do Login
         composable(Screen.AccessRequestStatus.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             AccessRequestStatusScreen(onBack = { nav.popBackStack() })
         }
         // Aba "Sensor" da barra inferior — fonte de dados/BLE/NFC do sensor em si.
@@ -275,10 +293,14 @@ fun AppNavigation(
         }
         // Submenu de Ajustes — envio ao GluSync, polling, retenção, horas dos gráficos.
         composable(Screen.SettingsSync.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             SyncSettingsScreen(onBack = { nav.popBackStack() })
         }
         // Submenu de Ajustes — perfil, senha, chaves de acesso, candidaturas e servidor.
         composable(Screen.SettingsAccount.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             AccountSettingsScreen(
                 onBack             = { nav.popBackStack() },
                 onPasskeys         = { nav.navigate(Screen.Passkeys.route) },
@@ -291,6 +313,8 @@ fun AppNavigation(
         }
         // Doação via Pix — aviso, valor, QR e agradecimento (o acompanhamento vive no DonationTracker).
         composable(Screen.Donation.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             DonationScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.SettingsSupport.route) {
@@ -304,6 +328,8 @@ fun AppNavigation(
         }
         // Caminho principal: o usuário escaneia a caixa e o app acha o sensor sozinho.
         composable(Screen.SensorSetup.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             SensorSetupScreen(
                 onDone = {
                     // Vindo do login não existe tela anterior para voltar; vindo dos Ajustes,
@@ -329,13 +355,19 @@ fun AppNavigation(
             )
         }
         composable(Screen.SensorScanner.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             SensorScannerScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Libre2Activation.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             // Vindo do assistente logo após o login não há tela anterior: volta à Home.
             Libre2ActivationScreen(onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) })
         }
         composable(Screen.Libre3Activation.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.libre3.Libre3ActivationScreen(onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) })
         }
         // F1/T08 — Logs do app
@@ -343,14 +375,20 @@ fun AppNavigation(
             LogScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.ApiKeys.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             ApiKeysScreen(onBack = { nav.popBackStack() })
         }
         // T85 — Passkeys (beta)
         composable(Screen.Passkeys.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             PasskeysScreen(onBack = { nav.popBackStack() })
         }
         // F6 — Acompanhamento
         composable(Screen.Caregiver.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             CaregiverScreen(
                 onBack = { nav.popBackStack() },
                 onOpenPatient = { patientId, name -> nav.navigate(Screen.FollowedPatient.createRoute(patientId, name)) }
@@ -367,12 +405,18 @@ fun AppNavigation(
             FollowedPatientScreen(patientName = name, onBack = { nav.popBackStack() })
         }
         composable(Screen.MiBand.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             MiBandScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.WearableAlerts.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             com.gluview.app.ui.screen.wearables.WearableAlertsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.WatchFaces.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             WatchFaceManagerScreen(
                 onBack = { nav.popBackStack() },
                 onCreate = { nav.navigate(Screen.WatchFaceEditor.createRoute()) },
@@ -385,9 +429,13 @@ fun AppNavigation(
             route = Screen.WatchFaceEditor.route,
             arguments = listOf(navArgument("faceId") { defaultValue = "0" })
         ) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             WatchFaceEditorScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.WatchfaceStore.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             WatchfaceStoreScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.AlertSettings.route) {
@@ -399,9 +447,13 @@ fun AppNavigation(
             )
         }
         composable(Screen.AlertIfttt.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             AlertIftttScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.AlertPushover.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             AlertPushoverScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.AlertHistory.route) {
@@ -447,6 +499,8 @@ fun AppNavigation(
                 onCatalog = { nav.navigate(Screen.DiaryCatalog.route) })
         }
         composable(Screen.HealthConnect.route) {
+            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+            if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             HealthConnectScreen(onBack = { nav.popBackStack() }, onPatterns = { nav.navigate(Screen.Patterns.route) })
         }
         composable(Screen.Patterns.route) {

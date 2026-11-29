@@ -49,6 +49,7 @@ class DexcomShareUploader @Inject constructor(
     data class Config(val username: String, val password: String, val receiverSerial: String, val us: Boolean)
 
     suspend fun onNewReading(reading: GlucoseReading) = mutex.withLock {
+        if (com.gluview.app.demo.DemoMode.active) return@withLock // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!preferences.dexcomUploadEnabled.first()) return@withLock
         if (reading.epochMs <= lastSentMs || reading.sgvMgDl < 39) return@withLock
         val cfg = config() ?: run { status("Configuração incompleta (conta, senha e série do receptor)", false); return@withLock }

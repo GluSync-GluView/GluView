@@ -2188,4 +2188,22 @@
     <string name="summary_insight_tir_down">Time in range fell %1$d points compared with the previous %2$d days.</string>
     <string name="summary_insight_highest_moment">%1$s was the highest moment (avg %2$s %3$s).</string>
     <string name="summary_insight_low_coverage">Comparison not reliable: the sensor had no data for part of the period.</string>
+    <!-- Plan 24, P5 — demo mode -->
+    <string name="demo_action_blocked">This action is not available in demo mode</string>
+    <string name="demo_title">Demo</string>
+    <string name="demo_blocked_body">In the demo nothing leaves the device: exporting, sharing, sending to other apps, watches, pump, sensors and integrations are off. To use it for real, leave the demo.</string>
+    <string name="demo_banner">DEMO · sample data</string>
+    <string name="demo_enter">Try it with sample data</string>
+    <string name="demo_enter_subtitle">Opens the app in a demo kept apart from your data</string>
+    <string name="demo_exit">Leave the demo</string>
+    <string name="demo_exit_subtitle">Back to the app with your data</string>
+    <string name="demo_enter_confirm_title">Open the demo?</string>
+    <string name="demo_enter_confirm_body_new">The app restarts with 45 days of sample glucose so you can try the calendar, the moments of the day and the summary. Nothing is sent and nothing is kept: leaving erases it all.</string>
+    <string name="demo_enter_confirm_body_real">The app restarts in a demo with sample data, kept apart from your data. While it is open, GluView does NOT read your sensor or raise alerts. When you leave, everything goes back as it was and the demo is erased.</string>
+    <string name="demo_exit_confirm_title">Leave the demo?</string>
+    <string name="demo_exit_confirm_body">The app restarts with your real data and everything done in the demo is erased.</string>
+    <string name="demo_notification_title">Demo · %1$s</string>
+    <string name="demo_notification_text">Sample data</string>
+    <string name="demo_login_title">Want to try it first?</string>
+    <string name="demo_login_body">See the app working with sample data, no account and no sensor. Nothing is sent.</string>
 </resources>

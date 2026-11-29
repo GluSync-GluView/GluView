@@ -99,6 +99,7 @@ class DiaryViewModel @Inject constructor(
 
     /** PDF do diário dos últimos [days] dias até o dia aberto. */
     fun exportPdf(days: Int, includePatterns: Boolean = false) {
+        if (exportHelper.blockedInDemo()) return
         viewModelScope.launch {
             val zone = ZoneId.systemDefault()
             val last = _day.value

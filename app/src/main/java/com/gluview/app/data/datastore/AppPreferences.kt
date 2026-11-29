@@ -43,7 +43,7 @@ class AppPreferences @Inject constructor(
             .build()
         EncryptedSharedPreferences.create(
             appContext,
-            "gluview_secure_prefs",
+            com.gluview.app.demo.DemoMode.securePrefsName,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM

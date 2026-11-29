@@ -53,6 +53,7 @@ class MiBandWatchFacePusher @Inject constructor(
      * dia/noite, configurável pelo usuário (ex.: 5 min de dia, 30 min à noite).
      */
     suspend fun maybeAutoSend() {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.miBandAutoSend.first()) return
         val now = System.currentTimeMillis()
         // "Atualizar a cada nova medição" pula o intervalo dia/noite — envia toda vez que esta
@@ -72,6 +73,7 @@ class MiBandWatchFacePusher @Inject constructor(
      * faz sentido para leituras novas de verdade).
      */
     suspend fun maybeSendStaleRefresh(minutesSinceReading: Int) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.miBandAutoSend.first()) return
         val now = System.currentTimeMillis()
         if (now - lastAutoAttemptMs < currentIntervalMs()) return
@@ -104,6 +106,7 @@ class MiBandWatchFacePusher @Inject constructor(
      * envio já estiver em andamento, se faltar pareamento ou se não houver leitura.
      */
     suspend fun send(staleOverrideText: String? = null, logger: (String) -> Unit): Boolean {
+        if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!sendMutex.tryLock()) { logger("Envio já em andamento."); return false }
         try {
             val mac = prefs.miBandMac.first().trim()

@@ -100,6 +100,7 @@ class WearDiaryBridge @Inject constructor(
     }
 
     suspend fun publishDayInfo() {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         runCatching {
             val info = buildDayInfo()
             val request = PutDataMapRequest.create(WearPaths.DAY_INFO).apply {
@@ -163,6 +164,7 @@ class WearDiaryBridge @Inject constructor(
 @Singleton
 class WearDaySync @Inject constructor(@ApplicationContext private val context: Context) {
     fun request(delaySeconds: Long = 3) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         runCatching {
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "wear_day_info", ExistingWorkPolicy.REPLACE,

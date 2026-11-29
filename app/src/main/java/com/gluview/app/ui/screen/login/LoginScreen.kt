@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -75,7 +76,9 @@ internal class LoginActions(
     val onCancelForgot: () -> Unit = {},
     val onPasskey: () -> Unit = {},
     val onLocalOnly: () -> Unit = {},
-    val onCheckStatus: () -> Unit = {}
+    val onCheckStatus: () -> Unit = {},
+    // Plano 24, P5 — conhecer o app com dados fictícios, sem conta.
+    val onDemo: () -> Unit = {}
 )
 
 @Composable
@@ -86,6 +89,7 @@ fun LoginScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    var askDemo by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
 
     LaunchedEffect(uiState.success) {
         if (uiState.success) onLoginSuccess()
@@ -111,8 +115,10 @@ fun LoginScreen(
         onCancelForgot = viewModel::cancelForgotPassword,
         onPasskey = { viewModel.loginWithPasskey(context) },
         onLocalOnly = viewModel::useLocalOnly,
-        onCheckStatus = onCheckAccessRequestStatus
+        onCheckStatus = onCheckAccessRequestStatus,
+        onDemo = { askDemo = true }
     ))
+    if (askDemo) com.gluview.app.ui.screen.demo.EnterDemoDialog(hasRealData = false, onDismiss = { askDemo = false })
 }
 
 /**
@@ -181,6 +187,16 @@ internal fun LoginContent(state: LoginUiState, actions: LoginActions) {
                         OutlinedButton(onClick = actions.onLocalOnly, enabled = !state.isLoading, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.login_use_local_only), textAlign = TextAlign.Center)
                         }
+                    }
+                }
+                // Plano 24, P5: experimentar o app com dados fictícios antes de criar a conta.
+                GluCard {
+                    Text(stringResource(R.string.demo_login_title), style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.semantics { heading() })
+                    Text(stringResource(R.string.demo_login_body), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = actions.onDemo, enabled = !state.isLoading, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.demo_enter), textAlign = TextAlign.Center)
                     }
                 }
             }

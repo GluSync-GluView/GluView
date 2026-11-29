@@ -84,6 +84,7 @@ class ReportViewModel @Inject constructor(
     private fun export(kind: ExportKind, @StringRes ok: Int, @StringRes fail: Int, block: suspend (SummaryReportDto) -> Unit) {
         val report = _uiState.value.report ?: return
         if (_uiState.value.exporting != null) return
+        if (exportHelper.blockedInDemo()) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(exporting = kind)
             val msg = if (runCatching { block(report) }.isSuccess) ok else fail

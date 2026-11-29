@@ -272,7 +272,7 @@ class GlucoseRepository @Inject constructor(
         // Build demo: banco vazio na primeira abertura também puxa as últimas 24h, para o gráfico
         // já nascer cheio (no app real, sem leitura local não há buraco a preencher).
         val lastMs = dao.getLatest(owner)?.dateMs
-            ?: if (BuildConfig.DEMO_MODE) now - TimeUnit.HOURS.toMillis(24) - 60_000L else return
+            ?: if (com.gluview.app.demo.DemoMode.active) now - TimeUnit.HOURS.toMillis(24) - 60_000L else return
         val gapMs = now - lastMs
 
         // Nenhum buraco significativo — não vale a chamada de rede

@@ -50,6 +50,7 @@ class SupportReportViewModel @Inject constructor(
     }
 
     fun send(userMessage: String?) {
+        if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(sending = true, error = null)
             val logText = buildLogText()

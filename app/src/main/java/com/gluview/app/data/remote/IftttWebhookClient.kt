@@ -49,6 +49,7 @@ class IftttWebhookClient @Inject constructor(
 
     /** Dispara webhook para uma zona de alerta. Erros são silenciados — nunca bloqueia alertas locais. */
     suspend fun triggerZone(zone: GlucoseZone, reading: GlucoseReading) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.iftttEnabled.first()) return
         if (!prefs.iftttZoneEnabled(zone).first()) return
         val key = prefs.iftttApiKey.first().trim()
@@ -62,6 +63,7 @@ class IftttWebhookClient @Inject constructor(
 
     /** Dispara webhook para o alerta preditivo. */
     suspend fun triggerPredictive(reading: GlucoseReading, minutesToHypo: Int) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.iftttEnabled.first()) return
         if (!prefs.iftttPredictiveEnabled.first()) return
         val key = prefs.iftttApiKey.first().trim()

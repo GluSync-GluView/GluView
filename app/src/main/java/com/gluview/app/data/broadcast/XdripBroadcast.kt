@@ -99,6 +99,7 @@ class XdripBroadcaster @Inject constructor(
     }.getOrDefault(emptyList())
 
     suspend fun onNewReading(reading: GlucoseReading, sensorStartMs: Long, sourceName: String) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!preferences.localBroadcastEnabled.first()) return
         val targets = preferences.localBroadcastPackages.first()
         if (targets.isEmpty() || !XdripBroadcastFormat.shouldSend(reading, lastSentMs)) return

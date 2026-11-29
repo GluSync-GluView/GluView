@@ -888,7 +888,7 @@ class GluSyncService : LifecycleService() {
         hubConnection?.stop()
         hubConnection = null
         // Build demo: não há servidor de tempo real (o DemoBackend só responde HTTP); o polling basta.
-        if (BuildConfig.DEMO_MODE) return
+        if (com.gluview.app.demo.DemoMode.active) return
 
         lifecycleScope.launch(Dispatchers.IO) {
             val baseUrl = preferences.baseUrl.first().trimEnd('/')

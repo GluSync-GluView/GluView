@@ -312,8 +312,10 @@ class NotificationHelper @Inject constructor(
 
         val builder = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
             .setSmallIcon(R.drawable.ic_glucose)
-            .setContentTitle(sgvArrowText ?: context.getString(R.string.app_name))
-            .setContentText(detailText ?: text)
+            // Plano 24, P5: valor fictício nunca aparece sem o rótulo de demonstração fora do app.
+            .setContentTitle(if (com.gluview.app.demo.DemoMode.isRuntime) context.getString(R.string.demo_notification_title, sgvArrowText ?: context.getString(R.string.app_name))
+                else sgvArrowText ?: context.getString(R.string.app_name))
+            .setContentText(if (com.gluview.app.demo.DemoMode.isRuntime) context.getString(R.string.demo_notification_text) else detailText ?: text)
             .setOngoing(true)
             .setContentIntent(pending)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -377,6 +379,8 @@ class NotificationHelper @Inject constructor(
      */
     fun buildLiveUpdateNotification(live: LiveUpdateText, quickAddLabel: String?): Notification? {
         if (android.os.Build.VERSION.SDK_INT < 36) return null
+        // P5: na demonstração fica a notificação comum, com o rótulo (o chip da barra de status não leva texto extra).
+        if (com.gluview.app.demo.DemoMode.isRuntime) return null
         return runCatching {
             val pending = PendingIntent.getActivity(
                 context, 0,

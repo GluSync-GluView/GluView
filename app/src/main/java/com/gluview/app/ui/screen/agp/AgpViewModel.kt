@@ -94,6 +94,7 @@ class AgpViewModel @Inject constructor(
     fun exportPdf() {
         val report = _ui.value.report ?: return
         if (_ui.value.exporting) return
+        if (exportHelper.blockedInDemo()) return
         viewModelScope.launch {
             _ui.value = _ui.value.copy(exporting = true)
             val ok = runCatching { exportHelper.exportAgpPdf(report) }.isSuccess

@@ -57,15 +57,18 @@ class HealthConnectGateway @Inject constructor(@ApplicationContext private val c
     suspend fun granted(): Set<String> = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
 
     suspend fun insert(records: List<Record>) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         records.chunked(500).forEach { client.insertRecords(it) }
     }
 
     suspend fun deleteByClientIds(type: KClass<out Record>, clientIds: List<String>) {
+        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (clientIds.isNotEmpty()) client.deleteRecords(type, emptyList(), clientIds)
     }
 
     /** Lê tudo de [type] em [from, to), página por página. */
     suspend fun <T : Record> readAll(type: KClass<T>, from: Instant, to: Instant): List<T> {
+        if (com.gluview.app.demo.DemoMode.active) return emptyList() // P5: a demonstração não lê dados reais.
         val out = mutableListOf<T>()
         var token: String? = null
         do {
@@ -81,6 +84,7 @@ class HealthConnectGateway @Inject constructor(@ApplicationContext private val c
      * e tira duplicados. Só pede as métricas com permissão (sem ela o agregado inteiro falharia).
      */
     suspend fun activityBetween(from: Instant, to: Instant): TodayActivity {
+        if (com.gluview.app.demo.DemoMode.active) return TodayActivity() // P5: a demonstração não lê dados reais do Health Connect.
         val ok = granted()
         val metrics = buildSet<AggregateMetric<*>> {
             if (HealthPermission.getReadPermission(StepsRecord::class) in ok) add(StepsRecord.COUNT_TOTAL)

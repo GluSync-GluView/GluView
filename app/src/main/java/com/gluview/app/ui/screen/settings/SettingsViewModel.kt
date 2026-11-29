@@ -330,6 +330,7 @@ class SettingsViewModel @Inject constructor(
         context.withAppLanguage(preferences.appLanguage.first()).getString(id)
 
     fun exportBackup() {
+        if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch {
             runCatching {
                 val json = org.json.JSONObject(preferences.toJsonString())
@@ -356,6 +357,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun importBackup(uri: Uri) {
+        if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch {
             runCatching {
                 val json = context.contentResolver.openInputStream(uri)

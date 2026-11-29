@@ -41,6 +41,7 @@ class WidgetUpdater @Inject constructor(
 
     /** Última leitura conhecida (memória do serviço ou banco), com a idade recalculada. */
     suspend fun refreshFromLatest() {
+        if (com.gluview.app.demo.DemoMode.isRuntime) return // P5: o widget da tela inicial nunca mostra valor fictício.
         // O botão "Registrar no diário" não tem dado: só precisa ser desenhado.
         runCatching { GluViewQuickAddWidgetReceiver.refreshAll(context) }
         val latest = repository.currentReading.value ?: repository.getLatestOnce()
@@ -55,6 +56,7 @@ class WidgetUpdater @Inject constructor(
     }
 
     suspend fun update(reading: GlucoseReading, unit: GlucoseUnit, dark: Boolean) = mutex.withLock {
+        if (com.gluview.app.demo.DemoMode.isRuntime) return@withLock // P5: idem.
         val manager = GlanceAppWidgetManager(context)
         // Horário exibido no widget deve refletir o instante da MEDIÇÃO, não o do push —
         // assim um sensor sem sinal mostra o horário real mesmo que o serviço re-publique.

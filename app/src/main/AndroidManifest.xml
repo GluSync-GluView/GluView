@@ -341,6 +341,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Plano 24, P5: reinicia o app ao entrar/sair da demonstração (processo separado, sem tela). -->
+        <activity
+            android:name=".demo.DemoRestartActivity"
+            android:exported="false"
+            android:process=":demo_restart"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
     </application>
 
 </manifest>
