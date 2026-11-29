@@ -93,7 +93,7 @@ fun ExternalIntegrationScreen(
         onApiKeys = onApiKeys,
         onBack = onBack,
         snackbarHostState = snackbar,
-        extra = { AapsSetting(); LocalBroadcastSetting(); DexcomUploadSection() }
+        extra = { AapsSetting(); AapsPairingSection(); LocalBroadcastSetting(); DexcomUploadSection() }
     )
 
     connectingProvider?.let { provider ->

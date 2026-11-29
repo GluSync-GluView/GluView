@@ -39,7 +39,10 @@ class DiaryRepository @Inject constructor(
     private val healthScheduler: com.gluview.app.data.health.HealthConnectScheduler,
     private val healthSync: com.gluview.app.data.health.HealthConnectSync,
     // Plano 17, Fase 4 — o relógio mostra os totais do dia.
-    private val wearDaySync: com.gluview.app.wear.WearDaySync
+    private val wearDaySync: com.gluview.app.wear.WearDaySync,
+    // Plano 25, L1.10e — oferece enviar carbo/insulina ao AndroidAPS (cliente pareado). Provider:
+    // só é criado quando usado, e nunca impede o diário de salvar.
+    private val aapsSend: javax.inject.Provider<com.gluview.app.data.aaps.clientcontrol.AapsSendCoordinator>
 ) {
     private suspend fun owner(): String = preferences.userEmail.first()
 
@@ -100,12 +103,16 @@ class DiaryRepository @Inject constructor(
         syncScheduler.requestSync()
         wearDaySync.request()
         if (toSave.type == DiaryType.MEAL.key || toSave.type == DiaryType.FINGERSTICK.key) healthScheduler.requestSync()
-        return dao.getByUuid(toSave.uuid) ?: toSave
+        val saved = dao.getByUuid(toSave.uuid) ?: toSave
+        val changedDose = found != null && !found.deleted && DiaryTreatmentMapper.needsNewIdentifier(found, original)
+        runCatching { aapsSend.get().onSaved(saved, isNew = found == null, replacedUuid = if (changedDose) found!!.uuid else null) }
+        return saved
     }
 
     /** Apaga. O que já foi à nuvem vira "apagado pendente" até a nuvem saber; o resto sai na hora. */
     suspend fun delete(entry: EventLogEntity, now: Long = System.currentTimeMillis()) {
         val current = dao.getByUuid(entry.uuid) ?: return
+        runCatching { aapsSend.get().onDeleted(current) }
         healthSync.onDiaryEntryDeleted(current)
         wearDaySync.request()
         if (current.remoteId == null) dao.hardDelete(current.id)
