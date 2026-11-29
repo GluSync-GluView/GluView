@@ -57,6 +57,30 @@ object AapsLiveStatus {
         )
     }
 
+    /** `info.nightscout.client.NEW_DEVICESTATUS` (plugin "xDrip+" do AAPS), campo `devicestatus`. */
+    const val ACTION_DEVICE_STATUS = "info.nightscout.client.NEW_DEVICESTATUS"
+    const val EXTRA_DEVICE_STATUS = "devicestatus"
+
+    /**
+     * Junta as previsões mais novas: o estado dos "Apps companheiros externos" só traz a sugestão
+     * do loop depois que alguma basal temporária foi aplicada (`TizenPlugin`, `lastTBREnact != 0`),
+     * mas o devicestatus do plugin "xDrip+" traz `predBGs` sempre. Fica com tudo de [primary] e
+     * pega as previsões de [secondary] quando forem mais novas (ou as únicas).
+     */
+    fun withNewestPredictions(primary: AapsStatus, secondary: AapsStatus?): AapsStatus {
+        if (secondary == null || secondary.predictions.isEmpty()) return primary
+        val pAt = primary.predictionsAtMs ?: 0L
+        val sAt = secondary.predictionsAtMs ?: 0L
+        if (primary.predictions.isNotEmpty() && sAt <= pAt) return primary
+        return primary.copy(
+            predictions = secondary.predictions,
+            predictionsAtMs = secondary.predictionsAtMs,
+            eventualBg = primary.eventualBg ?: secondary.eventualBg,
+            reason = primary.reason ?: secondary.reason,
+            loopAtMs = listOfNotNull(primary.loopAtMs, secondary.loopAtMs).maxOrNull()
+        )
+    }
+
     /** Para guardar o último estado (sobrevive ao app fechar). */
     fun toJson(s: AapsStatus): String = JSONObject().apply {
         put("atMs", s.atMs); putOpt("reservoirU", s.reservoirU); putOpt("pumpBatteryPct", s.pumpBatteryPct)

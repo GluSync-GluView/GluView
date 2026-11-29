@@ -67,8 +67,22 @@ class AapsIntegration @Inject constructor(
     suspend fun onStatus(extras: Map<String, Any?>, now: Long = System.currentTimeMillis()) {
         if (!preferences.aapsIntegration.first()) return
         val s = AapsLiveStatus.parse(extras, now) ?: return
-        preferences.saveAapsLastStatusJson(AapsLiveStatus.toJson(s))
+        // Sem sugestão neste estado (loop aberto, nada aplicado): mantém as previsões do devicestatus.
+        preferences.saveAapsLastStatusJson(AapsLiveStatus.toJson(AapsLiveStatus.withNewestPredictions(s, stored())))
     }
+
+    /** Devicestatus do plugin "xDrip+": dele vêm as previsões mesmo em loop aberto. */
+    suspend fun onDeviceStatus(raw: String?) {
+        if (!preferences.aapsIntegration.first() || raw.isNullOrBlank()) return
+        val ds = runCatching { com.gluview.app.nightscout.AapsDeviceStatus.parse(org.json.JSONObject(raw)) }.getOrNull() ?: return
+        val current = stored()
+        val merged = if (current == null) ds.copy(device = "AndroidAPS", fromPhone = true)
+                     else AapsLiveStatus.withNewestPredictions(current, ds)
+        preferences.saveAapsLastStatusJson(AapsLiveStatus.toJson(merged))
+    }
+
+    private suspend fun stored(): AapsStatus? =
+        preferences.aapsLastStatusJson.first().takeIf { it.isNotBlank() }?.let(AapsLiveStatus::fromJson)
 
     /** Bolus e carbo do AAPS entram no diário só para leitura, sem duplicar nem ecoar o que é do GluView. */
     suspend fun onTreatments(raw: String?, now: Long = System.currentTimeMillis()) {
@@ -121,6 +135,7 @@ class AapsReceiver : BroadcastReceiver() {
             try {
                 when (action) {
                     AapsLiveStatus.ACTION -> integration.onStatus(extras.toMap())
+                    AapsLiveStatus.ACTION_DEVICE_STATUS -> integration.onDeviceStatus(extras.getString(AapsLiveStatus.EXTRA_DEVICE_STATUS))
                     AapsTreatments.ACTION_NEW_FOOD, AapsTreatments.ACTION_NEW_TREATMENT ->
                         integration.onTreatments(extras.getString(AapsTreatments.EXTRA_TREATMENTS))
                 }
