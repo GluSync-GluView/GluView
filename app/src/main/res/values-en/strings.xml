@@ -1637,9 +1637,9 @@
     <string name="aaps_feed_behind">AAPS is using the %1$s reading, older than the last one sent. Check the BG source in AAPS.</string>
     <string name="aaps_steps_title">In AndroidAPS</string>
     <string name="aaps_step_source">1. Under BG source, choose \"xDrip+\".</string>
-    <string name="aaps_step_status">2. Under Synchronization, turn on \"External Companion Apps\": GluView then shows IOB, COB, basal and the pump.</string>
-    <string name="aaps_step_treatments">3. Under Synchronization, turn on \"xDrip+\": AAPS boluses and carbs appear in the GluView diary (view only).</string>
-    <string name="aaps_step_diary">4. Optional, with internet: for carbs and rapid insulin from the GluView diary to reach AAPS, the diary must be syncing to GluSync, and in AAPS the NSClient must point to GluSync with \"receive carbs\" and \"receive insulin\" turned on.</string>
+    <string name="aaps_step_status">2. Under Config builder › Synchronization, turn on \"External Companion Apps\": GluView then shows IOB, COB, basal, predictions and the pump.</string>
+    <string name="aaps_step_treatments">3. Also under Synchronization, turn on \"xDrip+\": AAPS boluses and carbs appear in the GluView diary (view only).</string>
+    <string name="aaps_step_diary">4. Carbs and insulin logged in GluView do not reach AAPS yet: AAPS 4 ships with \"hardened mode\", which only accepts changes from clients paired with it. Log them in AAPS for now.</string>
     <string name="aaps_warn_once">Log each meal and each dose in one place only (GluView or AAPS). What comes from AAPS is never sent back to it.</string>
     <string name="aaps_home_iob">IOB %1$s U</string>
     <string name="aaps_home_cob">COB %1$s g</string>

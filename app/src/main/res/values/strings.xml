@@ -1644,9 +1644,9 @@
     <string name="aaps_feed_behind">O AAPS está usando a leitura das %1$s, mais antiga que a última enviada. Confira a fonte de glicemia no AAPS.</string>
     <string name="aaps_steps_title">No AndroidAPS</string>
     <string name="aaps_step_source">1. Em Fonte de glicemia (BG source), escolha \"xDrip+\".</string>
-    <string name="aaps_step_status">2. Em Sincronização, ligue \"Aplicativos complementares externos\" (External Companion Apps): o GluView passa a mostrar IOB, COB, basal e a bomba.</string>
-    <string name="aaps_step_treatments">3. Em Sincronização, ligue \"xDrip+\": os bolus e carboidratos do AAPS aparecem no diário do GluView (só para ver).</string>
-    <string name="aaps_step_diary">4. Opcional, com internet: para o carboidrato e a insulina rápida do diário do GluView irem ao AAPS, o diário precisa estar indo para o GluSync, e no AAPS o NSClient tem de apontar para o GluSync com \"receber carboidratos\" e \"receber insulina\" ligados.</string>
+    <string name="aaps_step_status">2. Em Configuração › Sincronização, ligue \"Apps companheiros externos\": o GluView passa a mostrar IOB, COB, basal, previsões e a bomba.</string>
+    <string name="aaps_step_treatments">3. Também em Sincronização, ligue \"xDrip+\": os bolus e carboidratos do AAPS aparecem no diário do GluView (só para ver).</string>
+    <string name="aaps_step_diary">4. Carboidrato e insulina registrados no GluView ainda não vão para o AAPS: o AAPS 4 vem com o \"modo reforçado\", que só aceita mudanças de clientes pareados com ele. Registre-os no AAPS por enquanto.</string>
     <string name="aaps_warn_once">Registre cada refeição e cada dose em um lugar só (no GluView ou no AAPS). O que vem do AAPS não volta para ele.</string>
     <string name="aaps_home_iob">IOB %1$s U</string>
     <string name="aaps_home_cob">COB %1$s g</string>
