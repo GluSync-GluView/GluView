@@ -2119,7 +2119,10 @@
     <string name="home_profile_prompt_body">Faixa-alvo e horários deixam o calendário e o resumo mais certos.</string>
     <string name="home_profile_prompt_dismiss">Agora não</string>
     <string name="home_last7_label">7 dias</string>
-    <string name="home_last7_values">média %1$s · %2$s na meta · %3$d hipos</string>
+    <plurals name="home_last7_values">
+        <item quantity="one">média %1$s · %2$s na meta · %3$d hipo</item>
+        <item quantity="other">média %1$s · %2$s na meta · %3$d hipos</item>
+    </plurals>
 
     <string name="moments_title">Momentos do dia</string>
     <string name="moments_desc">Lidos da curva do sensor, no horário da refeição do diário ou no horário habitual do perfil.</string>

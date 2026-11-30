@@ -248,9 +248,9 @@ fun HomeInsightsRows(onOpenProfile: () -> Unit, onOpenSummary: () -> Unit, vm: P
         Icon(Icons.Outlined.Insights, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Text(stringResource(R.string.home_last7_label), style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val hypos = s.hypoEvents!!.current.roundToInt()
         Text(
-            stringResource(R.string.home_last7_values, with(unit) { s.mean!!.current.toDisplay() }, pct0(tir.current),
-                s.hypoEvents!!.current.roundToInt()),
+            pluralStringResource(R.plurals.home_last7_values, hypos, with(unit) { s.mean!!.current.toDisplay() }, pct0(tir.current), hypos),
             style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1
         )
         tir.delta?.takeIf { abs(it) >= 0.5 }?.let {

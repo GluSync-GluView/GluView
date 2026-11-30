@@ -2111,7 +2111,10 @@
     <string name="home_profile_prompt_body">Target range and usual times make the calendar and summary more accurate.</string>
     <string name="home_profile_prompt_dismiss">Not now</string>
     <string name="home_last7_label">7 days</string>
-    <string name="home_last7_values">avg %1$s · %2$s in range · %3$d lows</string>
+    <plurals name="home_last7_values">
+        <item quantity="one">avg %1$s · %2$s in range · %3$d low</item>
+        <item quantity="other">avg %1$s · %2$s in range · %3$d lows</item>
+    </plurals>
 
     <string name="moments_title">Moments of the day</string>
     <string name="moments_desc">Read from the sensor curve, at the diary meal time or at the usual time from your profile.</string>
