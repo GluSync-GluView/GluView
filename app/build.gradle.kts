@@ -74,6 +74,11 @@ android {
         // contra os sensores virtuais no emulador (tools/virtual-sensors, plano 14_). Release e demo: false.
         buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "false")
 
+        // Plano 25, L1.10 — GluView como cliente pareado do AndroidAPS (modo reforçado). Grava dose
+        // no AAPS, então só vai para os usuários depois de testado contra um AAPS de verdade: até
+        // lá, ligado SÓ no build de depuração. Release e demo: false.
+        buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "false")
+
         // Módulo nativo da ponte Abbott (fake JavaVM/JNIEnv p/ inicializar o WhiteCryption SKB).
         // arm64-v8a: todas as bibliotecas (sensores Sibionics e Libre 2). armeabi-v7a: só uma
         // biblioteca de marcação (ver CMakeLists.txt) — o bastante para o APK instalar em aparelho
@@ -124,6 +129,7 @@ android {
             isDebuggable    = false
             isJniDebuggable = false
             buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "true")
+            buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "true")
         }
         release {
             isMinifyEnabled   = true
@@ -148,6 +154,7 @@ android {
             matchingFallbacks  += listOf("debug")
             buildConfigField("boolean", "DEMO_MODE", "true")
             buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "false")
+            buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "false")
             // Endereço que não existe: o SignalR e qualquer chamada que escape do DemoBackend falham
             // na hora, sem levar o token falso a um servidor de verdade.
             buildConfigField("String", "GLUSYNC_BASE_URL", "\"https://demo.gluview.invalid\"")

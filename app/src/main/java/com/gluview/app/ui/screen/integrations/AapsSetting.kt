@@ -86,7 +86,8 @@ internal fun AapsSettingContent(
     status: AapsStatus?,
     feed: AapsFeed,
     now: Long,
-    onEnabled: (Boolean) -> Unit
+    onEnabled: (Boolean) -> Unit,
+    pairingAvailable: Boolean = com.gluview.app.data.aaps.clientcontrol.AapsClientControl.available
 ) {
     GluSection(stringResource(R.string.aaps_section), description = stringResource(R.string.aaps_desc)) {
         if (!installed) GluCallout(stringResource(R.string.aaps_not_installed), tone = Tone.Info)
@@ -119,7 +120,9 @@ internal fun AapsSettingContent(
                     Text(stringResource(R.string.aaps_step_source), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.aaps_step_status), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.aaps_step_treatments), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.aaps_step_diary), style = MaterialTheme.typography.bodyMedium)
+                    // Sem o cliente pareado neste build, o diário não chega ao AAPS (modo reforçado).
+                    Text(stringResource(if (pairingAvailable) R.string.aaps_step_diary else R.string.aaps_step_diary_later),
+                        style = MaterialTheme.typography.bodyMedium)
                 }
             }
             GluCallout(stringResource(R.string.aaps_warn_once), tone = Tone.Warning)

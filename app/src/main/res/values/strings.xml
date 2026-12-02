@@ -1647,6 +1647,7 @@
     <string name="aaps_step_status">2. Em Configuração › Sincronização, ligue \"Apps companheiros externos\": o GluView passa a mostrar IOB, COB, basal, previsões e a bomba.</string>
     <string name="aaps_step_treatments">3. Também em Sincronização, ligue \"xDrip+\": os bolus e carboidratos do AAPS aparecem no diário do GluView (só para ver).</string>
     <string name="aaps_step_diary">4. Carboidrato e insulina de caneta do diário: com o modo reforçado do AAPS (o padrão), eles só chegam ao AAPS se o GluView estiver pareado como cliente (seção abaixo). Sem pareamento, registre-os no AAPS.</string>
+    <string name="aaps_step_diary_later">4. Carboidrato e insulina de caneta registrados no diário do GluView ainda não vão para o AAPS. Registre-os no AAPS.</string>
     <string name="aaps_warn_once">Registre cada refeição e cada dose em um lugar só (no GluView ou no AAPS). O que vem do AAPS não volta para ele.</string>
     <string name="aaps_home_iob">IOB %1$s U</string>
     <string name="aaps_home_cob">COB %1$s g</string>
@@ -1685,6 +1686,8 @@
     <string name="aaps_send_confirm_button">Confirmar</string>
     <string name="aaps_send_done">Registrado no AndroidAPS.</string>
     <string name="aaps_send_failed_title">Não chegou ao AndroidAPS</string>
+    <string name="aaps_send_unknown_title">Confira no AndroidAPS</string>
+    <string name="aaps_send_commit_unknown">Você confirmou, mas o AndroidAPS não respondeu a tempo. Ele pode ter registrado: confira no AAPS antes de registrar de novo, para não contar duas vezes.</string>
     <string name="aaps_send_no_answer">O AndroidAPS não respondeu a tempo. Nada foi registrado nele: registre no AAPS.</string>
     <string name="aaps_send_refused">O AndroidAPS recusou (%1$s). Nada foi registrado nele: registre no AAPS.</string>
     <string name="aaps_edit_warn_title">Mude também no AndroidAPS</string>

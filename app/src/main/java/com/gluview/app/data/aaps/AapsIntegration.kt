@@ -128,6 +128,8 @@ class AapsReceiver : BroadcastReceiver() {
     @Inject lateinit var integration: AapsIntegration
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Plano 24, P5: na demonstração nada de fora entra no banco (fictício).
+        if (com.gluview.app.demo.DemoMode.active) return
         val extras = intent.extras ?: return
         val action = intent.action ?: return
         val pending = goAsync()

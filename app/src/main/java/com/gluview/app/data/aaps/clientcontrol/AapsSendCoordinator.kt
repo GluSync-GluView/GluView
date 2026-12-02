@@ -34,7 +34,8 @@ class AapsSendCoordinator @Inject constructor(
         data class Ask(val entry: EventLogEntity) : State
         data class Working(val entry: EventLogEntity) : State
         data class Confirm(val entry: EventLogEntity, val bolusId: Long, val lines: List<String>) : State
-        data class Finished(val result: AapsClientService.SendResult) : State
+        /** [afterCommit]: a falta de resposta veio DEPOIS da confirmação — o AAPS pode ter gravado. */
+        data class Finished(val result: AapsClientService.SendResult, val afterCommit: Boolean = false) : State
         data object ChangedAfterSent : State
     }
 
@@ -73,14 +74,15 @@ class AapsSendCoordinator @Inject constructor(
         scope.launch {
             val r = service.commit(c.bolusId)
             if (r is AapsClientService.SendResult.Done) service.markSent(c.entry.uuid)
-            _state.value = State.Finished(r)
+            _state.value = State.Finished(r, afterCommit = true)
         }
     }
 
     /** Fechar sem confirmar: o que o AAPS preparou vence sozinho, nada é gravado lá. */
     fun dismiss() { _state.value = State.Idle }
 
-    private suspend fun enabled(): Boolean = preferences.aapsIntegration.first() && service.pairing() != null
+    private suspend fun enabled(): Boolean =
+        AapsClientControl.available && preferences.aapsIntegration.first() && service.pairing() != null
 
     companion object {
         /** (insulina, carbo) do registro, ou null quando não é dose para o AAPS. */

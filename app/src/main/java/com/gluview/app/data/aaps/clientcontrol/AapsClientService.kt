@@ -139,6 +139,8 @@ class AapsClientService @Inject constructor(
 
     /** Pareia pelo PIN de 8 dígitos que o AAPS mostra em "Clientes autorizados". */
     suspend fun pair(pin: String, now: Long = System.currentTimeMillis()): PairResult = mutex.withLock {
+        // Plano 24, P5: a "nuvem" da demonstração é falsa e nada sai do aparelho.
+        if (!AapsClientControl.available) return PairResult.NoConnection
         val docs = listDocs(AapsClientProtocol.OFFER_PREFIX) ?: return PairResult.NoConnection
         // PBKDF2 com 200 000 iterações por oferta: fora da thread principal.
         val matches = withContext(Dispatchers.Default) {

@@ -26,6 +26,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
+import com.gluview.app.data.aaps.clientcontrol.AapsClientControl
 import com.gluview.app.data.aaps.clientcontrol.AapsClientService
 import com.gluview.app.data.aaps.clientcontrol.AapsSendCoordinator
 import com.gluview.app.data.datastore.AppPreferences
@@ -91,7 +92,7 @@ internal fun AapsPairingSection(vm: AapsPairingViewModel = hiltViewModel()) {
     val pairing by vm.pairing.collectAsState()
     val busy by vm.busy.collectAsState()
     val result by vm.result.collectAsState()
-    if (!integration) return
+    if (!integration || !AapsClientControl.available) return
     var pin by remember { mutableStateOf("") }
     GluSection(stringResource(R.string.aaps_pair_title), description = stringResource(R.string.aaps_pair_desc)) {
         GluCard {
@@ -182,12 +183,18 @@ fun AapsSendHost(vm: AapsSendHostViewModel = hiltViewModel()) {
         )
         is AapsSendCoordinator.State.Finished -> AlertDialog(
             onDismissRequest = vm::dismiss,
-            title = { Text(stringResource(if (s.result is AapsClientService.SendResult.Done) R.string.aaps_send_done else R.string.aaps_send_failed_title)) },
+            title = { Text(stringResource(when {
+                s.result is AapsClientService.SendResult.Done -> R.string.aaps_send_done
+                s.afterCommit && s.result !is AapsClientService.SendResult.Refused -> R.string.aaps_send_unknown_title
+                else -> R.string.aaps_send_failed_title
+            })) },
             text = {
                 when (val r = s.result) {
                     AapsClientService.SendResult.Done -> Unit
                     is AapsClientService.SendResult.Refused -> Text(stringResource(R.string.aaps_send_refused, r.reason ?: "?"))
-                    else -> Text(stringResource(R.string.aaps_send_no_answer))
+                    // Sem resposta DEPOIS de confirmar: o AAPS pode ter gravado. Registrar de novo
+                    // duplicaria a dose — manda conferir no AAPS antes.
+                    else -> Text(stringResource(if (s.afterCommit) R.string.aaps_send_commit_unknown else R.string.aaps_send_no_answer))
                 }
             },
             confirmButton = { TextButton(onClick = vm::dismiss) { Text(stringResource(R.string.common_close)) } }
