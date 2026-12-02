@@ -90,7 +90,9 @@ class AapsCaptureTest {
         }
         shoot("ajuste-ok") { _ ->
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                AapsSettingContent(enabled = true, installed = true, status = status, feed = AapsFeed.OK, now = now, onEnabled = {})
+                // Como no release (L1.10 desligada): o passo 4 diz que o diário ainda não vai ao AAPS.
+                AapsSettingContent(enabled = true, installed = true, status = status, feed = AapsFeed.OK, now = now, onEnabled = {},
+                    pairingAvailable = false)
             }
         }
         shoot("ajuste-atrasado-sem-aaps") { _ ->
