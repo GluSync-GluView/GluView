@@ -272,9 +272,13 @@ private fun LegendRow(color: Color, text: String) {
 // ── Folha do dia ──────────────────────────────────────────────────────────────────────────────
 
 @Composable
-internal fun DaySheet(date: LocalDate, detail: DayDetail?, unit: GlucoseUnit, timeFormat: TimeFormat, onOpenChart: () -> Unit) {
+internal fun DaySheet(
+    date: LocalDate, detail: DayDetail?, unit: GlucoseUnit, timeFormat: TimeFormat, onOpenChart: () -> Unit,
+    // Exposto para o harness mostrar a folha rolada até os momentos (telas do marketing).
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState()
+) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md)
+        Modifier.fillMaxWidth().verticalScroll(scrollState).padding(horizontal = Spacing.md)
             .navigationBarsPadding().padding(bottom = Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
