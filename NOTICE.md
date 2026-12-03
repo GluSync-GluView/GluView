@@ -8,7 +8,7 @@ critério) qualquer versão posterior. Ele é distribuído na esperança de ser 
 NENHUMA GARANTIA**, nem mesmo a garantia implícita de COMERCIALIZAÇÃO ou ADEQUAÇÃO A UM
 PROPÓSITO ESPECÍFICO. Veja o arquivo [`LICENSE`](LICENSE).
 
-## Código derivado de outros projetos (GPLv3)
+## Código derivado de outros projetos (GPLv3 ou compatível)
 
 | Projeto | O que veio dele | Onde está no GluView |
 |---|---|---|
@@ -16,6 +16,7 @@ PROPÓSITO ESPECÍFICO. Veja o arquivo [`LICENSE`](LICENSE).
 | [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation e colaboradores | Protocolo e handshake do Dexcom G6; fluxo do Dexcom G7 (autenticação, registro 0x4E, histórico 0x59, estados do sensor) portado de `g5model/Ob1G5StateMachine`, `EGlucoseRxMessage2`, `BackFillTxMessage2`, `BackFillStream`, `CalibrationState` (commit `7c14016d5f1c05e4b1687e955c644431a496e9a2`) | `app/src/main/java/com/gluview/app/data/dexcom/` |
 | [libkeks do xDrip+](https://github.com/NightscoutFoundation/xDrip/tree/master/libkeks) — JamOrHam | Autenticação EC-JPAKE do Dexcom G7 (cópia sem alterações de lógica; tirados só o `Umbilical` e o `@Keep`), mesmo commit acima; interface `IPluginDA` do módulo `ipluginda` | `keks/` |
 | [WatchDrip](https://github.com/bigdigital/watchdrip) — bigdigital | Gerador e codificador de visor da Mi Band 5/6 | `app/src/main/java/com/gluview/app/watchface/miband/`, `compiler-cli/` |
+| [iglu](https://github.com/irinagain/iglu) — Irina Gaynanova e colaboradores (GPL-2 ou posterior) | MAGE por médias móveis (`mage_ma_single.R`, Fernandes et al. 2022) e interpolação na grade de 5 min (`CGMS2DayByDay`), portados para Kotlin; fórmulas de LBGI/HBGI/ADRR; dados de exemplo `example_data_5_subject` e saídas de referência `mage_ground_truth.csv`, usados só nos testes | `therapy-core/src/main/kotlin/com/gluview/therapy/Variability.kt`, `therapy-core/src/test/resources/iglu/` |
 
 Projetos usados como referência de protocolo, sem cópia de código: Gadgetbridge (Mi Band),
 DiaBLE (identificação de sensores Libre).

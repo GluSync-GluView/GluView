@@ -95,6 +95,19 @@ class StatsRepository @Inject constructor(
         return out
     }
 
+    /**
+     * Plano 27, C5 — leituras brutas de uma semana para a sobreposição. Os dados da própria pessoa
+     * vêm do aparelho (como o calendário e o resumo do plano 24); no modo seguidor, do GluSync.
+     */
+    suspend fun getWeekPoints(fromMs: Long, toMs: Long, patientId: String? = null): List<com.gluview.app.domain.insights.GlucosePoint> =
+        if (patientId != null) {
+            api.followedPatientRange(patientId, from = fromMs, to = toMs)
+                .filter { it.sgv > 0 }
+                .map { com.gluview.app.domain.insights.GlucosePoint(it.date, it.sgv.toDouble()) }
+        } else {
+            localSamples(fromMs, toMs).map { com.gluview.app.domain.insights.GlucosePoint(it.dateMs, it.sgv) }
+        }
+
     // S20 — curva média por slot de 3h (8 slots: 00, 03, 06, 09, 12, 15, 18, 21)
     suspend fun getDailyPattern(days: Int, patientId: String? = null): List<DailyPatternPoint> {
         val rows = if (useLocal(patientId)) {

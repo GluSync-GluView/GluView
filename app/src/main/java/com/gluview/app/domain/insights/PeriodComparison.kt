@@ -38,7 +38,13 @@ data class PeriodSummary(
     val cv: MetricDelta?,
     val hypoEvents: MetricDelta?,
     val hyperEvents: MetricDelta?,
-    val insights: List<Insight>
+    val insights: List<Insight>,
+    /** Plano 27, Bloco C: extras do período atual; null = dados insuficientes (cobertura < 70%). */
+    val extras: VariabilityExtras? = null,
+    val lbgi: MetricDelta? = null,
+    val hbgi: MetricDelta? = null,
+    /** Oscilação: MAGE, média dos dois sentidos. */
+    val mage: MetricDelta? = null
 ) {
     val lowCoverage: Boolean get() = Insight.LowCoverage in insights
 }
@@ -52,6 +58,10 @@ object PeriodComparison {
     /** Variações menores que isto são "sem mudança" (ruído). */
     private const val PCT_EPS = 0.5
     private const val MEAN_EPS = 2.0
+    /** Ruído dos extras do Bloco C: diferenças menores são "sem mudança". */
+    private const val LBGI_EPS = 0.2
+    private const val HBGI_EPS = 0.5
+    private const val MAGE_EPS = 5.0
     private const val TIR_INSIGHT_MIN = 5.0
     const val MAX_INSIGHTS = 3
 
@@ -111,6 +121,9 @@ object PeriodComparison {
                 ?.let { add(Insight.HighestMoment(it.key, it.value)) }
         }.take(MAX_INSIGHTS)
 
+        val cx = VariabilityExtras.compute(points, cur.first, cur.last + 1, c.coveragePct, zone)
+        val px = p?.let { VariabilityExtras.compute(points, prev.first, prev.last + 1, it.coveragePct, zone) }
+
         return PeriodSummary(
             period = period,
             current = c,
@@ -125,7 +138,11 @@ object PeriodComparison {
             cv = lowerIsBetter(c.cvPct, p?.cvPct, 1.0),
             hypoEvents = lowerIsBetter(c.hypoEvents.size.toDouble(), p?.hypoEvents?.size?.toDouble(), 0.0),
             hyperEvents = lowerIsBetter(c.hyperEvents.size.toDouble(), p?.hyperEvents?.size?.toDouble(), 0.0),
-            insights = insights
+            insights = insights,
+            extras = cx,
+            lbgi = cx?.let { lowerIsBetter(it.lbgi, px?.lbgi, LBGI_EPS) },
+            hbgi = cx?.let { lowerIsBetter(it.hbgi, px?.hbgi, HBGI_EPS) },
+            mage = cx?.mage?.avg?.let { lowerIsBetter(it, px?.mage?.avg, MAGE_EPS) }
         )
     }
 }

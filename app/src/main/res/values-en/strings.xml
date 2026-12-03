@@ -981,6 +981,21 @@
     <!-- Visual redesign, Phase 4 — Daily pattern -->
     <string name="pattern_bubble_mean">Average</string>
     <string name="pattern_slot_range">%1$s–%2$s</string>
+    <!-- Plan 27, C5 — weekly overlay -->
+    <string name="pattern_mode_average">3 h average</string>
+    <string name="pattern_mode_week">Week</string>
+    <string name="week_range">%1$s – %2$s</string>
+    <string name="week_prev">Previous week</string>
+    <string name="week_next">Next week</string>
+    <string name="week_only_events">Only days with lows/highs</string>
+    <string name="week_tap_hint">Tap a curve or a day in the list to highlight it.</string>
+    <string name="week_selected">%1$s · average %2$s %3$s</string>
+    <string name="week_badge_hypo">low</string>
+    <string name="week_badge_hyper">high</string>
+    <string name="week_no_data_day">no data</string>
+    <string name="week_empty">No readings this week.</string>
+    <string name="week_filtered_empty">No days match the chosen filters.</string>
+    <string name="week_chart_desc">24-hour curves of the week of %1$s, one over the other, with the target range behind. %2$d days on the chart.</string>
     <string name="history_load_error_body">Check your internet connection and try again.</string>
     <string name="tir_empty_title">No TIR data yet</string>
     <string name="tir_empty_body">Days with synced readings show up here.</string>
@@ -1961,6 +1976,7 @@
     <string name="ns_tab_success">Goals</string>
     <string name="ns_no_data">No readings in this period.</string>
     <string name="ns_success_goal">Goals: 70% or more in range and less than 4% below range.</string>
+    <string name="ns_extras_note">LBGI, HBGI and MAGE (mg/dL) only show for days and weeks with the sensor active at least 70% of the time.</string>
     <string name="ns_share_csv">Share CSV</string>
     <string name="ns_col_day">Day</string>
     <string name="ns_col_mean">Mean</string>
@@ -2250,6 +2266,26 @@
     <string name="summary_insight_tir_down">Time in range fell %1$d points compared with the previous %2$d days.</string>
     <string name="summary_insight_highest_moment">%1$s was the highest moment (avg %2$s %3$s).</string>
     <string name="summary_insight_low_coverage">Comparison not reliable: the sensor had no data for part of the period.</string>
+    <!-- Plan 27, Block C — variability extras in the summary -->
+    <string name="summary_extras_title">Variability extras</string>
+    <string name="summary_extras_info">What is this?</string>
+    <string name="summary_extras_insufficient">Not enough data: these extras show up when the sensor has data for at least %1$d%% of the period.</string>
+    <string name="summary_lbgi">Low risk (LBGI)</string>
+    <string name="summary_hbgi">High risk (HBGI)</string>
+    <string name="summary_mage">Swings (MAGE)</string>
+    <string name="summary_mage_detail">rises %1$s · falls %2$s</string>
+    <string name="summary_mage_none">no large swings in the period</string>
+    <string name="risk_band_minimal">minimal risk</string>
+    <string name="risk_band_low">low risk</string>
+    <string name="risk_band_moderate">moderate risk</string>
+    <string name="risk_band_high">high risk</string>
+    <string name="summary_extras_sheet_title">What are these numbers?</string>
+    <string name="summary_extras_sheet_lbgi">Sums up in one number how often and how far glucose went down. Readings near 70 count little; very low readings count a lot. Up to 1.1 the risk is minimal; 1.1 to 2.5, low; 2.5 to 5, moderate; above 5, high.</string>
+    <string name="summary_extras_sheet_hbgi">The same for highs: the higher and more frequent, the bigger the number. Below 4.5 the risk is low; 4.5 to 9, moderate; above 9, high.</string>
+    <string name="summary_extras_sheet_mage">Average height of the large rises and falls, the ones bigger than the usual up and down of the period (1 standard deviation). Small swings do not count. Below the number you see rises and falls separately.</string>
+    <string name="summary_extras_sheet_compare">Use it to compare yourself with yourself. MAGE depends on how it is calculated, so only compare your own periods calculated here. The variability measure of the international consensus is still CV (target: up to 36%).</string>
+    <string name="summary_extras_sheet_rules">These numbers only show up when the sensor has data for at least %1$d%% of the period. They are not treatment advice: talk to your care team.</string>
+    <string name="summary_extras_sheet_credit">LBGI and HBGI: Kovatchev et al. MAGE: moving averages method (Fernandes et al., 2022), calculated as in the open iglu package.</string>
     <!-- Plan 24, P5 — demo mode -->
     <string name="demo_action_blocked">This action is not available in demo mode</string>
     <string name="demo_title">Demo</string>

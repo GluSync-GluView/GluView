@@ -1,5 +1,6 @@
 package com.gluview.app.ui.screen.dailypattern
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import com.gluview.app.ui.components.chart.ChartAppearance
 import com.gluview.app.ui.components.chart.GlucoseChart
 import com.gluview.app.ui.components.chart.GlucoseChartPanel
 import com.gluview.app.ui.components.chart.rememberChartAppearance
+import com.gluview.app.ui.components.kit.ChoiceChips
 import com.gluview.app.ui.components.kit.LoadState
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.GraphReading
@@ -38,13 +40,26 @@ fun DailyPatternScreen(
     val points    by vm.points.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
     val error     by vm.error.collectAsState()
+    val mode      by vm.mode.collectAsState()
+    val week      by vm.week.collectAsState()
     DailyPatternContent(
         period = period, points = points, isLoading = isLoading, error = error,
         appearance       = rememberChartAppearance(),
         onPeriodSelected = vm::onPeriodSelected,
-        onRetry          = vm::retry
+        onRetry          = vm::retry,
+        mode = mode, onModeSelected = vm::onModeSelected,
+        week = week,
+        weekActions = WeekActions(vm::shiftWeek, vm::toggleDay, vm::setOnlyEvents, vm::selectDay)
     )
 }
+
+/** Ações da sobreposição semanal (plano 27, C5). */
+internal class WeekActions(
+    val shift: (Long) -> Unit = {},
+    val toggleDay: (java.time.DayOfWeek) -> Unit = {},
+    val onlyEvents: (Boolean) -> Unit = {},
+    val select: (LocalDate?) -> Unit = {},
+)
 
 /** Dia de referência do Padrão: só dá posição às faixas (data fixa, sem horário de verão). */
 private val REFERENCE_DAY: LocalDate = LocalDate.of(2026, 1, 15)
@@ -72,7 +87,44 @@ internal fun DailyPatternContent(
     error: String?,
     appearance: ChartAppearance,
     onPeriodSelected: (PatternPeriod) -> Unit,
-    onRetry: (() -> Unit)? = null
+    onRetry: (() -> Unit)? = null,
+    mode: PatternMode = PatternMode.AVERAGE,
+    onModeSelected: (PatternMode) -> Unit = {},
+    week: WeekUiState = WeekUiState(),
+    weekActions: WeekActions = WeekActions(),
+) {
+    Column(Modifier.fillMaxSize()) {
+        ChoiceChips(
+            PatternMode.entries, mode, onModeSelected,
+            label = { stringResource(if (it == PatternMode.AVERAGE) R.string.pattern_mode_average else R.string.pattern_mode_week) },
+            modifier = Modifier.padding(horizontal = Spacing.md).padding(top = Spacing.xxs)
+        )
+        if (mode == PatternMode.WEEK) {
+            WeekOverlayContent(
+                state = week,
+                onShiftWeek = weekActions.shift,
+                onToggleDay = weekActions.toggleDay,
+                onOnlyEvents = weekActions.onlyEvents,
+                onSelectDay = weekActions.select,
+                onRetry = { onRetry?.invoke() },
+                modifier = Modifier.weight(1f).padding(horizontal = Spacing.md).padding(top = Spacing.xxs, bottom = Spacing.xs)
+            )
+        } else {
+            AveragePattern(period, points, isLoading, error, appearance, onPeriodSelected, onRetry, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun AveragePattern(
+    period: PatternPeriod,
+    points: List<DailyPatternPoint>,
+    isLoading: Boolean,
+    error: String?,
+    appearance: ChartAppearance,
+    onPeriodSelected: (PatternPeriod) -> Unit,
+    onRetry: (() -> Unit)?,
+    modifier: Modifier,
 ) {
     val startMs = remember { referenceStartMs() }
     val readings = remember(points, startMs) { patternReadings(points, startMs) }
@@ -88,7 +140,7 @@ internal fun DailyPatternContent(
 
     GlucoseChartPanel(
         title = null,
-        modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.md).padding(top = Spacing.xxs, bottom = Spacing.xs),
+        modifier = modifier.fillMaxSize().padding(horizontal = Spacing.md).padding(top = Spacing.xxs, bottom = Spacing.xs),
         periods = PatternPeriod.entries.map { it.days },
         selectedPeriod = period.days,
         onSelectPeriod = { d -> PatternPeriod.entries.firstOrNull { it.days == d }?.let(onPeriodSelected) },

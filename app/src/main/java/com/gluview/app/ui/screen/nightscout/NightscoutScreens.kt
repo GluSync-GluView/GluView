@@ -201,20 +201,23 @@ fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltVi
         if (p.isEmpty()) { GluCallout(stringResource(R.string.ns_no_data), tone = Tone.Info); return@Page }
         val daily = remember(p, limits) { Reports.daily(p, limits, zone) }
         val (header, rows) = when (tab) {
-            RTab.DAILY -> listOf(c(R.string.ns_col_day), "N", c(R.string.ns_col_mean), c(R.string.ns_col_sd), "CV%", c(R.string.ns_col_below), c(R.string.ns_col_range), c(R.string.ns_col_above), "GMI") to
+            RTab.DAILY -> listOf(c(R.string.ns_col_day), "N", c(R.string.ns_col_mean), c(R.string.ns_col_sd), "CV%", c(R.string.ns_col_below), c(R.string.ns_col_range), c(R.string.ns_col_above), "GMI", "LBGI", "HBGI", "MAGE") to
                 daily.map { r: DailyRow -> listOf(r.day.format(df), r.stats.n, r.stats.mean, r.stats.sd, r.stats.cv,
-                    r.stats.pUrgentLow + r.stats.pLow, r.stats.pInRange, r.stats.pHigh + r.stats.pUrgentHigh, r.stats.gmi) }
+                    r.stats.pUrgentLow + r.stats.pLow, r.stats.pInRange, r.stats.pHigh + r.stats.pUrgentHigh, r.stats.gmi,
+                    r.extras?.lbgi, r.extras?.hbgi, r.extras?.mage) }
             RTab.DISTRIBUTION -> listOf("mg/dL", "N", "%") to
                 Reports.distribution(p).filter { it.count > 0 }.map { b: DistBucket -> listOf("${b.fromMgDl}-${b.toMgDl}", b.count, b.percent) }
             RTab.HOURLY -> listOf(c(R.string.ns_col_hour), "N", c(R.string.ns_col_mean), "P10", "P25", c(R.string.ns_col_median), "P75", "P90") to
                 Reports.hourly(p, zone).map { h: HourlyRow -> listOf(String.format("%02d", h.hour), h.n, h.mean, h.p10, h.p25, h.median, h.p75, h.p90) }
-            RTab.WEEKLY -> listOf(c(R.string.ns_col_week), "N", c(R.string.ns_col_mean), "CV%", c(R.string.ns_col_range), "GMI") to
-                Reports.weekly(p, limits, zone).map { w: WeekRow -> listOf(w.weekStart.format(df), w.stats.n, w.stats.mean, w.stats.cv, w.stats.pInRange, w.stats.gmi) }
+            RTab.WEEKLY -> listOf(c(R.string.ns_col_week), "N", c(R.string.ns_col_mean), "CV%", c(R.string.ns_col_range), "GMI", "LBGI", "HBGI", "MAGE") to
+                Reports.weekly(p, limits, zone).map { w: WeekRow -> listOf(w.weekStart.format(df), w.stats.n, w.stats.mean, w.stats.cv, w.stats.pInRange, w.stats.gmi,
+                    w.extras?.lbgi, w.extras?.hbgi, w.extras?.mage) }
             RTab.SUCCESS -> listOf(c(R.string.ns_col_day), c(R.string.ns_col_range), c(R.string.ns_col_below), c(R.string.ns_col_goal_range), c(R.string.ns_col_goal_low)) to
                 Reports.success(daily).map { s: SuccessRow -> listOf(s.day.format(df), s.pInRange, s.pBelow,
                     if (s.inRangeOk) "✓" else "✗", if (s.lowOk) "✓" else "✗") }
         }
         if (tab == RTab.SUCCESS) Text(stringResource(R.string.ns_success_goal), style = MaterialTheme.typography.bodySmall)
+        if (tab == RTab.DAILY || tab == RTab.WEEKLY) Text(stringResource(R.string.ns_extras_note), style = MaterialTheme.typography.bodySmall)
         Table(header, rows)
         OutlinedButton(onClick = {
             val csv = Reports.csv(header, rows)
@@ -226,14 +229,14 @@ fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltVi
 }
 
 @Composable
-private fun Table(header: List<String>, rows: List<List<Any>>) {
+private fun Table(header: List<String>, rows: List<List<Any?>>) {
     GluCard {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             @Composable fun row(cells: List<String>, bold: Boolean) = Row {
                 cells.forEach { c -> Text(c, modifier = Modifier.width(64.dp), style = if (bold) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall) }
             }
             row(header, true)
-            rows.forEach { r -> row(r.map { if (it is Double) fmt(it, 1) else it.toString() }, false) }
+            rows.forEach { r -> row(r.map { if (it is Double) fmt(it, 1) else it?.toString() ?: "—" }, false) }
         }
     }
 }

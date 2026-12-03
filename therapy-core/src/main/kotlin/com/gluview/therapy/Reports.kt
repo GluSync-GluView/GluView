@@ -21,10 +21,16 @@ data class RStats(
     val pUrgentHigh: Double, val gmi: Double
 )
 
-data class DailyRow(val day: LocalDate, val stats: RStats)
+/**
+ * Plano 27, Bloco C: risco de hipo (LBGI), risco de hiper (HBGI) e oscilação (MAGE, média dos dois
+ * sentidos) de um dia ou semana. Só existe com sensor ativo em >= 70% do intervalo.
+ */
+data class RExtras(val lbgi: Double, val hbgi: Double, val mage: Double?)
+
+data class DailyRow(val day: LocalDate, val stats: RStats, val extras: RExtras? = null)
 data class HourlyRow(val hour: Int, val n: Int, val mean: Double, val p10: Double, val p25: Double, val median: Double, val p75: Double, val p90: Double)
 data class DistBucket(val fromMgDl: Int, val toMgDl: Int, val count: Int, val percent: Double)
-data class WeekRow(val weekStart: LocalDate, val stats: RStats)
+data class WeekRow(val weekStart: LocalDate, val stats: RStats, val extras: RExtras? = null)
 data class SuccessRow(val day: LocalDate, val inRangeOk: Boolean, val lowOk: Boolean, val pInRange: Double, val pBelow: Double)
 
 /**
@@ -54,7 +60,26 @@ object Reports {
 
     fun daily(points: List<RPoint>, l: RLimits, zone: ZoneId): List<DailyRow> =
         points.groupBy { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate() }
-            .mapNotNull { (d, p) -> stats(p, l)?.let { DailyRow(d, it) } }.sortedBy { it.day }
+            .mapNotNull { (d, p) ->
+                stats(p, l)?.let { DailyRow(d, it, extras(p, startOf(d, zone), startOf(d.plusDays(1), zone), zone)) }
+            }.sortedBy { it.day }
+
+    private fun startOf(d: LocalDate, zone: ZoneId) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /** Mínimo de sensor ativo (blocos de 5 min com leitura) para os extras do Bloco C. */
+    const val EXTRAS_MIN_COVERAGE_PCT = 70.0
+
+    /** [RExtras] de [fromMs, toMs); null com cobertura abaixo de [EXTRAS_MIN_COVERAGE_PCT]. */
+    fun extras(points: List<RPoint>, fromMs: Long, toMs: Long, zone: ZoneId): RExtras? {
+        val slot = 5 * 60_000L
+        val inside = points.filter { it.atMs in fromMs until toMs }
+        val total = ((toMs - fromMs + slot - 1) / slot).coerceAtLeast(1)
+        val active = inside.map { (it.atMs - fromMs) / slot }.distinct().size
+        if (100.0 * active / total < EXTRAS_MIN_COVERAGE_PCT) return null
+        val lbgi = Variability.lbgi(inside) ?: return null
+        val hbgi = Variability.hbgi(inside) ?: return null
+        return RExtras(lbgi, hbgi, Variability.mage(inside, zone).avg)
+    }
 
     fun hourly(points: List<RPoint>, zone: ZoneId): List<HourlyRow> =
         (0..23).map { h ->
@@ -79,7 +104,9 @@ object Reports {
     /** Semanas começando na segunda-feira. */
     fun weekly(points: List<RPoint>, l: RLimits, zone: ZoneId): List<WeekRow> =
         points.groupBy { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
-            .mapNotNull { (w, p) -> stats(p, l)?.let { WeekRow(w, it) } }.sortedBy { it.weekStart }
+            .mapNotNull { (w, p) ->
+                stats(p, l)?.let { WeekRow(w, it, extras(p, startOf(w, zone), startOf(w.plusDays(7), zone), zone)) }
+            }.sortedBy { it.weekStart }
 
     fun success(daily: List<DailyRow>): List<SuccessRow> = daily.map {
         val below = it.stats.pUrgentLow + it.stats.pLow
@@ -95,8 +122,9 @@ object Reports {
     }
 
     /** Linhas CSV de uma tabela (separador ';', decimal com ponto). */
-    fun csv(header: List<String>, rows: List<List<Any>>): String =
-        (listOf(header) + rows.map { r -> r.map { if (it is Double) String.format(java.util.Locale.US, "%.1f", it) else it.toString() } })
+    /** Célula null (ex.: extra sem cobertura) sai vazia. */
+    fun csv(header: List<String>, rows: List<List<Any?>>): String =
+        (listOf(header) + rows.map { r -> r.map { if (it is Double) String.format(java.util.Locale.US, "%.1f", it) else it?.toString() ?: "" } })
             .joinToString("\n") { it.joinToString(";") }
 }
 

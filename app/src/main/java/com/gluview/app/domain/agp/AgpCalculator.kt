@@ -1,5 +1,7 @@
 package com.gluview.app.domain.agp
 
+import com.gluview.app.domain.insights.GlucosePoint
+import com.gluview.app.domain.insights.VariabilityExtras
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.ceil
@@ -86,7 +88,9 @@ object AgpCalculator {
             cvPercent = cv,
             timeInRanges = timeInRanges(values, ranges),
             ranges = ranges,
-            hourly = hourly
+            hourly = hourly,
+            extras = VariabilityExtras.compute(
+                inPeriod.map { GlucosePoint(it.timestampMs, it.mgDl) }, fromMs, toMs, activePercent, zone)
         )
     }
 
@@ -183,7 +187,9 @@ data class AgpReport(
     val cvPercent: Double?,
     val timeInRanges: TimeInRanges,
     val ranges: AgpRanges,
-    val hourly: List<HourlyPercentiles>
+    val hourly: List<HourlyPercentiles>,
+    /** Plano 27, Bloco C: LBGI/HBGI/MAGE; null com sensor ativo < 70% ou período < 7 dias. */
+    val extras: VariabilityExtras? = null
 ) {
     /** Período curto (< 14 dias): o AGP aparece, com o aviso de dados insuficientes. */
     val periodTooShort: Boolean get() = periodDays < AgpCalculator.MIN_DAYS_RECOMMENDED - 0.01

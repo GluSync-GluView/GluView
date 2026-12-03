@@ -64,6 +64,13 @@ internal object AgpPdf {
         report.meanMgDl?.let { metric(ctx.getString(R.string.agp_mean), "${g(it)} ${unit.label}") }
         report.gmiPercent?.let { metric(ctx.getString(R.string.agp_gmi), pct(it)) }
         report.cvPercent?.let { metric(ctx.getString(R.string.agp_cv), pct(it)) }
+        // Plano 27, Bloco C: extras de variabilidade (só com cobertura >= 70%).
+        report.extras?.let { x ->
+            fun d1(v: Double) = String.format(locale, "%.1f", v)
+            metric(ctx.getString(R.string.summary_lbgi), d1(x.lbgi))
+            metric(ctx.getString(R.string.summary_hbgi), d1(x.hbgi))
+            x.mage.avg?.let { metric(ctx.getString(R.string.summary_mage), "${g(it)} ${unit.label}") }
+        }
 
         c.drawText(ctx.getString(R.string.agp_tir_title), colR, yr, head); yr += 18f
         val r = report.ranges

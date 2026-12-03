@@ -988,6 +988,21 @@
     <!-- Redesign visual, Fase 4 — Padrão diário -->
     <string name="pattern_bubble_mean">Média</string>
     <string name="pattern_slot_range">%1$s–%2$s</string>
+    <!-- Plano 27, C5 — sobreposição semanal -->
+    <string name="pattern_mode_average">Média de 3 h</string>
+    <string name="pattern_mode_week">Semana</string>
+    <string name="week_range">%1$s – %2$s</string>
+    <string name="week_prev">Semana anterior</string>
+    <string name="week_next">Próxima semana</string>
+    <string name="week_only_events">Só dias com hipo/hiper</string>
+    <string name="week_tap_hint">Toque numa curva ou num dia da lista para destacar.</string>
+    <string name="week_selected">%1$s · média %2$s %3$s</string>
+    <string name="week_badge_hypo">hipo</string>
+    <string name="week_badge_hyper">hiper</string>
+    <string name="week_no_data_day">sem dados</string>
+    <string name="week_empty">Sem leituras nesta semana.</string>
+    <string name="week_filtered_empty">Nenhum dia com os filtros escolhidos.</string>
+    <string name="week_chart_desc">Curvas de 24 horas da semana de %1$s, uma sobre a outra, com a faixa-alvo ao fundo. %2$d dias no gráfico.</string>
     <string name="history_load_error_body">Confira a conexão com a internet e tente de novo.</string>
     <string name="tir_empty_title">Ainda sem dados de TIR</string>
     <string name="tir_empty_body">Os dias com leituras sincronizadas aparecem aqui.</string>
@@ -1968,6 +1983,7 @@
     <string name="ns_tab_success">Metas</string>
     <string name="ns_no_data">Sem leituras neste período.</string>
     <string name="ns_success_goal">Metas: 70% ou mais no alvo e menos de 4% abaixo do alvo.</string>
+    <string name="ns_extras_note">LBGI, HBGI e MAGE (mg/dL) só aparecem nos dias e semanas com sensor ativo em pelo menos 70% do tempo.</string>
     <string name="ns_share_csv">Compartilhar CSV</string>
     <string name="ns_col_day">Dia</string>
     <string name="ns_col_mean">Média</string>
@@ -2258,6 +2274,26 @@
     <string name="summary_insight_tir_down">O tempo na meta caiu %1$d pontos em relação aos %2$d dias anteriores.</string>
     <string name="summary_insight_highest_moment">%1$s foi o momento mais alto (média %2$s %3$s).</string>
     <string name="summary_insight_low_coverage">Comparação pouco confiável: o sensor ficou sem dados em parte do período.</string>
+    <!-- Plano 27, Bloco C — extras de variabilidade no resumo -->
+    <string name="summary_extras_title">Extras de variabilidade</string>
+    <string name="summary_extras_info">O que é isso?</string>
+    <string name="summary_extras_insufficient">Dados insuficientes: estes extras aparecem com o sensor com dados em pelo menos %1$d%% do período.</string>
+    <string name="summary_lbgi">Risco de hipo (LBGI)</string>
+    <string name="summary_hbgi">Risco de hiper (HBGI)</string>
+    <string name="summary_mage">Oscilação (MAGE)</string>
+    <string name="summary_mage_detail">subidas %1$s · descidas %2$s</string>
+    <string name="summary_mage_none">sem oscilação grande no período</string>
+    <string name="risk_band_minimal">risco mínimo</string>
+    <string name="risk_band_low">risco baixo</string>
+    <string name="risk_band_moderate">risco moderado</string>
+    <string name="risk_band_high">risco alto</string>
+    <string name="summary_extras_sheet_title">O que são estes números?</string>
+    <string name="summary_extras_sheet_lbgi">Resume num número só quantas vezes e o quanto a glicemia desceu. Leituras perto de 70 pesam pouco; leituras bem baixas pesam muito. Até 1,1 o risco é mínimo; de 1,1 a 2,5, baixo; de 2,5 a 5, moderado; acima de 5, alto.</string>
+    <string name="summary_extras_sheet_hbgi">O mesmo para as altas: quanto mais alta e mais frequente, maior o número. Abaixo de 4,5 o risco é baixo; de 4,5 a 9, moderado; acima de 9, alto.</string>
+    <string name="summary_extras_sheet_mage">Altura média das subidas e descidas grandes, as que passam do tamanho normal do sobe e desce do período (1 desvio-padrão). Oscilação pequena não conta. Embaixo do número aparecem as subidas e as descidas separadas.</string>
+    <string name="summary_extras_sheet_compare">Use para comparar você com você. O MAGE muda conforme o método de cálculo, então compare só períodos seus calculados aqui. A medida de variabilidade do consenso internacional continua sendo o CV (meta: até 36%).</string>
+    <string name="summary_extras_sheet_rules">Estes números só aparecem com o sensor com dados em pelo menos %1$d%% do período. Não são conselho de tratamento: converse com sua equipe de saúde.</string>
+    <string name="summary_extras_sheet_credit">LBGI e HBGI: Kovatchev e colaboradores. MAGE: método de médias móveis (Fernandes e colaboradores, 2022), calculado como no pacote aberto iglu.</string>
     <!-- Plano 24, P5 — modo demonstração -->
     <string name="demo_action_blocked">Não é possível realizar essa ação no modo demonstração</string>
     <string name="demo_title">Demonstração</string>

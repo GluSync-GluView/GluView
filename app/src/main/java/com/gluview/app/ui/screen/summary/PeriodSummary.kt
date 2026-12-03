@@ -10,19 +10,28 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,8 +50,10 @@ import com.gluview.app.data.repository.GlycemicInsightsRepository
 import com.gluview.app.domain.insights.Insight
 import com.gluview.app.domain.insights.MetricDelta
 import com.gluview.app.domain.insights.PeriodSummary
+import com.gluview.app.domain.insights.RiskBand
 import com.gluview.app.domain.insights.SummaryPeriod
 import com.gluview.app.domain.insights.Verdict
+import com.gluview.app.ui.components.kit.AppModalBottomSheet
 import com.gluview.app.ui.components.kit.ChoiceChips
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
@@ -158,6 +169,7 @@ internal fun PeriodSummaryContent(state: SummaryUiState, onSelect: (SummaryPerio
                         s.hypoEvents.delta?.let { signedInt(it) })
                     MetricRow(stringResource(R.string.summary_hypers), s.hyperEvents, s.hyperEvents!!.current.roundToInt().toString(),
                         s.hyperEvents.delta?.let { signedInt(it) })
+                    VariabilityExtrasRows(s, unit)
                     Text(stringResource(R.string.summary_coverage, s.current.coveragePct.roundToInt()),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (s.previous == null) Text(stringResource(R.string.summary_no_previous), style = MaterialTheme.typography.bodySmall,
@@ -166,6 +178,79 @@ internal fun PeriodSummaryContent(state: SummaryUiState, onSelect: (SummaryPerio
                 }
             }
         }
+    }
+}
+
+/**
+ * Plano 27, Bloco C — risco de hipo/hiper (LBGI/HBGI) e oscilação (MAGE), com a comparação e a cor
+ * do resumo. Sem cobertura de 70% mostra "dados insuficientes" em vez de número.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun VariabilityExtrasRows(s: PeriodSummary, unit: GlucoseUnit) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val glu: (Double) -> String = { with(unit) { it.toDisplay() } }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    // FlowRow: com fonte grande o botão desce para a linha de baixo em vez de espremer o título.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(R.string.summary_extras_title), style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterVertically))
+        TextButton(onClick = { showInfo = true }) { Text(stringResource(R.string.summary_extras_info)) }
+    }
+    val x = s.extras
+    if (x == null) {
+        Text(stringResource(R.string.summary_extras_insufficient, RangeStatsMinCoverage),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        MetricRow(stringResource(R.string.summary_lbgi), s.lbgi, dec1(x.lbgi), s.lbgi?.delta?.let { signedDec(it, 1) },
+            sub = stringResource(bandLabel(x.lbgiBand)))
+        MetricRow(stringResource(R.string.summary_hbgi), s.hbgi, dec1(x.hbgi), s.hbgi?.delta?.let { signedDec(it, 1) },
+            sub = stringResource(bandLabel(x.hbgiBand)))
+        val m = x.mage
+        MetricRow(
+            stringResource(R.string.summary_mage), s.mage,
+            m.avg?.let { glu(it) + " " + unit.label } ?: "—",
+            s.mage?.delta?.let { signed(it, unit) },
+            sub = if (m.avg == null) stringResource(R.string.summary_mage_none)
+            else stringResource(R.string.summary_mage_detail, m.plus?.let(glu) ?: "—", m.minus?.let(glu) ?: "—")
+        )
+    }
+    if (showInfo) AppModalBottomSheet(onDismissRequest = { showInfo = false }) { VariabilityInfoSheet() }
+}
+
+private val RangeStatsMinCoverage = com.gluview.app.domain.insights.RangeStats.MIN_COVERAGE_PCT.roundToInt()
+
+private fun bandLabel(b: RiskBand): Int = when (b) {
+    RiskBand.MINIMAL -> R.string.risk_band_minimal
+    RiskBand.LOW -> R.string.risk_band_low
+    RiskBand.MODERATE -> R.string.risk_band_moderate
+    RiskBand.HIGH -> R.string.risk_band_high
+}
+
+/** Folha "O que é isso?": linguagem simples, sem conselho de tratamento. */
+@Composable
+internal fun VariabilityInfoSheet() {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+    ) {
+        Text(stringResource(R.string.summary_extras_sheet_title), style = MaterialTheme.typography.titleLarge)
+        InfoBlock(R.string.summary_lbgi, R.string.summary_extras_sheet_lbgi)
+        InfoBlock(R.string.summary_hbgi, R.string.summary_extras_sheet_hbgi)
+        InfoBlock(R.string.summary_mage, R.string.summary_extras_sheet_mage)
+        GluCallout(stringResource(R.string.summary_extras_sheet_compare), tone = Tone.Info)
+        Text(stringResource(R.string.summary_extras_sheet_rules, RangeStatsMinCoverage), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.summary_extras_sheet_credit), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun InfoBlock(title: Int, body: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -271,5 +356,8 @@ private fun withSign(v: Double, shown: String): String {
 }
 private fun signedPts(v: Double, decimals: Int): String =
     withSign(v, String.format(Locale.getDefault(), "%.${decimals}f", abs(v))) + " pp"
+private fun dec1(v: Double) = String.format(Locale.getDefault(), "%.1f", v)
+private fun signedDec(v: Double, decimals: Int): String =
+    withSign(v, String.format(Locale.getDefault(), "%.${decimals}f", abs(v)))
 private fun signedInt(v: Double): String = withSign(v, abs(v).roundToInt().toString())
 private fun signed(v: Double, unit: GlucoseUnit): String = withSign(v, with(unit) { abs(v).toDisplay() })
