@@ -41,7 +41,8 @@ class AapsSensorNameTest {
         assertEquals("Unknown", AapsSensorName.of(DataSourceType.MEDLEVENSOHN_SMART2))
         listOf(DataSourceType.GLUSYNC, DataSourceType.MEDLEVENSOHN_SMART2, DataSourceType.LIBRE_BRIDGE_MIAOMIAO,
             DataSourceType.LIBRE_BRIDGE_BUBBLE, DataSourceType.LIBRE_BRIDGE_ATOM, DataSourceType.SIBIONICS_NACIONAL,
-            DataSourceType.SIBIONICS_CHINES, DataSourceType.SIBIONICS_GS3, DataSourceType.ACCU_CHEK_SMARTGUIDE
+            DataSourceType.SIBIONICS_CHINES, DataSourceType.SIBIONICS_GS3, DataSourceType.ACCU_CHEK_SMARTGUIDE,
+            DataSourceType.NOTIFICATION_APP, DataSourceType.XDRIP_BROADCAST_IN
         ).forEach { assertTrue("$it não pode ser confiável", AapsSensorName.of(it).lowercase() !in advancedFiltering) }
     }
 

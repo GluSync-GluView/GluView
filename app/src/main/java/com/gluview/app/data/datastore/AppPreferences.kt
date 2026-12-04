@@ -223,6 +223,8 @@ class AppPreferences @Inject constructor(
         val KEY_HC_BACKFILL_DAYS            = intPreferencesKey("hc_backfill_days")
         // Variante do sensor por modelo e região (SensorVariantCatalog); "" = padrão da fonte
         val KEY_SENSOR_VARIANT_ID           = stringPreferencesKey("sensor_variant_id")
+        // Plano 27, A4: pacote do app oficial cuja notificação a fonte NOTIFICATION_APP lê; "" = nenhum
+        val KEY_NOTIFICATION_APP_PACKAGE    = stringPreferencesKey("notification_app_package")
 
         // ── Idioma do app — "pt" (padrão) | "en" ─────────────────────────────────
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
@@ -537,6 +539,9 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
     /** Variante escolhida/detectada do sensor (ver SensorVariantCatalog.resolve). */
     val sensorVariantId: Flow<String> = dataStore.data.safeMap("") { it[KEY_SENSOR_VARIANT_ID] ?: "" }
     suspend fun saveSensorVariantId(id: String) = dataStore.edit { it[KEY_SENSOR_VARIANT_ID] = id }
+    /** Plano 27, A4 — app oficial do sensor lido pela notificação ("" = nenhum escolhido). */
+    val notificationAppPackage: Flow<String> = dataStore.data.safeMap("") { it[KEY_NOTIFICATION_APP_PACKAGE] ?: "" }
+    suspend fun saveNotificationAppPackage(pkg: String) = dataStore.edit { it[KEY_NOTIFICATION_APP_PACKAGE] = pkg }
 
     val accountPromptPostponedAtMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_ACCOUNT_PROMPT_POSTPONED_AT] ?: 0L }
     suspend fun saveAccountPromptPostponedAtMs(ms: Long) = dataStore.edit { it[KEY_ACCOUNT_PROMPT_POSTPONED_AT] = ms }

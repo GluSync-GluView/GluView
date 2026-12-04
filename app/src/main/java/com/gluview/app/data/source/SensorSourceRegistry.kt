@@ -30,7 +30,9 @@ class SensorSourceRegistry @Inject constructor(
     private val medLevensohn: MedLevensohnSource,
     private val dexcomG6: DexcomG6Source,
     private val dexcomG7: com.gluview.app.data.dexcom.DexcomG7Source,
-    private val libreBridge: LibreBridgeSource
+    private val libreBridge: LibreBridgeSource,
+    private val notificationApp: com.gluview.app.data.notificationsource.NotificationAppSource,
+    private val xdripBroadcastIn: com.gluview.app.data.broadcast.XdripBroadcastSource
 ) {
     /**
      * A fonte para [type], ou null se a fonte não é um sensor local (ex.: [DataSourceType.GLUSYNC]),
@@ -47,6 +49,8 @@ class SensorSourceRegistry @Inject constructor(
         type == DataSourceType.DEXCOM_G6            -> dexcomG6
         type == DataSourceType.DEXCOM_G7            -> dexcomG7
         type.isLibreBridge                           -> libreBridge
+        type == DataSourceType.NOTIFICATION_APP      -> notificationApp
+        type == DataSourceType.XDRIP_BROADCAST_IN    -> xdripBroadcastIn
         else                                -> null
     }
 }

@@ -1,0 +1,65 @@
+package com.gluview.app.data.notificationsource
+
+import com.gluview.app.data.repository.GlucoseRepository
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+
+/**
+ * Grava a glicemia que chegou de outro app (notificação ou broadcast do xDrip+) pelo mesmo caminho
+ * dos sensores: [GlucoseRepository.storeExternalReading] → Room → notificação/widgets/alertas/GluSync.
+ *
+ * Variação e seta: a seta do próprio app, quando veio; senão, pela taxa desde a leitura anterior
+ * (se ela tiver até 15 min), nos mesmos cortes das outras fontes (1, 2 e 3 mg/dL/min).
+ * Leitura mais velha que a atual vai para o histórico sem virar "a leitura de agora".
+ */
+@Singleton
+class AppBridgeWriter @Inject constructor(
+    private val repository: GlucoseRepository
+) {
+    @Volatile private var lastMgdl: Double? = null
+    @Volatile private var lastAtMs: Long = 0L
+
+    /** Devolve true se a leitura virou a atual. */
+    suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String): Boolean {
+        val current = repository.currentReading.value
+        val prevMgdl = lastMgdl ?: current?.sgvMgDl
+        val prevAt = if (lastMgdl != null) lastAtMs else current?.epochMs ?: 0L
+        val makeCurrent = atMs >= (current?.epochMs ?: 0L)
+        val gap = atMs - prevAt
+        val usablePrev = prevMgdl != null && prevAt > 0 && gap in 1..MAX_DELTA_GAP_MS
+        val delta = if (makeCurrent && usablePrev) (mgdl - prevMgdl!!).roundToInt() else 0
+        val arrow = when {
+            !makeCurrent -> ""
+            trend != null -> trend
+            usablePrev -> arrowForRate((mgdl - prevMgdl!!) / (gap / 60_000.0))
+            else -> ""
+        }
+        repository.storeExternalReading(
+            dateMs = atMs,
+            sgvMgDl = mgdl,
+            arrow = arrow,
+            delta = delta,
+            makeCurrent = makeCurrent,
+            sensorMac = sourceTag
+        )
+        if (makeCurrent) { lastMgdl = mgdl; lastAtMs = atMs }
+        return makeCurrent
+    }
+
+    fun reset() { lastMgdl = null; lastAtMs = 0L }
+
+    companion object {
+        const val MAX_DELTA_GAP_MS = 15 * 60_000L
+
+        fun arrowForRate(ratePerMin: Double): String = when {
+            ratePerMin <= -3 -> "↓↓"
+            ratePerMin <= -2 -> "↓"
+            ratePerMin <= -1 -> "↘"
+            ratePerMin < 1 -> "→"
+            ratePerMin < 2 -> "↗"
+            ratePerMin < 3 -> "↑"
+            else -> "↑↑"
+        }
+    }
+}

@@ -85,7 +85,11 @@ object SensorVariantCatalog {
         // F6.4 - leitores acoplados ao Libre (Sem teste, fonte nao confiavel para alca). Apenas Libre 1/2.
         single(DataSourceType.LIBRE_BRIDGE_MIAOMIAO, SensorMaturity.UNTESTED),
         single(DataSourceType.LIBRE_BRIDGE_BUBBLE, SensorMaturity.UNTESTED),
-        single(DataSourceType.LIBRE_BRIDGE_ATOM, SensorMaturity.UNTESTED)
+        single(DataSourceType.LIBRE_BRIDGE_ATOM, SensorMaturity.UNTESTED),
+        // Plano 27, bloco A: pelo app oficial (notificação) — "Em teste" até rodar lado a lado no S23;
+        // pelo broadcast do Juggluco/xDrip+ — "Sem teste" até conferir num aparelho de verdade.
+        single(DataSourceType.NOTIFICATION_APP, SensorMaturity.TESTING),
+        single(DataSourceType.XDRIP_BROADCAST_IN, SensorMaturity.UNTESTED)
     )
 
     private fun single(source: DataSourceType, maturity: SensorMaturity, implemented: Boolean = true) =

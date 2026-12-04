@@ -394,7 +394,13 @@ class GluSyncService : LifecycleService() {
         activeSource?.stop()
         localReadingJob?.cancel()
         activeSource = sensor
-        uploadDevice = if (source == DataSourceType.LIBRE2_PLUS) "GluView-Libre2" else "GluView-Sibionics"
+        uploadDevice = when {
+            source == DataSourceType.LIBRE2_PLUS -> "GluView-Libre2"
+            // Plano 27, bloco A: o número veio de outro app no celular (notificação ou broadcast).
+            source == DataSourceType.NOTIFICATION_APP -> "GluView-NotifApp"
+            source == DataSourceType.XDRIP_BROADCAST_IN -> "GluView-xDripIn"
+            else -> "GluView-Sibionics"
+        }
         // FGS da fonte BLE: usa CONNECTED_DEVICE (sem limite diário de tempo). Evitamos
         // DATA_SYNC aqui de propósito — seu teto diário no Android 14+ derrubava o serviço.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -17,6 +17,14 @@ PROPÓSITO ESPECÍFICO. Veja o arquivo [`LICENSE`](LICENSE).
 | [libkeks do xDrip+](https://github.com/NightscoutFoundation/xDrip/tree/master/libkeks) — JamOrHam | Autenticação EC-JPAKE do Dexcom G7 (cópia sem alterações de lógica; tirados só o `Umbilical` e o `@Keep`), mesmo commit acima; interface `IPluginDA` do módulo `ipluginda` | `keks/` |
 | [WatchDrip](https://github.com/bigdigital/watchdrip) — bigdigital | Gerador e codificador de visor da Mi Band 5/6 | `app/src/main/java/com/gluview/app/watchface/miband/`, `compiler-cli/` |
 | [iglu](https://github.com/irinagain/iglu) — Irina Gaynanova e colaboradores (GPL-2 ou posterior) | MAGE por médias móveis (`mage_ma_single.R`, Fernandes et al. 2022) e interpolação na grade de 5 min (`CGMS2DayByDay`), portados para Kotlin; fórmulas de LBGI/HBGI/ADRR; dados de exemplo `example_data_5_subject` e saídas de referência `mage_ground_truth.csv`, usados só nos testes | `therapy-core/src/main/kotlin/com/gluview/therapy/Variability.kt`, `therapy-core/src/test/resources/iglu/` |
+| [Strimma](https://github.com/psjostrom/strimma) — psjostrom (GPL-3) | Leitor de notificações: lista de pacotes `CGM_PACKAGES`/`ONGOING_NOT_REQUIRED`, ordem dos textos (TextViews do `contentView` → título → texto → ticker), hora da leitura (`when` → `postTime` → agora) e as regras de `GlucoseParser`; casos de `GlucoseParserTest`/`AttemptingNotificationTest` usados como fixtures. Reescrito em Kotlin, sem cópia literal | `app/src/main/java/com/gluview/app/data/notificationsource/` |
+| [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation e colaboradores | Leitor de notificações: lista `UiBasedCollector.coOptedPackages`/`coOptedPackagesAll`, a trava de valor repetido (`isJammed`: 6 iguais, Medtronic 9) e o formato do broadcast `BgEstimate` recebido do Juggluco/xDrip+. Reescrito em Kotlin | `data/notificationsource/`, `data/broadcast/XdripBroadcastIn.kt` |
+
+Também com base no [GlucoDataHandler](https://github.com/pachi81/GlucoDataHandler) — Michael Pach
+(MIT): lista de pacotes por prefixo de `PackageUtils.getReceiverFilter()`, intervalo de cada app,
+diferença mínima de 50 s entre leituras e a recusa de IOB/COB do `NotificationReceiver`, reescritos
+em Kotlin em `data/notificationsource/`. Aviso de copyright da licença MIT: "Copyright (c) 2023
+Michael Pach".
 
 Projetos usados como referência de protocolo, sem cópia de código: Gadgetbridge (Mi Band),
 DiaBLE (identificação de sensores Libre).

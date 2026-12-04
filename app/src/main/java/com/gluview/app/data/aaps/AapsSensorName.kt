@@ -34,6 +34,9 @@ object AapsSensorName {
         // Fabricante do Smart 2.0 ainda não confirmado contra a lista do AAPS.
         DataSourceType.MEDLEVENSOHN_SMART2 -> UNKNOWN
         DataSourceType.GLUSYNC -> UNKNOWN
+        // Plano 27, bloco A: número lido da notificação/broadcast de outro app — pode repetir valor e
+        // não diz o sensor; nunca vai como sensor confiável para a alça.
+        DataSourceType.NOTIFICATION_APP, DataSourceType.XDRIP_BROADCAST_IN -> UNKNOWN
         // Sem "else": fonte nova no GluView obriga a decidir aqui o nome para o AAPS.
     }
 }

@@ -32,6 +32,8 @@ Cada sensor aparece na lista com um rótulo honesto:
 | Smart 2.0 Medlevensohn | Sem teste com sensor real |
 | Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
 | Dexcom G7 | Sem teste com sensor real — exige o G7 já pareado pelo app oficial da Dexcom no mesmo celular e o código de pareamento de 4 dígitos |
+| App oficial do sensor (notificação) | Em teste — lê o número que o app do fabricante mostra; veja [abaixo](#pelo-app-oficial-do-sensor) |
+| Juggluco / xDrip+ (broadcast) | Sem teste com sensor real — recebe a leitura que esses apps transmitem no celular |
 
 Na ativação do FreeStyle Libre por NFC o app lê a região gravada no sensor e corrige a escolha
 sozinho. Se o sensor for europeu, o app avisa que essa versão ainda não é suportada.
@@ -50,6 +52,54 @@ os dados do **seu** sensor. Sem essas bibliotecas no aparelho, o sensor aparece 
    do transmissor e Dexcom G7 pede o código de pareamento de 4 dígitos do aplicador.
 3. Depois de pareado, a Home mostra a glicemia ao vivo e o status do sensor (conectado, dias de
    uso, bateria).
+
+## Pelo app oficial do sensor
+
+Se o seu sensor só funciona com o app do fabricante (ou se você prefere continuar com ele), o
+GluView pode ler a glicemia **da notificação fixa** desse app. No assistente, escolha **Pelo app
+oficial › App oficial do sensor**:
+
+1. Toque em **Liberar acesso às notificações** e ligue o GluView na lista do Android.
+2. Escolha, entre os apps instalados, qual é o do seu sensor.
+3. Toque em **Concluir**. Continue usando o app oficial normalmente.
+
+**A opção está bloqueada ou cinza?** O Android 13 ou mais novo bloqueia esse acesso em apps
+instalados fora da Play Store. Abra as informações do app GluView, toque em ⋮ (no alto) e em
+**Permitir configurações restritas**; depois volte ao assistente e libere o acesso.
+
+Apps reconhecidos: Dexcom (G6, G7, ONE, ONE+, Stelo), FreeStyle Libre (inclusive o LibreLink brasileiro),
+CamAPS FX, Medtronic, Eversense, AiDEX/LinX, Juggluco, xDrip+, Diabox, Ottai, Sinocare/iCan,
+SiSensing, Kakao Healthcare, Suswel, Glucotech, Diabeloop, Medtrum, Signos, Gluroo, CareSens Air e
+Omnipod 5. A lista é fixa e vem de três projetos abertos que já fazem essa leitura (xDrip+,
+GlucoDataHandler e Strimma); o GluView não adivinha apps fora dela. Ficaram de fora o LibreLinkUp
+(mostra a glicemia de **outra** pessoa) e o AndroidAPS (o GluView já envia para ele).
+
+O que muda em relação à leitura direta:
+
+- **Sem histórico.** O GluView só sabe o que o app mostrou enquanto o celular estava ligado; se a
+  notificação ficou parada, não há como buscar as leituras perdidas.
+- **Os alertas do app oficial continuam valendo.** O GluView não cala nem substitui os alertas
+  do app. Nos apps que mostram a glicemia numa notificação fixa, as outras notificações (alertas)
+  não viram leitura.
+- **Valor repetido demais é ignorado.** Se o app mostra o mesmo número em mais de 7 leituras
+  seguidas (10 no Medtronic), o GluView para de gravar até o número mudar: é sinal de notificação
+  travada.
+- **Confira os primeiros valores** com os do app oficial: o formato da notificação muda de app para
+  app e nem todos foram testados num aparelho de verdade.
+
+Sem o acesso às notificações, a Home e a aba **Sensor** mostram um aviso com o botão para liberar.
+
+## Juggluco ou xDrip+ (broadcast)
+
+O Juggluco e o xDrip+ podem transmitir cada leitura para outros apps do celular. Escolha **Pelo app
+oficial › Juggluco / xDrip+ (broadcast)** e ligue o envio em um deles:
+
+- **Juggluco:** nos ajustes, ligue o "xDrip broadcast" e marque o GluView entre os apps que
+  recebem.
+- **xDrip+:** em Configurações › Configurações entre aplicativos, ligue "Transmitir localmente" e
+  inclua `com.gluview.app` em "Identificar receptor".
+
+Ainda sem teste num celular de verdade: confira os primeiros valores com o app que envia.
 
 ## Dexcom
 

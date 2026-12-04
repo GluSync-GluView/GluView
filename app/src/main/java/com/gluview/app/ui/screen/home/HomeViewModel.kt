@@ -145,7 +145,12 @@ class HomeViewModel @Inject constructor(
 
     /** Fonte de dados atual — a Home mostra "Reconectar" quando é um sensor BLE local. */
     val isSensorSource: StateFlow<Boolean> = preferences.dataSource
-        .map { DataSourceType.fromId(it).isLocalSensor }
+        .map { DataSourceType.fromId(it).usesBluetooth } // pelo app (plano 27): nada a reconectar
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Plano 27, A4 — fonte pela notificação do app oficial (a Home avisa se o acesso sumir). */
+    val isNotificationAppSource: StateFlow<Boolean> = preferences.dataSource
+        .map { DataSourceType.fromId(it) == DataSourceType.NOTIFICATION_APP }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Modo Seguidor — conta sem papel de paciente: a Home mostra o seletor de paciente

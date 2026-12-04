@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +29,9 @@ import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,6 +66,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.gluview.app.data.notificationsource.NotificationAccess
+import com.gluview.app.data.notificationsource.NotificationAppCatalog
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -83,6 +89,7 @@ import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.ListSkeleton
 import com.gluview.app.ui.components.kit.Page
+import com.gluview.app.ui.components.kit.RadioRow
 import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
@@ -107,7 +114,15 @@ fun SensorSetupScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val options by viewModel.options.collectAsState()
+    val appBridge by viewModel.appBridge.collectAsState()
     val context = LocalContext.current
+
+    // Plano 27, A4: o acesso a notificações e os apps instalados mudam fora do app — relê ao voltar.
+    val inAppSource = state is SetupState.AppSource
+    LifecycleResumeEffect(inAppSource) {
+        if (inAppSource) viewModel.refreshAppBridge()
+        onPauseOrDispose { }
+    }
 
     val codeScanner = remember {
         GmsBarcodeScanning.getClient(
@@ -215,7 +230,15 @@ fun SensorSetupScreen(
         onPinEntered = { pin ->
             if (blePermsGranted()) viewModel.onPinEntered(pin)
             else { pendingPinForPerms = pin; pinPermLauncher.launch(blePerms) }
-        }
+        },
+        appBridge = appBridge,
+        onOpenNotificationAccess = {
+            runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }
+                .onFailure { runCatching { context.startActivity(NotificationAccess.generalSettingsIntent()) } }
+        },
+        onOpenAppInfo = { runCatching { context.startActivity(NotificationAccess.appInfoIntent(context)) } },
+        onSelectApp = viewModel::selectApp,
+        onFinishAppSource = viewModel::finishAppSource
     )
 }
 
@@ -242,7 +265,14 @@ internal fun SensorSetupContent(
     onSerialEntered: (String) -> Unit = {},
     onPinEntered: (String) -> Unit = {},
     onSearchNearby: () -> Unit = {},
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    appBridge: AppBridgeUi = AppBridgeUi(),
+    onOpenNotificationAccess: () -> Unit = {},
+    onOpenAppInfo: () -> Unit = {},
+    onSelectApp: (String) -> Unit = {},
+    onFinishAppSource: (DataSourceType) -> Unit = {},
+    /** Pacote do GluView, citado nas instruções do broadcast (o harness passa um fixo). */
+    ownPackage: String = LocalContext.current.packageName
 ) {
     Page(title = stringResource(R.string.setup_title), onBack = onBack, snackbarHostState = snackbarHostState) {
         stepOf(state)?.let { StepIndicator(it) }
@@ -266,7 +296,12 @@ internal fun SensorSetupContent(
             is SetupState.Connecting -> WaitingStep(Icons.Default.BluetoothSearching,
                 stringResource(R.string.setup_connecting_title), stringResource(R.string.setup_connecting_body), null)
             is SetupState.Ready -> ReadyStep(state.warmupMinutes, onDone, connectedOnly = state.connectedOnly,
-                measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2)
+                measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2, viaApp = state.type.isAppBridge)
+            is SetupState.AppSource ->
+                if (state.type == DataSourceType.NOTIFICATION_APP)
+                    NotificationAppStep(appBridge, onOpenNotificationAccess, onOpenAppInfo, onSelectApp,
+                        onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
+                else BroadcastStep(ownPackage, onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
             is SetupState.Failed -> FailedStep(state.reason, onRetry, onAdvanced, onBluetoothSettings)
         }
     }
@@ -279,6 +314,8 @@ private fun stepOf(state: SetupState): Int? = when (state) {
     is SetupState.EnteringPin, is SetupState.Searching, is SetupState.Connecting, is SetupState.Pairing -> 3
     is SetupState.Failed -> if (state.reason == FailureReason.INVALID_CODE) 2 else 3
     is SetupState.Ready -> null
+    // Pelo app oficial não há caixa nem conexão: os três passos não se aplicam.
+    is SetupState.AppSource -> null
 }
 
 @Composable
@@ -318,7 +355,9 @@ private fun ColumnScope.ChooseSensorStep(
         ListSkeleton(rows = 2)
         return
     }
-    val (available, later) = options.partition { it.isSupported }
+    val (supported, later) = options.partition { it.isSupported }
+    // Plano 27: "pelo app oficial" numa seção própria — não é um sensor que se coloca no corpo.
+    val (viaApp, available) = supported.partition { it.type.isAppBridge }
     if (available.isNotEmpty()) {
         GluSection(stringResource(R.string.setup_available)) {
             available.forEach { option ->
@@ -332,6 +371,30 @@ private fun ColumnScope.ChooseSensorStep(
                                 Text(stringResource(it.nameRes), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                                MaturityBadge(option.maturity)
+                                if (option.isCurrent) StatusBadge(stringResource(R.string.setup_in_use), tone = Tone.Info)
+                            }
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    if (viaApp.isNotEmpty()) {
+        GluSection(stringResource(R.string.setup_via_app), description = stringResource(R.string.setup_via_app_desc)) {
+            viaApp.forEach { option ->
+                GluCard(onClick = { onChoose(option) }, selected = option.isCurrent) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        modifier = Modifier.heightIn(min = 40.dp)) {
+                        Icon(if (option.type == DataSourceType.NOTIFICATION_APP) Icons.Outlined.NotificationsActive
+                            else Icons.Outlined.SettingsInputAntenna, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                            Text(option.variant.label(), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(if (option.type == DataSourceType.NOTIFICATION_APP) R.string.setup_via_app_notif_desc
+                                else R.string.setup_via_app_broadcast_desc),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                                 MaturityBadge(option.maturity)
                                 if (option.isCurrent) StatusBadge(stringResource(R.string.setup_in_use), tone = Tone.Info)
@@ -531,10 +594,13 @@ private fun ColumnScope.ReadyStep(
     warmupMinutes: Int, onDone: () -> Unit, connectedOnly: Boolean = false,
     /** Sensor cujo intervalo não é de 5 min (Smart 2.0): "já medindo" sem prometer o ritmo. */
     measuringNoInterval: Boolean = false,
+    /** Plano 27: a leitura vem de outro app — chega quando ele atualizar. */
+    viaApp: Boolean = false,
 ) {
     StepIcon(Icons.Default.CheckCircle, tone = Tone.Success)
     StepHeader(stringResource(R.string.setup_ready_title),
         when {
+            viaApp -> stringResource(R.string.setup_ready_body_app)
             connectedOnly -> stringResource(R.string.setup_ready_body_connected)
             warmupMinutes > 0 -> stringResource(R.string.setup_ready_body, warmupMinutes)
             measuringNoInterval -> stringResource(R.string.setup_ready_body_measuring)
@@ -606,3 +672,94 @@ private fun StepIcon(icon: ImageVector, tone: Tone = Tone.Info) {
  */
 internal fun Exception.isScannerCancelled(): Boolean =
     (this as? MlKitException)?.errorCode.let { it == MlKitException.CODE_SCANNER_CANCELLED || it == MlKitException.INTERNAL }
+
+/**
+ * Plano 27, A4 — fonte "App oficial do sensor": 1) liberar o acesso a notificações (com o caminho da
+ * "configuração restrita" do Android 13+, que trava quem instalou fora da Play Store); 2) escolher o
+ * app oficial entre os instalados da lista fixa. Aviso honesto antes de concluir.
+ */
+@Composable
+private fun ColumnScope.NotificationAppStep(
+    ui: AppBridgeUi,
+    onOpenAccess: () -> Unit,
+    onOpenAppInfo: () -> Unit,
+    onSelectApp: (String) -> Unit,
+    onFinish: () -> Unit,
+    onCancel: () -> Unit
+) {
+    StepIcon(Icons.Outlined.NotificationsActive)
+    StepHeader(stringResource(R.string.setup_app_title), stringResource(R.string.setup_app_body))
+    GluCallout(stringResource(R.string.setup_app_disclaimer), tone = Tone.Info)
+    if (SensorVariantCatalog.defaultFor(DataSourceType.NOTIFICATION_APP).maturity != SensorMaturity.WORKS) {
+        GluCallout(stringResource(R.string.setup_app_testing_warning), tone = Tone.Warning)
+    }
+    GluSection(stringResource(R.string.setup_app_access_section)) {
+        GluCard {
+            if (ui.accessGranted) {
+                StatusBadge(stringResource(R.string.setup_app_access_granted), tone = Tone.Success, icon = Icons.Default.CheckCircle)
+            } else {
+                Text(stringResource(R.string.setup_app_access_body), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onOpenAccess, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.notif_access_open), textAlign = TextAlign.Center)
+                }
+                if (NotificationAccess.restrictedSettingsApply) {
+                    Text(stringResource(R.string.setup_app_restricted_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.setup_app_restricted_body), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.setup_app_open_app_info), textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+    GluSection(stringResource(R.string.setup_app_choose_section)) {
+        GluCard {
+            when {
+                !ui.loaded -> ListSkeleton(rows = 2)
+                ui.apps.isEmpty() -> {
+                    Text(stringResource(R.string.setup_app_none), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.setup_app_supported, SUPPORTED_FAMILIES), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                else -> Column(Modifier.selectableGroup()) {
+                    ui.apps.forEach { app ->
+                        RadioRow(app.label, ui.selected == app.pkg, { onSelectApp(app.pkg) },
+                            description = app.family?.display?.takeIf { it != app.label })
+                    }
+                }
+            }
+        }
+    }
+    Button(onClick = onFinish, enabled = ui.accessGranted && ui.selected != null,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_app_finish), textAlign = TextAlign.Center)
+    }
+    if (!ui.accessGranted || ui.selected == null) {
+        Text(stringResource(if (!ui.accessGranted) R.string.setup_app_need_access else R.string.setup_app_need_choice),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setup_cancel)) }
+}
+
+/** Plano 27, A7 — Juggluco/xDrip+ mandando o broadcast para o GluView: só instruções e concluir. */
+@Composable
+private fun ColumnScope.BroadcastStep(ownPackage: String, onFinish: () -> Unit, onCancel: () -> Unit) {
+    StepIcon(Icons.Outlined.SettingsInputAntenna)
+    StepHeader(stringResource(R.string.setup_broadcast_title), stringResource(R.string.setup_broadcast_body))
+    GluCallout(stringResource(R.string.setup_broadcast_untested), tone = Tone.Warning)
+    GluSection(stringResource(R.string.setup_broadcast_juggluco_title)) {
+        GluCard { Text(stringResource(R.string.setup_broadcast_juggluco_body), style = MaterialTheme.typography.bodyMedium) }
+    }
+    GluSection(stringResource(R.string.setup_broadcast_xdrip_title)) {
+        GluCard { Text(stringResource(R.string.setup_broadcast_xdrip_body, ownPackage), style = MaterialTheme.typography.bodyMedium) }
+    }
+    Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_app_finish), textAlign = TextAlign.Center)
+    }
+    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.setup_cancel)) }
+}
+
+/** Nomes da lista fixa, para quem não tem nenhum app instalado saber o que é aceito. */
+private val SUPPORTED_FAMILIES: String =
+    NotificationAppCatalog.Family.entries.filter { it != NotificationAppCatalog.Family.SHELL }.joinToString(", ") { it.display }

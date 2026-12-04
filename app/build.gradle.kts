@@ -79,6 +79,10 @@ android {
         // lá, ligado SÓ no build de depuração. Release e demo: false.
         buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "false")
 
+        // Plano 27, A6 — o leitor de notificações aceita o pacote com.android.shell (notificação
+        // postada por `adb shell cmd notification post`) SÓ no build de depuração. Release e demo: false.
+        buildConfigField("boolean", "NOTIFICATION_SHELL_TEST", "false")
+
         // Módulo nativo da ponte Abbott (fake JavaVM/JNIEnv p/ inicializar o WhiteCryption SKB).
         // arm64-v8a: todas as bibliotecas (sensores Sibionics e Libre 2). armeabi-v7a: só uma
         // biblioteca de marcação (ver CMakeLists.txt) — o bastante para o APK instalar em aparelho
@@ -130,6 +134,7 @@ android {
             isJniDebuggable = false
             buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "true")
             buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "true")
+            buildConfigField("boolean", "NOTIFICATION_SHELL_TEST", "true")
         }
         release {
             isMinifyEnabled   = true
@@ -155,6 +160,7 @@ android {
             buildConfigField("boolean", "DEMO_MODE", "true")
             buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "false")
             buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "false")
+            buildConfigField("boolean", "NOTIFICATION_SHELL_TEST", "false")
             // Endereço que não existe: o SignalR e qualquer chamada que escape do DemoBackend falham
             // na hora, sem levar o token falso a um servidor de verdade.
             buildConfigField("String", "GLUSYNC_BASE_URL", "\"https://demo.gluview.invalid\"")

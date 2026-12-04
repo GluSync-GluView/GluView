@@ -44,7 +44,8 @@ class AppNavigationViewModel @Inject constructor(
         preferences.libre2Mac
     ) { followerOnly, sourceId, sibionicsMac, libre2Mac ->
         val source = DataSourceType.fromId(sourceId)
-        !followerOnly && source.isLocalSensor && source.isUsableOnThisDevice &&
+        // Fontes pelo app (plano 27) não têm MAC: o assistente já termina com elas configuradas.
+        !followerOnly && source.usesBluetooth && source.isUsableOnThisDevice &&
             sibionicsMac.isBlank() && libre2Mac.isBlank()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

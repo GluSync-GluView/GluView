@@ -94,6 +94,13 @@ sealed interface SetupState {
 
     /** Falhas, cada uma com sua saída. [code] = a caixa já lida (tentar de novo não pede outra leitura, L19). */
     data class Failed(val reason: FailureReason, val type: DataSourceType?, val code: SensorCode? = null) : SetupState
+
+    /**
+     * Plano 27, A4 — fonte pelo app oficial (notificação) ou pelo broadcast do Juggluco/xDrip+: sem
+     * caixa nem Bluetooth. A tela mostra o acesso a notificações e a lista de apps instalados (estado
+     * do aparelho, lido pela própria tela) e termina em [SensorSetupCoordinator.finishAppSource].
+     */
+    data class AppSource(val type: DataSourceType) : SetupState
 }
 
 /** Por que a leitura da caixa não aconteceu e o assistente voltou ao passo da caixa (L19). */
@@ -174,7 +181,28 @@ class SensorSetupCoordinator @Inject constructor(
     fun chooseSensor(type: DataSourceType) {
         // Dexcom não tem caixa para ler: vai direto ao código (G6: Transmitter ID; G7: código de
         // pareamento de 4 dígitos, PT-3).
-        _state.value = if (type.isDexcom) SetupState.EnteringSerial(type) else SetupState.Instructions(type)
+        _state.value = when {
+            type.isAppBridge -> SetupState.AppSource(type)
+            type.isDexcom -> SetupState.EnteringSerial(type)
+            else -> SetupState.Instructions(type)
+        }
+    }
+
+    /**
+     * Plano 27, A4 — grava a fonte pelo app ([pkg] = app oficial escolhido, só para a notificação),
+     * religa o serviço e mostra "Pronto". Nada de MAC, serial ou aquecimento.
+     */
+    fun finishAppSource(type: DataSourceType, pkg: String?) {
+        if (!type.isAppBridge) return
+        if (type == DataSourceType.NOTIFICATION_APP && pkg.isNullOrBlank()) return
+        runningJob?.cancel()
+        runningJob = scope.launch {
+            if (type == DataSourceType.NOTIFICATION_APP) preferences.saveNotificationAppPackage(pkg!!)
+            if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
+            appLogger.usage(LOG, "Fonte pelo app configurada", mapOf("fonte" to type.id, "app" to (pkg ?: "")))
+            restartService()
+            _state.value = SetupState.Ready(type, warmupMinutes = 0)
+        }
     }
 
     fun readyToScan() {
@@ -667,6 +695,7 @@ class SensorSetupCoordinator @Inject constructor(
         is SetupState.Connecting    -> s.type
         is SetupState.Pairing       -> s.type
         is SetupState.Failed        -> s.type
+        is SetupState.AppSource     -> s.type
         else                        -> null
     }
 

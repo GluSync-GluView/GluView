@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.gluview.app.data.notificationsource.NotificationAccess
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,7 +64,11 @@ internal data class SensorUi(
     val sibionicsReuseTransmitter: Boolean = false,
     val sibionicsGs3AccountId: String = "",
     /** Serial do sensor em uso, qualquer fonte ("" = sem serial ainda → o card mostra a região). */
-    val currentSerial: String = ""
+    val currentSerial: String = "",
+    /** Plano 27, A4: nome do app oficial lido pela notificação ("" = nenhum). */
+    val appBridgeLabel: String = "",
+    /** Fonte pela notificação sem o "Acesso a notificações" liberado: nada chega. */
+    val appBridgeAccessMissing: Boolean = false
 )
 
 internal data class SensorActions(
@@ -86,7 +93,9 @@ internal data class SensorActions(
     val onSibionicsReuseTransmitterChange: (Boolean) -> Unit = {},
     val onSibionicsGs3AccountIdChange: (String) -> Unit = {},
     /** Libre 3: ativar/assumir por NFC. */
-    val onLibre3Activation: () -> Unit = {}
+    val onLibre3Activation: () -> Unit = {},
+    /** Plano 27, A4: abre o "Acesso a notificações" do Android. */
+    val onNotificationAccess: () -> Unit = {}
 )
 
 /**
@@ -116,20 +125,33 @@ fun SensorSettingsScreen(
     val sibionicsReuseTransmitter by viewModel.sibionicsReuseTransmitter.collectAsState()
     val sibionicsGs3AccountId by viewModel.sibionicsGs3AccountId.collectAsState()
     val currentSerial by viewModel.currentSensorSerial.collectAsState()
+    val notificationAppLabel by viewModel.notificationAppLabel.collectAsState()
     var confirmMedLevUnpair by remember { mutableStateOf(false) }
     var confirmForgetSmartGuide by remember { mutableStateOf(false) }
     var calibrateSmartGuide by remember { mutableStateOf(false) }
     var confirmStopSensor by remember { mutableStateOf(false) }
     var confirmReuseTransmitter by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // O acesso a notificações muda fora do app (Ajustes do Android): confere de novo ao voltar.
+    var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
+    LifecycleResumeEffect(Unit) {
+        notificationAccess = NotificationAccess.isGranted(context)
+        onPauseOrDispose { }
+    }
 
     SensorContent(
         ui = SensorUi(dataSource, sensorWarnEnabled, sensorAgingDays, sensorNoSignalMin, glucoseDisplayMode,
-            sensorVariantId, smartGuideSerial, medLevSerial, sibionicsReuseTransmitter, sibionicsGs3AccountId, currentSerial),
+            sensorVariantId, smartGuideSerial, medLevSerial, sibionicsReuseTransmitter, sibionicsGs3AccountId, currentSerial,
+            appBridgeLabel = notificationAppLabel,
+            appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
             viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange, viewModel::onGlucoseDisplayModeChange,
             onSensorSetup, onSensorScanner, onLibre2Activation,
             onLibre3Activation = onLibre3Activation,
+            onNotificationAccess = {
+                runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }
+                    .onFailure { runCatching { context.startActivity(NotificationAccess.generalSettingsIntent()) } }
+            },
             onStopSensor = { confirmStopSensor = true },
             onSmartGuideRepair = {
                 viewModel.forgetSmartGuidePairing { ok ->
@@ -334,7 +356,11 @@ private fun CurrentSensorCard(ui: SensorUi, source: DataSourceType) {
     }
     GluCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Icon(if (noSensor) Icons.Outlined.CloudQueue else Icons.Outlined.Sensors, null,
+            Icon(when {
+                noSensor -> Icons.Outlined.CloudQueue
+                source.isAppBridge -> Icons.Outlined.NotificationsActive
+                else -> Icons.Outlined.Sensors
+            }, null,
                 tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                 if (noSensor) {
@@ -343,7 +369,15 @@ private fun CurrentSensorCard(ui: SensorUi, source: DataSourceType) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Text(variant.label(), style = MaterialTheme.typography.titleMedium)
-                    if (serial.isNotBlank()) {
+                    if (source == DataSourceType.NOTIFICATION_APP) {
+                        Text(if (ui.appBridgeLabel.isBlank()) stringResource(R.string.settings_app_bridge_none)
+                            else stringResource(R.string.settings_app_bridge_reading_from, ui.appBridgeLabel),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (ui.appBridgeAccessMissing) StatusBadge(stringResource(R.string.settings_app_bridge_no_access), tone = Tone.Warning)
+                    } else if (source == DataSourceType.XDRIP_BROADCAST_IN) {
+                        Text(stringResource(R.string.settings_app_bridge_broadcast), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (serial.isNotBlank()) {
                         Text(stringResource(R.string.settings_current_sensor_serial, serial), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else variant.region?.let {
@@ -370,6 +404,16 @@ private fun CurrentSensorActions(ui: SensorUi, source: DataSourceType, actions: 
         source == DataSourceType.GLUSYNC -> {
             Button(onClick = actions.onSensorSetup, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.settings_setup_sensor))
+            }
+        }
+        source == DataSourceType.NOTIFICATION_APP -> {
+            if (ui.appBridgeAccessMissing) {
+                Button(onClick = actions.onNotificationAccess, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.notif_access_open))
+                }
+            }
+            OutlinedButton(onClick = actions.onSensorSetup, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_change_sensor))
             }
         }
         source == DataSourceType.LIBRE2_PLUS && usable -> {

@@ -88,7 +88,7 @@ class DiagnosticViewModel @Inject constructor(
         preferences.dataSource
     ) { sensor, srcId ->
         // isLocalSensor: mostra o painel de sensor também para o Libre 2 (mesmo status holder).
-        SensorPart(sensor, DataSourceType.fromId(srcId).isLocalSensor)
+        SensorPart(sensor, DataSourceType.fromId(srcId).usesBluetooth)
     }
 
     // Parte 3: glicemia atual + fingerstick (2 flows)

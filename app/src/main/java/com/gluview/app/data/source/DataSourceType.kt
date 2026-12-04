@@ -63,7 +63,12 @@ enum class DataSourceType(
     // Porte fiel xDrip (GPLv3). Apenas Libre 1 e Libre 2; nunca Libre 2 Plus/3. Fonte nao confiavel para alca.
     LIBRE_BRIDGE_MIAOMIAO("LIBRE_BRIDGE_MIAOMIAO", "MiaoMiao (leitor Libre)", R.string.data_source_libre_bridge_miaomiao),
     LIBRE_BRIDGE_BUBBLE("LIBRE_BRIDGE_BUBBLE", "Bubble (leitor Libre)", R.string.data_source_libre_bridge_bubble),
-    LIBRE_BRIDGE_ATOM("LIBRE_BRIDGE_ATOM", "Atom (leitor Libre)", R.string.data_source_libre_bridge_atom);
+    LIBRE_BRIDGE_ATOM("LIBRE_BRIDGE_ATOM", "Atom (leitor Libre)", R.string.data_source_libre_bridge_atom),
+    // Plano 27, bloco A: a glicemia vem de outro app no mesmo celular, sem Bluetooth do GluView.
+    // NOTIFICATION_APP: lida da notificação fixa do app oficial do sensor (lista fixa, NotificationAppCatalog).
+    // XDRIP_BROADCAST_IN: recebida pelo broadcast BgEstimate (Juggluco, xDrip+).
+    NOTIFICATION_APP("NOTIFICATION_APP", "App oficial do sensor (notificação)", R.string.data_source_notification_app),
+    XDRIP_BROADCAST_IN("XDRIP_BROADCAST_IN", "Juggluco / xDrip+ (broadcast)", R.string.data_source_xdrip_broadcast_in);
 
     /**
      * Verdadeiro apenas para os sensores Sibionics.
@@ -95,6 +100,16 @@ enum class DataSourceType(
      * É este o gate do caminho "sensor local" no serviço (FGS CONNECTED_DEVICE, upload à nuvem, etc.).
      */
     val isLocalSensor: Boolean get() = this != GLUSYNC
+
+    /**
+     * Plano 27, bloco A: a glicemia chega de OUTRO APP no mesmo celular (notificação do app oficial
+     * ou broadcast do xDrip+). Continua sendo "local" (o GluView é a origem do dado e sobe para a
+     * nuvem), mas não há Bluetooth, pareamento nem sensor para reconectar.
+     */
+    val isAppBridge: Boolean get() = this == NOTIFICATION_APP || this == XDRIP_BROADCAST_IN
+
+    /** Sensor lido pelo Bluetooth do próprio GluView (painel de sensor, "Reconectar", MAC salvo). */
+    val usesBluetooth: Boolean get() = isLocalSensor && !isAppBridge
 
     /**
      * Depende de biblioteca nativa proprietária que só existe em arm64 (Sibionics GS1/GS2 e Libre 2

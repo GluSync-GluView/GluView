@@ -9,6 +9,64 @@
         <intent>
             <action android:name="com.eveningoutpost.dexdrip.BgEstimate" />
         </intent>
+        <!-- Plano 27, A4: apps oficiais de sensor da lista fixa (NotificationAppCatalog), para o assistente
+             mostrar só os instalados. Mantida igual à lista do código pelo NotificationAppCatalogTest. -->
+        <package android:name="com.camdiab.fx_alert.hx.mgdl" />
+        <package android:name="com.camdiab.fx_alert.hx.mmoll" />
+        <package android:name="com.camdiab.fx_alert.mgdl" />
+        <package android:name="com.camdiab.fx_alert.mmoll" />
+        <package android:name="com.camdiab.fx_alert.mmoll.ca" />
+        <package android:name="com.dexcom.d1plus" />
+        <package android:name="com.dexcom.dexcomone" />
+        <package android:name="com.dexcom.g6" />
+        <package android:name="com.dexcom.g6.region1.mmol" />
+        <package android:name="com.dexcom.g6.region10.mgdl" />
+        <package android:name="com.dexcom.g6.region11.mmol" />
+        <package android:name="com.dexcom.g6.region2.mgdl" />
+        <package android:name="com.dexcom.g6.region3.mgdl" />
+        <package android:name="com.dexcom.g6.region4.mmol" />
+        <package android:name="com.dexcom.g6.region5.mmol" />
+        <package android:name="com.dexcom.g6.region6.mgdl" />
+        <package android:name="com.dexcom.g6.region7.mmol" />
+        <package android:name="com.dexcom.g6.region8.mmol" />
+        <package android:name="com.dexcom.g6.region9.mgdl" />
+        <package android:name="com.dexcom.g7" />
+        <package android:name="com.dexcom.stelo" />
+        <package android:name="com.diabeloop.dblg2" />
+        <package android:name="com.eveningoutpost.dexdrip" />
+        <package android:name="com.freestylelibre.app" />
+        <package android:name="com.freestylelibre.app.de" />
+        <package android:name="com.freestylelibre3.app" />
+        <package android:name="com.freestylelibre3.app.de" />
+        <package android:name="com.glucotech.aidex.android" />
+        <package android:name="com.glucotech.app.android" />
+        <package android:name="com.kakaohealthcare.pasta" />
+        <package android:name="com.medtronic.diabetes.guardian" />
+        <package android:name="com.medtronic.diabetes.guardianconnect" />
+        <package android:name="com.medtronic.diabetes.guardianconnect.us" />
+        <package android:name="com.medtronic.diabetes.minimedmobile.eu" />
+        <package android:name="com.medtronic.diabetes.minimedmobile.us" />
+        <package android:name="com.medtronic.diabetes.simplera.eu" />
+        <package android:name="com.microtech.aidexx" />
+        <package android:name="com.microtech.aidexx.diaexport.mmoll" />
+        <package android:name="com.microtech.aidexx.equil.mmoll" />
+        <package android:name="com.microtech.aidexx.grx1.mmoll" />
+        <package android:name="com.microtech.aidexx.linxneo.mmoll" />
+        <package android:name="com.microtech.aidexx.mgdl" />
+        <package android:name="com.microtech.aidexx.smart.mmoll" />
+        <package android:name="com.ottai.seas" />
+        <package android:name="com.ottai.tag" />
+        <package android:name="com.outshineiot.diabox" />
+        <package android:name="com.senseonics.androidapp" />
+        <package android:name="com.senseonics.eversense365.us" />
+        <package android:name="com.senseonics.gen12androidapp" />
+        <package android:name="com.sino.care" />
+        <package android:name="com.sinocare.cgm.ce" />
+        <package android:name="com.sinocare.ican.health.ce" />
+        <package android:name="com.sinocare.ican.health.ru" />
+        <package android:name="com.sisensing.eco" />
+        <package android:name="com.suswel.ai" />
+        <package android:name="tk.glucodata" />
     </queries>
 
     <!-- Rede -->
@@ -226,6 +284,28 @@
                 <action android:name="info.nightscout.client.NEW_FOOD" />
                 <action android:name="info.nightscout.client.NEW_TREATMENT" />
                 <action android:name="info.nightscout.client.NEW_DEVICESTATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Plano 27, A3 — leitor de notificações (fonte "App oficial do sensor"). Só o Android liga,
+             depois que a pessoa libera o "Acesso a notificações"; só olha os apps da lista fixa. -->
+        <service
+            android:name=".data.notificationsource.GluNotificationListener"
+            android:exported="true"
+            android:label="@string/notif_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Plano 27, A7 — recebe o broadcast BgEstimate (Juggluco, xDrip+). Exportado: vem de outro app;
+             só grava com a fonte XDRIP_BROADCAST_IN escolhida no assistente. -->
+        <receiver
+            android:name=".data.broadcast.XdripBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.eveningoutpost.dexdrip.BgEstimate" />
             </intent-filter>
         </receiver>
 

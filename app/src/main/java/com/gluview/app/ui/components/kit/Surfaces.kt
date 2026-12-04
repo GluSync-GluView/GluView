@@ -137,8 +137,11 @@ fun GluCallout(
                     if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     if (actionLabel != null && onAction != null) {
+                        // Forma reta: a pílula padrão, com o rótulo quebrado em 2 linhas (fonte grande),
+                        // cortava a primeira letra de cada linha nos cantos arredondados.
                         TextButton(
                             onClick = onAction,
+                            shape = MaterialTheme.shapes.extraSmall,
                             contentPadding = PaddingValues(0.dp),
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                         ) {

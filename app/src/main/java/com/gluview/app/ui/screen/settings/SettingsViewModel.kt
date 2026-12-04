@@ -75,6 +75,16 @@ class SettingsViewModel @Inject constructor(
     val medLevSerial: StateFlow<String> = preferences.medLevensohnSerial
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
+    /** Plano 27, A4 — nome do app oficial lido pela notificação ("" = nenhum escolhido). */
+    val notificationAppLabel: StateFlow<String> = preferences.notificationAppPackage
+        .map { pkg ->
+            if (pkg.isBlank()) "" else runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrNull() ?: com.gluview.app.data.notificationsource.NotificationAppCatalog.familyOf(pkg)?.display ?: pkg
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
     /**
      * Serial do sensor em uso, seja qual for a fonte ("" = ainda sem serial / não pareado) — vai
      * no card "Sensor atual" no lugar da região. G7 fica de fora: o que se guarda é o código de
