@@ -1,7 +1,9 @@
 package com.gluview.app.ui.navigation
 
 import android.app.Application
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,10 +13,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,16 +49,19 @@ class BottomBarNavigationTest {
             }
         }) { p ->
             NavHost(nav, startDestination = Screen.Home.route, modifier = Modifier.padding(p)) {
-                composable(Screen.Home.route) { Text("TELA_HOME") }
+                // "RESUMO" = a linha "7 dias · média…" da Home, que abre o Histórico na aba TIR.
+                composable(Screen.Home.route) {
+                    Column { Text("TELA_HOME"); Button(onClick = { nav.navigateToSummary() }) { Text("RESUMO") } }
+                }
                 composable(Screen.SettingsSensor.route) { Text("TELA_SENSOR") }
-                composable(Screen.Chart.route) { Text("TELA_HISTORICO") }
+                composable(Screen.Chart.route, arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "chart" })) { e -> Text("TELA_HISTORICO_" + e.arguments?.getString("tab")) }
                 composable(Screen.InsulinPump.route) { Text("TELA_BOMBA") }
                 composable(Screen.Settings.route) { Text("TELA_AJUSTES") }
             }
         }
     }
 
-    private val tela = mapOf("Início" to "TELA_HOME", "Sensor" to "TELA_SENSOR", "Histórico" to "TELA_HISTORICO",
+    private val tela = mapOf("Início" to "TELA_HOME", "Sensor" to "TELA_SENSOR", "Histórico" to "TELA_HISTORICO_", "RESUMO" to "TELA_HISTORICO_tir",
         "Bomba" to "TELA_BOMBA", "Ajustes" to "TELA_AJUSTES")
 
     /** Toca as abas na ordem e confere, a cada toque, que a tela da aba apareceu. */
@@ -63,7 +70,7 @@ class BottomBarNavigationTest {
         for (t in tabs) {
             compose.onNodeWithText(t).performClick()
             compose.waitForIdle()
-            val ok = compose.onAllNodesWithText(tela.getValue(t)).fetchSemanticsNodes().isNotEmpty()
+            val ok = compose.onAllNodesWithText(tela.getValue(t), substring = true).fetchSemanticsNodes().isNotEmpty()
             log.append("$t:${if (ok) "ok" else "FALHOU"} ")
             if (!ok) throw AssertionError("sequência ${tabs.joinToString(">")} → $log")
         }
@@ -77,4 +84,10 @@ class BottomBarNavigationTest {
         compose.setContent { AppLikeTabs() }
         walk("Sensor", "Histórico", "Bomba", "Ajustes", "Início", "Ajustes", "Sensor", "Início", "Histórico", "Início")
     }
+
+    // Bug de 04/12: tocar no resumo de 7 dias da Home e depois em Início não voltava para a Home.
+    @Test fun resumoDepoisInicio() { compose.setContent { AppLikeTabs() }; walk("RESUMO", "Início") }
+    @Test fun historicoInicioResumoInicio() { compose.setContent { AppLikeTabs() }; walk("Histórico", "Início", "RESUMO", "Início") }
+    @Test fun resumoInicioDuasVezes() { compose.setContent { AppLikeTabs() }; walk("RESUMO", "Início", "RESUMO", "Início") }
+    @Test fun resumoOutraAbaInicio() { compose.setContent { AppLikeTabs() }; walk("RESUMO", "Sensor", "Início", "Histórico", "Início") }
 }
