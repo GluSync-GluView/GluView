@@ -23,7 +23,7 @@ val localProps = Properties().also { props ->
 // minuto e invalidaria o cache dos testes Robolectric/Roborazzi. -Pgluview.versionCode=N fixa o valor
 // (só para testes locais — a publicação usa a fórmula). versionName segue a série v1.0.x das releases
 // e precisa crescer junto (o Obtainium compara a string); sobrescrevível com -Pgluview.versionName.
-val gluviewVersionName = (findProperty("gluview.versionName") as String?) ?: "1.7.0"
+val gluviewVersionName = (findProperty("gluview.versionName") as String?) ?: "1.8.0"
 val gluviewVersionCode: Int = (findProperty("gluview.versionCode") as String?)?.toInt() ?: run {
     val buildsApk = gradle.startParameter.taskNames.any {
         it.contains("assemble", ignoreCase = true) || it.contains("install", ignoreCase = true) ||
@@ -75,9 +75,9 @@ android {
         buildConfigField("boolean", "DEV_SENSOR_UNLOCK", "false")
 
         // Plano 25, L1.10 — GluView como cliente pareado do AndroidAPS (modo reforçado). Grava dose
-        // no AAPS, então só vai para os usuários depois de testado contra um AAPS de verdade: até
-        // lá, ligado SÓ no build de depuração. Release e demo: false.
-        buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "false")
+        // (só registro) no AAPS; ligado para todos desde a 1.8.0, depois da L1.10f contra o AAPS
+        // 4.0 de verdade (03/12/2026). Demo: false.
+        buildConfigField("boolean", "AAPS_CLIENT_CONTROL", "true")
 
         // Plano 27, A6 — o leitor de notificações aceita o pacote com.android.shell (notificação
         // postada por `adb shell cmd notification post`) SÓ no build de depuração. Release e demo: false.
