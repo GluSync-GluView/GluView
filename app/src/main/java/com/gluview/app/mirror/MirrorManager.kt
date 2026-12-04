@@ -393,6 +393,10 @@ class MirrorManager @Inject constructor(
         )
     }
 
+    /** Plano 27, D6 — leituras guardadas de um acompanhado (para o mini gráfico da cabeceira). */
+    fun history(pairIdHex: String, sinceMs: Long): List<MirrorReading> =
+        followed[pairIdHex]?.state?.all()?.filter { it.epochMs >= sinceMs }.orEmpty()
+
     fun recentHttpRequests(): List<LocalHttpServer.RequestLog> = httpServer?.recentRequests().orEmpty()
 
     /** Erro de rede/protocolo em palavras simples (o detalhe técnico vai só para o log). */

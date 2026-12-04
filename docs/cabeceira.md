@@ -1,0 +1,80 @@
+# Modo cabeceira
+
+Deixe um celular no carregador ao lado da cama (pode ser um celular antigo, parado na gaveta). A
+glicemia aparece em letras grandes, dá para ler de longe, e um alarme acorda quando precisa. Serve
+tanto para quem usa o sensor quanto para quem acompanha alguém (pai, mãe, cuidador).
+
+O modo cabeceira **não substitui** os alertas do aplicativo oficial do sensor nem os alertas normais
+do GluView, que continuam ligados. Leia o [aviso médico e de boa-fé](aviso-medico.md).
+
+## Como abrir
+
+- **Ajustes › App › Modo cabeceira › Abrir o modo cabeceira**.
+- Na Home de quem acompanha alguém, há também o ícone de **lua** no topo.
+- Atalho: toque e segure o ícone do GluView na tela inicial e escolha **Cabeceira**.
+- **Abrir sozinho** (vem desligado): dentro do horário da noite, ligar o carregador já abre o modo
+  cabeceira. O Android pede que o GluView possa "sobrepor a outros apps". A tela de ajustes mostra
+  o botão **Permitir** enquanto isso faltar.
+
+Para sair, toque na tela e escolha **Sair do modo cabeceira**.
+
+## O que aparece
+
+- A hora.
+- A leitura grande com a seta, há quanto tempo chegou e quanto mudou.
+- Um gráfico das últimas 3 horas com as linhas dos limites baixo e alto.
+- De onde vem a leitura (sensor deste celular, internet pelo GluSync ou Wi-Fi de casa) e se a
+  conexão caiu.
+- A bateria deste celular e se ele está no carregador.
+
+Sem leitura nova, o número vira "--" e a tela diz qual foi a última leitura e há quantos minutos.
+
+Um toque na tela mostra os botões por alguns segundos: **Silenciar 15 min**, **Silenciar 30 min**
+(ou **Reativar alarmes**, se já estiverem silenciados) e **Sair**.
+
+## À noite
+
+- O horário da noite vem do perfil (hora de dormir e de acordar) ou de um horário próprio, em
+  Ajustes › Modo cabeceira › Noite.
+- À noite a tela fica no brilho mínimo. Quando um alarme toca, ela acende inteira.
+- **Tons de vermelho à noite** (opcional): tudo em vermelho escuro, com menos luz no quarto. Como a
+  cor deixa de mostrar a faixa, a faixa aparece escrita embaixo do número ("Baixa", "Alta"…).
+- A tela fica sempre ligada. Para não marcar a tela, o conteúdo anda alguns pixels a cada 5 minutos.
+
+## O alarme
+
+O alarme da cabeceira toca no **volume escolhido nos ajustes do modo** (não no volume de toque do
+celular), vibra e repete até alguém tocar na tela.
+
+- **Tocar fora dos botões** cala aquele alarme por 5 minutos. Se aparecer outro mais grave, ele toca
+  mesmo assim.
+- **Silenciar 15 min / 30 min** cala também os alertas normais do GluView pelo mesmo tempo: é o mesmo
+  silêncio da tela de Alertas.
+- Enquanto um alarme está calado, o motivo continua escrito na tela.
+
+O que faz tocar (cada item pode ser desligado):
+
+| Alarme | Quando |
+|---|---|
+| Glicemia fora da faixa | Só nas faixas que têm algum alerta ligado em **Alertas**, e só com leitura recente |
+| Sem leitura nova | Depois do tempo escolhido (10 a 60 min, padrão 20) |
+| Sem conexão com o paciente | Internet ou Wi-Fi de casa caiu por mais de 2 min. Não vale para o sensor lido por este celular |
+| Carregador e bateria | Carregador desligado durante a noite, ou bateria deste celular em 15% ou menos fora do carregador |
+
+Se houver mais de um ao mesmo tempo, toca o mais importante: hipoglicemia primeiro, depois queda
+rápida, falta de conexão, falta de leitura, hiperglicemia e, por último, bateria e carregador.
+
+## De onde vem a leitura
+
+No modo **Automático**, a cabeceira usa a leitura deste celular (o sensor dele, o GluSync ou quem
+ele acompanha). Se este celular também espelha alguém pelo **Wi-Fi de casa** (sem servidor), dá
+para escolher essa pessoa em Ajustes › Modo cabeceira › De onde vem a leitura. No Automático, o
+Wi-Fi de casa só entra quando o celular não tem leitura própria.
+
+## Celular velho
+
+- Deixe sempre no carregador.
+- Libere o GluView da **economia de bateria**: sem isso, o Android pode parar o app de madrugada.
+  A tela de ajustes mostra o botão **Liberar** enquanto isso faltar.
+- Para ninguém sair da tela sem querer, use o **Fixar app** do Android (Configurações › Segurança).
+- Se a tela avisar que o GluView parou de receber dados, abra o app uma vez.

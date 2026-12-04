@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +56,7 @@ fun FollowerHomeScreen(
     homeVm: HomeViewModel = hiltViewModel()
 ) {
     val ui by followerVm.ui.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val alertCount by homeVm.activeAlertCount.collectAsState()
     FollowerHomeContent(
         ui                       = ui,
@@ -63,6 +65,7 @@ fun FollowerHomeScreen(
         onOpenPicker             = followerVm::openPicker,
         onClosePicker            = followerVm::closePicker,
         onSelectPatient          = followerVm::selectPatient,
+        onOpenBedside            = { runCatching { context.startActivity(com.gluview.app.bedside.BedsideActivity.intent(context)) } },
         appearance               = rememberChartAppearance()
     )
 }
@@ -76,6 +79,7 @@ internal fun FollowerHomeContent(
     onOpenPicker: () -> Unit,
     onClosePicker: () -> Unit,
     onSelectPatient: (CaregiverItem) -> Unit,
+    onOpenBedside: () -> Unit = {},
     // Tema do gráfico resolvido pela tela (preferência); limiares 70/180 até a decisão L1.
     appearance: ChartAppearance = ChartAppearance(dark = LocalAppDarkTheme.current)
 ) {
@@ -117,6 +121,10 @@ internal fun FollowerHomeContent(
                     }
                 },
                 actions = {
+                    // Plano 27, D4: o celular de quem acompanha vira tela de cabeceira.
+                    IconButton(onClick = onOpenBedside) {
+                        Icon(Icons.Default.Bedtime, contentDescription = stringResource(R.string.bedside_open))
+                    }
                     IconButton(onClick = onNavigateToAlertHistory) {
                         BadgedBox(badge = {
                             if (alertCount > 0) Badge { Text(if (alertCount > 9) "9+" else "$alertCount") }

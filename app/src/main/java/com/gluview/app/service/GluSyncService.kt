@@ -191,6 +191,33 @@ class GluSyncService : LifecycleService() {
         }
         ServiceWatchdogWorker.schedule(this)
         GapBackfillWorker.schedule(this)
+        androidx.core.content.ContextCompat.registerReceiver(this, bedsidePowerReceiver,
+            android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /**
+     * Plano 27, D4 — ligou no carregador dentro da noite: abre o modo cabeceira, se a pessoa pediu
+     * (vem desligado) e concedeu "sobrepor a outros apps" (sem isso o Android barra abrir tela daqui).
+     * Registrado em código: o ACTION_POWER_CONNECTED não chega a receptor do manifesto desde o Android 8.
+     */
+    private val bedsidePowerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            lifecycleScope.launch {
+                val cfg = preferences.bedsideConfig.first()
+                if (!cfg.autoOpenOnCharge) return@launch
+                val profile = preferences.patientProfile.first()
+                val now = java.time.LocalTime.now()
+                val canDraw = android.provider.Settings.canDrawOverlays(this@GluSyncService)
+                if (com.gluview.app.bedside.BedsideRules.shouldAutoOpen(cfg, profile.bedTimeMin, profile.wakeTimeMin,
+                        now.hour * 60 + now.minute, canDraw)) {
+                    runCatching { startActivity(com.gluview.app.bedside.BedsideActivity.intent(this@GluSyncService)) }
+                        .onSuccess { appLogger.usage("BEDSIDE", "Aberto ao ligar no carregador") }
+                        .onFailure { appLogger.error("BEDSIDE", "Não abriu ao ligar no carregador", mapOf("erro" to (it.message ?: ""))) }
+                } else if (!canDraw) {
+                    appLogger.usage("BEDSIDE", "Carregador ligado, mas sem permissão de sobrepor")
+                }
+            }
+        }
     }
 
     /**
@@ -1080,6 +1107,7 @@ class GluSyncService : LifecycleService() {
 
     override fun onDestroy() {
         appLogger.usage("SERVICE", "Serviço encerrado")
+        runCatching { unregisterReceiver(bedsidePowerReceiver) }
         floatingWindow.shutdown()
         mirrorManager.stop()
         sourceSetupJob?.cancel()

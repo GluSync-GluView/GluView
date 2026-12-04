@@ -44,6 +44,8 @@ sealed class Screen(val route: String) {
     data object SettingsHome  : Screen("settings_home")
     // Plano 21, F1 — janela flutuante de glicemia
     data object SettingsFloating : Screen("settings_floating")
+    // Plano 27, Bloco D — Ajustes › Modo cabeceira.
+    data object SettingsBedside : Screen("settings_bedside")
     // Plano 21, F2 — espelhamento sem servidor e servidor web local
     data object Mirror : Screen("mirror")
     // Plano 21, F4 — calculadora de bolus e perfil de terapia

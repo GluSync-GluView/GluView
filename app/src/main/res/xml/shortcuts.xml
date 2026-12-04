@@ -31,4 +31,17 @@
                 android:value="@array/assistant_glucose_synonyms" />
         </capability-binding>
     </shortcut>
+
+    <!-- Plano 27, D4: segurar o ícone → "Modo cabeceira". -->
+    <shortcut
+        android:shortcutId="cabeceira"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/bedside_shortcut_short"
+        android:shortcutLongLabel="@string/bedside_shortcut_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.gluview.app"
+            android:targetClass="com.gluview.app.bedside.BedsideActivity" />
+    </shortcut>
 </shortcuts>

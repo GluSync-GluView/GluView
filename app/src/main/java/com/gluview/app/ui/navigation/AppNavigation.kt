@@ -191,6 +191,7 @@ fun AppNavigation(
                 onHealthConnect   = { nav.navigate(Screen.HealthConnect.route) },
                 onHomeSettings    = { nav.navigate(Screen.SettingsHome.route) },
                 onFloatingSettings = { nav.navigate(Screen.SettingsFloating.route) },
+                onBedsideSettings = { nav.navigate(Screen.SettingsBedside.route) },
                 onMirror          = { nav.navigate(Screen.Mirror.route) },
                 onBolus           = { nav.navigate(Screen.Bolus.route) },
                 onCalibration     = { nav.navigate(Screen.Calibration.route) },
@@ -262,6 +263,9 @@ fun AppNavigation(
         }
         composable(Screen.SettingsFloating.route) {
             com.gluview.app.ui.screen.settings.FloatingSettingsScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Screen.SettingsBedside.route) {
+            com.gluview.app.ui.screen.settings.BedsideSettingsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.ExternalIntegrations.route) {
             // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.

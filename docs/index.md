@@ -12,9 +12,10 @@ diabetes (seguidor). Ele **não substitui o aplicativo oficial do fabricante do 
 3. [Configurar o sensor](sensor.md) — modelos e regiões suportados, pareamento
 4. [Acompanhamento (seguidor)](acompanhamento.md) — convidar/ser convidado, múltiplos pacientes
 5. [Wearables](wearables.md) — Mi Band e outros
-6. [Perguntas frequentes](faq.md)
-7. [Aviso médico e de boa-fé](aviso-medico.md) — leia antes de usar
-8. [Política de privacidade](privacidade.md)
+6. [Modo cabeceira](cabeceira.md) — celular ao lado da cama, glicemia grande e alarme
+7. [Perguntas frequentes](faq.md)
+8. [Aviso médico e de boa-fé](aviso-medico.md) — leia antes de usar
+9. [Política de privacidade](privacidade.md)
 
 ## Está com problema?
 

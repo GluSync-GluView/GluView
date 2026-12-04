@@ -24,6 +24,7 @@ internal enum class SearchScreen(
     GENERAL(R.string.settings_general_section, Screen.SettingsGeneral.route),
     HOME(R.string.settings_home_title, Screen.SettingsHome.route, gate = SearchGate.PATIENT),
     FLOATING(R.string.floating_title, Screen.SettingsFloating.route),
+    BEDSIDE(R.string.bedside_title, Screen.SettingsBedside.route),
     MIRROR(R.string.mirror_title, Screen.Mirror.route),
     ALERTS(R.string.settings_configure_alerts, Screen.AlertSettings.route),
     ALERT_IFTTT(R.string.alertsettings_ifttt_section, Screen.AlertIfttt.route, ALERTS),
@@ -130,6 +131,12 @@ internal object SettingsSearchIndex {
         i(R.string.floating_locked, SearchScreen.FLOATING),
         i(R.string.floating_hide_locked, SearchScreen.FLOATING),
         i(R.string.floating_hide_minutes, SearchScreen.FLOATING),
+        // Modo cabeceira (plano 27, Bloco D)
+        i(R.string.bedside_section_night, SearchScreen.BEDSIDE, SearchGate.ALL, R.string.search_kw_bedside),
+        i(R.string.bedside_red, SearchScreen.BEDSIDE),
+        i(R.string.bedside_section_alarm, SearchScreen.BEDSIDE),
+        i(R.string.bedside_volume, SearchScreen.BEDSIDE),
+        i(R.string.bedside_auto_open, SearchScreen.BEDSIDE, SearchGate.ALL, R.string.search_kw_bedside_auto),
         // Espelhamento
         i(R.string.mirror_section_follow, SearchScreen.MIRROR),
         i(R.string.mirror_section_share, SearchScreen.MIRROR),

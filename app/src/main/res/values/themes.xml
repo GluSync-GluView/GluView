@@ -16,4 +16,9 @@
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
     </style>
+    <!-- Plano 27, Bloco D — modo cabeceira: fundo preto já na abertura (sem clarão branco no quarto). -->
+    <style name="Theme.GluView.Bedside" parent="Theme.GluView">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

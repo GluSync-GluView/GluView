@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Person
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onHealthConnect: () -> Unit = {},
     onHomeSettings: () -> Unit = {},
     onFloatingSettings: () -> Unit = {},
+    onBedsideSettings: () -> Unit = {},
     onMirror: () -> Unit = {},
     onBolus: () -> Unit = {},
     onCalibration: () -> Unit = {},
@@ -161,7 +163,7 @@ fun SettingsScreen(
         debugSeedEnabled = debugSeedEnabled, debugBusy = debugBusy,
         nav = SettingsNav(onAccountSettings, onGeneralSettings, onSyncSettings, onAlertSettings, onWatchFaces,
             onCaregiver, onIntegrations, onSupportSettings, onUpdates, onDonate, onDiary, onReminders, onHealthConnect,
-            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile),
+            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile, onBedsideSettings),
         updateAvailableName = updatesUi.available?.versionName,
         showDonate = donationsEnabled,
         onDebugSeedToggle = viewModel::onDebugSeedToggle,
@@ -239,7 +241,9 @@ internal data class SettingsNav(
     // Plano 21, F5 — painel Nightscout (com padrão, mesmo motivo).
     val nightscout: () -> Unit = {},
     // Plano 24, P1 — perfil do paciente (com padrão, mesmo motivo).
-    val profile: () -> Unit = {}
+    val profile: () -> Unit = {},
+    // Plano 27, Bloco D — modo cabeceira (com padrão, mesmo motivo).
+    val bedside: () -> Unit = {}
 )
 
 /**
@@ -310,6 +314,8 @@ internal fun SettingsContent(
                         subtitle = stringResource(R.string.settings_home_subtitle)) }
                     add { NavRow(stringResource(R.string.floating_title), nav.floating, icon = Icons.Default.PictureInPicture,
                         subtitle = stringResource(R.string.floating_subtitle)) }
+                    add { NavRow(stringResource(R.string.bedside_title), nav.bedside, icon = Icons.Default.Bedtime,
+                        subtitle = stringResource(R.string.bedside_subtitle)) }
                     add { NavRow(stringResource(R.string.mirror_title), nav.mirror, icon = Icons.Default.Share,
                         subtitle = stringResource(R.string.mirror_subtitle)) }
                     add { NavRow(stringResource(R.string.settings_configure_alerts), nav.alerts, icon = Icons.Default.NotificationsActive,

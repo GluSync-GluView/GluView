@@ -14,6 +14,19 @@ import com.gluview.app.data.notificationsource.InstalledSensorApp
 import com.gluview.app.data.notificationsource.NotificationAppCatalog.Family
 import com.gluview.app.data.sensor.SetupState
 import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.bedside.BedsideAlarm
+import com.gluview.app.bedside.BedsideConfig
+import com.gluview.app.bedside.BedsideSource
+import com.gluview.app.bedside.LinkHealth
+import com.gluview.app.domain.model.GlucoseThresholds
+import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.domain.profile.PatientProfile
+import com.gluview.app.ui.screen.bedside.BedsideContent
+import com.gluview.app.ui.screen.bedside.BedsideUiState
+import com.gluview.app.ui.screen.settings.BedsideMirrorOption
+import com.gluview.app.ui.screen.settings.BedsideSettingsContent
+import com.gluview.app.ui.screen.settings.BedsideSystemState
+import com.gluview.app.util.TimeFormat
 import com.gluview.app.domain.insights.GlucosePoint
 import com.gluview.app.domain.insights.PeriodComparison
 import com.gluview.app.domain.insights.SummaryPeriod
@@ -34,6 +47,7 @@ import com.gluview.app.ui.screen.summary.PeriodSummaryContent
 import com.gluview.app.ui.screen.summary.SummaryUiState
 import com.gluview.app.ui.screen.summary.VariabilityInfoSheet
 import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.GraphReading
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -185,6 +199,69 @@ class Plano27CaptureTest {
         val home = Scenarios.homeScenarios.getValue("fonte_glusync")
         for (v in Matrix.REDUCED) harness.capture("plano27", "app-home-sem-acesso", v, Chrome.PATIENT_HOME, waitForChart = true) {
             PatientHomeContent(home(v.dark).copy(diaryToday = DaySummary(), appBridgeAccessMissing = true), {}, {}, {}, {}, {})
+        }
+    }
+    // ── Bloco D: modo cabeceira ──
+    @Test fun cabeceira() {
+        // 3 h que terminam na leitura mostrada (subida até ~180 no meio e volta).
+        fun hist(end: Float, endAt: Long = now - 2 * 60_000L) = (35 downTo 0).map { i ->
+            GraphReading(endAt - i * 5 * 60_000L, end + 70f * sin(PI * i / 35.0).toFloat())
+        }
+        val history = hist(112f)
+        val base = BedsideUiState(
+            loaded = true, nowMs = now, valueMgDl = 112.0, arrow = "→", delta = 2, readingAtMs = now - 2 * 60_000L,
+            zone = GlucoseZone.NORMAL, history = history, thresholds = GlucoseThresholds(),
+            timeFormat = TimeFormat.H24, source = BedsideSource.FOLLOWER, patientName = "Ana", link = LinkHealth.OK,
+            lastContactMs = now - 60_000L, charging = true, batteryPct = 82
+        )
+        fun shot(name: String, variants: List<Variant> = Matrix.REDUCED, controls: Boolean = false, state: (Variant) -> BedsideUiState) {
+            for (v in variants) harness.capture("plano27", name, v, Chrome.NONE) {
+                BedsideContent(state(v), {}, {}, {}, {}, controlsInitiallyVisible = controls, moveAgainstBurnIn = false)
+            }
+        }
+        shot("cab-dia") { v -> base.copy(unit = unit(v)) }
+        shot("cab-noite") { v -> base.copy(unit = unit(v), night = true) }
+        shot("cab-noite-vermelho") { v ->
+            base.copy(unit = unit(v), night = true, red = true, history = hist(66f), valueMgDl = 66.0, arrow = "↘", delta = -3, zone = GlucoseZone.LOW,
+                alarm = BedsideAlarm.LOW, ringing = false, silencedUntilMs = now + 15 * 60_000L)
+        }
+        shot("cab-alarme-hipo") { v ->
+            base.copy(unit = unit(v), night = true, history = hist(52f), valueMgDl = 52.0, arrow = "↓", delta = -6, zone = GlucoseZone.URGENT_LOW,
+                alarm = BedsideAlarm.URGENT_LOW, ringing = true)
+        }
+        shot("cab-alarme-sem-conexao") { v ->
+            base.copy(unit = unit(v), night = true, source = BedsideSource.MIRROR, link = LinkHealth.DOWN,
+                readingAtMs = now - 26 * 60_000L, history = hist(112f, now - 26 * 60_000L), alarm = BedsideAlarm.NO_LINK,
+                ringing = true)
+        }
+        shot("cab-sem-leitura") { v ->
+            base.copy(unit = unit(v), readingAtMs = now - 26 * 60_000L, history = hist(112f, now - 26 * 60_000L),
+                alarm = BedsideAlarm.NO_DATA, ringing = false,
+                silencedUntilMs = now + 30 * 60_000L, charging = false, batteryPct = 41, serviceStopped = true)
+        }
+        shot("cab-esperando") { v ->
+            base.copy(unit = unit(v), valueMgDl = null, readingAtMs = 0L, zone = null, history = emptyList(),
+                source = BedsideSource.SENSOR, link = LinkHealth.NA)
+        }
+        shot("cab-botoes", controls = true) { v -> base.copy(unit = unit(v)) }
+        val landscape = Matrix.REDUCED.map { it.copy(profile = it.profile.copy(name = it.profile.name + "deitado",
+            widthDp = it.profile.heightDp, heightDp = it.profile.widthDp)) }
+        shot("cab-paisagem", landscape) { v -> base.copy(unit = unit(v), night = true) }
+        shot("cab-paisagem-alarme", landscape) { v ->
+            base.copy(unit = unit(v), night = true, charging = false, batteryPct = 64, alarm = BedsideAlarm.CHARGER_OFF, ringing = true)
+        }
+
+        // Ajustes › Modo cabeceira (perfil alto: tudo abaixo da dobra também é auditado).
+        val tall = Matrix.REDUCED.map { it.copy(profile = it.profile.copy(name = it.profile.name + "alto", heightDp = 2600)) }
+        for (v in tall) harness.capture("plano27", "cab-ajustes", v, Chrome.NONE) {
+            BedsideSettingsContent(BedsideConfig(), PatientProfile(), emptyList(), BedsideSystemState(), {}, {}, {}, {}, {})
+        }
+        for (v in tall) harness.capture("plano27", "cab-ajustes-avisos", v, Chrome.NONE) {
+            BedsideSettingsContent(
+                BedsideConfig(nightFromProfile = false, autoOpenOnCharge = true, redAtNight = true, source = "a1b2"),
+                PatientProfile(), listOf(BedsideMirrorOption("a1b2", "Ana")),
+                BedsideSystemState(canDrawOverlays = false, batteryExempt = false), {}, {}, {}, {}, {}
+            )
         }
     }
 }

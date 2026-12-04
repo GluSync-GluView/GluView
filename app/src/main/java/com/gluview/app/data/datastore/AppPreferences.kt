@@ -192,6 +192,7 @@ class AppPreferences @Inject constructor(
         val KEY_HOME_SHOW_DIARY             = booleanPreferencesKey("home_show_diary")
         // Plano 21, F1: ajustes da janela flutuante de glicemia (FloatingConfig.encode()).
         val KEY_FLOATING_CONFIG             = stringPreferencesKey("floating_config")
+        val KEY_BEDSIDE_CONFIG              = stringPreferencesKey("bedside_config")
         // Plano 21, F4: perfil terapêutico (ProfileCodec) e a chave geral dos recursos de dose
         // (calculadora/previsão), DESLIGADA por padrão; o aceite do aviso guarda a hora.
         val KEY_THERAPY_PROFILE             = stringPreferencesKey("therapy_profile")
@@ -610,6 +611,12 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         .safeMap(com.gluview.app.overlay.FloatingConfig()) { com.gluview.app.overlay.FloatingConfig.decode(it[KEY_FLOATING_CONFIG]) }
     suspend fun saveFloatingConfig(config: com.gluview.app.overlay.FloatingConfig) =
         dataStore.edit { it[KEY_FLOATING_CONFIG] = config.encode() }
+
+    /** Plano 27, Bloco D — ajustes do modo cabeceira (uma chave só, como a janela flutuante). */
+    val bedsideConfig: Flow<com.gluview.app.bedside.BedsideConfig> = dataStore.data
+        .safeMap(com.gluview.app.bedside.BedsideConfig()) { com.gluview.app.bedside.BedsideConfig.decode(it[KEY_BEDSIDE_CONFIG]) }
+    suspend fun saveBedsideConfig(config: com.gluview.app.bedside.BedsideConfig) =
+        dataStore.edit { it[KEY_BEDSIDE_CONFIG] = config.encode() }
     val notifLiveUpdate: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_NOTIF_LIVE_UPDATE] ?: false }
     suspend fun saveNotifLiveUpdate(enabled: Boolean) = dataStore.edit { it[KEY_NOTIF_LIVE_UPDATE] = enabled }
 
@@ -1543,6 +1550,7 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         o.put("home_show_stats",           p[KEY_HOME_SHOW_STATS]       ?: true)
         o.put("home_show_diary",           p[KEY_HOME_SHOW_DIARY]       ?: true)
         p[KEY_FLOATING_CONFIG]?.let { o.put("floating_config", it) }
+        p[KEY_BEDSIDE_CONFIG]?.let { o.put("bedside_config", it) }
         p[KEY_THERAPY_PROFILE]?.let { o.put("therapy_profile", it) }
         p[KEY_SMOOTHING]?.let { o.put("smoothing_method", it) }
         // Perfil do paciente (Plano 24)
@@ -1624,6 +1632,11 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
             // junto no backup; quem quiser liga de novo e concede ali).
             if (o.has("floating_config")) p[KEY_FLOATING_CONFIG] =
                 com.gluview.app.overlay.FloatingConfig.decode(o.getString("floating_config")).copy(enabled = false).encode()
+            // Modo cabeceira: "abrir sozinho" volta desligado (depende da permissão de sobrepor) e a
+            // fonte volta a automática (o par do espelho é deste celular).
+            if (o.has("bedside_config")) p[KEY_BEDSIDE_CONFIG] = com.gluview.app.bedside.BedsideConfig
+                .decode(o.getString("bedside_config")).copy(autoOpenOnCharge = false,
+                    source = com.gluview.app.bedside.BedsideConfig.SOURCE_AUTO).encode()
             if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
             if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()
             if (o.has("profile_display_name")) p[KEY_PROFILE_DISPLAY_NAME] = o.getString("profile_display_name")

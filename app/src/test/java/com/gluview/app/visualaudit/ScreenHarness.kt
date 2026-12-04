@@ -125,7 +125,7 @@ class ScreenHarness(private val compose: ComposeTestRule, run: String) {
         val p = variant.profile
         val lang = if (variant.lang == "pt") "pt-rBR" else "en"
         RuntimeEnvironment.setQualifiers(
-            "$lang-w${p.widthDp}dp-h${p.heightDp}dp-port-${if (variant.dark) "night" else "notnight"}-${p.dpi}dpi"
+            "$lang-w${p.widthDp}dp-h${p.heightDp}dp-${if (p.widthDp > p.heightDp) "land" else "port"}-${if (variant.dark) "night" else "notnight"}-${p.dpi}dpi"
         )
         RuntimeEnvironment.setFontScale(variant.fontScale)
         Locale.setDefault(if (variant.lang == "pt") Locale.forLanguageTag("pt-BR") else Locale.US)
