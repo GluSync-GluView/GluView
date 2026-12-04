@@ -145,7 +145,7 @@ class NotificationHelper @Inject constructor(
                 setSound(null, null)
                 enableVibration(false)
             },
-            NotificationChannel(
+            if (!com.gluview.app.data.donation.DONATION_IN_APP) null else NotificationChannel(
                 CHANNEL_DONATION,
                 context.getString(R.string.notif_channel_donation_name),
                 NotificationManager.IMPORTANCE_DEFAULT
@@ -155,8 +155,10 @@ class NotificationHelper @Inject constructor(
                 enableVibration(false)
             }
         )
-        channels.forEach { manager.createNotificationChannel(it) }
+        channels.filterNotNull().forEach { manager.createNotificationChannel(it) }
         runCatching { manager.deleteNotificationChannel(CHANNEL_DND_LEGACY) }
+        // Doação desligada no app (DONATION_IN_APP): tira o canal "Doações" de quem já tinha.
+        if (!com.gluview.app.data.donation.DONATION_IN_APP) runCatching { manager.deleteNotificationChannel(CHANNEL_DONATION) }
     }
 
     // ── PT-5: Não Perturbe ────────────────────────────────────────────────────
@@ -210,6 +212,7 @@ class NotificationHelper @Inject constructor(
 
     /** Doação via Pix confirmada. Toque abre a tela de doação (deep link que só navega). */
     fun showDonationThanks(amount: String) {
+        if (!com.gluview.app.data.donation.DONATION_IN_APP) return
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("gluview://donation")).apply {
             setClass(context, MainActivity::class.java)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP

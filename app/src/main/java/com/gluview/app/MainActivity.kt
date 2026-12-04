@@ -194,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             // Plano OTA (E6) — só navega. Nenhum parâmetro do link dispara download ou instalação.
             "updates"      -> Screen.SettingsUpdates.route
             // Doação via Pix: toque na notificação de agradecimento. Só navega.
-            "donation"     -> Screen.Donation.route
+            "donation"     -> if (com.gluview.app.data.donation.DONATION_IN_APP) Screen.Donation.route else null
             // Plano 17 — notificação de lembrete / aviso de refeição: só navega (abre o registro do tipo).
             "diary"        -> Screen.Diary.createRoute(
                 data.getQueryParameter("type")?.takeIf { t -> com.gluview.app.data.diary.DiaryType.entries.any { it.key == t } }

@@ -29,6 +29,15 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Doação desligada no app (decisão do Felipe, 04/12/2026): o GluView é gratuito e sem fins
+ * lucrativos, e pedir doação passava a impressão contrária. Com false, a entrada "Apoiar o
+ * GluView" some dos Ajustes e da busca, o app nem consulta o GluSync, o link gluview://donation
+ * não abre nada e o canal de notificação "Doações" é removido. Todo o resto do código fica, para
+ * religar é só voltar para true.
+ */
+const val DONATION_IN_APP = false
+
 /** Pix gerado e ainda não resolvido. */
 data class PendingDonation(
     val id: String,
@@ -92,7 +101,8 @@ class DonationTracker @Inject constructor(
 
     /** null = não deu para saber (sem internet, servidor dormindo demais). */
     suspend fun loadConfig(): DonationConfigDto? =
-        runCatching { api.config() }
+        if (!DONATION_IN_APP) null
+        else runCatching { api.config() }
             .onSuccess { _enabled.value = it.enabled }
             .onFailure { Log.w(TAG, "config falhou: ${it.javaClass.simpleName}") }
             .getOrNull()

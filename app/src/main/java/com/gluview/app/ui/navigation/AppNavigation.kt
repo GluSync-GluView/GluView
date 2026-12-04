@@ -162,12 +162,7 @@ fun AppNavigation(
                 onNavigateToDiaryCatalog = { nav.navigate(Screen.DiaryCatalog.route) },
                 onNavigateToProfile      = { nav.navigate(Screen.Profile.createRoute()) },
                 // Abre o Histórico já na aba TIR (onde fica o resumo), sem restaurar a aba antiga.
-                onNavigateToSummary      = {
-                    nav.navigate(Screen.Chart.createRoute("tir")) {
-                        popUpTo(nav.graph.findStartDestination().id)
-                        launchSingleTop = true
-                    }
-                }
+                onNavigateToSummary      = { nav.navigateToSummary() }
             )
         }
         composable(Screen.Settings.route) {
@@ -555,12 +550,25 @@ fun AppNavigation(
  * mesmo com valores capturados diferentes — o item Início ficava com a rota da 1ª composição
  * ("home"), caía no "já estou aqui" e não voltava para a Home (bug de 04/10, desde 859898a).
  */
+internal fun NavController.navigateToSummary() {
+    navigate(Screen.Chart.createRoute("tir")) {
+        popUpTo(graph.findStartDestination().id)
+        launchSingleTop = true
+    }
+}
+
 internal fun NavController.navigateToTab(route: String) {
     if (route == currentBackStackEntry?.destination?.route) return
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        // Nunca restaurar ao ir para Início. Quando uma aba sai da pilha com saveState, o
+        // Navigation também grava essa pilha sob o destino do popUpTo (a Home) se a Home ainda
+        // não tiver nada gravado. Com restoreState, tocar Início "restaurava" a outra aba por cima
+        // da Home. Acontecia quando o Histórico vinha do resumo de 7 dias da Home (bug de 04/12):
+        // ali o 1º saveState da sessão grava o Histórico sob a Home. A Home é a raiz da pilha e
+        // nunca sai dela, então não há o que restaurar.
+        restoreState = route != Screen.Home.route
     }
 }
 
