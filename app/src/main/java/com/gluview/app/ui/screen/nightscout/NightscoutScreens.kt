@@ -208,7 +208,7 @@ fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltVi
             RTab.DISTRIBUTION -> listOf("mg/dL", "N", "%") to
                 Reports.distribution(p).filter { it.count > 0 }.map { b: DistBucket -> listOf("${b.fromMgDl}-${b.toMgDl}", b.count, b.percent) }
             RTab.HOURLY -> listOf(c(R.string.ns_col_hour), "N", c(R.string.ns_col_mean), "P10", "P25", c(R.string.ns_col_median), "P75", "P90") to
-                Reports.hourly(p, zone).map { h: HourlyRow -> listOf(String.format("%02d", h.hour), h.n, h.mean, h.p10, h.p25, h.median, h.p75, h.p90) }
+                Reports.hourly(p, zone).map { h: HourlyRow -> listOf(String.format(java.util.Locale.ROOT, "%02d", h.hour), h.n, h.mean, h.p10, h.p25, h.median, h.p75, h.p90) }
             RTab.WEEKLY -> listOf(c(R.string.ns_col_week), "N", c(R.string.ns_col_mean), "CV%", c(R.string.ns_col_range), "GMI", "LBGI", "HBGI", "MAGE") to
                 Reports.weekly(p, limits, zone).map { w: WeekRow -> listOf(w.weekStart.format(df), w.stats.n, w.stats.mean, w.stats.cv, w.stats.pInRange, w.stats.gmi,
                     w.extras?.lbgi, w.extras?.hbgi, w.extras?.mage) }

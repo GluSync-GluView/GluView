@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Plano 17 — diário (Fase 1) e lembretes (Fase 2). Tudo no aparelho; nuvem só com liberação. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <!-- Diário -->
     <string name="diary_title">Diário</string>
     <string name="diary_add">Registrar</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Plano 21, F7.1 — alertas no pulso e no relógio, com a vibração de cada alerta configurável. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="wearable_alerts_title">Alertas no pulso e no relógio</string>
     <string name="wearable_alerts_nav_subtitle">Vibração de cada alerta na pulseira ou no relógio</string>
     <string name="wearable_alerts_intro">Os alertas do GluView também podem vibrar na pulseira ou no relógio, cada um com o padrão que você escolher. É sempre um aviso a mais: o alerta do celular continua igual.</string>

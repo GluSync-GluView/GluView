@@ -91,7 +91,7 @@ internal fun WidgetContent(
 
     val displaySgv = when {
         noData              -> "–"
-        unitStr == "MMOL_L" -> String.format("%.1f", sgv / 18f)
+        unitStr == "MMOL_L" -> String.format(java.util.Locale.getDefault(), "%.1f", sgv / 18f)
         else                -> sgv.toInt().toString()
     }
     val unitLabel = if (unitStr == "MMOL_L") "mmol/L" else "mg/dL"

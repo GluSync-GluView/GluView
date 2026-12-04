@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Plano 27, bloco E — Nightscout próprio (envio direto, em paralelo ao GluSync). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="own_ns_title">Nightscout próprio</string>
     <string name="own_ns_section">Enviar ao seu Nightscout</string>
     <string name="own_ns_desc">O GluView manda a glicemia deste celular e o diário direto para o seu Nightscout (cgm-remote-monitor, Nocturne e compatíveis), junto com o GluSync — não no lugar dele.</string>

@@ -10,6 +10,13 @@ package android.graphics
 object Color {
     const val BLACK: Int = -0x1000000 // 0xFF000000
     const val WHITE: Int = -0x1        // 0xFFFFFFFF
+    // Paleta de 8 cores do Bip (ImageBipPalette, plano 21 F7.2): mesmos valores do android.jar.
+    const val RED: Int = -0x10000      // 0xFFFF0000
+    const val GREEN: Int = -0xff0100   // 0xFF00FF00
+    const val BLUE: Int = -0xffff01    // 0xFF0000FF
+    const val CYAN: Int = -0xff0001    // 0xFF00FFFF
+    const val YELLOW: Int = -0x100     // 0xFFFFFF00
+    const val TRANSPARENT: Int = 0
 
     // @JvmStatic — os .java portados (ImageMiBandPalette, PnnQuantizer, ConfigPOJO/*) chamam
     // Color.parseColor/alpha/red/green/blue/argb como método ESTÁTICO (contrato do android.jar
@@ -25,9 +32,9 @@ object Color {
 
     private val NAMED: Map<String, Int> = mapOf(
         "black" to BLACK, "white" to WHITE,
-        "red" to argb(255, 255, 0, 0), "green" to argb(255, 0, 255, 0), "blue" to argb(255, 0, 0, 255),
+        "red" to RED, "green" to GREEN, "blue" to BLUE, "cyan" to CYAN, "yellow" to YELLOW,
         "gray" to argb(255, 128, 128, 128), "darkgray" to argb(255, 68, 68, 68), "lightgray" to argb(255, 211, 211, 211),
-        "transparent" to 0
+        "transparent" to TRANSPARENT
     )
 
     /** Mesmo formato aceito pelo Android: "#RRGGBB", "#AARRGGBB" ou nome (subconjunto usado no app). */

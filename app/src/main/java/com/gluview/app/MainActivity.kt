@@ -82,7 +82,7 @@ class MainActivity : AppCompatActivity() {
         val isConfigured   = runBlocking { preferences.isConfigured.first() }
         val onboardingDone = runBlocking { preferences.onboardingDone.first() }
         val termsAccepted  = runBlocking { preferences.termsAcceptedVersion.first() } >= TERMS_VERSION
-        val initialTheme   = ThemeMode.valueOf(runBlocking { preferences.themeMode.first() })
+        val initialTheme   = runCatching { ThemeMode.valueOf(runBlocking { preferences.themeMode.first() }) }.getOrDefault(ThemeMode.SYSTEM)
         // Idioma salvo — aplicado ANTES do setContent para já abrir na língua certa.
         AppCompatDelegate.setApplicationLocales(
             LocaleListCompat.forLanguageTags(runBlocking { preferences.appLanguage.first() })
@@ -127,9 +127,10 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             // Observa mudanças de tema em tempo real — recompoõe imediatamente ao salvar
-            val themeMode by preferences.themeMode
-                .map { ThemeMode.valueOf(it) }
-                .collectAsStateWithLifecycle(initialValue = initialTheme)
+            val themeFlow = remember {
+                preferences.themeMode.map { runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.SYSTEM) }
+            }
+            val themeMode by themeFlow.collectAsStateWithLifecycle(initialValue = initialTheme)
 
             // Ícones das barras de status/navegação no contraste do tema do APP (não do sistema):
             // com app escuro e sistema claro (ou o contrário), relógio e bateria sumiam.

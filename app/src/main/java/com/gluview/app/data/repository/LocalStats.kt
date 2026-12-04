@@ -144,7 +144,7 @@ object LocalStats {
         DailyPatternPoint(
             slotHour = hour,
             avgSgv = if (values.isEmpty()) 0.0 else values.average(),
-            label = String.format("%02d:00", hour)
+            label = String.format(java.util.Locale.ROOT, "%02d:00", hour)
         )
     }
 
@@ -207,7 +207,7 @@ object LocalStats {
         }
         return SummaryReportDto(
             cabecalho = SummaryCabecalhoDto(
-                periodo = String.format("%02d/%d", mes, ano),
+                periodo = String.format(java.util.Locale.ROOT, "%02d/%d", mes, ano),
                 gerado = Instant.ofEpochMilli(generatedAtMs).toString(),
                 totalDias = pivotRows.size,
                 hbA1c90dias = hbA1c(hbSamples, 90)

@@ -1,5 +1,6 @@
 package com.gluview.app.service
 
+import androidx.annotation.RequiresApi
 import com.gluview.app.util.smoothed
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -228,6 +229,7 @@ class GluSyncService : LifecycleService() {
      * - Caso contrário → DATA_SYNC (polling/SignalR na nuvem).
      * Leitura síncrona de uma única chave do DataStore; em falha, assume DATA_SYNC.
      */
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun resolveInitialFgsType(): Int {
         val isLocalSensor = runCatching {
             runBlocking { DataSourceType.fromId(preferences.dataSource.first()).isLocalSensor }
@@ -249,6 +251,7 @@ class GluSyncService : LifecycleService() {
      * CONNECTED_DEVICE como fallback; se ainda falhar, encerra graciosamente — o
      * ServiceWatchdogWorker reinicia o serviço mais tarde.
      */
+    @RequiresApi(Build.VERSION_CODES.Q) // os dois chamadores conferem SDK_INT >= Q
     private fun startForegroundSafely(notif: android.app.Notification, type: Int) {
         try {
             startForeground(NOTIF_ID_PERSISTENT, notif, type)

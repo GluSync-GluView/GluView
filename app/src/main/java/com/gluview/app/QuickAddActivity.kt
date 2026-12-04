@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.diary.DiaryType
@@ -32,8 +33,10 @@ class QuickAddActivity : AppCompatActivity() {
         val initialType = intent.getStringExtra(EXTRA_TYPE)?.let { k -> DiaryType.entries.firstOrNull { it.key == k } }
         val initialTheme = runCatching { ThemeMode.valueOf(runBlocking { preferences.themeMode.first() }) }.getOrDefault(ThemeMode.SYSTEM)
         setContent {
-            val themeMode = preferences.themeMode.map { runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.SYSTEM) }
-                .collectAsStateWithLifecycle(initialValue = initialTheme).value
+            val themeFlow = remember {
+                preferences.themeMode.map { runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.SYSTEM) }
+            }
+            val themeMode = themeFlow.collectAsStateWithLifecycle(initialValue = initialTheme).value
             GluViewTheme(themeMode = themeMode) {
                 QuickAddFlow(
                     initialType = initialType,

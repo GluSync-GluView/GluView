@@ -87,6 +87,9 @@ object HealthConnectMapper {
         value = r.level.inMilligramsPerDeciliter, subtype = r.specimenSource.toString(), sourcePkg = r.metadata.dataOrigin.packageName
     )
 
+    // O mapa de nomes do Health Connect é público mas marcado @RestrictTo: usar uma cópia própria
+    // não traz vantagem (o nome é só um rótulo salvo); se a biblioteca o remover, o build acusa.
+    @android.annotation.SuppressLint("RestrictedApi")
     fun fromExercise(r: ExerciseSessionRecord): HealthRecordEntity = HealthRecordEntity(
         hcId = r.metadata.id, kind = KIND_EXERCISE, startMs = r.startTime.toEpochMilli(), endMs = r.endTime.toEpochMilli(),
         value = (r.endTime.toEpochMilli() - r.startTime.toEpochMilli()) / 60_000.0,

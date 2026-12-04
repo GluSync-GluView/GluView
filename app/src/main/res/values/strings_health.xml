@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Plano 17, Fase 3 — Health Connect e Padrões. Tudo no aparelho; nada disto vai ao GluSync. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="hc_title">Health Connect</string>
     <string name="settings_hc_subtitle">Trocar glicemia, refeições, exercício, sono e ciclo com outros apps</string>
     <string name="hc_intro">O Health Connect é o lugar do Android onde os apps de saúde guardam e trocam dados. Tudo aqui fica no celular; nada disto passa pelo GluSync. Cada tipo de dado liga separado.</string>

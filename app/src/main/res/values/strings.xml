@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="app_name">GluView</string>
     <string name="notif_channel_persistent_name">Glicemia atual</string>
     <string name="notif_channel_persistent_desc">Exibe o valor atual da glicemia em tempo real</string>
@@ -65,7 +65,7 @@
     <string name="login_access_request_submit">Enviar pedido</string>
     <string name="login_already_have_account">Já tenho conta — Entrar</string>
     <string name="login_no_account">Não tem conta? Criar conta</string>
-    <string name="login_use_local_only">Agora não — continuar 100% local</string>
+    <string name="login_use_local_only" formatted="false">Agora não — continuar 100% local</string>
     <string name="login_free_account_title">Conta grátis, sem exploração de dados</string>
     <string name="login_free_account_body">A conta é gratuita e sem anúncios. Seus dados não são vendidos, compartilhados nem usados para marketing. Sem pedir a nuvem, as leituras ficam só no seu aparelho; a nuvem e o acompanhamento você pede depois, dentro do app.</string>
     <string name="login_legacy_local_body">Você usa o GluView sem conta. Crie a sua conta gratuita: seus dados continuam no aparelho e nada vai para a nuvem sem você pedir.</string>
@@ -179,7 +179,7 @@
     <string name="insulin_pump_status_waitlisted">Você está na lista de espera.</string>
     <string name="insulin_pump_status_approved">Você foi aceito no beta! Em breve mais novidades por aqui.</string>
     <string name="insulin_pump_status_rejected">Sua candidatura não foi aprovada desta vez. Você pode se candidatar de novo.</string>
-    <string name="insulin_pump_local_only">Disponível só com conta no servidor (não no modo 100% local).</string>
+    <string name="insulin_pump_local_only" formatted="false">Disponível só com conta no servidor (não no modo 100% local).</string>
 
     <!-- Android Auto -->
     <string name="autoapp_select_patient_message">Selecione um paciente no app GluView para acompanhar.</string>
@@ -400,7 +400,7 @@
     <string name="settings_range_urgent_high">Alta urgente</string>
     <string name="settings_mgdl_value">%1$d mg/dL</string>
     <string name="settings_local_retention">Retenção de dados local</string>
-    <string name="settings_local_retention_desc_local">Modo 100% local: o aparelho é a única cópia do seu histórico de glicemia. Guarde pelo tempo que quiser, mas lembre que mais tempo guardado ocupa mais espaço de armazenamento.</string>
+    <string name="settings_local_retention_desc_local" formatted="false">Modo 100% local: o aparelho é a única cópia do seu histórico de glicemia. Guarde pelo tempo que quiser, mas lembre que mais tempo guardado ocupa mais espaço de armazenamento.</string>
     <string name="settings_local_retention_desc_synced">O histórico completo também fica salvo no GluSync. O valor abaixo controla só o que fica guardado neste aparelho — um período menor economiza espaço, já que o servidor guarda tudo.</string>
     <string name="settings_retention_days_label">Dias de retenção</string>
     <string name="settings_retention_apply">Aplicar</string>
@@ -1435,7 +1435,7 @@
     <string name="updates_check_now">Verificar agora</string>
     <string name="updates_checking">Verificando…</string>
     <string name="updates_up_to_date">Você está na versão mais recente.</string>
-    <string name="updates_no_server">As atualizações vêm pela sua conta no GluSync. No modo 100% local, entre com uma conta aprovada para receber versões novas.</string>
+    <string name="updates_no_server" formatted="false">As atualizações vêm pela sua conta no GluSync. No modo 100% local, entre com uma conta aprovada para receber versões novas.</string>
     <string name="updates_check_failed">Não foi possível verificar agora. Tente de novo em alguns minutos.</string>
     <string name="updates_unsupported_android">Esta versão exige um Android mais recente que o deste aparelho.</string>
     <string name="updates_available_title">Versão %1$s disponível</string>
@@ -1508,11 +1508,11 @@
     <string name="donation_title">Apoiar o GluView</string>
     <string name="donation_lede">Uma doação via Pix, de qualquer valor, ajuda a manter o GluView no ar.</string>
     <string name="donation_notice_title">Antes de continuar</string>
-    <string name="donation_notice_body">• Isto é uma doação voluntária. Você não é obrigado a doar nada.\n\n• Todo valor recebido é revertido para o desenvolvimento e a manutenção do GluView.\n\n• O GluView é e continuará 100% gratuito, doando ou não.</string>
+    <string name="donation_notice_body" formatted="false">• Isto é uma doação voluntária. Você não é obrigado a doar nada.\n\n• Todo valor recebido é revertido para o desenvolvimento e a manutenção do GluView.\n\n• O GluView é e continuará 100% gratuito, doando ou não.</string>
     <string name="donation_notice_accept">Quero doar</string>
     <string name="donation_notice_decline">Agora não</string>
     <string name="donation_declined_title">Tudo bem!</string>
-    <string name="donation_declined_body">Não há problema. O GluView tem o objetivo de ser 100% gratuito: você pode continuar usando sem problemas.</string>
+    <string name="donation_declined_body" formatted="false">Não há problema. O GluView tem o objetivo de ser 100% gratuito: você pode continuar usando sem problemas.</string>
     <string name="donation_declined_again">Mudei de ideia, quero doar</string>
     <string name="donation_back">Voltar</string>
     <string name="donation_amount_title">Quanto você quer doar?</string>
@@ -1532,14 +1532,14 @@
     <string name="donation_thanks_title">Obrigado pela sua doação!</string>
     <string name="donation_thanks_body">Recebemos seu Pix de %1$s. Reforçamos nosso compromisso: o valor será revertido para o desenvolvimento e a manutenção do GluView.</string>
     <string name="donation_expired_title">Este Pix venceu</string>
-    <string name="donation_expired_body">Nenhum pagamento foi feito, e tudo bem: o GluView continua 100% gratuito.</string>
+    <string name="donation_expired_body" formatted="false">Nenhum pagamento foi feito, e tudo bem: o GluView continua 100% gratuito.</string>
     <string name="donation_expired_again">Gerar outro Pix</string>
     <string name="donation_unavailable_title">Doações indisponíveis no momento</string>
-    <string name="donation_unavailable_body">O GluView é 100% gratuito e continua assim. Obrigado pelo interesse!</string>
+    <string name="donation_unavailable_body" formatted="false">O GluView é 100% gratuito e continua assim. Obrigado pelo interesse!</string>
     <string name="donation_error_create">Não foi possível gerar o Pix agora. Confira a internet e tente de novo em instantes.</string>
     <string name="donation_error_load">Não foi possível falar com o servidor agora. Confira a internet e tente de novo.</string>
     <string name="donation_static_thanks">Obrigado por apoiar o GluView! Todo valor recebido é revertido para o desenvolvimento e a manutenção do app.</string>
-    <string name="donation_static_free">Se preferir não doar agora, tudo bem: o GluView é 100% gratuito e você pode continuar usando sem problemas.</string>
+    <string name="donation_static_free" formatted="false">Se preferir não doar agora, tudo bem: o GluView é 100% gratuito e você pode continuar usando sem problemas.</string>
     <string name="donation_static_change_amount">Trocar o valor</string>
     <string name="donation_retry">Tentar de novo</string>
     <string name="notif_channel_donation_name">Doações</string>
@@ -1984,15 +1984,15 @@
     <string name="ns_tab_weekly">Semanal</string>
     <string name="ns_tab_success">Metas</string>
     <string name="ns_no_data">Sem leituras neste período.</string>
-    <string name="ns_success_goal">Metas: 70% ou mais no alvo e menos de 4% abaixo do alvo.</string>
-    <string name="ns_extras_note">LBGI, HBGI e MAGE (mg/dL) só aparecem nos dias e semanas com sensor ativo em pelo menos 70% do tempo.</string>
+    <string name="ns_success_goal" formatted="false">Metas: 70% ou mais no alvo e menos de 4% abaixo do alvo.</string>
+    <string name="ns_extras_note" formatted="false">LBGI, HBGI e MAGE (mg/dL) só aparecem nos dias e semanas com sensor ativo em pelo menos 70% do tempo.</string>
     <string name="ns_share_csv">Compartilhar CSV</string>
     <string name="ns_col_day">Dia</string>
     <string name="ns_col_mean">Média</string>
     <string name="ns_col_sd">DP</string>
-    <string name="ns_col_below">Abaixo%</string>
-    <string name="ns_col_range">Alvo%</string>
-    <string name="ns_col_above">Acima%</string>
+    <string name="ns_col_below" formatted="false">Abaixo%</string>
+    <string name="ns_col_range" formatted="false">Alvo%</string>
+    <string name="ns_col_above" formatted="false">Acima%</string>
     <string name="ns_col_hour">Hora</string>
     <string name="ns_col_median">Mediana</string>
     <string name="ns_col_week">Semana</string>
@@ -2234,7 +2234,7 @@
     <string name="calendar_legend_mean_high">Média acima da faixa</string>
     <string name="calendar_legend_mean_low">Média abaixo da faixa</string>
     <string name="calendar_legend_hypo">Teve hipo (abaixo de 70 por 15 min ou mais)</string>
-    <string name="calendar_legend_low_coverage">Dia apagado: o sensor ficou sem dados em mais de 30% do dia.</string>
+    <string name="calendar_legend_low_coverage" formatted="false">Dia apagado: o sensor ficou sem dados em mais de 30% do dia.</string>
     <string name="calendar_hint">Toque num dia para ver o gráfico, os momentos e o diário.</string>
     <string name="calendar_load_error">Não foi possível montar o calendário.</string>
     <string name="calendar_follower_unavailable">O calendário usa as leituras guardadas no aparelho de quem usa o sensor. Abra-o no celular do paciente.</string>
@@ -2293,7 +2293,7 @@
     <string name="summary_extras_sheet_lbgi">Resume num número só quantas vezes e o quanto a glicemia desceu. Leituras perto de 70 pesam pouco; leituras bem baixas pesam muito. Até 1,1 o risco é mínimo; de 1,1 a 2,5, baixo; de 2,5 a 5, moderado; acima de 5, alto.</string>
     <string name="summary_extras_sheet_hbgi">O mesmo para as altas: quanto mais alta e mais frequente, maior o número. Abaixo de 4,5 o risco é baixo; de 4,5 a 9, moderado; acima de 9, alto.</string>
     <string name="summary_extras_sheet_mage">Altura média das subidas e descidas grandes, as que passam do tamanho normal do sobe e desce do período (1 desvio-padrão). Oscilação pequena não conta. Embaixo do número aparecem as subidas e as descidas separadas.</string>
-    <string name="summary_extras_sheet_compare">Use para comparar você com você. O MAGE muda conforme o método de cálculo, então compare só períodos seus calculados aqui. A medida de variabilidade do consenso internacional continua sendo o CV (meta: até 36%).</string>
+    <string name="summary_extras_sheet_compare" formatted="false">Use para comparar você com você. O MAGE muda conforme o método de cálculo, então compare só períodos seus calculados aqui. A medida de variabilidade do consenso internacional continua sendo o CV (meta: até 36%).</string>
     <string name="summary_extras_sheet_rules">Estes números só aparecem com o sensor com dados em pelo menos %1$d%% do período. Não são conselho de tratamento: converse com sua equipe de saúde.</string>
     <string name="summary_extras_sheet_credit">LBGI e HBGI: Kovatchev e colaboradores. MAGE: método de médias móveis (Fernandes e colaboradores, 2022), calculado como no pacote aberto iglu.</string>
     <!-- Plano 24, P5 — modo demonstração -->
@@ -2402,7 +2402,7 @@
     <string name="bedside_alarm_no_link_switch">Sem conexão com o paciente</string>
     <string name="bedside_alarm_no_link_desc">Internet ou Wi-Fi de casa caiu por mais de 2 min</string>
     <string name="bedside_alarm_power_switch">Carregador e bateria</string>
-    <string name="bedside_alarm_power_desc">Carregador desligado durante a noite e bateria deste celular abaixo de 15%</string>
+    <string name="bedside_alarm_power_desc" formatted="false">Carregador desligado durante a noite e bateria deste celular abaixo de 15%</string>
     <string name="bedside_section_auto">Abrir sozinho</string>
     <string name="bedside_auto_open">Abrir ao ligar no carregador à noite</string>
     <string name="bedside_auto_open_desc">Dentro do horário da noite, ligar o carregador abre o modo cabeceira</string>

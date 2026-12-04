@@ -64,7 +64,7 @@
     <string name="login_access_request_submit">Send request</string>
     <string name="login_already_have_account">Already have an account — Sign in</string>
     <string name="login_no_account">Don\'t have an account? Create one</string>
-    <string name="login_use_local_only">Not now — keep 100% local</string>
+    <string name="login_use_local_only" formatted="false">Not now — keep 100% local</string>
     <string name="login_free_account_title">Free account, no data exploitation</string>
     <string name="login_free_account_body">The account is free and has no ads. Your data is never sold, shared or used for marketing. Unless you ask for the cloud, readings stay only on your device; you can request cloud and follower access later, inside the app.</string>
     <string name="login_legacy_local_body">You use GluView without an account. Create your free account: your data stays on this device and nothing goes to the cloud unless you ask.</string>
@@ -177,7 +177,7 @@
     <string name="insulin_pump_status_waitlisted">You are on the waitlist.</string>
     <string name="insulin_pump_status_approved">You\'re in the beta! More news coming soon.</string>
     <string name="insulin_pump_status_rejected">Your application was not approved this time. You can apply again.</string>
-    <string name="insulin_pump_local_only">Only available with a server account (not in 100% local mode).</string>
+    <string name="insulin_pump_local_only" formatted="false">Only available with a server account (not in 100% local mode).</string>
 
     <!-- Android Auto -->
     <string name="autoapp_select_patient_message">Select a patient to follow in the GluView app.</string>
@@ -394,7 +394,7 @@
     <string name="settings_range_urgent_high">Urgent high</string>
     <string name="settings_mgdl_value">%1$d mg/dL</string>
     <string name="settings_local_retention">Local data retention</string>
-    <string name="settings_local_retention_desc_local">100% local mode: this device is the only copy of your glucose history. Keep it for as long as you want, but keep in mind that more retention means more storage used.</string>
+    <string name="settings_local_retention_desc_local" formatted="false">100% local mode: this device is the only copy of your glucose history. Keep it for as long as you want, but keep in mind that more retention means more storage used.</string>
     <string name="settings_local_retention_desc_synced">The full history is also saved on GluSync. The value below only controls what stays on this device — a shorter period saves space, since the server keeps everything.</string>
     <string name="settings_retention_days_label">Retention days</string>
     <string name="settings_retention_apply">Apply</string>
@@ -1428,7 +1428,7 @@
     <string name="updates_check_now">Check now</string>
     <string name="updates_checking">Checking…</string>
     <string name="updates_up_to_date">You are on the latest version.</string>
-    <string name="updates_no_server">Updates come through your GluSync account. In 100% local mode, sign in with an approved account to get new versions.</string>
+    <string name="updates_no_server" formatted="false">Updates come through your GluSync account. In 100% local mode, sign in with an approved account to get new versions.</string>
     <string name="updates_check_failed">Could not check right now. Try again in a few minutes.</string>
     <string name="updates_unsupported_android">This version requires a newer Android than this device has.</string>
     <string name="updates_available_title">Version %1$s available</string>
@@ -1501,11 +1501,11 @@
     <string name="donation_title">Support GluView</string>
     <string name="donation_lede">A Pix donation of any amount helps keep GluView running.</string>
     <string name="donation_notice_title">Before you continue</string>
-    <string name="donation_notice_body">• This is a voluntary donation. You are under no obligation to give anything.\n\n• Every amount received goes to the development and maintenance of GluView.\n\n• GluView is and will stay 100% free, whether you donate or not.</string>
+    <string name="donation_notice_body" formatted="false">• This is a voluntary donation. You are under no obligation to give anything.\n\n• Every amount received goes to the development and maintenance of GluView.\n\n• GluView is and will stay 100% free, whether you donate or not.</string>
     <string name="donation_notice_accept">I want to donate</string>
     <string name="donation_notice_decline">Not now</string>
     <string name="donation_declined_title">That\'s fine!</string>
-    <string name="donation_declined_body">No problem at all. GluView aims to be 100% free: you can keep using it as usual.</string>
+    <string name="donation_declined_body" formatted="false">No problem at all. GluView aims to be 100% free: you can keep using it as usual.</string>
     <string name="donation_declined_again">I changed my mind, I want to donate</string>
     <string name="donation_back">Back</string>
     <string name="donation_amount_title">How much would you like to give?</string>
@@ -1525,14 +1525,14 @@
     <string name="donation_thanks_title">Thank you for your donation!</string>
     <string name="donation_thanks_body">We received your Pix of %1$s. Our commitment stands: it will go to the development and maintenance of GluView.</string>
     <string name="donation_expired_title">This Pix has expired</string>
-    <string name="donation_expired_body">No payment was made, and that\'s fine: GluView stays 100% free.</string>
+    <string name="donation_expired_body" formatted="false">No payment was made, and that\'s fine: GluView stays 100% free.</string>
     <string name="donation_expired_again">Create another Pix</string>
     <string name="donation_unavailable_title">Donations unavailable right now</string>
-    <string name="donation_unavailable_body">GluView is 100% free and stays that way. Thanks for your interest!</string>
+    <string name="donation_unavailable_body" formatted="false">GluView is 100% free and stays that way. Thanks for your interest!</string>
     <string name="donation_error_create">Couldn\'t create the Pix right now. Check your connection and try again in a moment.</string>
     <string name="donation_error_load">Couldn\'t reach the server right now. Check your connection and try again.</string>
     <string name="donation_static_thanks">Thank you for supporting GluView! Every amount received goes to the development and maintenance of the app.</string>
-    <string name="donation_static_free">If you\'d rather not donate now, that\'s fine: GluView is 100% free and you can keep using it as usual.</string>
+    <string name="donation_static_free" formatted="false">If you\'d rather not donate now, that\'s fine: GluView is 100% free and you can keep using it as usual.</string>
     <string name="donation_static_change_amount">Change amount</string>
     <string name="donation_retry">Try again</string>
     <string name="notif_channel_donation_name">Donations</string>
@@ -1977,15 +1977,15 @@
     <string name="ns_tab_weekly">Weekly</string>
     <string name="ns_tab_success">Goals</string>
     <string name="ns_no_data">No readings in this period.</string>
-    <string name="ns_success_goal">Goals: 70% or more in range and less than 4% below range.</string>
-    <string name="ns_extras_note">LBGI, HBGI and MAGE (mg/dL) only show for days and weeks with the sensor active at least 70% of the time.</string>
+    <string name="ns_success_goal" formatted="false">Goals: 70% or more in range and less than 4% below range.</string>
+    <string name="ns_extras_note" formatted="false">LBGI, HBGI and MAGE (mg/dL) only show for days and weeks with the sensor active at least 70% of the time.</string>
     <string name="ns_share_csv">Share CSV</string>
     <string name="ns_col_day">Day</string>
     <string name="ns_col_mean">Mean</string>
     <string name="ns_col_sd">SD</string>
-    <string name="ns_col_below">Below%</string>
-    <string name="ns_col_range">Range%</string>
-    <string name="ns_col_above">Above%</string>
+    <string name="ns_col_below" formatted="false">Below%</string>
+    <string name="ns_col_range" formatted="false">Range%</string>
+    <string name="ns_col_above" formatted="false">Above%</string>
     <string name="ns_col_hour">Hour</string>
     <string name="ns_col_median">Median</string>
     <string name="ns_col_week">Week</string>
@@ -2226,7 +2226,7 @@
     <string name="calendar_legend_mean_high">Average above range</string>
     <string name="calendar_legend_mean_low">Average below range</string>
     <string name="calendar_legend_hypo">Had a low (below 70 for 15 min or more)</string>
-    <string name="calendar_legend_low_coverage">Faded day: the sensor had no data for more than 30% of the day.</string>
+    <string name="calendar_legend_low_coverage" formatted="false">Faded day: the sensor had no data for more than 30% of the day.</string>
     <string name="calendar_hint">Tap a day to see the chart, moments and diary.</string>
     <string name="calendar_load_error">Could not build the calendar.</string>
     <string name="calendar_follower_unavailable">The calendar uses the readings stored on the sensor wearer\'s phone. Open it on the patient\'s phone.</string>
@@ -2285,7 +2285,7 @@
     <string name="summary_extras_sheet_lbgi">Sums up in one number how often and how far glucose went down. Readings near 70 count little; very low readings count a lot. Up to 1.1 the risk is minimal; 1.1 to 2.5, low; 2.5 to 5, moderate; above 5, high.</string>
     <string name="summary_extras_sheet_hbgi">The same for highs: the higher and more frequent, the bigger the number. Below 4.5 the risk is low; 4.5 to 9, moderate; above 9, high.</string>
     <string name="summary_extras_sheet_mage">Average height of the large rises and falls, the ones bigger than the usual up and down of the period (1 standard deviation). Small swings do not count. Below the number you see rises and falls separately.</string>
-    <string name="summary_extras_sheet_compare">Use it to compare yourself with yourself. MAGE depends on how it is calculated, so only compare your own periods calculated here. The variability measure of the international consensus is still CV (target: up to 36%).</string>
+    <string name="summary_extras_sheet_compare" formatted="false">Use it to compare yourself with yourself. MAGE depends on how it is calculated, so only compare your own periods calculated here. The variability measure of the international consensus is still CV (target: up to 36%).</string>
     <string name="summary_extras_sheet_rules">These numbers only show up when the sensor has data for at least %1$d%% of the period. They are not treatment advice: talk to your care team.</string>
     <string name="summary_extras_sheet_credit">LBGI and HBGI: Kovatchev et al. MAGE: moving averages method (Fernandes et al., 2022), calculated as in the open iglu package.</string>
     <!-- Plan 24, P5 — demo mode -->
@@ -2394,7 +2394,7 @@
     <string name="bedside_alarm_no_link_switch">No connection to the patient</string>
     <string name="bedside_alarm_no_link_desc">Internet or home Wi-Fi down for more than 2 min</string>
     <string name="bedside_alarm_power_switch">Charger and battery</string>
-    <string name="bedside_alarm_power_desc">Charger unplugged during the night and this phone battery below 15%</string>
+    <string name="bedside_alarm_power_desc" formatted="false">Charger unplugged during the night and this phone battery below 15%</string>
     <string name="bedside_section_auto">Open by itself</string>
     <string name="bedside_auto_open">Open when plugged in at night</string>
     <string name="bedside_auto_open_desc">Within the night hours, plugging in the charger opens bedside mode</string>

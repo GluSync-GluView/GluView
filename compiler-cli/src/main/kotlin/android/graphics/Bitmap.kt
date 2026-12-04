@@ -30,6 +30,12 @@ class Bitmap private constructor(val awtImage: BufferedImage) {
         return Bitmap(copy)
     }
 
+    /** Pinta a imagem inteira com [color] (0xAARRGGBB), como o Bitmap.eraseColor do Android (ImageRGB_GTS2Mini). */
+    fun eraseColor(color: Int) {
+        val row = IntArray(awtImage.width) { color }
+        for (y in 0 until awtImage.height) awtImage.setRGB(0, y, awtImage.width, 1, row, 0, awtImage.width)
+    }
+
     /** No-op — sem memória nativa a liberar nesta plataforma (BufferedImage é coletado pelo GC normal). */
     fun recycle() {}
 

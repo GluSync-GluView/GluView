@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Relógio Wear OS (plano 14, Fases 5-8). Arquivo separado do strings.xml de propósito. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="wear_row_title">Relógio Wear OS</string>
     <string name="wear_status_checking">Procurando relógio…</string>
     <string name="wear_status_unavailable">Precisa do Google Play Services neste celular</string>

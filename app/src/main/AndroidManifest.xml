@@ -96,6 +96,9 @@
     <!-- Alertas avançados (Sprint 3) -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Ligar e mandar SMS são opcionais (alerta avançado): sem isto, a loja esconderia o app de
+         tablets e Chromebooks sem telefonia. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Boot (Sprint 5) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

@@ -136,8 +136,8 @@ object NotificationGlucoseParser {
         val sb = StringBuilder(text.length)
         for (c in text) {
             when {
-                c == ' ' || c == ' ' || c == ' ' -> sb.append(' ')
-                c == '⁠' || c == '​' || c == '‎' || c == '‏' || c == '﻿' -> {}
+                c == '\u00A0' || c == '\u202F' || c == '\u2007' -> sb.append(' ')
+                c == '\u2060' || c == '\u200B' || c == '\u200E' || c == '\u200F' || c == '\uFEFF' -> {}
                 c in '←'..'⇿' || c in '✀'..'➿' || c in '⤀'..'⥿' || c in '⬀'..'⯿' -> sb.append(' ')
                 c == '≤' || c == '≥' || c == '<' || c == '>' -> {}
                 else -> sb.append(c)

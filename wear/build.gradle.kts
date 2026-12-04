@@ -65,6 +65,15 @@ android {
         }
     }
 
+    // Auditoria 28: mesmo portão do :app (ver app/build.gradle.kts).
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable",
+            "UseTomlInstead", "OldTargetApi", "MissingQuantity")
+        error += setOf("MissingTranslation", "ExtraTranslation", "StringFormatInvalid",
+            "StringFormatMatches", "StringFormatCount", "Typos", "DefaultLocale")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

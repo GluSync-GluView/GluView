@@ -167,6 +167,24 @@ android {
         }
     }
 
+    // Auditoria 28: o lint roda no CI e barra REGRESSÃO. O que já existia fica em lint-baseline.xml
+    // (só pode diminuir: regerar com `gradlew :app:updateLintBaseline`). Erro de texto, de tradução
+    // e de API vira erro; versão nova de biblioteca é decisão de atualização, não defeito.
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable",
+            "UseTomlInstead", "OldTargetApi")
+        // pt e es têm a quantidade "many" (milhões); sem ela o Android usa "other", que é o certo aqui.
+        disable += "MissingQuantity"
+        error += setOf("MissingTranslation", "ExtraTranslation", "StringFormatInvalid",
+            "StringFormatMatches", "StringFormatCount", "Typos", "DefaultLocale", "SetTextI18n",
+            "InlinedApi", "UnspecifiedImmutableFlag", "ExportedReceiver", "ExportedService",
+            "UnsafeProtectedBroadcastReceiver", "WrongConstant")
+    }
+    // Troca de idioma dentro do app: com App Bundle, cada idioma viraria um pedaço separado e o
+    // escolhido em Ajustes poderia não estar instalado. O APK já leva todos.
+    bundle { language { enableSplit = false } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
