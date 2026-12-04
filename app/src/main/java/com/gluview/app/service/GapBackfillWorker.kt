@@ -8,13 +8,16 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.repository.StatsRepository
 import com.gluview.app.util.AppLogger
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -49,6 +52,7 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         fun glucoseRepository(): GlucoseRepository
         fun statsRepository(): StatsRepository
         fun appLogger(): AppLogger
+        fun appPreferences(): AppPreferences
     }
 
     companion object {
@@ -97,6 +101,16 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val TAG = "GAP_CHECK"
 
         return try {
+            // Auditoria 28 (S1): só reenvia o que o PRÓPRIO aparelho mediu (sensor local ou ponte de
+            // outro app). No modo nuvem e no seguidor o banco local é cópia do GluSync; antes o
+            // worker subia as cópias que a consulta gravava com a hora da consulta — o último valor
+            // repetido durante o buraco virava glicemia "de verdade" na nuvem.
+            val prefs = deps.appPreferences()
+            val source = DataSourceType.fromId(prefs.dataSource.first())
+            if (prefs.isFollowerOnly.first() || !source.isLocalSensor) {
+                logger.usage(TAG, "Sem reenvio: dados vêm da nuvem", mapOf("fonte" to source.id))
+                return Result.success()
+            }
             val now          = System.currentTimeMillis()
             val windowStart  = now - LOOKBACK
             val windowEnd    = now - EDGE_GRACE_MS
@@ -110,7 +124,8 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 return Result.success()
             }
 
-            val local = glucoseRepo.getRecentReadings(windowStart)
+            // Leitura marcada como velha não é medição nova: nunca sobe.
+            val local = glucoseRepo.getRecentReadings(windowStart).filter { !it.isStale && it.sgvMgDl > 0 }
             var gapsBackfilled = 0
             var gapsSemDadoLocal = 0
             for ((gapStart, gapEnd) in gaps) {

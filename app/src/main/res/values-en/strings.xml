@@ -521,6 +521,17 @@
     <string name="alertsettings_sms_toggle">Send SMS to family member</string>
     <string name="alertsettings_contact_number">Contact number</string>
     <string name="alertsettings_sms_default_message">GluView: low glucose {sgv} mg/dL {arrow}</string>
+    <!-- Audit 28: alert texts (were hard-coded Portuguese in AlertManager) -->
+    <string name="alert_title_urgent_low">Urgent low glucose</string>
+    <string name="alert_title_low">Low glucose</string>
+    <string name="alert_title_high">High glucose</string>
+    <string name="alert_title_urgent_high">Urgent high glucose</string>
+    <string name="alert_title_stale">No sensor signal</string>
+    <string name="alert_title_quick_drop">Falling fast</string>
+    <string name="alert_stale_body">No new reading for %1$d min.</string>
+    <string name="alert_tts">Glucose %1$s, %2$s</string>
+    <string name="alert_predictive_title">Low expected in ~%1$d min</string>
+    <string name="alert_predictive_body">%1$s, falling %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Message</string>
     <string name="alertsettings_zone_urgent_low">Urgent low (&lt;%1$s)</string>
     <string name="alertsettings_zone_low">Low (%1$s–%2$s)</string>

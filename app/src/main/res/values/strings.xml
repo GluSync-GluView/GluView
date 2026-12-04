@@ -528,6 +528,17 @@
     <string name="alertsettings_sms_toggle">Enviar SMS ao familiar</string>
     <string name="alertsettings_contact_number">Contato (com DDD)</string>
     <string name="alertsettings_sms_default_message">GluView: glicemia baixa {sgv} mg/dL {arrow}</string>
+    <!-- Auditoria 28: textos dos alertas (antes fixos em português no AlertManager) -->
+    <string name="alert_title_urgent_low">Hipoglicemia urgente</string>
+    <string name="alert_title_low">Hipoglicemia</string>
+    <string name="alert_title_high">Hiperglicemia</string>
+    <string name="alert_title_urgent_high">Hiperglicemia urgente</string>
+    <string name="alert_title_stale">Sensor sem sinal</string>
+    <string name="alert_title_quick_drop">Queda rápida</string>
+    <string name="alert_stale_body">Sem leitura nova há %1$d min.</string>
+    <string name="alert_tts">Glicemia %1$s, %2$s</string>
+    <string name="alert_predictive_title">Hipo prevista em ~%1$d min</string>
+    <string name="alert_predictive_body">%1$s, caindo %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Mensagem</string>
     <string name="alertsettings_zone_urgent_low">Baixa urgente (&lt;%1$s)</string>
     <string name="alertsettings_zone_low">Baixa (%1$s–%2$s)</string>

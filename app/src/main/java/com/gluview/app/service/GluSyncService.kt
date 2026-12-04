@@ -402,6 +402,14 @@ class GluSyncService : LifecycleService() {
         visualRefreshTickJob = lifecycleScope.launch {
             while (true) {
                 delay(TimeUnit.MINUTES.toMillis(1))
+                // Auditoria 28 (S0): sem leitura nova há N min → alerta "Sem sinal" de Ajustes › Alertas,
+                // para qualquer fonte. Depois de reiniciar o processo a leitura em memória ainda é nula:
+                // usa a mais nova do banco, senão um sensor morto antes do reinício nunca alarmaria.
+                runCatching {
+                    val latest = repository.currentReading.value ?: repository.getLatestOnce()
+                    alertManager.evaluateStaleness(latest, warmingUp = isLocalSensorWarmingUp())
+                }.onFailure { e -> appLogger.error("ALERT", "Falha ao conferir sinal",
+                    mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
                 val reading = repository.currentReading.value ?: continue
                 runCatching { updateNotificationForReading(reading) }
                     .onFailure { e -> appLogger.error("SERVICE", "Falha no tick de atualização visual",
@@ -409,6 +417,21 @@ class GluSyncService : LifecycleService() {
                 runCatching { miBandPusher.maybeAutoSend() }
             }
         }
+    }
+
+    /**
+     * Sensor local novo dentro da janela de aquecimento: o silêncio é esperado e não vira alerta
+     * "Sem sinal". Mesma regra da tela inicial (HomeViewModel.sensorWarmup): só fontes com janela de
+     * aquecimento, sensor não expirado, idade pelo índice do pacote ou pelo pareamento.
+     */
+    private suspend fun isLocalSensorWarmingUp(): Boolean {
+        if (preferences.isFollowerOnly.first()) return false
+        val source = DataSourceType.fromId(preferences.dataSource.first())
+        if (!source.isLocalSensor || !source.hasWarmupWindow) return false
+        val status = sensorStatusHolder.status.value
+        if (status.isExpired()) return false
+        val pairedMs = sensorHistory.observeActive().first()?.startedAt ?: 0L
+        return status.isWarmingUp(pairedMs)
     }
 
     /**
@@ -955,16 +978,24 @@ class GluSyncService : LifecycleService() {
                 .build()
 
             connection.on("NovaMedicao", { dto: NovaMedicaoDto ->
+                // Auditoria 28 (mesma regra do seguidor, L8): datada pela MEDIÇÃO — antes era a hora
+                // em que chegou, e uma leitura atrasada aparecia (e alarmava) como atual; delta contra
+                // a anterior — antes repetia o delta da leitura anterior; e leitura igual ou mais
+                // velha que a atual (repetida pelo servidor ou já trazida pela consulta) é ignorada.
+                val measuredAtMs = dto.date.takeIf { it > 0 } ?: System.currentTimeMillis()
+                val previous = repository.currentReading.value
+                if (previous != null && measuredAtMs <= previous.epochMs) return@on
+                val arrow = liveArrow(dto.arrow, dto.direction)
                 val reading = GlucoseReading(
                     sgvMgDl    = dto.sgv,
                     direction  = dto.direction,
-                    arrow      = dto.arrow.orEmpty(),
+                    arrow      = arrow,
                     timestamp  = dto.timestamp.orEmpty(),
-                    zone       = zoneFromSgv(dto.sgv, dto.arrow.orEmpty()),
-                    delta      = repository.currentReading.value?.delta ?: 0,
+                    zone       = zoneFromSgv(dto.sgv, arrow),
+                    delta      = previous?.let { (dto.sgv - it.sgvMgDl).toInt() } ?: 0,
                     isStale    = false,
-                    minutesAgo = 0,
-                    epochMs    = System.currentTimeMillis()
+                    minutesAgo = ((System.currentTimeMillis() - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
+                    epochMs    = measuredAtMs
                 )
                 repository.updateReading(reading)
                 alertManager.evaluate(reading)

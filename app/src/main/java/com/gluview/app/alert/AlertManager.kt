@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.telephony.SmsManager
+import androidx.annotation.StringRes
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.AlertLogDao
 import com.gluview.app.data.local.entity.AlertLogEntity
@@ -17,6 +19,8 @@ import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.withAppLanguage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +62,10 @@ class AlertManager @Inject constructor(
     private var reAlarmJob: Job? = null
     private var callJob: Job? = null
 
+    // Auditoria 28: a hipo prevista avisa UMA vez por episódio de queda (antes tocava a cada leitura).
+    @Volatile private var predictiveActive = false
+    @Volatile private var lastPredictiveAtMs = 0L
+
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
 
@@ -87,6 +95,25 @@ class AlertManager @Inject constructor(
         scope.launch { mutex.withLock { evaluateInternal(reading) } }
     }
 
+    /**
+     * Auditoria 28 (S0): a zona "Sem sinal" só era avaliada quando chegava uma leitura marcada como
+     * velha — o que só acontece no modo nuvem. Com sensor local (Bluetooth), seguidor ou servidor fora
+     * do ar, quando os dados paravam de chegar nada chamava o alerta configurado em Ajustes › Alertas.
+     * O serviço chama isto a cada minuto com a leitura mais nova que houver. [warmingUp]: sensor novo
+     * nos minutos de aquecimento, quando o silêncio é esperado (mesma regra da tela inicial).
+     */
+    fun evaluateStaleness(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = System.currentTimeMillis()) {
+        if (com.gluview.app.demo.DemoMode.isRuntime) return
+        if (latest == null || warmingUp) return
+        scope.launch {
+            mutex.withLock {
+                if (lastZone == GlucoseZone.STALE) return@withLock
+                if (!AlertRules.isWithoutSignal(latest.epochMs, nowMs, preferences.sensorNoSignalMin.first())) return@withLock
+                evaluateInternal(latest.copy(zone = GlucoseZone.STALE, isStale = true))
+            }
+        }
+    }
+
     fun silenceFor(hours: Int) = silenceForMinutes(hours * 60)
 
     fun silenceForMinutes(minutes: Int) {
@@ -107,35 +134,47 @@ class AlertManager @Inject constructor(
 
     private suspend fun evaluateInternal(reading: GlucoseReading) {
         val zone = reading.zone
-        val previous = lastZone
 
-        // S14 — preditivo: roda em toda leitura NORMAL, independente de mudança de zona.
-        // Só faz sentido quando a glicemia ainda está dentro da faixa mas em queda.
-        if (zone == GlucoseZone.NORMAL) {
-            checkPredictive(reading)
-        }
+        // Leitura velha não tira o "Sem sinal": a nuvem devolve a mesma última leitura a cada
+        // consulta e, sem isto, o alerta apagava e voltava a tocar a cada minuto. Só uma leitura
+        // nova (mais nova que o limite de Ajustes › Sensor) encerra o "Sem sinal".
+        if (lastZone == GlucoseZone.STALE && zone != GlucoseZone.STALE &&
+            AlertRules.isWithoutSignal(reading.epochMs, System.currentTimeMillis(), preferences.sensorNoSignalMin.first())
+        ) return
 
-        if (zone == previous) return  // mesma zona — re-alarme já agendado se configurado
-
-        lastZone = zone
-        reAlarmJob?.cancel()
-        callJob?.cancel()
-
-        if (zone == GlucoseZone.NORMAL) {
+        if (zone != lastZone) {
+            lastZone = zone
+            reAlarmJob?.cancel()
+            callJob?.cancel()
+            // O alarme da zona anterior para de tocar (o de alarme toca até ser atendido): sair de
+            // "baixa urgente" para "baixa" não pode deixar o som da urgente tocando.
             notificationHelper.cancelAllAlerts()
-            return
+            if (zone != GlucoseZone.NORMAL) onZoneEntered(reading, zone)
         }
 
-        // Dispara alerta para a nova zona
+        // S14 — preditivo: roda em toda leitura NORMAL, depois da troca de zona (antes rodava antes,
+        // e a volta para NORMAL apagava a previsão que acabara de ser mostrada).
+        if (zone == GlucoseZone.NORMAL) checkPredictive(reading) else predictiveActive = false
+    }
+
+    private suspend fun onZoneEntered(reading: GlucoseReading, zone: GlucoseZone) {
         fireZoneAlert(reading, zone)
 
-        // S14 — agenda re-alarme se configurado
+        // S14 — re-alarme: a tela promete "re-alarmar se não resolvido" a cada intervalo. Antes tocava
+        // uma vez só e repetia o valor de quando a zona começou.
         if (preferences.reAlarmEnabled.first()) {
-            val interval = preferences.reAlarmInterval.first()
+            val interval = preferences.reAlarmInterval.first().coerceAtLeast(1)
             reAlarmJob = scope.launch {
-                delay(TimeUnit.MINUTES.toMillis(interval.toLong()))
-                mutex.withLock {
-                    if (lastZone == zone) fireZoneAlert(reading, zone)
+                while (true) {
+                    delay(TimeUnit.MINUTES.toMillis(interval.toLong()))
+                    val stillInZone = mutex.withLock {
+                        if (lastZone != zone) return@withLock false
+                        val current = glucoseRepository.currentReading.value
+                            ?.takeIf { it.zone == zone && it.epochMs >= reading.epochMs } ?: reading
+                        fireZoneAlert(current, zone)
+                        true
+                    }
+                    if (!stillInZone) break
                 }
             }
         }
@@ -160,7 +199,7 @@ class AlertManager @Inject constructor(
 
     private suspend fun fireZoneAlert(reading: GlucoseReading, zone: GlucoseZone) {
         val title   = zoneTitle(zone)
-        val message = buildMessage(reading)
+        val message = buildMessage(reading, zone)
         val silenced = isSilenced()
         val quiet    = isInQuietPeriod()
 
@@ -205,9 +244,10 @@ class AlertManager @Inject constructor(
                 mapOf("zona" to zone.name, "dnd" to dndState.name, "resultado" to decision.outcome.name))
         }
 
-        // S15 — TTS
+        // S15 — TTS, no idioma e na unidade do app (antes sempre "Glicemia N" em português e mg/dL).
         if (preferences.ttsEnabled.first()) {
-            speak("Glicemia ${reading.sgvMgDl.toInt()}, ${zoneName(zone)}")
+            speak(if (zone == GlucoseZone.STALE) title
+                  else str(R.string.alert_tts, valueOnly(reading), title))
         }
 
         // S18 — log no Room. Com o Não Perturbe ligado, o histórico diz o que aconteceu de fato
@@ -225,39 +265,46 @@ class AlertManager @Inject constructor(
     // ── S14 — Alerta preditivo ────────────────────────────────────────────────
 
     private suspend fun checkPredictive(reading: GlucoseReading) {
-        if (!preferences.predictiveEnabled.first()) return
+        if (!preferences.predictiveEnabled.first()) { predictiveActive = false; return }
         val thresholdMin = preferences.predictiveMinutes.first()
+        val now = System.currentTimeMillis()
 
-        val recent = glucoseRepository.getRecentReadings(System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(20))
-        if (recent.size < 2) return
-
-        val newest = recent.last()
-        val older  = recent[recent.size - 2]
-        val dtMs   = (newest.dateMs - older.dateMs).toFloat()
-        if (dtMs <= 0) return
-
-        val ratePerMin = ((newest.sgvMgDl - older.sgvMgDl) / dtMs * 60_000f).toFloat()
-        if (ratePerMin >= 0) return  // não está caindo
-
+        val recent = glucoseRepository.getRecentReadings(now - TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_WINDOW_MIN))
+        val ratePerMin = AlertRules.slopePerMin(recent.map { it.dateMs to it.sgvMgDl })
         // Até o limite "Urgente baixo" do usuário (L2; antes 55 fixo).
         val urgentLow = preferences.glucoseThresholds.first().urgentLow
-        val minutesToHypo = ((reading.sgvMgDl - urgentLow) / -ratePerMin).toInt()
-        if (minutesToHypo !in 1..thresholdMin) return
+        val minutesToHypo = AlertRules.minutesToReach(reading.sgvMgDl, urgentLow, ratePerMin)
+        if (ratePerMin == null || minutesToHypo == null || minutesToHypo !in 1..thresholdMin) {
+            predictiveActive = false
+            return
+        }
+        // Um aviso por episódio de queda, e nunca dois em menos de 30 min (a previsão oscila).
+        if (predictiveActive) return
+        predictiveActive = true
+        if (now - lastPredictiveAtMs < TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_COOLDOWN_MIN)) return
+        lastPredictiveAtMs = now
 
-        val msg = "${reading.sgvMgDl.toInt()} mg/dL ${reading.arrow}, −${String.format("%.1f", -ratePerMin)} mg/dL/min"
-        notificationHelper.showAlertNotification(
-            title   = "Hipo prevista em ~$minutesToHypo min",
-            message = msg,
-            channel = NotificationHelper.CHANNEL_ALARM,
-            notifId = NotificationHelper.NOTIF_ID_PREDICTIVE
-        )
+        val unit = unit()
+        val rate = if (unit == GlucoseUnit.MMOL_L) String.format(Locale.getDefault(), "%.2f", -ratePerMin / 18.0)
+                   else String.format(Locale.getDefault(), "%.1f", -ratePerMin)
+        val title = str(R.string.alert_predictive_title, minutesToHypo)
+        val msg = str(R.string.alert_predictive_body,
+            AlertRules.valueText(unit, reading.sgvMgDl, reading.arrow, 0), rate, unit.label)
         alertLogDao.insert(AlertLogEntity(
             sgvMgDl   = reading.sgvMgDl,
             zone      = "PREDICTIVE",
             alertType = AlertType.ALARM.name.lowercase()
         ))
         runCatching { iftttClient.triggerPredictive(reading, minutesToHypo) }
-        if (!isSilenced()) wearables.alert(com.gluview.wearables.core.WearableAlertKind.PREDICTIVE, "Hipo prevista em ~$minutesToHypo min", msg)
+        // Soneca vale também para a previsão (antes só o relógio respeitava).
+        if (isSilenced()) return
+        notificationHelper.showAlertNotification(
+            title   = title,
+            message = msg,
+            channel = NotificationHelper.CHANNEL_ALARM,
+            notifId = NotificationHelper.NOTIF_ID_PREDICTIVE
+        )
+        wearables.alert(com.gluview.wearables.core.WearableAlertKind.PREDICTIVE, title, msg)
     }
 
     // ── S16 — Ligação ─────────────────────────────────────────────────────────
@@ -277,9 +324,9 @@ class AlertManager @Inject constructor(
     private suspend fun sendSms(reading: GlucoseReading) {
         val contact = preferences.smsContact.first()
         if (contact.isBlank()) return
-        val template = preferences.smsMessage.first().ifBlank {
-            "GluView: glicemia baixa {sgv} mg/dL {arrow}"
-        }
+        // O modelo padrão é o mesmo que a tela mostra, no idioma do app ({sgv} segue em mg/dL, como
+        // a ajuda da tela explica).
+        val template = preferences.smsMessage.first().ifBlank { str(R.string.alertsettings_sms_default_message) }
         val message = template
             .replace("{sgv}", reading.sgvMgDl.toInt().toString())
             .replace("{arrow}", reading.arrow)
@@ -317,50 +364,58 @@ class AlertManager @Inject constructor(
 
     // ── S15 — TTS ─────────────────────────────────────────────────────────────
 
-    private fun speak(text: String) {
-        if (tts == null) {
+    private suspend fun speak(text: String) {
+        val locale = ttsLocale(preferences.appLanguage.first())
+        fun say(engine: TextToSpeech) {
+            val ok = engine.setLanguage(locale)
+            if (ok < TextToSpeech.LANG_AVAILABLE) engine.setLanguage(Locale(locale.language))
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gv")
+        }
+        val current = tts
+        if (current == null) {
             tts = TextToSpeech(context) { status ->
                 ttsReady = status == TextToSpeech.SUCCESS
-                if (ttsReady) {
-                    tts?.language = Locale("pt", "BR")
-                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gv")
-                }
+                if (ttsReady) tts?.let(::say)
             }
         } else if (ttsReady) {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "gv")
+            say(current)
         }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private fun buildMessage(reading: GlucoseReading): String {
-        val delta = when {
-            reading.delta > 0 -> " +${reading.delta}"
-            reading.delta < 0 -> " ${reading.delta}"
-            else              -> ""
+    private suspend fun str(@StringRes id: Int, vararg args: Any): String =
+        context.withAppLanguage(preferences.appLanguage.first()).getString(id, *args)
+
+    private suspend fun unit(): GlucoseUnit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
+
+    private suspend fun valueOnly(reading: GlucoseReading): String =
+        with(unit()) { reading.sgvMgDl.toDisplay() }
+
+    private suspend fun buildMessage(reading: GlucoseReading, zone: GlucoseZone): String {
+        if (zone == GlucoseZone.STALE) {
+            val min = if (reading.epochMs > 0) ((System.currentTimeMillis() - reading.epochMs) / 60_000L).toInt() else 0
+            return str(R.string.alert_stale_body, min.coerceAtLeast(0))
         }
-        return "${reading.sgvMgDl.toInt()} mg/dL ${reading.arrow}$delta"
+        return AlertRules.valueText(unit(), reading.sgvMgDl, reading.arrow, reading.delta)
     }
 
-    private fun zoneTitle(zone: GlucoseZone): String = when (zone) {
-        GlucoseZone.URGENT_LOW  -> "Hipoglicemia urgente"
-        GlucoseZone.LOW         -> "Hipoglicemia"
-        GlucoseZone.HIGH        -> "Hiperglicemia"
-        GlucoseZone.URGENT_HIGH -> "Hiperglicemia urgente"
-        GlucoseZone.STALE       -> "Sensor sem sinal"
-        GlucoseZone.QUICK_DROP  -> "Queda rápida"
+    private suspend fun zoneTitle(zone: GlucoseZone): String = when (zone) {
+        GlucoseZone.URGENT_LOW  -> str(R.string.alert_title_urgent_low)
+        GlucoseZone.LOW         -> str(R.string.alert_title_low)
+        GlucoseZone.HIGH        -> str(R.string.alert_title_high)
+        GlucoseZone.URGENT_HIGH -> str(R.string.alert_title_urgent_high)
+        GlucoseZone.STALE       -> str(R.string.alert_title_stale)
+        GlucoseZone.QUICK_DROP  -> str(R.string.alert_title_quick_drop)
         GlucoseZone.NORMAL      -> ""
     }
+}
 
-    private fun zoneName(zone: GlucoseZone): String = when (zone) {
-        GlucoseZone.URGENT_LOW  -> "hipoglicemia urgente"
-        GlucoseZone.LOW         -> "hipoglicemia"
-        GlucoseZone.HIGH        -> "hiperglicemia"
-        GlucoseZone.URGENT_HIGH -> "hiperglicemia urgente"
-        GlucoseZone.STALE       -> "sem sinal"
-        GlucoseZone.QUICK_DROP  -> "queda rápida"
-        GlucoseZone.NORMAL      -> "normal"
-    }
+/** Voz da fala dos alertas no idioma do app (pt do Brasil, inglês dos EUA, espanhol). */
+internal fun ttsLocale(appLanguage: String): Locale = when (appLanguage) {
+    "en" -> Locale.forLanguageTag("en-US")
+    "es" -> Locale.forLanguageTag("es-US")
+    else -> Locale.forLanguageTag("pt-BR")
 }
 
 /** F7.1 — zona do GluView → tipo de alerta dos vestíveis (mesmos nomes). */

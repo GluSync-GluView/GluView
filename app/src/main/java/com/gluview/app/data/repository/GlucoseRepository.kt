@@ -133,18 +133,17 @@ class GlucoseRepository @Inject constructor(
         // Zona pelos limites do usuário (L2) — o status do servidor usa 55/70/180/250 fixos.
         val thresholds = preferences.glucoseThresholds.first()
         val zone = thresholds.classify(dto.sgv, dto.arrow, dto.stale)
-        val entity = GlucoseEntity(
-            dateMs     = System.currentTimeMillis(),
-            sgvMgDl   = dto.sgv,
-            direction = dto.arrow,
-            arrow     = dto.arrow,
-            status    = thresholds.status(dto.sgv),
-            delta     = dto.delta,
-            isStale   = dto.stale,
-            minutesAgo = dto.minutosAtras ?: 0,
-            ownerEmail = preferences.userEmail.first()
-        )
-        dao.insertReading(entity)
+        val now = System.currentTimeMillis()
+        // Auditoria 28 (S1): o "wear" não traz a hora da medição (só "minutosAtras" quando a leitura
+        // é velha). Antes cada consulta gravava a leitura no banco com a hora da CONSULTA: a mesma
+        // medição entrava várias vezes com hora errada e, com o sensor parado, o último valor era
+        // regravado a cada consulta. Agora o banco só recebe medições com a hora certa, pela consulta
+        // por período; o "wear" fica para o valor atual (tela, notificação, alertas).
+        val newest = if (dto.stale) null else runCatching { syncFromCloudSince(minGapMs = 0L) }.getOrNull()
+        // Hora real da medição: a do histórico quando ele traz esta mesma leitura; senão, agora menos
+        // a idade informada pelo servidor.
+        val measuredAtMs = newest?.takeIf { it.sgvMgDl == dto.sgv && now - it.dateMs in 0..freshWindowMs }?.dateMs
+            ?: (now - (dto.minutosAtras ?: 0) * 60_000L)
 
         val reading = GlucoseReading(
             sgvMgDl   = dto.sgv,
@@ -154,9 +153,8 @@ class GlucoseRepository @Inject constructor(
             zone      = zone,
             delta     = dto.delta,
             isStale   = dto.stale,
-            minutesAgo = dto.minutosAtras ?: 0,
-            // Tempo real da medição = agora menos a idade informada pelo servidor.
-            epochMs   = System.currentTimeMillis() - (dto.minutosAtras ?: 0) * 60_000L
+            minutesAgo = ((now - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
+            epochMs   = measuredAtMs
         )
         _currentReading.value = reading
         reading
@@ -263,42 +261,54 @@ class GlucoseRepository @Inject constructor(
     // Se houver gap > 5 min, buscar as leituras faltantes via /glucose/range e
     // inserir no Room. Falha silenciosa — o gap fica, mas não impede o app de funcionar.
 
+    // O "wear" do GluSync só devolve leitura fresca até 15 min; depois ela vem marcada como velha.
+    private val freshWindowMs = TimeUnit.MINUTES.toMillis(16)
+
     private val isoFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC)
 
     suspend fun backfillIfNeeded() {
-        val owner = preferences.userEmail.first()
-        val now  = System.currentTimeMillis()
         // Build demo: banco vazio na primeira abertura também puxa as últimas 24h, para o gráfico
         // já nascer cheio (no app real, sem leitura local não há buraco a preencher).
-        val lastMs = dao.getLatest(owner)?.dateMs
-            ?: if (com.gluview.app.demo.DemoMode.active) now - TimeUnit.HOURS.toMillis(24) - 60_000L else return
-        val gapMs = now - lastMs
+        val owner = preferences.userEmail.first()
+        if (dao.getLatest(owner) == null && !com.gluview.app.demo.DemoMode.active) return
+        // Falha silenciosa — o buraco fica, mas não impede o app de funcionar.
+        runCatching { syncFromCloudSince(minGapMs = TimeUnit.MINUTES.toMillis(5)) }
+    }
 
+    /**
+     * Traz do GluSync as medições depois da última guardada aqui (no máximo 24 h), cada uma com a
+     * hora real, e devolve a mais nova do banco. [minGapMs]: só consulta se a última guardada tiver
+     * pelo menos isso de idade. Nunca sobrescreve o que já existe (IGNORE).
+     */
+    private suspend fun syncFromCloudSince(minGapMs: Long): GlucoseEntity? {
+        val owner = preferences.userEmail.first()
+        val now  = System.currentTimeMillis()
+        // Linha "no futuro" (relógio do celular adiantado antes) não pode travar a busca.
+        val latest = dao.getLatestAtOrBefore(owner, now + 60_000L)
+        val lastMs = latest?.dateMs ?: (now - TimeUnit.HOURS.toMillis(24) - 60_000L)
         // Nenhum buraco significativo — não vale a chamada de rede
-        if (gapMs < TimeUnit.MINUTES.toMillis(5)) return
+        if (now - lastMs < minGapMs) return latest
 
-        // Cap em 24h: não faz sentido buscar mais do que o período exibido nos gráficos
-        val fromMs = maxOf(lastMs + 60_000L, now - TimeUnit.HOURS.toMillis(24))
+        // Cap em 24h: não faz sentido buscar mais do que o período exibido nos gráficos. Começa na
+        // própria última leitura (o servidor arredonda ao segundo): antes começava 1 min depois e
+        // perdia a medição seguinte de sensor de 1 em 1 minuto que chegasse uns segundos antes.
+        val fromMs = maxOf(lastMs, now - TimeUnit.HOURS.toMillis(24))
 
-        val entries = runCatching {
-            api.getRange(
-                from     = isoFmt.format(Instant.ofEpochMilli(fromMs)),
-                to       = isoFmt.format(Instant.ofEpochMilli(now)),
-                pageSize = 2000,
-                order    = "asc"
-            ).data
-        }.getOrNull() ?: return
+        val entries = api.getRange(
+            from     = isoFmt.format(Instant.ofEpochMilli(fromMs)),
+            to       = isoFmt.format(Instant.ofEpochMilli(now + 60_000L)),
+            pageSize = 2000,
+            order    = "asc"
+        ).data
 
-        if (entries.isEmpty()) return
-
-        val sorted = entries.sortedBy { it.date }
+        val sorted = entries.filter { it.date > 0 && it.date <= now + 60_000L }.sortedBy { it.date }
         sorted.forEachIndexed { i, entry ->
             val prev  = if (i > 0) sorted[i - 1] else null
             val delta = if (prev != null) (entry.sgv - prev.sgv).roundToInt() else 0
             val arrow = entry.direction.toArrow()
 
-            dao.insertReading(
+            dao.insertIfNotExists(
                 GlucoseEntity(
                     dateMs     = entry.date,
                     sgvMgDl   = entry.sgv,
@@ -312,6 +322,7 @@ class GlucoseRepository @Inject constructor(
                 )
             )
         }
+        return dao.getLatestAtOrBefore(owner, now + 60_000L)
     }
 
     // GapBackfillWorker (validador noturno) — reenvia leituras locais que faltam no GluSync,

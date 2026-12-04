@@ -24,6 +24,10 @@ interface GlucoseDao {
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner ORDER BY dateMs DESC LIMIT 1")
     suspend fun getLatest(owner: String): GlucoseEntity?
 
+    /** A mais nova até [atOrBeforeMs] — ignora linha "no futuro" deixada por relógio adiantado. */
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs ORDER BY dateMs DESC LIMIT 1")
+    suspend fun getLatestAtOrBefore(owner: String, atOrBeforeMs: Long): GlucoseEntity?
+
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :fromMs ORDER BY dateMs ASC")
     suspend fun getFrom(owner: String, fromMs: Long): List<GlucoseEntity>
 

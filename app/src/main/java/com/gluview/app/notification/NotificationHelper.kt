@@ -66,6 +66,7 @@ class NotificationHelper @Inject constructor(
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
+        private const val REQUEST_CODE_ALERT = 200
 
         /** Teto da fonte na recolhida (2 linhas em ~48dp) e no valor da expandida. */
         private const val COLLAPSED_MAX_FONT_SCALE = 1.3f
@@ -439,9 +440,10 @@ class NotificationHelper @Inject constructor(
     /**
      * Alertas de hipo/hiperglicemia — estendidos com [CarAppExtender] pra aparecer também na
      * tela do carro (Android Auto), com prioridade alta (heads-up). É o uso de maior valor de
-     * segurança da integração: avisar a pessoa enquanto ela dirige. Precisa ser postada via
-     * [CarNotificationManager] (não o NotificationManager cru) — é o próprio requisito
-     * documentado da lib pra a extensão funcionar; ele já cobre o envio normal ao telefone.
+     * segurança da integração: avisar a pessoa enquanto ela dirige. Fora do Android Automotive o
+     * [CarNotificationManager] só garante o [CarAppExtender] e faz build() + notify (conferido no
+     * bytecode da car-app 1.4.0); como o builder já leva o extender, postar direto é o mesmo e permite
+     * somar a FLAG_INSISTENT do alarme (auditoria 28).
      */
     fun showAlertNotification(
         title: String,
@@ -449,14 +451,21 @@ class NotificationHelper @Inject constructor(
         channel: String = CHANNEL_ALERT,
         notifId: Int = NOTIF_ID_ALERT_NOTIFICATION
     ) {
+        // Auditoria 28: tocar no alerta abre o app (antes não tinha ação nenhuma e o aviso ficava ali).
+        val open = PendingIntent.getActivity(
+            context, REQUEST_CODE_ALERT + notifId,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_glucose)
             .setContentTitle(title)
             .setContentText(message)
+            .setContentIntent(open)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Canal de furar o DND: categoria alarme, para passar também no modo "só alarmes".
-            .apply { if (channel == CHANNEL_DND) setCategory(NotificationCompat.CATEGORY_ALARM) }
+            .apply { if (channel == CHANNEL_DND || channel == CHANNEL_ALARM) setCategory(NotificationCompat.CATEGORY_ALARM) }
             .extend(
                 CarAppExtender.Builder()
                     .setContentTitle(title)
@@ -465,7 +474,13 @@ class NotificationHelper @Inject constructor(
                     .setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
                     .build()
             )
-        CarNotificationManager.from(context).notify(notifId, builder)
+        // "Alarme: toca um som alto, como um despertador, até você abrir o app ou dispensar" (ajuda de
+        // Ajustes › Alertas): sem FLAG_INSISTENT o som tocava uma vez só. O CarNotificationManager, fora
+        // do Android Automotive, só faz builder.build() + notify — aqui é o mesmo, com a flag.
+        val notification = builder.build().apply {
+            if (channel == CHANNEL_ALARM || channel == CHANNEL_DND) flags = flags or Notification.FLAG_INSISTENT
+        }
+        manager.notify(notifId, notification)
     }
 
     fun cancelAllAlerts() {
