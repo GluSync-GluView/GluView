@@ -1553,6 +1553,8 @@
     <string name="medlev_warn_unpaired_body">O sensor foi liberado deste celular e já pode ser pareado em outro aparelho.</string>
     <string name="medlev_warn_unpair_failed_title">Não deu para desparear o Smart 2.0</string>
     <string name="medlev_warn_unpair_failed_body">O sensor recusou o pedido. Deixe o celular perto do sensor e tente de novo.</string>
+    <string name="medlev_warn_activation_refused_title">Smart 2.0 sem hora de início</string>
+    <string name="medlev_warn_activation_refused_body">O sensor respondeu sem a hora de início, mas já estava em uso neste celular. O GluView não reinicia um sensor em uso e vai tentar de novo sozinho.</string>
     <string name="medlev_warn_disconnected_title">Sensor desconectado</string>
     <string name="medlev_warn_disconnected_body">Não foi possível reconectar ao Smart 2.0 após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
     <!-- Smart 2.0 Medlevensohn: assistente e aba Sensor -->

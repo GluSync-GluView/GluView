@@ -44,6 +44,11 @@ import javax.inject.Singleton
  *  - Lido f002: deriva a sessão e manda o comando de início ([MedLevensohnSession.startCommand]).
  *  - Notificações f002 → [MedLevensohnSession.onMain]; f003 → [MedLevensohnSession.onCurrent].
  *  - Escritas em f002 sem resposta, com pelo menos 20 ms entre elas (`writeChar(…, 20)`).
+ *  - Vigia (plano 27, B5): sem f003 por 330 s com a conexão aberta há mais de 60 s, derruba e refaz
+ *    ([MedLevWatchdog]; Juggluco `GlucoseAlarms.handlealarm` → `SuperGattCallback.reconnect`).
+ *
+ * Pareamento (plano 27, B4): o app nunca chama `createBond()` — nem o Juggluco nem o T1DMDROID chamam.
+ * Quem pede o pareamento é o sensor; o app só segue o caminho sem pareamento (f001) até ele existir.
  */
 @Singleton
 class MedLevensohnBleManager @Inject constructor(
@@ -95,6 +100,10 @@ class MedLevensohnBleManager @Inject constructor(
     @Volatile private var unbondedChange = false
     @Volatile private var sessionOpen = false
     @Volatile private var lastWriteAt = 0L
+    // Vigia (relógio de [SystemClock.elapsedRealtime]).
+    @Volatile private var connectedAt = 0L
+    @Volatile private var lastLiveAt = 0L
+    private val watchdog = Runnable { checkWatchdog() }
 
     fun setListener(l: Listener?) { listener = l }
 
@@ -215,6 +224,8 @@ class MedLevensohnBleManager @Inject constructor(
         gatt = null
         charMain = null; charPrivateUnbonded = null; charPrivateBonded = null
         sessionKey = null
+        handler.removeCallbacks(watchdog)
+        connectedAt = 0L
         val wasOpen = sessionOpen
         sessionOpen = false
         g?.let { runCatching { it.disconnect() }; runCatching { it.close() } }
@@ -232,6 +243,8 @@ class MedLevensohnBleManager @Inject constructor(
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 keyWhenConnecting = masterKey != null && bond == BluetoothDevice.BOND_BONDED
                 unbondedWrite = false; unbondedChange = false
+                connectedAt = SystemClock.elapsedRealtime(); lastLiveAt = 0L
+                armWatchdog()
                 if (!g.discoverServices()) { appLogger.error(LOG, "discoverServices() recusado"); closeGatt(true) }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 closeGatt(notify = true)
@@ -310,20 +323,6 @@ class MedLevensohnBleManager @Inject constructor(
         writeNow(g, c, MedLevensohnCrypto.deriveAskKeyPayload(serial), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
     }
 
-    /**
-     * EXPERIMENTO só do build de teste (arquivo files/dev-medlev-createbond): o app pede o pareamento
-     * em vez de esperar o sensor pedir. Pareamento Just Works iniciado pelo celular é aceito pelo
-     * Android sem janela; pedido pelo sensor exige 2–3 toques em 30 s (plano 14_, V2).
-     */
-    @SuppressLint("MissingPermission")
-    private fun devBondExperiment(g: BluetoothGatt) {
-        if (!com.gluview.app.BuildConfig.DEV_SENSOR_UNLOCK) return
-        if (!java.io.File(context.getExternalFilesDir(null), "dev-medlev-createbond").exists()) return
-        if (g.device.bondState != BluetoothDevice.BOND_NONE) return
-        val ok = runCatching { g.device.createBond() }.getOrDefault(false)
-        appLogger.usage(LOG, "Experimento: app pede o pareamento (createBond)", mapOf("ok" to ok))
-    }
-
     @SuppressLint("MissingPermission")
     private fun readMain(g: BluetoothGatt) {
         val c = charMain ?: return
@@ -335,9 +334,8 @@ class MedLevensohnBleManager @Inject constructor(
         if (g !== gatt || uuid != MedLevensohnGatt.CHAR_MAIN) return
         if (status != BluetoothGatt.GATT_SUCCESS) { appLogger.error(LOG, "Leitura de f002 falhou", mapOf("status" to status)); return }
         val master = masterKey
-        val decrypted = master?.takeIf { value.size == 17 }?.let { runCatching { MedLevensohnCrypto.aesCfb128Decrypt(value, it, iv) }.getOrNull() }
-        val key = decrypted?.copyOfRange(0, 16)
-        if (key == null || MedLevensohnCrc.crc8Maxim(key) != (decrypted[16].toInt() and 0xFF)) {
+        val key = master?.let { MedLevensohnCrypto.deriveSessionKey(value, it, iv) }
+        if (key == null) {
             // Juggluco: chave inválida → apaga a mestra e desconecta (a próxima conexão pede a chave de novo).
             appLogger.error(LOG, "Chave de sessão inválida — esquecendo a chave-mestra", mapOf("tamanho" to value.size, "temMestra" to (master != null)))
             masterKey = null
@@ -364,13 +362,16 @@ class MedLevensohnBleManager @Inject constructor(
                     masterKey = value
                     listener?.onMasterKey(value.toHex(separator = ""))
                     appLogger.usage(LOG, "Chave-mestra recebida (f001)")
-                    devBondExperiment(g)
                 }
                 if (unbondedWrite) readMain(g) else unbondedChange = true
             }
             MedLevensohnGatt.CHAR_MAIN -> {
                 val plain = decrypt(value) ?: return
                 appLogger.usage(LOG, "f002", mapOf("hex" to plain.toHex()))
+                MedLevDeviceInfo.parse(plain)?.let {
+                    appLogger.usage(LOG, "Sensor informou versão e dias de vida (0x110)", mapOf(
+                        "versao" to it.firmware, "diasDeVida" to it.lifeDays, "modelo" to it.model, "modelo2" to it.model2, "nome" to it.name))
+                }
                 // Só pareamento CONCLUÍDO conta (o Juggluco usa != BOND_NONE): desconectar durante o
                 // BOND_BONDING corta o pareamento — e quando o Android pede consentimento ao usuário isso
                 // virava um laço de reconexões a cada 6 s (achado no sensor virtual, plano 14_, V2).
@@ -382,6 +383,7 @@ class MedLevensohnBleManager @Inject constructor(
             MedLevensohnGatt.CHAR_PRIVATE_BONDED -> {
                 val plain = decrypt(value) ?: return
                 appLogger.usage(LOG, "f003", mapOf("hex" to plain.toHex()))
+                if (MedLevensohnSession.crcOk(plain)) { lastLiveAt = SystemClock.elapsedRealtime(); armWatchdog() }
                 apply(g, MedLevensohnSession.onCurrent(plain, state, System.currentTimeMillis()))
             }
         }
@@ -403,6 +405,25 @@ class MedLevensohnBleManager @Inject constructor(
         if (step.disconnect) {
             appLogger.usage(LOG, "Sessão pediu para desconectar")
             closeGatt(true)
+        }
+    }
+
+    // ── Vigia ────────────────────────────────────────────────────────────────────────────────────
+
+    private fun armWatchdog() {
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, MedLevWatchdog.NO_LIVE_MS)
+    }
+
+    private fun checkWatchdog() {
+        if (gatt == null) return
+        val now = SystemClock.elapsedRealtime()
+        if (MedLevWatchdog.shouldReconnect(now, connectedAt, lastLiveAt)) {
+            appLogger.error(LOG, "Sem leitura ao vivo há 330 s — refazendo a conexão", mapOf(
+                "conectadoHaS" to (now - connectedAt) / 1000, "sessaoAberta" to sessionOpen))
+            closeGatt(true)
+        } else {
+            armWatchdog()
         }
     }
 

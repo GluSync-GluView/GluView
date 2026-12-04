@@ -109,6 +109,18 @@ object MedLevensohnCrypto {
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
         return cipher.doFinal(plaintext)
     }
+
+    /**
+     * Chave de sessão da conexão (`aidexXstartCommand`): os 17 bytes lidos de f002, decifrados com a
+     * chave-mestra (f001) e o IV do serial; os 16 primeiros são a chave e o 17º é o CRC8-Maxim deles.
+     * null quando o tamanho ou o CRC não batem (o Juggluco então apaga a mestra e desconecta).
+     */
+    fun deriveSessionKey(blob: ByteArray, masterKey: ByteArray, iv: ByteArray): ByteArray? {
+        if (blob.size != 17 || masterKey.size != 16) return null
+        val plain = runCatching { aesCfb128Decrypt(blob, masterKey, iv) }.getOrNull() ?: return null
+        val key = plain.copyOfRange(0, 16)
+        return key.takeIf { MedLevensohnCrc.crc8Maxim(it) == (plain[16].toInt() and 0xFF) }
+    }
 }
 
 /** CRCs usados no protocolo: CRC8-Maxim (valida a chave de sessão derivada), CRC16-CCITT-false
@@ -256,7 +268,9 @@ object MedLevensohnAdvertisement {
         }
         val w0 = le32(PAYLOAD_OFFSET); val w1 = le32(PAYLOAD_OFFSET + 4)
         val w2 = le32(PAYLOAD_OFFSET + 8); val w3 = le32(PAYLOAD_OFFSET + 12)
-        return (w0 + w1 + w2 + w3) % 0x7FA777L
+        // A soma é `uint32_t` no Juggluco (`glucose.h: mkseed`): dá a volta em 2^32 ANTES do módulo.
+        // Sem isso, anúncio com qualidade/glicemia altas nos bytes de cima (soma > 2^32) reprovava o CRC.
+        return ((w0 + w1 + w2 + w3) and 0xFFFFFFFFL) % 0x7FA777L
     }
 
     fun parse(bytes: ByteArray): Advertisement? {
@@ -274,7 +288,7 @@ object MedLevensohnAdvertisement {
         val nameOffset = crc32Offset + 4 + 2 // +4 (crc32) +2 (name_len/name_type octets)
         val nameEnd = (nameOffset + 18).coerceAtMost(bytes.size)
         val deviceName = if (nameOffset < nameEnd)
-            String(bytes, nameOffset, nameEnd - nameOffset).trimEnd(' ') else ""
+            String(bytes, nameOffset, nameEnd - nameOffset).trimEnd('\u0000') else ""
 
         return Advertisement(last, prev, deviceName, actualCrc == expectedCrc)
     }

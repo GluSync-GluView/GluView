@@ -8,7 +8,28 @@ import java.time.ZoneOffset
 /**
  * Comandos que o app escreve em f002 (texto claro — o BLE manager cifra com a chave de sessão).
  * Todos levam CRC16-CCITT-false little-endian no fim (`aidexx/crc.cpp: addcrc16`). Os bytes fixos
- * citados no Juggluco (`aidexx/java.cpp`) são a prova do montador: ver `MedLevensohnSessionTest`.
+ * citados no Juggluco (`aidexx/java.cpp`) são a prova do montador: ver `MedLevensohnSessionTest`, e a
+ * conferência com uma segunda implementação (T1DMDROID) em `MedLevensohnCrossCheckTest`.
+ *
+ * Nomes pela FUNÇÃO do comando (plano 27, B2); o nome do Juggluco fica no comentário. O sensor
+ * responde com o mesmo código + 0x100 (status 01 = ok, 00 = falhou):
+ *
+ * | Envia        | Nome aqui              | Juggluco                  | Resposta                          |
+ * |--------------|------------------------|---------------------------|-----------------------------------|
+ * | 10           | DEVICE_INFO            | cmd0x10                   | 0x110 modelo, versão, dias de vida|
+ * | 11           | GET_BROADCAST          | resposta a 0x134          | 0x111 última leitura (LastPast)   |
+ * | 20 + hora    | setNewSensor()         | writeTime                 | 0x120 só confirma (ack)           |
+ * | 21           | GET_START_TIME         | {0x21,0xb3,0xd5}          | 0x121 hora de início              |
+ * | 22           | GET_LAST_ID            | askLastID                 | 0x122 último ID guardado          |
+ * | 23 + id      | getHistory()           | askHistory                | 0x123 pedaço do histórico         |
+ * | 31 01        | PREPARE_NEW_SENSOR     | resposta a 0x110, time0=1 | 0x131 só confirma (ack)           |
+ * | 34 01        | SET_AUTO_UPDATE        | resposta a 0x135          | 0x134 só confirma (ack)           |
+ * | 35 01        | SET_DYNAMIC_ADV_MODE   | cmd0x35                   | 0x135 só confirma (ack)           |
+ * | F2           | UNPAIR                 | unpaircmd                 | 0x1F2 ok / 0x0F2 falhou           |
+ * | F3           | CLEAR                  | clearCMD                  | 0x1F3 ok / 0x0F3 falhou           |
+ *
+ * 0x120, 0x131, 0x134 e 0x135 não trazem dado: são só a confirmação do comando, e quem decide o
+ * próximo passo é a cadeia do Juggluco em [MedLevensohnSession.onMain].
  */
 object MedLevensohnCommands {
     fun withCrc(payload: ByteArray): ByteArray {
@@ -18,33 +39,33 @@ object MedLevensohnCommands {
 
     private fun cmd(vararg b: Int) = withCrc(ByteArray(b.size) { b[it].toByte() })
 
-    /** Primeira resposta de uma sessão sem hora conhecida (`cmd0x10`). */
-    val GREETING = cmd(0x10)
-    /** Sessão com hora conhecida (`cmd0x35`) — também a resposta a uma hora de início nova. */
-    val RESUME = cmd(0x35, 0x01)
-    /** Pede a hora de início ao sensor (`0x21`). */
-    val ASK_START_TIME = cmd(0x21)
-    /** Pede o último ID guardado no sensor (`askLastID`, `0x22`). */
-    val ASK_LAST_ID = cmd(0x22)
-    /** Resposta a 0x110 quando o sensor está sem hora (`time0 == 1`). */
-    val SENSOR_WITHOUT_TIME = cmd(0x31, 0x01)
-    /** Resposta a 0x134. */
-    val ANSWER_134 = cmd(0x11)
-    /** Resposta a 0x135. */
-    val ANSWER_135 = cmd(0x34, 0x01)
-    /** Desparear (`unpaircmd`). */
+    /** Pede modelo, versão e dias de vida (Juggluco `cmd0x10`) — início de sessão sem hora conhecida. */
+    val DEVICE_INFO = cmd(0x10)
+    /** Liga o anúncio dinâmico (Juggluco `cmd0x35`) — início com hora conhecida e resposta a uma hora de início nova. */
+    val SET_DYNAMIC_ADV_MODE = cmd(0x35, 0x01)
+    /** Pede a hora de início (`0x21`). */
+    val GET_START_TIME = cmd(0x21)
+    /** Pede o último ID guardado no sensor (Juggluco `askLastID`, `0x22`). */
+    val GET_LAST_ID = cmd(0x22)
+    /** Prepara o sensor novo para receber a hora (Juggluco: resposta a 0x110 quando `time0 == 1`). */
+    val PREPARE_NEW_SENSOR = cmd(0x31, 0x01)
+    /** Pede a última leitura (Juggluco: resposta a 0x134). */
+    val GET_BROADCAST = cmd(0x11)
+    /** Liga o envio automático das leituras em f003 (Juggluco: resposta a 0x135). */
+    val SET_AUTO_UPDATE = cmd(0x34, 0x01)
+    /** Desparear (Juggluco `unpaircmd`; o T1DMDROID chama de "disconnect"). */
     val UNPAIR = cmd(0xF2)
-    /** Limpar o sensor (`clearCMD`). */
+    /** Limpar o sensor (Juggluco `clearCMD`). */
     val CLEAR = cmd(0xF3)
 
-    /** Pede o histórico a partir do ID [fromId] (`askHistory`: `0x23` + u16 LE, mínimo 1). */
-    fun askHistory(fromId: Int): ByteArray {
+    /** Pede o histórico a partir do ID [fromId] (Juggluco `askHistory`: `0x23` + u16 LE, mínimo 1). */
+    fun getHistory(fromId: Int): ByteArray {
         val id = fromId.coerceIn(1, 0xFFFF)
         return withCrc(byteArrayOf(0x23, (id and 0xFF).toByte(), (id ushr 8).toByte()))
     }
 
-    /** Resposta a 0x131: `0x20` + hora local ([LocalStartTime]) — `writeTime`. */
-    fun writeTime(nowMs: Long, zone: ZoneId): ByteArray =
+    /** Grava a hora de início = agora (Juggluco `writeTime`, resposta a 0x131): `0x20` + [LocalStartTime]. */
+    fun setNewSensor(nowMs: Long, zone: ZoneId): ByteArray =
         withCrc(byteArrayOf(0x20) + LocalStartTime.fromEpoch(nowMs, zone).toBytes())
 }
 
@@ -108,7 +129,11 @@ data class MedLevReading(
     val live: Boolean
 )
 
-enum class MedLevNotice { SENSOR_ENDED, UNPAIRED, UNPAIR_FAILED, CLEARED, CLEAR_FAILED, START_TIME_CHANGED }
+enum class MedLevNotice {
+    SENSOR_ENDED, UNPAIRED, UNPAIR_FAILED, CLEARED, CLEAR_FAILED, START_TIME_CHANGED,
+    /** O sensor pediu para ser ativado de novo (sem hora), mas já tinha hora de início neste celular. */
+    ACTIVATION_REFUSED
+}
 
 /**
  * Estado da sessão com o sensor (o que o Juggluco guarda em `aidexXstream` + `aidexXdat`).
@@ -129,6 +154,43 @@ data class MedLevState(
     val unpairPending: Boolean = false,
     val clearPending: Boolean = false
 )
+
+/**
+ * Resposta 0x110 (Juggluco `deviceInfo`: só vai para o log, não muda o fluxo). Layout igual nos dois
+ * códigos: modelo u16, versão em 4 bytes, dias de vida, modelo 2 e nome com até 10 caracteres.
+ */
+data class MedLevDeviceInfo(val model: Int, val firmware: String, val lifeDays: Int, val model2: Int, val name: String) {
+    companion object {
+        /** [plain] como chega de f002, com o CRC16 no fim; null se não for um 0x110 íntegro. */
+        fun parse(plain: ByteArray): MedLevDeviceInfo? {
+            if (plain.size < 12 || !MedLevensohnSession.crcOk(plain)) return null
+            if ((plain[0].toInt() and 0xFF) != 0x10 || (plain[1].toInt() and 0xFF) != 0x01) return null
+            fun b(i: Int) = plain[i].toInt() and 0xFF
+            val nameEnd = minOf(20, plain.size - 2)
+            val name = (10 until nameEnd).map { plain[it] }.takeWhile { it != 0.toByte() }
+                .toByteArray().toString(Charsets.US_ASCII).trimEnd()
+            return MedLevDeviceInfo(b(2) or (b(3) shl 8), "${b(4)}.${b(5)}.${b(6)}.${b(7)}", b(8), b(9), name)
+        }
+    }
+}
+
+/**
+ * Vigia de conexão muda (plano 27, B5) — porte do Juggluco: sem glicemia por `Notify.glucosetimeout`
+ * (30 × 11 s = 330 s), o alarme de perda (`GlucoseAlarms.handlealarm`) chama
+ * `SensorBluetooth.reconnectall()`, e `SuperGattCallback.reconnect` derruba e refaz a conexão aberta há
+ * mais de 60 s. Só a leitura ao vivo (f003) conta, como no Juggluco (`handleGlucoseResult`). Antes o
+ * GluView esperava para sempre numa conexão que ficasse de pé sem mandar nada.
+ */
+object MedLevWatchdog {
+    const val NO_LIVE_MS = 330_000L
+    const val MIN_CONNECTED_MS = 60_000L
+
+    /** [connectedAtMs] 0 = sem conexão; [lastLiveAtMs] 0 = nenhuma f003 nesta conexão. Mesmo relógio nos três. */
+    fun shouldReconnect(nowMs: Long, connectedAtMs: Long, lastLiveAtMs: Long): Boolean {
+        if (connectedAtMs <= 0L || nowMs - connectedAtMs <= MIN_CONNECTED_MS) return false
+        return nowMs - maxOf(lastLiveAtMs, connectedAtMs) >= NO_LIVE_MS
+    }
+}
 
 /** Resultado de processar uma mensagem: novo estado, resposta (texto claro), leituras e avisos. */
 data class MedLevStep(
@@ -154,6 +216,14 @@ object MedLevensohnSession {
 
     private fun u16(b: ByteArray, i: Int) = (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
 
+    /**
+     * Glicemia que pode ser gravada: válida E dentro de 18–800 mg/dL (`validGlucose` do Juggluco).
+     * O Juggluco só aplica a faixa no histórico; ao vivo e no 0x111 aceita qualquer valor válido abaixo
+     * de 1023. Plano 27, B5: aqui a faixa vale nos três (falha fechada, como no T1DMDROID) — um 10 ou
+     * um 900 "válido" é defeito do sensor, não leitura, e não pode virar alarme nem valor atual.
+     */
+    private fun plausible(valid: Boolean, mgdl: Int) = valid && mgdl in LOWEST_MGDL..HIGHEST_MGDL
+
     /** true quando os 2 últimos bytes são o CRC16 (LE) do resto. */
     fun crcOk(plain: ByteArray): Boolean {
         if (plain.size < 3) return false
@@ -170,8 +240,8 @@ object MedLevensohnSession {
         val cmd = when {
             state.clearPending -> MedLevensohnCommands.CLEAR
             state.unpairPending -> MedLevensohnCommands.UNPAIR
-            hasKey && state.hasTime -> MedLevensohnCommands.RESUME
-            else -> MedLevensohnCommands.GREETING
+            hasKey && state.hasTime -> MedLevensohnCommands.SET_DYNAMIC_ADV_MODE
+            else -> MedLevensohnCommands.DEVICE_INFO
         }
         return next to cmd
     }
@@ -181,16 +251,17 @@ object MedLevensohnSession {
         // CRC errado: o Juggluco devolve nullptr, e a camada Java desconecta.
         if (plain.size < 2 || !crcOk(plain)) return MedLevStep(state, disconnect = true)
         return when (u16(plain, 0)) {
-            0x110 -> MedLevStep(state, reply = deviceInfoReply(state))
+            0x110 -> deviceInfo(state)
             0x111 -> onceOld(plain, state)
-            0x020, 0x120 -> MedLevStep(state.copy(time0 = 2), reply = MedLevensohnCommands.ASK_START_TIME)
+            0x020, 0x120 -> MedLevStep(state.copy(time0 = 2), reply = MedLevensohnCommands.GET_START_TIME)
             0x121 -> receiveStartTime(plain, state, bondedNow)
             0x122 -> lastValue(plain, state)
             0x123 -> pastValues(plain, state)
             0x124 -> MedLevStep(state)
-            0x131 -> MedLevStep(state, reply = MedLevensohnCommands.writeTime(nowMs, zone))
-            0x134 -> MedLevStep(state, reply = MedLevensohnCommands.ANSWER_134)
-            0x135 -> MedLevStep(state, reply = MedLevensohnCommands.ANSWER_135)
+            0x131 -> if (state.startSec > 0) refuseActivation(state)
+                     else MedLevStep(state, reply = MedLevensohnCommands.setNewSensor(nowMs, zone))
+            0x134 -> MedLevStep(state, reply = MedLevensohnCommands.GET_BROADCAST)
+            0x135 -> MedLevStep(state, reply = MedLevensohnCommands.SET_AUTO_UPDATE)
             0x1F2 -> MedLevStep(state.copy(unpairPending = false), disconnect = true, notice = MedLevNotice.UNPAIRED)
             0x0F2 -> MedLevStep(state.copy(unpairPending = false), disconnect = true, notice = MedLevNotice.UNPAIR_FAILED)
             0x1F3 -> MedLevStep(state.copy(clearPending = false, hasTime = false), disconnect = true,
@@ -201,16 +272,27 @@ object MedLevensohnSession {
     }
 
     /** `deviceInfo` (0x110). */
-    private fun deviceInfoReply(s: MedLevState): ByteArray = when {
-        s.time0 == 1 -> MedLevensohnCommands.SENSOR_WITHOUT_TIME
-        s.time0 == 0 && s.hasTime && !s.unbonded -> MedLevensohnCommands.RESUME
-        else -> MedLevensohnCommands.ASK_START_TIME
+    private fun deviceInfo(s: MedLevState): MedLevStep = when {
+        s.time0 == 1 && s.startSec > 0 -> refuseActivation(s)
+        s.time0 == 1 -> MedLevStep(s, reply = MedLevensohnCommands.PREPARE_NEW_SENSOR)
+        s.time0 == 0 && s.hasTime && !s.unbonded -> MedLevStep(s, reply = MedLevensohnCommands.SET_DYNAMIC_ADV_MODE)
+        else -> MedLevStep(s, reply = MedLevensohnCommands.GET_START_TIME)
     }
+
+    /**
+     * Plano 27, B3 — proteção do GluView (o Juggluco não tem; o T1DMDROID tem a mesma regra): um sensor
+     * que já teve hora de início neste celular ([MedLevState.startSec] > 0) NUNCA recebe 0x31 nem 0x20,
+     * que o reiniciariam como sensor novo. Uma resposta "sem hora" de um sensor em uso é tratada como
+     * dúvida: não responde, avisa e desconecta; [MedLevState.time0] volta a 0 para a próxima conexão
+     * perguntar a hora de novo. Sensor novo de verdade tem outro serial e chega com `startSec == 0`.
+     */
+    private fun refuseActivation(s: MedLevState) =
+        MedLevStep(s.copy(time0 = 0), disconnect = true, notice = MedLevNotice.ACTIVATION_REFUSED)
 
     /** Pede o próximo pedaço do histórico, se houver (`whenPresent`). */
     private fun whenPresent(s: MedLevState): ByteArray? {
         val nextId = s.lastReceivedId + 1
-        return if (nextId < s.lastHistoricPos) MedLevensohnCommands.askHistory(nextId) else null
+        return if (nextId < s.lastHistoricPos) MedLevensohnCommands.getHistory(nextId) else null
     }
 
     /** `onceOld` (0x111): última leitura guardada no sensor. */
@@ -220,7 +302,7 @@ object MedLevensohnSession {
         var s = state
         val readings = mutableListOf<MedLevReading>()
         if (id > s.lastReceivedId) {
-            if (s.hasTime && cur.valid && cur.glucoseMgDl < 1023) {
+            if (s.hasTime && plausible(cur.valid, cur.glucoseMgDl)) {
                 readings += MedLevReading(id, cur.glucoseMgDl, cur.trend, live = true)
             }
             s = s.copy(lastHistoricPos = id)
@@ -230,7 +312,7 @@ object MedLevensohnSession {
             s = s.copy(lastHistoricPos = id)
         }
         if (cur.minFromStart == 0 && s.hasTime) return MedLevStep(s, disconnect = true, readings = readings)
-        if (!s.hasTime) return MedLevStep(s, reply = MedLevensohnCommands.ASK_START_TIME, readings = readings)
+        if (!s.hasTime) return MedLevStep(s, reply = MedLevensohnCommands.GET_START_TIME, readings = readings)
         return MedLevStep(s, reply = whenPresent(s), readings = readings)
     }
 
@@ -261,7 +343,7 @@ object MedLevensohnSession {
         }
         s = s.copy(hasTime = true)
         if (s.unbonded && bondedNow) return MedLevStep(s, disconnect = true, notice = notice)
-        return MedLevStep(s, reply = if (newTime) MedLevensohnCommands.RESUME else MedLevensohnCommands.ASK_LAST_ID, notice = notice)
+        return MedLevStep(s, reply = if (newTime) MedLevensohnCommands.SET_DYNAMIC_ADV_MODE else MedLevensohnCommands.GET_LAST_ID, notice = notice)
     }
 
     /** `lastValue` (0x122): quantos IDs o sensor guarda. */
@@ -288,13 +370,13 @@ object MedLevensohnSession {
             val word = u16(plain, 4 + i * 2)
             val valid = (word shr 15) and 1 != 0
             val mgdl = word and 0x3FF
-            if (valid && mgdl in LOWEST_MGDL..HIGHEST_MGDL && state.hasTime) {
+            if (state.hasTime && plausible(valid, mgdl)) {
                 readings += MedLevReading(curId, mgdl, null, live = false)
             }
             curId++
         }
         val s = state.copy(lastReceivedId = curId - 1)
-        val reply = if (curId < s.lastHistoricPos) MedLevensohnCommands.askHistory(curId) else null
+        val reply = if (curId < s.lastHistoricPos) MedLevensohnCommands.getHistory(curId) else null
         return MedLevStep(s, reply = reply, readings = readings)
     }
 
@@ -315,7 +397,7 @@ object MedLevensohnSession {
         if (eventSec > nowSec + 30) return MedLevStep(state) // leitura "no futuro": relógio desalinhado
         var s = state
         val readings = mutableListOf<MedLevReading>()
-        if (cur.valid && cur.glucoseMgDl < 1023) {
+        if (plausible(cur.valid, cur.glucoseMgDl)) {
             readings += MedLevReading(cur.minFromStart, cur.glucoseMgDl, cur.trend, live = true)
             if (cur.minFromStart == s.lastReceivedId + 1) s = s.copy(lastReceivedId = cur.minFromStart)
         }

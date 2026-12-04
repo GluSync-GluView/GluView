@@ -185,6 +185,8 @@ class MedLevensohnSource @Inject constructor(
             }
             MedLevNotice.UNPAIR_FAILED, MedLevNotice.CLEAR_FAILED -> notificationHelper.showSensorWarning(
                 context.getString(R.string.medlev_warn_unpair_failed_title), context.getString(R.string.medlev_warn_unpair_failed_body))
+            MedLevNotice.ACTIVATION_REFUSED -> notificationHelper.showSensorWarning(
+                context.getString(R.string.medlev_warn_activation_refused_title), context.getString(R.string.medlev_warn_activation_refused_body))
             MedLevNotice.START_TIME_CHANGED -> Unit
         }
     }
