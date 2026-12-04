@@ -49,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +115,25 @@ internal fun DiaryType.markerArgb(): Int = when (this) {
     DiaryType.NOTE -> 0xFF7A7A7A.toInt()
 }
 
+/**
+ * Registro rápido vindo de fora (Home, lembrete): abre o tipo pedido UMA vez por entrada no diário.
+ *
+ * rememberSaveable, não remember: a refeição abre em outra tela, e o diário sai da composição e
+ * volta da pilha quando ela fecha. Com remember a marca zerava, o diário reabria a "Nova refeição"
+ * ao voltar ou salvar, e não havia como sair dela (achado no teste do emulador em 03/12/2026; o
+ * laço existia desde a 1.2.0).
+ */
+@Composable
+internal fun HandleInitialTypeOnce(initialType: DiaryType?, open: (DiaryType) -> Unit) {
+    var handled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialType) {
+        if (!handled && initialType != null) {
+            handled = true
+            open(initialType)
+        }
+    }
+}
+
 @Composable
 fun DiaryScreen(
     onBack: (() -> Unit)?,
@@ -137,15 +157,11 @@ fun DiaryScreen(
     var deleting by remember { mutableStateOf<EventLogEntity?>(null) }
     // Plano 25, L1.5: registro vindo do AndroidAPS só se vê (mudar ou apagar é no AAPS).
     var aapsInfo by remember { mutableStateOf(false) }
-    var handledInitial by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    LaunchedEffect(initialType) {
-        if (!handledInitial && initialType != null) {
-            handledInitial = true
-            if (initialType == DiaryType.MEAL) onMeal(null) else editing = newEntry(initialType, insulins)
-        }
+    HandleInitialTypeOnce(initialType) { type ->
+        if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type, insulins)
     }
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(context.getString(it)); vm.clearMessage() }
