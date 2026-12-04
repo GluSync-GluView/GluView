@@ -236,6 +236,12 @@ interface GluSyncApi {
     @DELETE("integrations/{provider}")
     suspend fun disconnectIntegration(@Path("provider") provider: String): Response<Unit>
 
+    // Plano 27, E4 — este Nightscout já é fonte do GluSync? (o servidor nunca devolve a URL guardada)
+    @POST("integrations/nightscout/same-server")
+    suspend fun nightscoutSameServer(
+        @Body request: com.gluview.app.data.remote.dto.NightscoutSameServerRequestDto
+    ): Response<com.gluview.app.data.remote.dto.NightscoutSameServerDto>
+
     // Modo Debug/Admin — gerador de dados sintéticos; servidor também valida o e-mail admin
     @POST("debug/seed/backfill")
     suspend fun debugSeedBackfill(): DebugBackfillResponseDto

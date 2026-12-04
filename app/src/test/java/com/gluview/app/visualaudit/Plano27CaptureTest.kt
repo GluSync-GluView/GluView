@@ -22,6 +22,17 @@ import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.domain.profile.PatientProfile
 import com.gluview.app.ui.screen.bedside.BedsideContent
+import com.gluview.app.data.ownnightscout.OwnNightscoutSync
+import com.gluview.app.data.ownnightscout.OwnNsAuth
+import com.gluview.app.data.ownnightscout.OwnNsNetIssue
+import com.gluview.app.data.ownnightscout.OwnNsPayload
+import com.gluview.app.data.ownnightscout.OwnNsStatus
+import com.gluview.app.ui.screen.integrations.ExternalIntegrationUiState
+import com.gluview.app.ui.screen.integrations.IntegrationsContent
+import com.gluview.app.ui.screen.integrations.OwnNightscoutContent
+import com.gluview.app.ui.screen.integrations.OwnNightscoutEntry
+import com.gluview.app.ui.screen.integrations.OwnNightscoutUi
+import com.gluview.app.ui.screen.integrations.OwnNsUrlProblem
 import com.gluview.app.ui.screen.bedside.BedsideUiState
 import com.gluview.app.ui.screen.settings.BedsideMirrorOption
 import com.gluview.app.ui.screen.settings.BedsideSettingsContent
@@ -201,6 +212,40 @@ class Plano27CaptureTest {
             PatientHomeContent(home(v.dark).copy(diaryToday = DaySummary(), appBridgeAccessMissing = true), {}, {}, {}, {}, {})
         }
     }
+    // ── Bloco E: Nightscout próprio ──
+    @Test fun nightscoutProprio() {
+        // Perfil alto: a situação fica abaixo da dobra e também é auditada.
+        val tall = Matrix.REDUCED.map { it.copy(profile = it.profile.copy(name = it.profile.name + "alto", heightDp = 2600)) }
+        fun shot(name: String, ui: OwnNightscoutUi) {
+            for (v in tall) harness.capture("plano27", name, v, Chrome.NONE) {
+                OwnNightscoutContent(ui, {}, {}, {}, {}, {}, {}, {}, {}, {}, nowMs = now)
+            }
+        }
+        shot("ns-vazio", OwnNightscoutUi())
+        shot("ns-ok", OwnNightscoutUi(
+            enabled = true, url = "https://meu-nightscout.herokuapp.com", hasSavedCredential = true,
+            test = OwnNightscoutSync.TestResult.Ok(OwnNsPayload.ServerInfo("Nightscout da Ana", "15.0.2"), OwnNsPayload.Access.WRITE),
+            status = OwnNsStatus(lastOkMs = now - 3 * 60_000L), pending = OwnNightscoutSync.Pending(0, 0)))
+        shot("ns-erros", OwnNightscoutUi(
+            enabled = true, url = "http://192.168.0.10:1337", auth = OwnNsAuth.TOKEN, urlProblem = OwnNsUrlProblem.NOT_HTTPS,
+            missingCredential = true, test = OwnNightscoutSync.TestResult.Denied,
+            status = OwnNsStatus(lastOkMs = now - 2 * 3_600_000L, lastError = "auth", lastErrorMs = now - 4 * 60_000L),
+            pending = OwnNightscoutSync.Pending(24, 3), loopWarning = true, fromCloud = true))
+        shot("ns-glusync", OwnNightscoutUi(
+            enabled = true, url = "https://glusync.onrender.com", hasSavedCredential = true, isGluSync = true,
+            test = OwnNightscoutSync.TestResult.Unreachable(OwnNsNetIssue.HOST),
+            status = OwnNsStatus(lastError = "http 502", lastErrorMs = now - 60_000L), pending = OwnNightscoutSync.Pending(1, 0)))
+        shot("ns-somente-leitura", OwnNightscoutUi(
+            enabled = false, url = "https://ns.exemplo.com", auth = OwnNsAuth.TOKEN, hasSavedCredential = true,
+            test = OwnNightscoutSync.TestResult.Ok(OwnNsPayload.ServerInfo("nightscout", "14.2.6"), OwnNsPayload.Access.READ_ONLY),
+            pending = OwnNightscoutSync.Pending(1, 1)))
+        // Integrações: a porta de entrada nova, acima do AndroidAPS.
+        for (v in tall) harness.capture("plano27", "ns-integracoes", v, Chrome.NONE) {
+            IntegrationsContent(ExternalIntegrationUiState(loading = false), false, {}, {}, {}, {}, {}, {}, nowMs = now,
+                extra = { OwnNightscoutEntry {} })
+        }
+    }
+
     // ── Bloco D: modo cabeceira ──
     @Test fun cabeceira() {
         // 3 h que terminam na leitura mostrada (subida até ~180 no meio e volta).

@@ -43,6 +43,20 @@ Complemento desta política para os recursos do GluView 1.2 em diante:
   - você pode desligar cada tipo a qualquer momento, apagar no app o que foi lido (Ajustes ›
     Health Connect › Apagar o que foi lido) e revogar as permissões no próprio Health Connect.
 
+## Nightscout próprio
+
+Complemento para o GluView 1.8 em diante. **Desligado por padrão** (Ajustes › Integrações ›
+Nightscout próprio):
+
+- se você ligar, o GluView manda, direto do celular, as leituras do sensor deste aparelho e o diário
+  dos últimos 30 dias para o **servidor Nightscout que você informar**. Esse servidor é seu (ou de
+  quem você escolheu); o GluView e o GluSync não têm acesso a ele e não respondem pelo que ele faz
+  com os dados;
+- o segredo (API_SECRET) ou o token fica **só no aparelho**, guardado cifrado, e só é usado com o
+  endereço que você informou; só endereços `https://` são aceitos;
+- desligar para o envio na hora. O que já foi para o seu Nightscout fica lá; apague no próprio
+  servidor se quiser.
+
 ## Para que usamos
 
 Exibir suas leituras, gerar alertas e relatórios, sincronizar entre aparelhos e permitir o

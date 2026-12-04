@@ -88,6 +88,8 @@ sealed class Screen(val route: String) {
     data object ApiKeys       : Screen("api_keys")
     // Integrações externas (Dexcom Share, LibreLinkUp)
     data object ExternalIntegrations : Screen("external_integrations")
+    // Plano 27, E3 — Integrações › Nightscout próprio
+    data object OwnNightscout : Screen("own_nightscout")
     // T85 — Passkeys (beta)
     data object Passkeys     : Screen("passkeys")
     // F6 — Acompanhamento (paciente ↔ seguidor)

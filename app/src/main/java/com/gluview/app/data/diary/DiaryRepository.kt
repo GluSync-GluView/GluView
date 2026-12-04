@@ -116,10 +116,9 @@ class DiaryRepository @Inject constructor(
         healthSync.onDiaryEntryDeleted(current)
         wearDaySync.request()
         if (current.remoteId == null) dao.hardDelete(current.id)
-        else {
-            dao.update(current.copy(deleted = true, dirty = true, updatedAt = now))
-            syncScheduler.requestSync()
-        }
+        else dao.update(current.copy(deleted = true, dirty = true, updatedAt = now))
+        // Também quando só apagou aqui: o Nightscout próprio (plano 27, E2) pode ter o registro.
+        syncScheduler.requestSync()
     }
 
     /** Ponta de dedo vinda da tela Diagnóstico: entra no diário sem duplicar a comparação. */

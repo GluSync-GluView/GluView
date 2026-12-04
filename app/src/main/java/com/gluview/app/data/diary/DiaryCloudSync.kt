@@ -227,13 +227,20 @@ class DiaryCloudSync @Inject constructor(
 class DiarySyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     @EntryPoint
     @InstallIn(SingletonComponent::class)
-    interface Deps { fun diaryCloudSync(): DiaryCloudSync }
+    interface Deps {
+        fun diaryCloudSync(): DiaryCloudSync
+        fun ownNightscoutSync(): com.gluview.app.data.ownnightscout.OwnNightscoutSync
+    }
 
     override suspend fun doWork(): Result {
-        val sync = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java).diaryCloudSync()
-        return when (sync.sync()) {
-            DiaryCloudSync.Result.FAILED -> if (runAttemptCount < 3) Result.retry() else Result.success()
-            else -> Result.success()
-        }
+        val deps = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java)
+        val cloud = deps.diaryCloudSync().sync()
+        // Plano 27, E2 — o Nightscout próprio vai depois e independente do GluSync (também no
+        // modo só local, quando o GluSync nem é chamado).
+        val ownNs = runCatching { deps.ownNightscoutSync().syncDiary() }
+            .getOrDefault(com.gluview.app.data.ownnightscout.OwnNightscoutSync.Result.FAILED)
+        val failed = cloud == DiaryCloudSync.Result.FAILED ||
+            ownNs == com.gluview.app.data.ownnightscout.OwnNightscoutSync.Result.FAILED
+        return if (failed && runAttemptCount < 3) Result.retry() else Result.success()
     }
 }

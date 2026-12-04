@@ -47,6 +47,8 @@ internal enum class SearchScreen(
     CAREGIVER(R.string.settings_caregiver_section, Screen.Caregiver.route, gate = SearchGate.CLOUD),
     INTEGRATIONS(R.string.settings_integrations_title, Screen.ExternalIntegrations.route, gate = SearchGate.CLOUD),
     API_KEYS(R.string.apikeys_title, Screen.ApiKeys.route, INTEGRATIONS, SearchGate.CLOUD),
+    // Plano 27, E3 — sem pai: também existe no modo só local (onde Integrações some).
+    OWN_NIGHTSCOUT(R.string.own_ns_title, Screen.OwnNightscout.route, gate = SearchGate.PATIENT),
     SUPPORT(R.string.settings_support_section_title, Screen.SettingsSupport.route),
     DONATE(R.string.settings_donate_title, Screen.Donation.route, gate = SearchGate.DONATE),
     // Aba "Sensor" da barra inferior — entra na busca porque é ajuste também.
@@ -246,6 +248,10 @@ internal object SettingsSearchIndex {
         i(R.string.integrations_import_section, SearchScreen.INTEGRATIONS, SearchGate.ALL, R.string.search_kw_integrations_import_section),
         i(R.string.settings_api_keys_section, SearchScreen.INTEGRATIONS),
         i(R.string.settings_api_keys_switch_title, SearchScreen.INTEGRATIONS, SearchGate.ALL, R.string.search_kw_settings_api_keys_switch_title),
+        // Integrações › Nightscout próprio (plano 27, E3)
+        i(R.string.own_ns_switch, SearchScreen.OWN_NIGHTSCOUT, SearchGate.ALL, R.string.search_kw_own_ns),
+        i(R.string.own_ns_send_glucose, SearchScreen.OWN_NIGHTSCOUT),
+        i(R.string.own_ns_send_diary, SearchScreen.OWN_NIGHTSCOUT),
         i(R.string.apikeys_read_glucose, SearchScreen.API_KEYS),
         i(R.string.apikeys_write_glucose, SearchScreen.API_KEYS),
         // Diagnóstico e suporte

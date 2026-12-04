@@ -20,3 +20,12 @@ data class IntegrationStatusDto(
     @SerializedName("lastError")   val lastError:  String?,
     @SerializedName("createdAt")   val createdAt:  String
 )
+
+/** Plano 27, E4 — pergunta ao GluSync se este Nightscout já é fonte dele. */
+data class NightscoutSameServerRequestDto(
+    @SerializedName("url") val url: String
+)
+
+data class NightscoutSameServerDto(
+    @SerializedName("matches") val matches: Boolean
+)

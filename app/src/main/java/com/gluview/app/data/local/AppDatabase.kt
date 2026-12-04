@@ -8,6 +8,7 @@ import com.gluview.app.data.local.dao.AlertLogDao
 import com.gluview.app.data.local.dao.AppLogDao
 import com.gluview.app.data.local.dao.DiaryCatalogDao
 import com.gluview.app.data.local.dao.HealthRecordDao
+import com.gluview.app.data.local.dao.OwnNsTreatmentDao
 import com.gluview.app.data.local.dao.ReminderDao
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.dao.FingerstickLogDao
@@ -22,6 +23,7 @@ import com.gluview.app.data.local.entity.HealthRecordEntity
 import com.gluview.app.data.local.entity.InsulinEntity
 import com.gluview.app.data.local.entity.MealFavoriteEntity
 import com.gluview.app.data.local.entity.MedicationEntity
+import com.gluview.app.data.local.entity.OwnNsTreatmentEntity
 import com.gluview.app.data.local.entity.ReminderEntity
 import com.gluview.app.data.local.entity.ReminderLogEntity
 import com.gluview.app.data.local.entity.EventLogEntity
@@ -46,9 +48,10 @@ import com.gluview.app.data.local.entity.WatchFaceEntity
         MealFavoriteEntity::class,
         ReminderEntity::class,
         ReminderLogEntity::class,
-        HealthRecordEntity::class
+        HealthRecordEntity::class,
+        OwnNsTreatmentEntity::class
     ],
-    version   = 16,
+    version   = 17,
     // E8 do plano OTA: esquema exportado em app/schemas (versionado) para testar migrações futuras
     // com MigrationTestHelper. Os esquemas 1–12 não foram guardados na época; daqui pra frente sim.
     exportSchema = true
@@ -64,6 +67,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun diaryCatalogDao(): DiaryCatalogDao
     abstract fun reminderDao(): ReminderDao
     abstract fun healthRecordDao(): HealthRecordDao
+    abstract fun ownNsTreatmentDao(): OwnNsTreatmentDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -290,6 +294,16 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `glucose_readings` ADD COLUMN `uncalibratedMgDl` REAL")
+            }
+        }
+
+        /** Plano 27, E1: diário já enviado ao Nightscout próprio (registro local ↔ `_id` de lá). */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `own_ns_treatment` (`uuid` TEXT NOT NULL, `nsId` TEXT, " +
+                        "`sentUpdatedAt` INTEGER NOT NULL, `occurredAt` INTEGER NOT NULL, PRIMARY KEY(`uuid`))"
+                )
             }
         }
     }

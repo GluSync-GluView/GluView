@@ -67,6 +67,7 @@ private fun providerName(provider: String) = if (provider == PROVIDER_DEXCOM) "D
 fun ExternalIntegrationScreen(
     onBack: () -> Unit,
     onApiKeys: () -> Unit,
+    onOwnNightscout: () -> Unit = {},
     vm: ExternalIntegrationViewModel = hiltViewModel(),
     settingsVm: SettingsViewModel = hiltViewModel()
 ) {
@@ -93,7 +94,7 @@ fun ExternalIntegrationScreen(
         onApiKeys = onApiKeys,
         onBack = onBack,
         snackbarHostState = snackbar,
-        extra = { AapsSetting(); AapsPairingSection(); LocalBroadcastSetting(); DexcomUploadSection() }
+        extra = { OwnNightscoutEntry(onOwnNightscout); AapsSetting(); AapsPairingSection(); LocalBroadcastSetting(); DexcomUploadSection() }
     )
 
     connectingProvider?.let { provider ->
@@ -168,6 +169,16 @@ internal fun IntegrationsContent(
             }
         }
         extra()
+    }
+}
+
+/** Plano 27, E3 — porta de entrada do Nightscout próprio (envio direto, em paralelo ao GluSync). */
+@Composable
+internal fun OwnNightscoutEntry(onOpen: () -> Unit) {
+    GluSection(stringResource(R.string.own_ns_section)) {
+        GluCard {
+            NavRow(stringResource(R.string.own_ns_title), onOpen, subtitle = stringResource(R.string.own_ns_entry_subtitle))
+        }
     }
 }
 

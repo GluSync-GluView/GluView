@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Person
@@ -84,6 +85,8 @@ fun SettingsScreen(
     onBolus: () -> Unit = {},
     onCalibration: () -> Unit = {},
     onNightscout: () -> Unit = {},
+    // Plano 27, E3 — Nightscout próprio (no modo só local, Integrações some e ele fica aqui).
+    onOwnNightscout: () -> Unit = {},
     /** Busca em Ajustes: abre a tela de um resultado (rota do NavHost). */
     onNavigateRoute: (String) -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -163,7 +166,8 @@ fun SettingsScreen(
         debugSeedEnabled = debugSeedEnabled, debugBusy = debugBusy,
         nav = SettingsNav(onAccountSettings, onGeneralSettings, onSyncSettings, onAlertSettings, onWatchFaces,
             onCaregiver, onIntegrations, onSupportSettings, onUpdates, onDonate, onDiary, onReminders, onHealthConnect,
-            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile, onBedsideSettings),
+            onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile, onBedsideSettings,
+            onOwnNightscout),
         updateAvailableName = updatesUi.available?.versionName,
         showDonate = donationsEnabled,
         onDebugSeedToggle = viewModel::onDebugSeedToggle,
@@ -243,7 +247,9 @@ internal data class SettingsNav(
     // Plano 24, P1 — perfil do paciente (com padrão, mesmo motivo).
     val profile: () -> Unit = {},
     // Plano 27, Bloco D — modo cabeceira (com padrão, mesmo motivo).
-    val bedside: () -> Unit = {}
+    val bedside: () -> Unit = {},
+    // Plano 27, Bloco E — Nightscout próprio (com padrão, mesmo motivo).
+    val ownNightscout: () -> Unit = {}
 )
 
 /**
@@ -354,6 +360,14 @@ internal fun SettingsContent(
                         { NavRow(stringResource(R.string.settings_integrations_title), nav.integrations, icon = Icons.Default.Cloud,
                             subtitle = stringResource(R.string.settings_integrations_subtitle)) }
                     ))
+                }
+            }
+        } else if (!isFollowerOnly) {
+            // Plano 27, E3 — sem nuvem, Integrações some; o Nightscout próprio continua (não usa o GluSync).
+            GluSection(stringResource(R.string.settings_group_connections)) {
+                GluCard {
+                    NavRow(stringResource(R.string.own_ns_title), nav.ownNightscout, icon = Icons.Default.CloudUpload,
+                        subtitle = stringResource(R.string.own_ns_entry_subtitle))
                 }
             }
         }

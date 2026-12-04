@@ -47,6 +47,13 @@ interface EventLogDao {
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND dirty = 1 AND source != 'aaps' ORDER BY occurredAt ASC LIMIT :limit")
     suspend fun getDirty(owner: String, limit: Int = 200): List<EventLogEntity>
 
+    /**
+     * Plano 27, E1 — vivos da janela para o Nightscout próprio. Sem os do AndroidAPS, pelo mesmo
+     * motivo de [getDirty]: o AAPS sobe os dele.
+     */
+    @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND deleted = 0 AND source != 'aaps' AND occurredAt >= :fromMs ORDER BY occurredAt ASC")
+    suspend fun getLiveForExport(owner: String, fromMs: Long): List<EventLogEntity>
+
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND remoteId IS NOT NULL AND deleted = 0 AND occurredAt >= :fromMs")
     suspend fun getSyncedFrom(owner: String, fromMs: Long): List<EventLogEntity>
 

@@ -19,4 +19,10 @@ class IntegrationRepository @Inject constructor(
 
     suspend fun disconnect(provider: String): Boolean =
         api.disconnectIntegration(provider).isSuccessful
+
+    /** Plano 27, E4 — este Nightscout é fonte do GluSync? null = não deu para saber (servidor antigo, sem rede). */
+    suspend fun nightscoutSameServer(url: String): Boolean? {
+        val r = api.nightscoutSameServer(com.gluview.app.data.remote.dto.NightscoutSameServerRequestDto(url))
+        return if (r.isSuccessful) r.body()?.matches else null
+    }
 }

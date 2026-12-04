@@ -289,6 +289,19 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         val KEY_DEXCOM_UP_STATUS_TXT  = stringPreferencesKey("dexcom_upload_status_text")
         val KEY_DEXCOM_UP_STATUS_OK   = booleanPreferencesKey("dexcom_upload_status_ok")
         private const val SECURE_KEY_DEXCOM_UP_PASSWORD = "dexcom_upload_password"
+        // Plano 27, bloco E — Nightscout próprio (em paralelo ao GluSync; segredo/token em securePrefs)
+        val KEY_OWN_NS_ENABLED        = booleanPreferencesKey("own_ns_enabled")
+        val KEY_OWN_NS_URL            = stringPreferencesKey("own_ns_url")
+        val KEY_OWN_NS_AUTH           = stringPreferencesKey("own_ns_auth")
+        val KEY_OWN_NS_SEND_GLUCOSE   = booleanPreferencesKey("own_ns_send_glucose")
+        val KEY_OWN_NS_SEND_DIARY     = booleanPreferencesKey("own_ns_send_diary")
+        val KEY_OWN_NS_CURSOR_MS      = longPreferencesKey("own_ns_cursor_ms")
+        val KEY_OWN_NS_CURSOR_URL     = stringPreferencesKey("own_ns_cursor_url")
+        val KEY_OWN_NS_DIARY_URL      = stringPreferencesKey("own_ns_diary_url")
+        val KEY_OWN_NS_LAST_OK_MS     = longPreferencesKey("own_ns_last_ok_ms")
+        val KEY_OWN_NS_LAST_ERROR     = stringPreferencesKey("own_ns_last_error")
+        val KEY_OWN_NS_LAST_ERROR_MS  = longPreferencesKey("own_ns_last_error_ms")
+        private const val SECURE_KEY_OWN_NS_CREDENTIAL = "own_ns_credential"
         val KEY_LIBRE2_BLUE_START     = longPreferencesKey("libre2_blue_start_s")     // EU: hora do enable streaming (s)
 
         // F6.1 — FreeStyle Libre 3 / Lingo (porte fiel Juggluco GPLv3)
@@ -818,6 +831,66 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         it[KEY_DEXCOM_UP_STATUS_MS] = atMs
         it[KEY_DEXCOM_UP_STATUS_TXT] = text
         it[KEY_DEXCOM_UP_STATUS_OK] = ok
+    }
+
+    // ── Plano 27, bloco E — Nightscout próprio ──
+    val ownNsSettings: Flow<com.gluview.app.data.ownnightscout.OwnNsSettings> =
+        dataStore.data.safeMap(com.gluview.app.data.ownnightscout.OwnNsSettings()) {
+            com.gluview.app.data.ownnightscout.OwnNsSettings(
+                enabled = it[KEY_OWN_NS_ENABLED] ?: false,
+                url = it[KEY_OWN_NS_URL] ?: "",
+                auth = com.gluview.app.data.ownnightscout.OwnNsAuth.of(it[KEY_OWN_NS_AUTH]),
+                sendGlucose = it[KEY_OWN_NS_SEND_GLUCOSE] ?: true,
+                sendDiary = it[KEY_OWN_NS_SEND_DIARY] ?: true
+            )
+        }
+    val ownNsStatus: Flow<com.gluview.app.data.ownnightscout.OwnNsStatus> =
+        dataStore.data.safeMap(com.gluview.app.data.ownnightscout.OwnNsStatus()) {
+            com.gluview.app.data.ownnightscout.OwnNsStatus(
+                it[KEY_OWN_NS_LAST_OK_MS] ?: 0L, it[KEY_OWN_NS_LAST_ERROR] ?: "", it[KEY_OWN_NS_LAST_ERROR_MS] ?: 0L)
+        }
+    /** Cursor da glicemia e o servidor a que ele pertence (outro endereço = começa de novo). */
+    val ownNsCursor: Flow<Pair<String, Long>> = dataStore.data.safeMap("" to 0L) {
+        (it[KEY_OWN_NS_CURSOR_URL] ?: "") to (it[KEY_OWN_NS_CURSOR_MS] ?: 0L)
+    }
+    /** Servidor a que a tabela own_ns_treatment pertence. */
+    val ownNsDiaryUrl: Flow<String> = dataStore.data.safeMap("") { it[KEY_OWN_NS_DIARY_URL] ?: "" }
+
+    /** API_SECRET ou token — só no armazenamento cifrado (Keystore), nunca no DataStore. */
+    suspend fun ownNsCredential(): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        securePrefs.getString(SECURE_KEY_OWN_NS_CREDENTIAL, "") ?: ""
+    }
+
+    /** [credential] null = mantém a guardada. */
+    suspend fun saveOwnNs(settings: com.gluview.app.data.ownnightscout.OwnNsSettings, credential: String?) {
+        dataStore.edit {
+            it[KEY_OWN_NS_ENABLED] = settings.enabled
+            it[KEY_OWN_NS_URL] = settings.url
+            it[KEY_OWN_NS_AUTH] = settings.auth.key
+            it[KEY_OWN_NS_SEND_GLUCOSE] = settings.sendGlucose
+            it[KEY_OWN_NS_SEND_DIARY] = settings.sendDiary
+        }
+        if (credential != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            securePrefs.edit().putString(SECURE_KEY_OWN_NS_CREDENTIAL, credential.trim()).apply()
+        }
+    }
+
+    suspend fun saveOwnNsCursor(url: String, ms: Long) = dataStore.edit {
+        it[KEY_OWN_NS_CURSOR_URL] = url
+        it[KEY_OWN_NS_CURSOR_MS] = ms
+    }
+
+    suspend fun saveOwnNsDiaryUrl(url: String) = dataStore.edit { it[KEY_OWN_NS_DIARY_URL] = url }
+
+    /** [error] vazio = deu certo agora; senão um código de [com.gluview.app.data.ownnightscout.OwnNsError]. */
+    suspend fun saveOwnNsResult(atMs: Long, error: String) = dataStore.edit {
+        if (error.isEmpty()) {
+            it[KEY_OWN_NS_LAST_OK_MS] = atMs
+            it[KEY_OWN_NS_LAST_ERROR] = ""
+        } else {
+            it[KEY_OWN_NS_LAST_ERROR] = error
+            it[KEY_OWN_NS_LAST_ERROR_MS] = atMs
+        }
     }
     val libre2BlueStartSec: Flow<Long>      = dataStore.data.safeMap(0L)  { it[KEY_LIBRE2_BLUE_START]  ?: 0L }
 

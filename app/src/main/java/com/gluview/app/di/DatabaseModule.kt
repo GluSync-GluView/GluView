@@ -40,7 +40,8 @@ object DatabaseModule {
         AppDatabase.MIGRATION_12_13,
         AppDatabase.MIGRATION_13_14,
         AppDatabase.MIGRATION_14_15,
-        AppDatabase.MIGRATION_15_16
+        AppDatabase.MIGRATION_15_16,
+        AppDatabase.MIGRATION_16_17
     )
 
     @Provides
@@ -60,4 +61,5 @@ object DatabaseModule {
     @Provides fun provideDiaryCatalogDao(db: AppDatabase): DiaryCatalogDao = db.diaryCatalogDao()
     @Provides fun provideReminderDao(db: AppDatabase):    ReminderDao      = db.reminderDao()
     @Provides fun provideHealthRecordDao(db: AppDatabase): HealthRecordDao = db.healthRecordDao()
+    @Provides fun provideOwnNsTreatmentDao(db: AppDatabase): com.gluview.app.data.local.dao.OwnNsTreatmentDao = db.ownNsTreatmentDao()
 }

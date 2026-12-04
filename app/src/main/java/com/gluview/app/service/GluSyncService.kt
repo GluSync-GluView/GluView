@@ -104,6 +104,7 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var wearBridge: com.gluview.app.wear.WearBridge
     @Inject lateinit var xdripBroadcaster: com.gluview.app.data.broadcast.XdripBroadcaster
     @Inject lateinit var dexcomShareUploader: com.gluview.app.data.integration.DexcomShareUploader
+    @Inject lateinit var ownNightscoutSync: com.gluview.app.data.ownnightscout.OwnNightscoutSync
     @Inject lateinit var sensorStatusHolder: com.gluview.app.data.sibionics.SibionicsStatusHolder
     @Inject lateinit var widgetUpdater: com.gluview.app.widget.WidgetUpdater
     @Inject lateinit var floatingWindow: com.gluview.app.overlay.FloatingGlucoseWindow
@@ -122,6 +123,7 @@ class GluSyncService : LifecycleService() {
     private var miBandAutoSendJob: Job? = null
     private var xdripSendJob: Job? = null
     private var dexcomShareJob: Job? = null
+    private var ownNightscoutJob: Job? = null
     private var wearSendJob: Job? = null
     private var mobileUploadCatchupJob: Job? = null
     private var wifiUploadCatchupJob: Job? = null
@@ -350,6 +352,15 @@ class GluSyncService : LifecycleService() {
                 if (source != com.gluview.app.data.source.DataSourceType.GLUSYNC) {
                     runCatching { dexcomShareUploader.onNewReading(reading) }
                 }
+            }
+        }
+        // Plano 27, E2 — Nightscout próprio (opcional, em paralelo ao GluSync e também no modo só
+        // local). A classe confere ligado, fonte (nuvem não volta), configuração e cursor; cada
+        // leitura nova também reenvia o que ficou para trás.
+        ownNightscoutJob?.cancel()
+        ownNightscoutJob = lifecycleScope.launch {
+            repository.currentReading.filterNotNull().collect {
+                runCatching { ownNightscoutSync.onNewReading() }
             }
         }
         smartMealJob?.cancel()
