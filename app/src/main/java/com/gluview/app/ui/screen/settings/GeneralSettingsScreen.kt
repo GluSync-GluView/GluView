@@ -17,9 +17,11 @@ import com.gluview.app.ui.components.kit.PeriodSelector
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.ui.theme.ThemeMode
+import com.gluview.app.util.APP_LANGUAGES
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.GraphTheme
 import com.gluview.app.util.TimeFormat
+import com.gluview.app.util.languageNameRes
 
 /** Janelas do gráfico — as mesmas chips da Home (1/3/6/12/24h). */
 internal val CHART_WINDOW_HOURS = listOf(1, 3, 6, 12, 24)
@@ -106,8 +108,8 @@ internal fun GeneralContent(ui: GeneralUi, actions: GeneralActions, onBack: () -
                     PeriodSelector(listOf(TimeFormat.H24, TimeFormat.H12), ui.timeFormat, actions.onTimeFormat,
                         { stringResource(if (it == TimeFormat.H24) R.string.settings_time_format_24h else R.string.settings_time_format_12h) },
                         title = stringResource(R.string.settings_time_format))
-                    PeriodSelector(listOf("pt", "en"), ui.language, actions.onLanguage,
-                        { stringResource(if (it == "pt") R.string.settings_language_portuguese else R.string.settings_language_english) },
+                    PeriodSelector(APP_LANGUAGES, ui.language, actions.onLanguage,
+                        { stringResource(languageNameRes(it)) },
                         title = stringResource(R.string.settings_language))
                     // Mesma ordem dos outros grupos: automático primeiro.
                     PeriodSelector(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK), ui.themeMode, actions.onTheme, {

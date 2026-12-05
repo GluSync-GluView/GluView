@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Relógio Wear OS (plano 14, Fases 5-8). Arquivo separado do strings.xml de propósito. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="wear_row_title">Reloj Wear OS</string>
+    <string name="wear_status_checking">Buscando reloj…</string>
+    <string name="wear_status_unavailable">Necesita Google Play Services en este teléfono</string>
+    <string name="wear_status_no_watch">Ningún reloj Wear OS conectado</string>
+    <string name="wear_status_app_missing">%1$s conectado · instala GluView en el reloj</string>
+    <string name="wear_status_ready">%1$s conectado · recibiendo la glucosa</string>
+    <string name="wear_msg_sent">Lectura enviada al reloj</string>
+    <string name="wear_msg_not_sent">No se pudo enviar ahora — revisa el reloj e inténtalo de nuevo</string>
+    <string name="wear_apply_unavailable">Este teléfono no tiene Google Play Services, que Wear OS requiere</string>
+    <string name="wear_apply_no_watch">Ningún reloj Wear OS conectado a este teléfono</string>
+    <string name="wear_apply_needs_app">Instala GluView en el reloj para que reciba la glucosa</string>
+    <string name="wear_apply_needs_wear6">La carátula personalizada en el reloj necesita Wear OS 6. La glucosa sigue apareciendo con la complicación de GluView en cualquier carátula.</string>
+    <string name="wear_face_installed_active">Carátula instalada y activa en el reloj.</string>
+    <string name="wear_face_installed_activate">Carátula instalada en el reloj. Abre GluView en el reloj y toca “Usar la carátula de GluView”.</string>
+    <string name="wear_face_sent_waiting">Carátula enviada. El reloj la instala en cuanto la reciba.</string>
+    <string name="wear_face_no_slot">El reloj no tiene espacio para otra carátula de app. Quita una instalada por otra app e inténtalo de nuevo.</string>
+    <string name="wear_component_unavailable">No disponible en Wear OS</string>
+    <string name="wear_send_to_watch">Enviar al reloj</string>
+    <string name="wear_apply_prompt_body">La carátula va al reloj a través de la app GluView instalada en él.</string>
+    <string name="wear_send_to_one">La carátula va a %1$s a través de la app GluView del reloj.</string>
+    <string name="wf_manager_intro_any">Diseña carátulas de glucosa para tu pulsera o reloj, a partir de una plantilla lista o desde cero, y envíalas directamente desde el teléfono.</string>
+    <!-- Plano 17, Fase 4 — avisos do dia no relógio -->
+    <string name="wear_notice_glucose">Alerta: %1$s %2$s</string>
+    <string name="wear_notice_predictive">Baja prevista</string>
+    <string name="wear_notice_generic">Aviso de GluView</string>
+    <string name="wear_from_watch">Desde el reloj</string>
+</resources>

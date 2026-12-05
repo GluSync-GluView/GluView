@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ADR-0030: avisos que dependem da nuvem liberada (arquivo próprio para não mexer no strings.xml). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="alertsettings_cloud_alerts_section">Avisos por la nube</string>
+    <string name="alertsettings_cloud_alerts_locked">Pushover y el aviso a tus seguidores los envía GluSync cuando recibe tu glucosa. Como el envío a la nube no está habilitado para esta cuenta, no funcionan. Las alarmas de este teléfono siguen funcionando normalmente. Para pedir la habilitación, ve a Ajustes &gt; Cuenta.</string>
+</resources>

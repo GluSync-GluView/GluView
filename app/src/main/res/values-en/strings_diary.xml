@@ -15,19 +15,18 @@
     <string name="diary_sum_kcal">Calories</string>
     <string name="diary_sum_entries">Entries</string>
     <string name="diary_empty_title">Nothing logged on this day</string>
-    <string name="diary_empty_body">Use the buttons above to log a meal, insulin, finger stick, ketones, medication, exercise or a note. Each entry keeps the sensor glucose at that moment.</string>
+    <string name="diary_empty_body">Use the buttons above to log a meal, insulin, fingerstick, ketones, medication, exercise or a note. Each entry keeps the sensor glucose at that moment.</string>
     <string name="diary_delete_title">Delete this entry?</string>
     <string name="diary_delete_body">The entry is removed from the diary. This can\'t be undone.</string>
     <string name="diary_new_entry">Log: %1$s</string>
     <string name="diary_edit_entry">Edit: %1$s</string>
-    <string name="diary_export_days">Export PDF (%1$d days)</string>
     <string name="diary_export_empty">There are no entries in that period to export.</string>
     <string name="diary_export_fail">Couldn\'t create the diary PDF.</string>
     <string name="diary_not_informed">Not set</string>
 
     <string name="diary_type_meal">Meal</string>
     <string name="diary_type_insulin">Insulin</string>
-    <string name="diary_type_fingerstick">Finger stick</string>
+    <string name="diary_type_fingerstick">Fingerstick</string>
     <string name="diary_type_ketone">Ketones</string>
     <string name="diary_type_medication">Medication</string>
     <string name="diary_type_exercise">Exercise</string>
@@ -61,7 +60,7 @@
     <string name="diary_field_dose_unit">Dose unit (mg, tablet…)</string>
     <string name="diary_field_insulin_name">Insulin name</string>
     <string name="diary_field_insulin_name_hint">E.g. Humalog, Tresiba, NPH</string>
-    <string name="diary_fingerstick_hint">With a sensor reading at the same time, the value also goes into the sensor × finger stick comparison (Diagnostics).</string>
+    <string name="diary_fingerstick_hint">With a sensor reading at the same time, the value also goes into the sensor × fingerstick comparison (Diagnostics).</string>
 
     <string name="diary_my_insulins">My insulins</string>
     <string name="diary_my_insulins_desc">Add them once; then just pick one and type the units.</string>
@@ -138,8 +137,6 @@
     <string name="diary_pdf_file">gluview_diary</string>
 
     <!-- Home and Settings -->
-    <string name="home_diary_today">Today\'s diary</string>
-    <string name="home_diary_summary">%1$s g carbs · rapid %2$s U · basal %3$s U</string>
     <string name="home_diary_add_meal">Log meal</string>
     <string name="home_diary_add_insulin">Log insulin</string>
     <string name="settings_diary_subtitle">Meals, insulin, ketones, medications and exercise</string>
@@ -231,7 +228,6 @@
     <string name="widget_quickadd_short">Diary</string>
     <string name="home_chart_last_hours">Last %1$d h · drag to see earlier</string>
     <string name="home_chart_last_hours_short">Last %1$d h</string>
-    <string name="home_chart_range">%1$s – %2$s</string>
     <string name="home_chart_now">Now</string>
     <string name="home_diary_compact">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
     <string name="home_stats_24h">24 h</string>

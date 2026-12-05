@@ -1757,7 +1757,7 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
  * AppCompatDelegate.setApplicationLocales, então reflete o idioma escolhido no celular.
  */
 internal fun deviceLanguage(): String =
-    if (android.content.res.Resources.getSystem().configuration.locales[0]?.language == "en") "en" else "pt"
+    com.gluview.app.util.appLanguageFor(android.content.res.Resources.getSystem().configuration.locales[0]?.language)
 
 /** O que o GluView troca com o Health Connect (plano 17, Fase 3). Tudo começa desligado. */
 data class HealthConnectToggles(

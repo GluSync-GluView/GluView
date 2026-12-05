@@ -9,13 +9,12 @@
     <string name="wear_status_ready">%1$s conectado · recebendo a glicemia</string>
     <string name="wear_msg_sent">Leitura enviada ao relógio</string>
     <string name="wear_msg_not_sent">Não deu para enviar agora — confira o relógio e tente de novo</string>
-    <string name="wear_msg_no_reading">Ainda não há leitura para enviar</string>
     <string name="wear_apply_unavailable">Este celular não tem o Google Play Services, que o Wear OS exige</string>
     <string name="wear_apply_no_watch">Nenhum relógio Wear OS conectado a este celular</string>
     <string name="wear_apply_needs_app">Instale o GluView no relógio para ele receber a glicemia</string>
     <string name="wear_apply_needs_wear6">Visor personalizado no relógio precisa do Wear OS 6. A glicemia continua aparecendo pela complication do GluView em qualquer mostrador.</string>
     <string name="wear_face_installed_active">Visor instalado e ativo no relógio.</string>
-    <string name="wear_face_installed_activate">Visor instalado no relógio. Abra o GluView no relógio e toque em "Usar o visor do GluView".</string>
+    <string name="wear_face_installed_activate">Visor instalado no relógio. Abra o GluView no relógio e toque em “Usar o visor do GluView”.</string>
     <string name="wear_face_sent_waiting">Visor enviado. O relógio instala assim que receber.</string>
     <string name="wear_face_no_slot">O relógio não tem espaço para outro visor de app. Remova um visor instalado por outro app e tente de novo.</string>
     <string name="wear_component_unavailable">Não disponível no Wear OS</string>

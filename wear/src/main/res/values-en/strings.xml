@@ -16,7 +16,7 @@
     <string name="not_medical">Not a medical device</string>
     <string name="face_use">Use the GluView watch face</string>
     <string name="face_activated">GluView watch face is active</string>
-    <string name="face_manual">To use the GluView watch face: touch and hold the watch face and pick "GluView".</string>
+    <string name="face_manual">To use the GluView watch face: touch and hold the watch face and pick “GluView”.</string>
     <string name="log_title">Log to diary</string>
     <string name="log_favorites">Favorites</string>
     <string name="log_next">Continue</string>
@@ -27,7 +27,7 @@
     <string name="log_rotary_hint">Turn the crown or use + and −</string>
     <string name="type_meal">Carbs</string>
     <string name="type_insulin">Insulin</string>
-    <string name="type_fingerstick">Finger stick</string>
+    <string name="type_fingerstick">Fingerstick</string>
     <string name="type_ketone">Ketones</string>
     <string name="type_exercise">Exercise</string>
     <string name="insulin_rapid">Rapid</string>

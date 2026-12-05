@@ -1,0 +1,241 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plano 17 — diário (Fase 1) e lembretes (Fase 2). Tudo no aparelho; nuvem só com liberação. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!-- Diário -->
+    <string name="diary_title">Diario</string>
+    <string name="diary_add">Registrar</string>
+    <string name="diary_more">Más opciones</string>
+    <string name="diary_edit">Editar</string>
+    <string name="diary_prev_day">Día anterior</string>
+    <string name="diary_next_day">Día siguiente</string>
+    <string name="diary_go_today">Volver a hoy</string>
+    <string name="diary_summary_title">Resumen del día</string>
+    <string name="diary_badge_local">Solo en este teléfono</string>
+    <string name="diary_badge_cloud">También en GluSync</string>
+    <string name="diary_sum_carbs">Carbohidratos</string>
+    <string name="diary_sum_kcal">Calorías</string>
+    <string name="diary_sum_entries">Registros</string>
+    <string name="diary_empty_title">Nada registrado en este día</string>
+    <string name="diary_empty_body">Usa los botones de arriba para registrar una comida, insulina, punción en el dedo, cetonas, medicamento, ejercicio o una nota. Cada registro guarda la glucosa del sensor en ese momento.</string>
+    <string name="diary_delete_title">¿Eliminar este registro?</string>
+    <string name="diary_delete_body">El registro sale del diario. No se puede deshacer.</string>
+    <string name="diary_new_entry">Registrar: %1$s</string>
+    <string name="diary_edit_entry">Editar: %1$s</string>
+    <string name="diary_export_empty">No hay registros en ese período para exportar.</string>
+    <string name="diary_export_fail">No se pudo generar el PDF del diario.</string>
+    <string name="diary_not_informed">Sin indicar</string>
+
+    <string name="diary_type_meal">Comida</string>
+    <string name="diary_type_insulin">Insulina</string>
+    <string name="diary_type_fingerstick">Punción en el dedo</string>
+    <string name="diary_type_ketone">Cetonas</string>
+    <string name="diary_type_medication">Medicamento</string>
+    <string name="diary_type_exercise">Ejercicio</string>
+    <string name="diary_type_note">Nota</string>
+
+    <string name="diary_insulin_rapid">Rápida</string>
+    <string name="diary_insulin_basal">Basal</string>
+    <string name="diary_insulin_mixed">Mixta</string>
+    <string name="diary_insulin_title">Insulina %1$s</string>
+    <string name="diary_exercise_light">Leve</string>
+    <string name="diary_exercise_moderate">Moderado</string>
+    <string name="diary_exercise_intense">Intenso</string>
+
+    <string name="diary_value_carbs">%1$s g de carbohidratos</string>
+    <string name="diary_value_grams">%1$s g</string>
+    <string name="diary_value_kcal">%1$s kcal</string>
+    <string name="diary_value_units">%1$s U</string>
+    <string name="diary_value_minutes">%1$s min</string>
+    <string name="diary_value_mmol">%1$s mmol/L</string>
+
+    <string name="diary_field_units">Unidades (U)</string>
+    <string name="diary_field_glucose">Glucosa (%1$s)</string>
+    <string name="diary_field_mmol">Cetonas en sangre (mmol/L)</string>
+    <string name="diary_field_minutes">Duración (min)</string>
+    <string name="diary_field_exercise_kind">Tipo de ejercicio (opcional)</string>
+    <string name="diary_field_exercise_kind_hint">Caminata, pesas…</string>
+    <string name="diary_field_note">Nota</string>
+    <string name="diary_field_med_name">Nombre del medicamento</string>
+    <string name="diary_field_dose">Dosis</string>
+    <string name="diary_field_default_dose">Dosis habitual (opcional)</string>
+    <string name="diary_field_dose_unit">Unidad de la dosis (mg, comprimido…)</string>
+    <string name="diary_field_insulin_name">Nombre de la insulina</string>
+    <string name="diary_field_insulin_name_hint">Ej.: Humalog, Tresiba, NPH</string>
+    <string name="diary_fingerstick_hint">Con una lectura del sensor a la misma hora, la medición también entra en la comparación sensor × punción en el dedo (Diagnóstico).</string>
+
+    <string name="diary_my_insulins">Mis insulinas</string>
+    <string name="diary_my_insulins_desc">Regístralas una vez; después solo eliges una y escribes las unidades.</string>
+    <string name="diary_no_insulins">Ninguna insulina registrada. Registra las tuyas para anotar más rápido y separar rápida y basal.</string>
+    <string name="diary_register_insulin">Agregar insulina</string>
+    <string name="diary_my_medications">Mis medicamentos</string>
+    <string name="diary_my_medications_desc">Nombre, dosis habitual y unidad.</string>
+    <string name="diary_register_medication">Agregar medicamento</string>
+    <string name="diary_manage_medications">Administrar mis medicamentos</string>
+    <string name="diary_my_foods">Mis alimentos</string>
+    <string name="diary_my_foods_desc">Alimentos y recetas que agregaste, además de la base que viene con la app.</string>
+    <string name="diary_catalog_title">Listas del diario</string>
+    <string name="diary_catalog_empty">Todavía no agregaste nada.</string>
+    <string name="diary_catalog_remove_title">¿Quitar %1$s?</string>
+    <string name="diary_catalog_remove_body">Sale de la lista. Los registros antiguos del diario quedan como están.</string>
+
+    <string name="diary_ketone_blood">Sangre</string>
+    <string name="diary_ketone_urine">Orina (tira)</string>
+    <string name="diary_ketone_blood_title">Cetonas en sangre</string>
+    <string name="diary_ketone_urine_title">Cetonas en orina</string>
+    <string name="diary_ketone_normal">Rango normal</string>
+    <string name="diary_ketone_attention">Atención</string>
+    <string name="diary_ketone_risk">Riesgo</string>
+    <string name="diary_ketone_urgent">Busca atención médica</string>
+    <string name="diary_ketone_advice_normal">Por debajo de 0,6 mmol/L (o tira negativa) es el rango normal.</string>
+    <string name="diary_ketone_advice_attention">Cetonas elevadas. Sigue la indicación de tu equipo de salud: hidratación, nueva medición y control de la glucosa.</string>
+    <string name="diary_ketone_advice_risk">Cetonas altas: riesgo de cetoacidosis. Sigue tu plan de acción y habla con tu equipo de salud.</string>
+    <string name="diary_ketone_advice_urgent">Cetonas muy altas: busca atención médica ahora.</string>
+
+    <!-- Refeição e alimentos -->
+    <string name="diary_meal_new">Nueva comida</string>
+    <string name="diary_meal_edit">Editar comida</string>
+    <string name="diary_meal_total">Total: %1$s g de carbohidratos · %2$s kcal</string>
+    <string name="diary_meal_favorites">Favoritas</string>
+    <string name="diary_meal_favorite_delete">Quitar la favorita %1$s</string>
+    <string name="diary_meal_favorite_delete_body">La favorita sale de la lista. Las comidas ya registradas no cambian.</string>
+    <string name="diary_meal_items">Elementos de la comida</string>
+    <string name="diary_meal_no_items">Busca los alimentos abajo o indica solo los carbohidratos.</string>
+    <string name="diary_meal_remove_item">Quitar %1$s</string>
+    <string name="diary_meal_extra">Carbohidratos sueltos (g)</string>
+    <string name="diary_meal_extra_item">Carbohidratos sueltos</string>
+    <string name="diary_meal_add_food">Agregar alimento</string>
+    <string name="diary_meal_search">Buscar alimento</string>
+    <string name="diary_meal_search_hint">Los que más usas aparecen primero.</string>
+    <string name="diary_meal_not_found">No se encontró nada para “%1$s”. Agrega el alimento abajo.</string>
+    <string name="diary_meal_save_favorite">Guardar también como favorita</string>
+    <string name="diary_meal_favorite_name">Nombre de la favorita (ej.: desayuno)</string>
+    <string name="diary_food_per100">%1$s g de carb. · %2$s kcal por 100 g</string>
+    <string name="diary_food_mine">mío</string>
+    <string name="diary_food_grams">Gramos</string>
+    <string name="diary_food_quantity">Cantidad</string>
+    <string name="diary_food_preview">%1$s g → %2$s g de carbohidratos · %3$s kcal</string>
+    <string name="diary_food_add">Agregar</string>
+    <string name="diary_food_new">Agregar alimento</string>
+    <string name="diary_food_edit">Editar alimento</string>
+    <string name="diary_food_name">Nombre</string>
+    <string name="diary_food_values_hint">Valores por 100 g (míralos en la etiqueta).</string>
+    <string name="diary_food_carbs100">Carbohidratos en 100 g</string>
+    <string name="diary_food_kcal100">Calorías en 100 g (opcional)</string>
+    <string name="diary_food_protein100">Proteína en 100 g (opcional)</string>
+    <string name="diary_food_fat100">Grasa en 100 g (opcional)</string>
+    <string name="diary_food_portion_label">Porción casera (opcional)</string>
+    <string name="diary_food_portion_hint">Ej.: rebanada, cuchara, unidad</string>
+    <string name="diary_food_portion_grams">Gramos de la porción</string>
+    <string name="diary_food_source">Base de alimentos: USDA FoodData Central (dominio público). Valores aproximados — revisa la etiqueta.</string>
+
+    <!-- PDF -->
+    <string name="diary_pdf_title">GluView — Diario</string>
+    <string name="diary_pdf_section">Diario del período</string>
+    <string name="diary_pdf_period">Período: del %1$s al %2$s</string>
+    <string name="diary_pdf_totals">Total del período: %1$s g de carbohidratos · insulina rápida %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_day">%1$s g de carb. · rápida %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_disclaimer">Registro personal hecho en GluView. No reemplaza la orientación del equipo de salud.</string>
+    <string name="diary_pdf_file">gluview_diario</string>
+
+    <!-- Home e Ajustes -->
+    <string name="home_diary_add_meal">Registrar comida</string>
+    <string name="home_diary_add_insulin">Registrar insulina</string>
+    <string name="settings_diary_subtitle">Comidas, insulina, cetonas, medicamentos y ejercicio</string>
+    <string name="settings_reminders_subtitle">Medir, aplicar insulina, tomar medicamentos</string>
+
+    <!-- Lembretes -->
+    <string name="reminders_title">Recordatorios</string>
+    <string name="reminders_intro">Los recordatorios suenan en el propio teléfono, incluso sin internet. Nada de esto pasa por GluSync.</string>
+    <string name="reminders_mine">Mis recordatorios</string>
+    <string name="reminders_empty">Todavía no hay recordatorios. Empieza con una plantilla de abajo.</string>
+    <string name="reminders_add">Nuevo recordatorio</string>
+    <string name="reminders_new">Nuevo recordatorio</string>
+    <string name="reminders_edit">Editar recordatorio</string>
+    <string name="reminders_templates">Plantillas listas</string>
+    <string name="reminders_today">Hoy</string>
+    <string name="reminders_today_empty">Ningún recordatorio sonó hoy.</string>
+    <string name="reminders_every_day">todos los días</string>
+    <string name="reminders_field_title">Nombre del recordatorio</string>
+    <string name="reminders_linked">¿Cuál?</string>
+    <string name="reminders_field_dose">Dosis (opcional)</string>
+    <string name="reminders_dose_hint">Con una dosis indicada, tocar “Hecho” en la notificación ya lo registra en el diario.</string>
+    <string name="reminders_no_medications">Ningún medicamento registrado. Agrega uno para vincularlo al recordatorio.</string>
+    <string name="reminders_times">Horarios</string>
+    <string name="reminders_add_time">Agregar horario</string>
+    <string name="reminders_remove_time">Quitar %1$s</string>
+    <string name="reminders_days">Días</string>
+    <string name="reminders_delete">Eliminar recordatorio</string>
+    <string name="reminders_delete_title">¿Eliminar este recordatorio?</string>
+    <string name="reminders_delete_body">Deja de sonar. Los registros hechos por el recordatorio siguen en el diario.</string>
+    <string name="reminders_notifications_off">Las notificaciones de GluView están desactivadas: los recordatorios no van a aparecer.</string>
+    <string name="reminders_open_settings">Abrir ajustes de notificaciones</string>
+    <string name="reminders_exact_off">Android no dejó que GluView use alarmas exactas: los recordatorios pueden atrasarse hasta cerca de 1 hora. Permite las alarmas exactas para que suenen a tiempo.</string>
+    <string name="reminders_allow_exact">Permitir alarmas exactas</string>
+    <string name="reminders_smart">Avisos inteligentes</string>
+    <string name="reminders_smart_desc">Quedan en el teléfono y solo recuerdan registrar. Nunca sugieren dosis.</string>
+    <string name="reminders_smart_meal">Glucosa subiendo sin comida registrada</string>
+    <string name="reminders_smart_meal_desc">Avisa cuando el sensor muestra una subida rápida (unos 45 mg/dL en 30 min) y no hay ninguna comida registrada en la última hora y media. Como máximo un aviso cada 3 horas.</string>
+    <string name="reminders_log_line">%1$s · %2$s · %3$s</string>
+    <string name="reminders_log_fired">sonó</string>
+    <string name="reminders_log_done">hecho</string>
+    <string name="reminders_log_snoozed">pospuesto</string>
+    <string name="reminders_log_skipped">omitido</string>
+    <string name="reminders_log_suppressed">no sonó (basal ya registrada)</string>
+
+    <string name="reminder_kind_measure">Medir la glucosa</string>
+    <string name="reminder_kind_insulin">Aplicar insulina</string>
+    <string name="reminder_kind_medication">Tomar un medicamento</string>
+    <string name="reminder_kind_basal_check">Revisar la basal</string>
+    <string name="reminder_kind_custom">Libre</string>
+    <string name="reminder_kind_basal_check_desc">Solo suena si no se registró ninguna insulina basal en el diario hoy hasta esa hora.</string>
+    <string name="reminder_template_basal">Basal a las 22 h</string>
+    <string name="reminder_template_basal_check">Basal todavía no registrada (23 h)</string>
+    <string name="reminder_template_measure_morning">Medir al despertar (7 h)</string>
+    <string name="reminder_template_medication">Medicamento de la mañana (8 h)</string>
+
+    <string name="reminder_notif_measure">Hora de medir la glucosa.</string>
+    <string name="reminder_notif_insulin">Hora de la insulina.</string>
+    <string name="reminder_notif_insulin_dose">Hora de la insulina: %1$s, %2$s U.</string>
+    <string name="reminder_notif_medication">Hora del medicamento.</string>
+    <string name="reminder_notif_medication_named">Hora del medicamento: %1$s.</string>
+    <string name="reminder_notif_basal_check">La insulina basal de hoy todavía no se registró en el diario.</string>
+    <string name="reminder_notif_custom">Recordatorio de GluView.</string>
+    <string name="reminder_action_done">Hecho</string>
+    <string name="reminder_action_done_register">Hecho (registrar)</string>
+    <string name="reminder_action_snooze10">Posponer 10 min</string>
+    <string name="reminder_action_snooze30">Posponer 30 min</string>
+    <string name="notif_channel_reminder_name">Recordatorios</string>
+    <string name="notif_channel_reminder_desc">Recordatorios de medir, aplicar insulina y tomar medicamentos (separados de las alertas de glucosa).</string>
+    <string name="notif_channel_diary_prompt_name">Avisos del diario</string>
+    <string name="notif_channel_diary_prompt_desc">Recordatorio de registrar la comida cuando la glucosa sube rápido.</string>
+
+    <string name="smart_meal_prompt_title">Glucosa subiendo rápido</string>
+    <string name="smart_meal_prompt_body">No hay ninguna comida registrada en la última hora y media. ¿Quieres registrarla ahora?</string>
+    <string name="smart_meal_prompt_action">Registrar comida</string>
+    <!-- Registro rápido (lápis da Home, widgets e notificação) -->
+    <string name="quick_add_title">Registrar en el diario</string>
+    <string name="quick_add_favorites">Favoritas (un toque la registra)</string>
+    <string name="quick_add_kcal">Calorías (opcional)</string>
+    <string name="quick_add_meal_full_in_app">Armar con alimentos</string>
+    <string name="quick_add_meal_full">Armar con alimentos (abre la app)</string>
+    <string name="notif_quick_add_action">Registrar en el diario</string>
+    <string name="settings_notif_quick_add">Botón “Registrar en el diario” en la notificación</string>
+    <string name="settings_notif_quick_add_desc">Muestra el botón en la notificación fija de GluView. Abre una ventana rápida de registro, sin abrir la app. Se aplica desde la próxima lectura.</string>
+    <string name="widget_diary_label">GluView + diario</string>
+    <string name="widget_diary_desc">Glucosa actual con el lápiz para registrar en el diario sin abrir la app.</string>
+    <string name="widget_quickadd_label">Registrar en el diario</string>
+    <string name="widget_quickadd_desc">Botón que abre el registro rápido del diario sin abrir la app.</string>
+    <string name="widget_quickadd_button">Registrar en el diario</string>
+    <string name="widget_quickadd_short">Diario</string>
+    <string name="home_chart_last_hours">Últimas %1$d h · arrastra para ver antes</string>
+    <string name="home_chart_last_hours_short">Últimas %1$d h</string>
+    <string name="home_chart_now">Ahora</string>
+    <string name="home_diary_compact">Carb. %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="home_stats_24h">24 h</string>
+    <plurals name="home_activity_steps">
+        <item quantity="one">%1$s paso</item>
+        <item quantity="other">%1$s pasos</item>
+    </plurals>
+    <string name="home_activity_kcal">%1$s kcal</string>
+    <string name="home_activity_today">Actividad de hoy</string>
+</resources>

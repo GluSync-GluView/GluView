@@ -1,0 +1,96 @@
+# Textos que podem ficar iguais ao português em outro idioma (StringsCatalogTest, auditoria 28).
+# Só nomes próprios, marcas, siglas, unidades e números. Um nome de chave por linha; '#' comenta.
+
+# Nome do app e marcas
+app_name
+tile_label
+xiaomi_band_test_title
+applog_export_subject
+agp_pdf_file
+aaps_section
+diary_from_aaps
+auto_settings_title
+alertsettings_ifttt_section
+alertsettings_pushover_title
+hc_title
+miband_title
+wearable_family_garmin
+updates_perm_bluetooth
+
+# Sensores e fontes (nomes comerciais)
+sensor_model_libre2
+sensor_model_libre2_plus
+sensor_model_libre3
+sensor_model_lingo
+sensor_model_sibionics_gs1
+data_source_sibionics_china
+data_source_sibionics_gs3
+data_source_libre2_plus
+data_source_libre3
+data_source_accu_chek_smartguide
+data_source_medlevensohn_smart2
+data_source_dexcom_g6
+data_source_dexcom_g7
+data_source_xdrip_broadcast_in
+sensor_region_cn
+sensor_region_global
+integrations_region_global
+
+# "Sensor", "Wearables", "App", "Status", "Normal", "Basal", "Dose": mesma palavra nos idiomas do app
+nav_sensor
+settings_sensor_section_title
+diagnostic_sensor_section
+ns_age_sensor
+home_sensor_days
+home_sensor_days_unknown
+nav_wearables
+watchface_manager_title
+wf_fact_wearable
+settings_group_app
+integrations_status
+report_class_normal
+diary_insulin_basal
+diary_field_dose
+
+# Siglas e termos técnicos
+home_shortcut_tir
+diagnostic_mard_label
+aaps_home_iob
+aaps_home_cob
+ns_iob
+ns_cob
+smooth_kalman
+mirror_reach_ipv6
+profile_type_lada
+profile_type_mody
+own_ns_auth_secret
+own_ns_secret
+own_ns_token
+settings_debug_admin
+
+# Unidades e números
+settings_minutes_value
+alertsettings_minutes_unit
+diagnostic_dbm_value
+diary_value_kcal
+diary_value_minutes
+diary_value_mmol
+home_activity_kcal
+patterns_sessions_value
+wearable_alerts_minutes
+
+# Seletor de idioma: cada idioma no próprio nome, e o rótulo bilíngue para achar o seletor
+settings_language
+settings_language_portuguese
+settings_language_english
+settings_language_spanish
+
+# Palavras-chave da busca em Ajustes: termos técnicos iguais em todos os idiomas
+search_kw_settings_graphs_widget
+search_kw_mirror_http_wifi
+search_kw_alertsettings_ifttt_toggle
+search_kw_wear_row_title
+search_kw_xiaomi_band_section
+search_kw_settings_api_keys_switch_title
+search_kw_settings_view_export_logs
+search_kw_sensorscan_connect_section

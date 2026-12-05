@@ -21,7 +21,6 @@
     <string name="diary_delete_body">O registro sai do diário. Não dá para desfazer.</string>
     <string name="diary_new_entry">Registrar: %1$s</string>
     <string name="diary_edit_entry">Editar: %1$s</string>
-    <string name="diary_export_days">Exportar PDF (%1$d dias)</string>
     <string name="diary_export_empty">Não há registros nesse período para exportar.</string>
     <string name="diary_export_fail">Não foi possível gerar o PDF do diário.</string>
     <string name="diary_not_informed">Não informar</string>
@@ -139,8 +138,6 @@
     <string name="diary_pdf_file">gluview_diario</string>
 
     <!-- Home e Ajustes -->
-    <string name="home_diary_today">Diário de hoje</string>
-    <string name="home_diary_summary">%1$s g carb · rápida %2$s U · basal %3$s U</string>
     <string name="home_diary_add_meal">Registrar refeição</string>
     <string name="home_diary_add_insulin">Registrar insulina</string>
     <string name="settings_diary_subtitle">Refeições, insulina, cetona, remédios e exercícios</string>
@@ -232,7 +229,6 @@
     <string name="widget_quickadd_short">Diário</string>
     <string name="home_chart_last_hours">Últimas %1$d h · arraste para ver antes</string>
     <string name="home_chart_last_hours_short">Últimas %1$d h</string>
-    <string name="home_chart_range">%1$s – %2$s</string>
     <string name="home_chart_now">Agora</string>
     <string name="home_diary_compact">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
     <string name="home_stats_24h">24 h</string>

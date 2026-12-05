@@ -12,7 +12,7 @@
     <string name="hc_section_write">GluView writes</string>
     <string name="hc_section_write_desc">So your other health apps can see it.</string>
     <string name="hc_write_glucose">Glucose</string>
-    <string name="hc_write_glucose_desc">Sensor readings (as a continuous sensor) and diary finger sticks. Sent in batches, about every 30 minutes.</string>
+    <string name="hc_write_glucose_desc">Sensor readings (as a continuous sensor) and diary fingersticks. Sent in batches, about every 30 minutes.</string>
     <string name="hc_write_nutrition">Meals</string>
     <string name="hc_write_nutrition_desc">Carbs and calories from diary meals. Health Connect has no insulin type, so insulin never leaves GluView.</string>
     <string name="hc_section_read">GluView reads from other apps</string>
@@ -53,7 +53,7 @@
     <string name="hc_ex_sport">Sport</string>
     <string name="hc_ex_other">Other exercise</string>
     <string name="hc_rationale_title">GluView and Health Connect</string>
-    <string name="hc_rationale_write">If you turn it on, GluView writes to Health Connect: your glucose sensor readings, finger sticks and diary meals (carbs and calories).</string>
+    <string name="hc_rationale_write">If you turn it on, GluView writes to Health Connect: your glucose sensor readings, fingersticks and diary meals (carbs and calories).</string>
     <string name="hc_rationale_read">If you turn it on, GluView reads from Health Connect: exercise, sleep, menstrual cycle, meals, glucose, steps and active calories recorded by other apps.</string>
     <string name="hc_rationale_local">Data read stays only on your phone and is used to show patterns and the diary. It isn\'t sent to GluSync or anyone else.</string>
     <string name="hc_rationale_no_advice">Patterns are only observations of what already happened. GluView doesn\'t recommend doses or treatment.</string>

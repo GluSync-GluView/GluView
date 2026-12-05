@@ -1,11 +1,9 @@
 package com.gluview.app.ui.screen.onboarding
 
-import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.compose.runtime.collectAsState
-import android.provider.Settings
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -40,6 +38,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,12 +59,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gluview.app.R
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.PeriodSelector
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.APP_LANGUAGES
+import com.gluview.app.util.languageNameRes
 import kotlinx.coroutines.launch
 
 /** Permissão de notificação como a tela mostra: negada passa a ser diferente de "nunca pedida". */
@@ -231,8 +233,8 @@ private fun WelcomeSlide(language: String, onLanguage: (String) -> Unit) {
         SlideTitle(stringResource(R.string.onboarding_welcome_title))
         SlideBody(stringResource(R.string.onboarding_welcome_body))
         // L21: começa no idioma do aparelho e dá para trocar logo aqui.
-        PeriodSelector(listOf("pt", "en"), language, onLanguage,
-            { stringResource(if (it == "pt") R.string.settings_language_portuguese else R.string.settings_language_english) },
+        PeriodSelector(APP_LANGUAGES, language, onLanguage,
+            { stringResource(languageNameRes(it)) },
             modifier = Modifier.widthIn(max = 320.dp),
             title = stringResource(R.string.settings_language))
     }

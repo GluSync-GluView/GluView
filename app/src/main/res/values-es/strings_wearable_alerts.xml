@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plano 21, F7.1 — alertas no pulso e no relógio, com a vibração de cada alerta configurável. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="wearable_alerts_title">Alertas en la muñeca y en el reloj</string>
+    <string name="wearable_alerts_nav_subtitle">Vibración de cada alerta en la pulsera o en el reloj</string>
+    <string name="wearable_alerts_intro">Las alertas de GluView también pueden vibrar en la pulsera o en el reloj, cada una con el patrón que elijas. Es siempre un aviso adicional: la alerta del teléfono sigue igual.</string>
+    <string name="wearable_alerts_snooze_section">Posponer desde la muñeca</string>
+    <string name="wearable_alerts_snooze_desc">En la Mi Band y en el Amazfit, la alerta \"Llamada\" suena hasta que la rechaces. Rechazarla silencia las alertas (también en el teléfono) durante este tiempo.</string>
+    <string name="wearable_alerts_minutes">%1$d min</string>
+    <string name="wearable_alerts_ready">Vinculado</string>
+    <string name="wearable_alerts_not_paired">No vinculado</string>
+    <string name="wearable_alerts_enabled">Llevar las alertas a este dispositivo</string>
+    <string name="wearable_alerts_enabled_desc">Elige abajo qué alertas van y cómo vibra cada una.</string>
+    <string name="wearable_alerts_test">Probar</string>
+    <string name="wearable_alerts_find">Encontrar</string>
+    <string name="wearable_alerts_test_title">GluView: prueba</string>
+    <string name="wearable_alerts_test_body">Alerta de prueba con la vibración de glucosa baja.</string>
+    <string name="wearable_alerts_test_ok">Alerta de prueba entregada.</string>
+    <string name="wearable_alerts_find_ok">La pulsera está vibrando.</string>
+    <string name="wearable_alerts_test_fail">No llegó. Revisa que el dispositivo esté cerca, encendido y vinculado.</string>
+
+    <string name="wearable_family_huami">Mi Band 4 a 7 y Amazfit</string>
+    <string name="wearable_family_huami_hint">Usa la vinculación de la pantalla de la Mi Band. La única con \"Llamada\": suena hasta que la rechaces en la muñeca.</string>
+    <string name="wearable_family_xiaomi">Mi Band 8 y Mi Band 9 Active</string>
+    <string name="wearable_family_xiaomi_hint">Usa la vinculación de la Xiaomi nueva, en la pantalla de la Mi Band. Llega como notificación y vibra con el patrón elegido.</string>
+    <string name="wearable_family_wearos">Reloj Wear OS</string>
+    <string name="wearable_family_wearos_hint">Galaxy Watch, Pixel Watch y otros con la app de GluView instalada en el reloj.</string>
+    <string name="wearable_family_garmin">Garmin</string>
+    <string name="wearable_family_garmin_hint">Vibra cuando la app de GluView está abierta en el reloj (busca los datos cada minuto).</string>
+    <string name="wearable_family_zepp">Amazfit con Zepp OS</string>
+    <string name="wearable_family_zepp_hint">Vibra cuando la app de GluView está abierta en el reloj (busca los datos cada minuto).</string>
+
+    <string name="wearable_kind_urgent_low">Baja urgente</string>
+    <string name="wearable_kind_low">Glucosa baja</string>
+    <string name="wearable_kind_high">Glucosa alta</string>
+    <string name="wearable_kind_urgent_high">Alta urgente</string>
+    <string name="wearable_kind_quick_drop">Descenso rápido</string>
+    <string name="wearable_kind_stale">Sensor sin señal</string>
+    <string name="wearable_kind_predictive">Baja prevista</string>
+
+    <string name="vibration_off">Sin vibrar</string>
+    <string name="vibration_short">Corta</string>
+    <string name="vibration_double">Doble</string>
+    <string name="vibration_triple">Triple</string>
+    <string name="vibration_long">Larga</string>
+    <string name="vibration_insistent">Insistente</string>
+    <string name="vibration_call">Llamada</string>
+    <string name="xiaomi_face_model">Modelo de la pulsera (para la carátula)</string>
+    <string name="xiaomi_face_enabled">Glucosa en la carátula, con gráfico</string>
+    <string name="xiaomi_face_enabled_desc">GluView rehace la carátula en cada lectura (con el intervalo de la Mi Band de arriba) con el valor, la flecha y el gráfico de las últimas 3 h. La hora es de la propia pulsera. Probado solo con la pulsera virtual.</string>
+    <string name="xiaomi_face_send">Enviar la carátula ahora</string>
+    <string name="xiaomi_face_ok">Carátula instalada y activa en la pulsera.</string>
+</resources>

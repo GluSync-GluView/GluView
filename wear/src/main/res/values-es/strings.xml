@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="complication_label">Glucosa (GluView)</string>
+    <string name="tile_label">Glucosa</string>
+    <string name="no_data">Abre GluView en el teléfono</string>
+    <string name="no_data_detail">La glucosa aparece aquí cuando el teléfono envíe la primera lectura.</string>
+    <string name="stale">Sin lectura reciente</string>
+    <string name="measured_at">a las %1$s</string>
+    <string name="via_phone">por el teléfono</string>
+    <string name="via_cloud">por la nube</string>
+    <string name="sync_now">Sincronizar</string>
+    <string name="syncing">Buscando…</string>
+    <string name="sync_ok">Actualizado</string>
+    <string name="sync_no_token">Sin acceso a la nube: abre GluView en el teléfono</string>
+    <string name="sync_failed">No se pudo buscar ahora</string>
+    <string name="not_medical">No es un dispositivo médico</string>
+    <string name="face_use">Usar la carátula de GluView</string>
+    <string name="face_activated">Carátula de GluView activa</string>
+    <string name="face_manual">Para usar la carátula de GluView: mantén presionada la carátula y elige “GluView”.</string>
+    <!-- Plano 17, Fase 4 — diário e lembretes no relógio -->
+    <string name="log_title">Registrar en el diario</string>
+    <string name="log_favorites">Favoritas</string>
+    <string name="log_next">Continuar</string>
+    <string name="log_confirm">¿Registrar?</string>
+    <string name="log_save">Registrar</string>
+    <string name="log_cancel">Volver</string>
+    <string name="log_sent">Registrado. El teléfono lo guarda en el diario.</string>
+    <string name="log_rotary_hint">Gira la corona o usa + y −</string>
+    <string name="type_meal">Carbohidratos</string>
+    <string name="type_insulin">Insulina</string>
+    <string name="type_fingerstick">Punción en el dedo</string>
+    <string name="type_ketone">Cetonas</string>
+    <string name="type_exercise">Ejercicio</string>
+    <string name="insulin_rapid">Rápida</string>
+    <string name="insulin_basal">Basal</string>
+    <string name="insulin_mixed">Mixta</string>
+    <string name="unit_carbs">g de carbohidratos</string>
+    <string name="unit_insulin">U</string>
+    <string name="unit_mgdl">mg/dL</string>
+    <string name="unit_mmol">mmol/L (sangre)</string>
+    <string name="unit_minutes">min</string>
+    <string name="today">Hoy</string>
+    <string name="today_totals">Carb. %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="next_reminder">Próximo recordatorio</string>
+    <string name="next_reminder_at">Recordatorio %1$s · %2$s</string>
+    <string name="no_reminder">Sin recordatorio programado</string>
+    <string name="reminder_short">Record.</string>
+    <string name="preview_reminder">Basal</string>
+    <string name="pending_phone">%1$d esperando el teléfono</string>
+    <string name="tile_add_carbs">+ Carb.</string>
+    <string name="tile_add_insulin">+ Insulina</string>
+    <string name="info_reading_age">Antigüedad de la lectura (GluView)</string>
+    <string name="info_low_alert">Alerta de baja (GluView)</string>
+    <string name="info_high_alert">Alerta de alta (GluView)</string>
+    <string name="info_sensor">Sensor (GluView)</string>
+    <string name="info_phone_battery">Batería del teléfono (GluView)</string>
+</resources>

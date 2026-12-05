@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plano 27, bloco E — Nightscout próprio (envio direto, em paralelo ao GluSync). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="own_ns_title">Nightscout propio</string>
+    <string name="own_ns_section">Enviar a tu Nightscout</string>
+    <string name="own_ns_desc">GluView envía la glucosa de este teléfono y el diario directamente a tu Nightscout (cgm-remote-monitor, Nocturne y compatibles), junto con GluSync — no en su lugar.</string>
+    <string name="own_ns_entry_subtitle">Glucosa y diario directo a tu servidor</string>
+    <string name="own_ns_switch">Enviar a mi Nightscout</string>
+    <string name="own_ns_switch_desc">Cola propia: si el servidor se cae, lo que faltó se envía después (hasta 24 h de glucosa).</string>
+    <string name="own_ns_url">Dirección del Nightscout</string>
+    <string name="own_ns_url_help">La misma que abres en el navegador, con https://</string>
+    <string name="own_ns_url_invalid">Dirección no válida</string>
+    <string name="own_ns_url_not_https">Usa https:// — sin cifrado, el secreto viajaría a la vista</string>
+    <string name="own_ns_auth">Acceso</string>
+    <string name="own_ns_auth_secret">API_SECRET</string>
+    <string name="own_ns_auth_secret_desc">La contraseña del servidor. Se envía como hash SHA-1, nunca en texto plano.</string>
+    <string name="own_ns_auth_token">Token de acceso</string>
+    <string name="own_ns_auth_token_desc">Creado en las herramientas de administración de Nightscout, con un rol que pueda escribir (admin, o un rol con api:entries:create y api:treatments:create).</string>
+    <string name="own_ns_secret">API_SECRET</string>
+    <string name="own_ns_token">Token</string>
+    <string name="own_ns_credential_help">Queda solo en este teléfono, guardado cifrado.</string>
+    <string name="own_ns_credential_saved">Ya guardado. Déjalo en blanco para mantenerlo.</string>
+    <string name="own_ns_credential_missing">Ingresa el secreto o el token</string>
+    <string name="own_ns_send_glucose">Enviar glucosa</string>
+    <string name="own_ns_send_glucose_desc">Solo las lecturas del sensor de este teléfono; lo que viene de la nube no vuelve.</string>
+    <string name="own_ns_send_diary">Enviar diario</string>
+    <string name="own_ns_send_diary_desc">Comidas, insulina, punciones en el dedo, ejercicio y notas de los últimos 30 días; editar o borrar aquí también lo cambia allá.</string>
+    <string name="own_ns_save">Guardar</string>
+    <string name="own_ns_test">Probar conexión</string>
+    <string name="own_ns_testing">Probando…</string>
+    <string name="own_ns_test_ok">Conectado a %1$s, con permiso para escribir.</string>
+    <string name="own_ns_test_read_only">Conectado a %1$s, pero ese acceso solo lee. Usa el API_SECRET o un token que pueda escribir.</string>
+    <string name="own_ns_test_denied">El servidor rechazó el secreto o el token.</string>
+    <string name="own_ns_test_unknown">Conectado a %1$s, pero el servidor no dijo si puede escribir. El primer envío lo va a mostrar.</string>
+    <string name="own_ns_test_not_ns">No parece un Nightscout (respuesta %1$d). Revisa la dirección.</string>
+    <string name="own_ns_test_unreachable">Sin respuesta del servidor. Revisa la dirección y la conexión a internet del teléfono.</string>
+    <string name="own_ns_test_unreachable_host">Dirección no encontrada. Revisa que esté bien escrita y que el teléfono tenga internet.</string>
+    <string name="own_ns_test_unreachable_timeout">El servidor tardó demasiado en responder. Si estaba dormido, inténtalo de nuevo en un minuto.</string>
+    <string name="own_ns_test_unreachable_tls">El certificado de seguridad (HTTPS) del servidor no es válido. Revisa la dirección o el certificado en el hosting.</string>
+    <string name="own_ns_test_unreachable_refused">El servidor rechazó la conexión. Puede estar caído.</string>
+    <string name="own_ns_loop_title">Este Nightscout también es una fuente en GluSync</string>
+    <string name="own_ns_loop_body">GluSync toma datos de este mismo servidor. Ignora lo que envía GluView (dispositivo \"GluView\"), así que no se forma un bucle; pero lo normal es elegir un solo camino: o GluView envía a Nightscout, o GluSync toma de él.</string>
+    <string name="own_ns_is_glusync_title">Esta dirección es el propio GluSync</string>
+    <string name="own_ns_is_glusync_body">GluView ya envía la glucosa y el diario a GluSync directamente. Enviar de nuevo por aquí no repite la glucosa, pero sí repite el diario. Usa aquí un Nightscout tuyo.</string>
+    <string name="own_ns_from_cloud">La fuente actual es GluSync: ninguna glucosa sale de aquí hacia Nightscout (lo que vino de la nube no vuelve). El diario sigue enviándose.</string>
+    <string name="own_ns_status_section">Estado</string>
+    <string name="own_ns_last_send">Último envío</string>
+    <string name="own_ns_never">Todavía no</string>
+    <string name="own_ns_queue">En la cola</string>
+    <string name="own_ns_queue_empty">Nada</string>
+    <plurals name="own_ns_queue_readings">
+        <item quantity="one">%d lectura</item>
+        <item quantity="other">%d lecturas</item>
+    </plurals>
+    <plurals name="own_ns_queue_diary">
+        <item quantity="one">%d registro del diario</item>
+        <item quantity="other">%d registros del diario</item>
+    </plurals>
+    <string name="own_ns_last_error">Último error</string>
+    <string name="own_ns_err_auth">secreto o token rechazado</string>
+    <string name="own_ns_err_http">el servidor respondió %1$s</string>
+    <string name="own_ns_err_network">sin conexión con el servidor</string>
+    <string name="own_ns_err_config">configuración incompleta</string>
+    <string name="search_kw_own_ns">nightscout, cgm-remote-monitor, nocturne, api secret, token, enviar, upload, servidor propio</string>
+</resources>

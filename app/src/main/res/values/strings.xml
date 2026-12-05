@@ -25,10 +25,8 @@
     <string name="notif_channel_alarm_desc">Alarmes sonoros para hipo/hiper urgente</string>
     <string name="notif_channel_dnd_name">Alertas críticos</string>
     <string name="notif_channel_dnd_desc">Alertas críticos que superam o modo silencioso</string>
-    <string name="notif_service_title">GluView ativo</string>
     <string name="notif_service_text">Monitorando glicemia…</string>
     <string name="tile_label">GluView</string>
-    <string name="widget_chart_desc">Widget com gráfico de glicemia</string>
     <string name="widget_mini_chart_desc">Widget compacto com gráfico</string>
     <string name="widget_strip_desc">Widget faixa 2×1 com gráfico</string>
     <string name="widget_xdrip_desc">Widget estilo xDrip com mini gráfico</string>
@@ -51,16 +49,13 @@
 
     <!-- Login -->
     <string name="login_register_subtitle">Crie sua conta gratuita</string>
-    <string name="login_subtitle">Entre na sua conta</string>
     <string name="login_email_label">E-mail</string>
     <string name="login_password_label">Senha</string>
     <string name="login_name_optional_label">Nome (opcional)</string>
     <string name="login_you_are">Seu perfil</string>
-    <string name="login_roles_helper">Pode marcar os dois: paciente acompanha o próprio sensor, seguidor acompanha quem convidar.</string>
     <string name="login_create_account">Criar conta</string>
     <string name="login_enter">Entrar</string>
     <!-- ADR-0029 — cadastro por convite em camadas: modo "approval" troca senha por um pedido. -->
-    <string name="login_access_request_subtitle">Solicite acesso ao GluView</string>
     <string name="login_access_request_note_label">Motivo (opcional)</string>
     <string name="login_access_request_submit">Enviar pedido</string>
     <string name="login_already_have_account">Já tenho conta — Entrar</string>
@@ -83,11 +78,8 @@
     <string name="sensor_model_libre2_plus">FreeStyle Libre 2 Plus</string>
     <string name="sensor_model_libre3">FreeStyle Libre 3</string>
     <string name="sensor_model_lingo">Lingo</string>
-    <string name="sensor_model_sibionics_gs1">Sibionics GS1</string>
-    <string name="sensor_model_sibionics_gs3">Sibionics GS3</string>
-    <string name="sensor_model_libre_bridge_miaomiao">MiaoMiao (leitor Libre)</string>
-    <string name="sensor_model_libre_bridge_bubble">Bubble (leitor Libre)</string>
-    <string name="sensor_model_libre_bridge_atom">Atom (leitor Libre)</string>
+    <!-- GS1 é o nome do sensor; o lint acha que o "1" era um "!". -->
+    <string name="sensor_model_sibionics_gs1" tools:ignore="Typos">Sibionics GS1</string>
     <string name="sensor_region_eu">Europa</string>
     <string name="sensor_region_na">América do Norte</string>
     <string name="sensor_region_sa">América do Sul</string>
@@ -126,7 +118,6 @@
     <string name="home_sensor_warmup_progress">Aquecendo %1$d/%2$d</string>
     <string name="home_sensor_warmup_waiting">Sensor em aquecimento — primeiras leituras em até %1$d min…</string>
     <string name="home_history">Histórico</string>
-    <string name="home_chart_description">Gráfico %1$dh</string>
     <string name="home_stat_min">Mín</string>
     <string name="home_stat_avg">Média</string>
     <string name="home_stat_max">Máx</string>
@@ -143,24 +134,18 @@
     <string name="home_sensor_aging_body">Este sensor está em uso há %1$d dias — além da vida nominal de %2$d dias. As leituras continuam normalmente; é só um aviso informativo, o app nunca interrompe a leitura por causa da idade do sensor.</string>
     <string name="home_understood">Entendi</string>
     <string name="home_age_now">agora</string>
-    <string name="home_age_seconds_ago">há %1$ds</string>
-    <string name="home_age_one_minute_ago">há 1 min</string>
     <string name="home_age_minutes_ago">há %1$d min</string>
     <string name="home_sensor_no_signal">Sensor sem sinal</string>
     <string name="home_sensor_check_label">Verifique o sensor</string>
-    <string name="home_sensor_check_description">Sensor sem sinal há mais de 1 hora — toque para ver possíveis causas</string>
     <string name="home_sensor_check_dialog_title">Sensor sem sinal</string>
-    <string name="home_sensor_check_dialog_body">O sensor não enviou dados há mais de 1 hora.\n\nPossíveis causas:\n\n• Sensor expirado — o Sibionics tem vida útil de 14 dias. Se chegou ao fim, troque por um novo.\n\n• Sensor descolado — verifique se o sensor está bem fixado no local de aplicação.\n\n• Celular longe — mantenha o celular a menos de 10 m do sensor.\n\n• Bluetooth — confirme que o Bluetooth está ativo e que o GluView tem permissão de acesso.\n\n• App suspenso — o Android pode ter encerrado o serviço em segundo plano. O app reconecta ao ser aberto.</string>
+    <string name="home_sensor_check_dialog_body">O sensor não enviou dados há mais de 1 hora.\n\nPossíveis causas:\n\n• Sensor expirado — cada modelo tem uma vida útil (de 10 a 15 dias, conforme o fabricante). Se chegou ao fim, troque por um novo.\n\n• Sensor descolado — verifique se o sensor está bem fixado no local de aplicação.\n\n• Celular longe — mantenha o celular a menos de 10 m do sensor.\n\n• Bluetooth — confirme que o Bluetooth está ativo e que o GluView tem permissão de acesso.\n\n• App suspenso — o Android pode ter encerrado o serviço em segundo plano. O app reconecta ao ser aberto.</string>
     <string name="home_sensor_check_reconnect">Reconectar agora</string>
 
     <!-- Follower Home -->
-    <string name="follower_home_mgdl_24h">mg/dL · últimas 24h</string>
     <string name="follower_home_select_patient_prompt">Selecione um paciente para acompanhar</string>
     <string name="follower_home_select_patient_button">Selecionar paciente</string>
     <string name="follower_home_choose_patient_title">Escolher paciente</string>
     <string name="follower_home_no_following_yet">Você ainda não acompanha ninguém. Peça um convite em Ajustes &gt; Acompanhamento.</string>
-    <string name="follower_home_chart_description">Gráfico de glicemia do paciente</string>
-    <string name="follower_home_no_readings_24h">Sem leituras nas últimas 24h.</string>
 
     <!-- Barra de navegação inferior -->
     <string name="nav_home">Início</string>
@@ -173,13 +158,11 @@
 
     <!-- ADR-0029 — tela da bomba de insulina (beta), estática por enquanto. -->
     <string name="insulin_pump_title">Bomba de insulina</string>
-    <string name="insulin_pump_explanation">O GluView vai passar a se conectar à sua bomba de insulina e sugerir doses com base na sua glicemia — toda sugestão sempre vai precisar da sua confirmação antes de ser aplicada. No futuro, com base em parâmetros que você definir, o app poderá aplicar automaticamente. Nada disso está ativo ainda — esta é a inscrição no beta.</string>
     <string name="insulin_pump_apply_beta">Candidatar-se ao beta</string>
     <string name="insulin_pump_status_pending">Seu pedido está em análise.</string>
     <string name="insulin_pump_status_waitlisted">Você está na lista de espera.</string>
     <string name="insulin_pump_status_approved">Você foi aceito no beta! Em breve mais novidades por aqui.</string>
     <string name="insulin_pump_status_rejected">Sua candidatura não foi aprovada desta vez. Você pode se candidatar de novo.</string>
-    <string name="insulin_pump_local_only" formatted="false">Disponível só com conta no servidor (não no modo 100% local).</string>
 
     <!-- Android Auto -->
     <string name="autoapp_select_patient_message">Selecione um paciente no app GluView para acompanhar.</string>
@@ -202,26 +185,17 @@
     <string name="settings_title">Ajustes</string>
     <string name="settings_back">Voltar</string>
     <string name="settings_sensor_section_title">Sensor</string>
-    <string name="settings_sensor_section_subtitle">Sensor atual, BLE/NFC, aviso de saúde</string>
     <string name="settings_sync_section_title">Sincronização</string>
     <string name="settings_sync_section_subtitle">Envio, atualização e retenção</string>
     <string name="settings_alerts_section_subtitle">Faixas, sons, ligação e SMS</string>
     <string name="settings_wearables_subtitle">Visores, Mi Band e relógios</string>
     <string name="settings_support_section_title">Diagnóstico e Suporte</string>
     <string name="settings_support_section_subtitle">Logs, relatório médico, backup</string>
-    <string name="settings_confirm_logout_title">Confirmar logout</string>
+    <string name="settings_confirm_logout_title">Confirmar saída da conta</string>
     <string name="settings_confirm_logout_subtitle">Autentique-se para sair da conta</string>
     <string name="settings_cancel">Cancelar</string>
-    <string name="settings_source_coming_soon">(em breve)</string>
-    <string name="settings_source_unavailable_on_device">(indisponível neste aparelho)</string>
     <!-- ADR-0029 — candidatura de beta por sensor "coming soon". -->
-    <string name="settings_beta_pending">Candidatura em análise</string>
-    <string name="settings_apply_beta_title">Aplicar para Beta — %1$s</string>
-    <string name="settings_apply_beta_body">Este sensor ainda está em desenvolvimento. Quer se candidatar para testá-lo assim que estiver pronto?</string>
-    <string name="settings_beta_already_applied">Você já se candidatou para este sensor. Assim que houver novidade, você recebe um e-mail.</string>
-    <string name="settings_beta_approved">Você já foi aceito no beta deste sensor.</string>
     <!-- Achado 2026-09-26 — "recusado" não era tratado como estado terminal, deixava recandidatar sem avisar. -->
-    <string name="settings_beta_rejected">Sua candidatura para este sensor não foi aprovada. Veja o comentário em Ajustes > Conta > Minhas candidaturas.</string>
     <string name="settings_beta_rejected_reapply">Candidatar de novo</string>
 
     <!-- Achado 2026-09-26 — histórico de candidaturas (Config > Acesso) -->
@@ -281,8 +255,7 @@
     <string name="setup_error_pairing_timeout_title">O pareamento demorou demais</string>
     <string name="setup_error_pairing_timeout_body">O sensor não respondeu a tempo. Deixe o celular bem perto, confirme o pedido de pareamento se ele aparecer e tente de novo.</string>
     <string name="setup_ready_body_now">O sensor já está medindo. As leituras chegam a cada 5 minutos.</string>
-    <string name="settings_smartguide_serial">Sensor %1$s</string>
-    <string name="settings_current_sensor_serial">Serial: %1$s</string>
+    <string name="settings_current_sensor_serial">Nº de série: %1$s</string>
     <string name="settings_smartguide_setup">Configurar o SmartGuide</string>
     <string name="settings_smartguide_repair">Parear de novo</string>
     <string name="settings_smartguide_calibrate">Calibrar com ponta de dedo</string>
@@ -340,9 +313,8 @@
     <string name="data_source_libre_bridge_atom">Atom (leitor Libre)</string>
     <string name="data_source_dexcom_g7">Dexcom G7</string>
     <string name="settings_activate_sensor_nfc">Ativar sensor (NFC)</string>
-    <string name="settings_configure_sensor_ble">Configurar sensor BLE</string>
     <string name="settings_sensor_health_warning">Aviso de saúde do sensor</string>
-    <string name="settings_sensor_health_warning_desc">Notifica sem sinal; sensor antigo vira um badge na Home. Nunca para a leitura.</string>
+    <string name="settings_sensor_health_warning_desc">Notifica quando fica sem sinal; sensor antigo ganha um aviso na tela inicial. Nunca para a leitura.</string>
     <string name="settings_sensor_aging_after">Sensor antigo após</string>
     <plurals name="settings_days_value">
         <item quantity="one">%1$d dia</item>
@@ -351,15 +323,13 @@
     <string name="settings_no_signal_after">Sem sinal após</string>
     <string name="settings_minutes_value">%1$d min</string>
     <string name="settings_glucose_display_mode">Modo de leitura</string>
-    <string name="settings_glucose_display_mode_desc">O sensor transmite a cada 1min, mas a calibração confirma um novo valor a cada ~5min. Escolha ver todas as leituras, só as confirmadas, ou todas com a distinção marcada no gráfico.</string>
+    <string name="settings_glucose_display_mode_desc">O sensor transmite a cada 1 min, mas a calibração confirma um novo valor a cada ~5 min. Escolha ver todas as leituras, só as confirmadas, ou todas com a distinção marcada no gráfico.</string>
     <string name="settings_glusync_upload">Envio para o GluSync</string>
     <string name="settings_upload_over_mobile_data">Enviar por dados móveis</string>
     <string name="settings_upload_mobile_data_desc_on">Por Wi-Fi envia na hora; em dados móveis reenvia em lote a cada %1$d min.</string>
     <string name="settings_upload_mobile_data_desc_off">Só envia por Wi-Fi. As leituras continuam salvas normalmente no aparelho.</string>
     <string name="settings_mobile_data_interval">Intervalo em dados móveis</string>
     <string name="settings_wifi_reconnect_flush">Ao reconectar no Wi-Fi, todas as glicemias pendentes são enviadas de uma vez.</string>
-    <string name="settings_server_url">URL: %1$s</string>
-    <string name="settings_server_account">Conta: %1$s</string>
     <string name="settings_display_name_label">Nome de exibição</string>
     <string name="settings_display_name_helper">É o nome que quem te acompanha vê, em vez do seu e-mail.</string>
     <string name="settings_display_name_save">Salvar nome</string>
@@ -380,8 +350,6 @@
         <item quantity="one">%1$d minuto</item>
         <item quantity="other">%1$d minutos</item>
     </plurals>
-    <string name="settings_one_minute">1 min</string>
-    <string name="settings_fifteen_minutes">15 min</string>
     <string name="settings_unit">Unidade de medida</string>
     <string name="settings_time_format">Formato de hora</string>
     <string name="settings_time_format_24h">24 horas</string>
@@ -389,6 +357,7 @@
     <string name="settings_language">Idioma / Language</string>
     <string name="settings_language_portuguese">Português</string>
     <string name="settings_language_english">English</string>
+    <string name="settings_language_spanish">Español</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_system">Sistema</string>
     <string name="settings_theme_light">Claro</string>
@@ -398,7 +367,6 @@
     <string name="settings_range_low">Baixa</string>
     <string name="settings_range_high">Alta</string>
     <string name="settings_range_urgent_high">Alta urgente</string>
-    <string name="settings_mgdl_value">%1$d mg/dL</string>
     <string name="settings_local_retention">Retenção de dados local</string>
     <string name="settings_local_retention_desc_local" formatted="false">Modo 100% local: o aparelho é a única cópia do seu histórico de glicemia. Guarde pelo tempo que quiser, mas lembre que mais tempo guardado ocupa mais espaço de armazenamento.</string>
     <string name="settings_local_retention_desc_synced">O histórico completo também fica salvo no GluSync. O valor abaixo controla só o que fica guardado neste aparelho — um período menor economiza espaço, já que o servidor guarda tudo.</string>
@@ -412,7 +380,6 @@
     <string name="settings_glusync_promo_title">Benefícios do GluSync</string>
     <string name="settings_glusync_promo_body">Com o GluSync, seu histórico de glicemia fica salvo na nuvem: você não perde dado nenhum se trocar ou perder o aparelho, pode acompanhar de outros dispositivos e não precisa se preocupar com o espaço de armazenamento local.</string>
     <string name="settings_glusync_promo_dismiss">Entendi</string>
-    <string name="settings_graphs_hours_shown">Gráficos — horas exibidas</string>
     <string name="settings_graphs_widget">Janela do widget</string>
     <string name="settings_graphs_notification">Janela da notificação</string>
     <string name="settings_graphs_theme">Tema do gráfico</string>
@@ -420,17 +387,12 @@
     <string name="settings_graphs_theme_light">Claro</string>
     <string name="settings_graphs_theme_dark">Escuro</string>
     <string name="settings_caregiver_section">Acompanhamento</string>
-    <string name="settings_caregiver_desc">Convide alguém para seguir sua glicemia, ou acompanhe a de um paciente em tempo real.</string>
-    <string name="settings_manage_caregiver">Gerenciar acompanhamento</string>
     <string name="settings_general_section">Geral</string>
     <string name="settings_general_section_subtitle">Unidade, hora, idioma, tema e gráficos</string>
     <string name="settings_access_section">Acesso</string>
     <string name="settings_api_keys_section">Chaves de API</string>
-    <string name="settings_api_keys_desc">Crie chaves para integrar outros apps/serviços ao seu GluSync.</string>
     <string name="settings_api_keys_switch_subtitle">Permite criar chaves para outros apps lerem ou enviarem dados ao seu GluSync. Desligado por padrão.</string>
     <string name="settings_manage_api_keys">Gerenciar chaves de API</string>
-    <string name="settings_external_integrations">Integrações externas</string>
-    <string name="settings_external_integrations_desc">Importar leituras do Dexcom Share ou LibreLinkUp (FreeStyle Libre)</string>
     <string name="settings_diagnostic_section">Diagnóstico</string>
     <string name="settings_logs_retention_desc">Os logs do app são gravados sempre (texto + banco), com retenção de %1$d dias.</string>
     <string name="settings_view_export_logs">Ver e exportar logs</string>
@@ -486,18 +448,9 @@
     <string name="alerthistory_clear_confirm_body">Remove todos os alertas registrados. Esta ação não pode ser desfeita.</string>
     <string name="alerthistory_clear_confirm_button">Apagar</string>
     <string name="alerthistory_no_alerts">Nenhum alerta registrado</string>
-    <string name="alerthistory_zone_urgent_low">Hipo urgente</string>
-    <string name="alerthistory_zone_low">Hipoglicemia</string>
-    <string name="alerthistory_zone_high">Hiperglicemia</string>
-    <string name="alerthistory_zone_urgent_high">Hiper urgente</string>
-    <string name="alerthistory_zone_quick_drop">Queda rápida</string>
     <string name="alerthistory_zone_predictive">Baixa prevista</string>
     <string name="alerthistory_zone_stale">Sem sinal</string>
-    <string name="alerthistory_type_notification">Notif.</string>
     <string name="alerthistory_type_alarm">Alarme</string>
-    <string name="alerthistory_type_dnd">DND</string>
-    <string name="alerthistory_mgdl_type">%1$d mg/dL · %2$s</string>
-    <string name="alerthistory_dismissed">dispensado</string>
     <string name="alerthistory_upload_error_title">Erro ao gravar glicemia</string>
     <string name="alerthistory_reconnect_action">Reconectar e reenviar</string>
 
@@ -505,23 +458,17 @@
     <string name="alertsettings_glucose_zones">Quando alertar</string>
     <string name="alertsettings_predictive">Avisa antes de a glicemia chegar à zona baixa</string>
     <string name="alertsettings_predictive_toggle">Antecipar hipo</string>
-    <string name="alertsettings_predictive_desc">Alertar quando previsto em %1$d min</string>
     <string name="alertsettings_predictive_minutes_label">Minutos de antecedência</string>
-    <string name="alertsettings_realarm">Re-alarme</string>
     <string name="alertsettings_realarm_toggle">Re-alarmar se não resolvido</string>
-    <string name="alertsettings_realarm_interval">Intervalo: %1$d min</string>
     <string name="alertsettings_realarm_interval_label">Intervalo entre alarmes</string>
     <string name="alertsettings_tts">Lê o valor e a zona em voz alta</string>
     <string name="alertsettings_tts_toggle">Falar valor e zona</string>
-    <string name="alertsettings_quiet_hours">Silêncio noturno</string>
     <string name="alertsettings_quiet_toggle">Suprimir notificações leves</string>
-    <string name="alertsettings_quiet_desc">Das %1$dh às %2$dh (alarmes e DND não são suprimidos)</string>
     <string name="alertsettings_quiet_start">Início</string>
     <string name="alertsettings_quiet_end">Fim</string>
     <string name="alertsettings_call_section">Na baixa urgente que não se resolve</string>
     <string name="alertsettings_call_toggle">Ligar se hipo não resolvida</string>
     <string name="alertsettings_phone_number">Número (com DDD)</string>
-    <string name="alertsettings_call_delay_desc">Acionar após %1$d min sem resolução</string>
     <string name="alertsettings_call_delay_label">Atraso antes de ligar</string>
     <string name="alertsettings_minutes_unit">min</string>
     <string name="alertsettings_sms_section">Na baixa, manda um SMS ao familiar</string>
@@ -557,10 +504,11 @@
     <string name="alertsettings_ifttt_prefix_label">Prefixo do evento</string>
     <string name="alertsettings_ifttt_prefix_hint">Ex.: %1$surgent_low, %1$slow, %1$shigh…</string>
     <string name="alertsettings_ifttt_zones_label">Disparar nas zonas</string>
-    <string name="alertsettings_ifttt_zone_predictive">Hipo preditiva</string>
+    <string name="alertsettings_ifttt_zone_predictive">Baixa prevista</string>
     <string name="alertsettings_ifttt_test_button">Testar webhook</string>
     <string name="alertsettings_ifttt_help_title">Como usar o IFTTT</string>
-    <string name="alertsettings_ifttt_help_body">1. Acesse ifttt.com/maker_webhooks → Settings e copie sua chave pessoal.\n\n2. No IFTTT, crie um applet:\n   • Se (If): Webhooks → “Receive a web request”\n   • Nome do evento: ex. gluview_urgent_low\n   • Então (Then): escolha a ação desejada (SMS, e-mail, Alexa, etc.)\n\n3. Cole a chave aqui, ative as zonas e toque em “Testar webhook” para confirmar.\n\nValores disponíveis nos applets:\n   {{value1}} → glicemia (ex.: 87 mg/dL)\n   {{value2}} → seta e delta (ex.: ↘ −5)\n   {{value3}} → rótulo do alerta (ex.: Hipoglicemia urgente)</string>
+    <!-- Value1 é o nome do campo no IFTTT. -->
+    <string name="alertsettings_ifttt_help_body" tools:ignore="Typos">1. Acesse ifttt.com/maker_webhooks → Settings e copie sua chave pessoal.\n\n2. No IFTTT, crie um applet:\n   • Se (If): Webhooks → “Receive a web request”\n   • Nome do evento: ex. gluview_urgent_low\n   • Então (Then): escolha a ação desejada (SMS, e-mail, Alexa, etc.)\n\n3. Cole a chave aqui, ative as zonas e toque em “Testar webhook” para confirmar.\n\nValores disponíveis nos applets:\n   {{value1}} → glicemia (ex.: 87 mg/dL)\n   {{value2}} → seta e delta (ex.: ↘ −5)\n   {{value3}} → rótulo do alerta (ex.: Hipoglicemia urgente)</string>
 
     <!-- API Keys -->
     <string name="apikeys_title">Chaves de API</string>
@@ -570,7 +518,7 @@
     <string name="apikeys_created_title">Chave criada</string>
     <string name="apikeys_created_copy_now">Copie agora — ela não poderá ser exibida novamente.</string>
     <string name="apikeys_copy_and_close">Copiar e fechar</string>
-    <string name="apikeys_prefix_scopes">%1$s••••  ·  %2$s</string>
+    <string name="apikeys_prefix_scopes">%1$s•••• · %2$s</string>
     <string name="apikeys_no_scope">sem escopo</string>
     <string name="apikeys_revoked">Revogada</string>
     <string name="apikeys_revoke">Revogar</string>
@@ -588,8 +536,6 @@
     <string name="passkeys_label_hint">Nome desta chave (ex.: Meu celular)</string>
     <string name="passkeys_create">Criar</string>
     <string name="passkeys_revoke">Remover</string>
-    <string name="passkeys_created_at">Criada em %1$s</string>
-    <string name="passkeys_last_used">Último uso: %1$s</string>
     <string name="passkeys_never_used">Nunca usada</string>
     <string name="passkeys_beta_switch_title">Chaves de acesso (beta)</string>
     <string name="passkeys_beta_switch_subtitle">Recurso experimental: permite entrar sem senha. Desligado por padrão.</string>
@@ -598,24 +544,20 @@
 
     <!-- Chart -->
     <string name="chart_ok">OK</string>
-    <string name="chart_title">Histórico de Glicemia</string>
     <string name="history_title">Histórico</string>
     <string name="chart_previous_day">Dia anterior</string>
     <string name="chart_choose_date">Escolher data</string>
     <string name="chart_next_day">Próximo dia</string>
-    <string name="chart_no_readings_period">Sem leituras neste período</string>
 
     <!-- Daily Pattern / TIR shared -->
     <string name="pattern_days_count">%1$d dias</string>
 
     <!-- Daily Pattern -->
-    <string name="dailypattern_title">Padrão Diário</string>
     <string name="dailypattern_avg_every_3h">Glicemia média a cada 3 horas (últimos %1$d dias)</string>
 
     <!-- TIR -->
-    <string name="tir_title">TIR / HbA1c</string>
-    <string name="tir_avg_tir">TIR Média</string>
-    <string name="tir_avg_hba1c">HbA1c Média</string>
+    <string name="tir_avg_tir">TIR média</string>
+    <string name="tir_avg_hba1c">HbA1c média</string>
     <string name="tir_per_day">Por dia</string>
     <string name="tir_legend_hypo">Hipo</string>
     <string name="tir_legend_in_target">No alvo</string>
@@ -663,32 +605,26 @@
     <string name="sensorscan_reconnecting_msg">Reconectando ao sensor…</string>
     <string name="sensorscan_config_erased_msg">Configuração apagada. Escaneie a embalagem e o sensor novamente.</string>
     <string name="sensorscan_title">Ajustes avançados</string>
-    <string name="sensorscan_how_it_works">Como funciona</string>
     <string name="sensorscan_step1_title">Passo 1 — Escaneie a caixa do sensor</string>
     <string name="sensorscan_step1_desc">Aponte a câmera para o código quadrado (DataMatrix) impresso na embalagem. Ele preenche o código de conexão e o número de série sozinho.</string>
     <string name="sensorscan_scan_package_code">Escanear código da embalagem</string>
     <string name="sensorscan_connection_code">Código de conexão</string>
-    <string name="sensorscan_connection_code_example">Ex: 1A2B3C4D</string>
+    <string name="sensorscan_connection_code_example">Ex.: 1A2B3C4D</string>
     <string name="sensorscan_connection_code_help">8 caracteres, preenchidos pelo scan. Também aparece como \"连接码\" na caixa.</string>
     <string name="sensorscan_serial_number">Número de série</string>
-    <string name="sensorscan_serial_number_example">Ex: 2509461A2B3C4DEF12</string>
+    <string name="sensorscan_serial_number_example">Ex.: 2509461A2B3C4DEF12</string>
     <string name="sensorscan_save_code_serial">Salvar código/série no sensor atual</string>
     <string name="sensorscan_connected_now">Sensor conectado agora</string>
-    <string name="sensorscan_serial_value">Série: %1$s</string>
-    <string name="sensorscan_connection_code_value">Código de conexão: %1$s</string>
     <string name="sensorscan_missing_connection_code">Falta o código de conexão — escaneie a embalagem para autenticar</string>
     <string name="sensorscan_reconnect_sensor">Reconectar sensor</string>
     <string name="sensorscan_forget_sensor">Esquecer este sensor</string>
     <string name="sensorscan_fine_tune_title">Ajuste fino (opcional)</string>
-    <string name="sensorscan_fine_tune_desc">O sensor já mostra a glicemia de fábrica — não precisa mexer aqui. Só ajuste se, comparando com um furo de dedo, notar que o valor está sistematicamente alto ou baixo.</string>
-    <string name="sensorscan_current_reading_adjusted">Leitura atual: %1$d mg/dL (fábrica: %2$d, fator %3$s)</string>
-    <string name="sensorscan_current_reading_factory">Leitura atual: %1$d mg/dL (valor de fábrica)</string>
+    <string name="sensorscan_fine_tune_desc">O sensor já mostra a glicemia de fábrica — não precisa mexer aqui. Só ajuste se, comparando com a ponta de dedo, notar que o valor está sistematicamente alto ou baixo.</string>
     <string name="sensorscan_waiting_reading">Aguardando uma leitura do sensor…</string>
-    <string name="sensorscan_meter_glucose">Glicemia do medidor (mg/dL)</string>
-    <string name="sensorscan_meter_glucose_example">Ex: 141</string>
+    <string name="sensorscan_meter_glucose_example">Ex.: 141</string>
     <string name="sensorscan_readjust">Reajustar</string>
     <string name="sensorscan_adjust">Ajustar</string>
-    <string name="sensorscan_restore_factory">Restaurar fábrica</string>
+    <string name="sensorscan_restore_factory">Restaurar valor de fábrica</string>
     <string name="sensorscan_step2_title">Passo 2 — Conecte pelo Bluetooth</string>
     <string name="sensorscan_step2_desc">Ligue o sensor perto do celular e toque em buscar. Sensores Sibionics aparecem com o nome começando em \"LT\".</string>
     <string name="sensorscan_stop_search">Parar busca</string>
@@ -709,7 +645,6 @@
     <string name="sensorscan_signal_medium">Sinal médio</string>
     <string name="sensorscan_signal_weak">Sinal fraco</string>
     <string name="sensorscan_bluetooth_device">Dispositivo Bluetooth</string>
-    <string name="sensorscan_sibionics_sensor">Sensor Sibionics</string>
     <string name="sensorscan_selected">Selecionado</string>
 
     <!-- Libre 2 Activation -->
@@ -720,53 +655,40 @@
     <string name="libre2_reading_sensor">Lendo o sensor…</string>
     <string name="libre2_tap_sensor_now">Encoste o sensor agora…</string>
     <string name="libre2_tap_sensor_nfc">Encostar sensor (NFC)</string>
-    <string name="libre2_sensor_value">Sensor: %1$s</string>
     <string name="libre2_streaming_not_enabled">Este sensor não habilitou a transmissão por Bluetooth (pode ser uma versão regional sem transmissão).</string>
     <string name="libre2_calibration_optional">Calibração (opcional)</string>
     <string name="libre2_calibration_desc">Ajuste pelo valor de uma ponta de dedo. Sem calibrar, usa o valor de fábrica.</string>
-    <string name="libre2_calibrate">Calibrar</string>
-    <string name="libre2_current_factor_value">Fator atual: %1$s</string>
-    <string name="libre2_current_factor_default">Fator atual: 1.000 (fábrica)</string>
-    <string name="libre2_restore_factory">Restaurar valor de fábrica</string>
     <string name="libre2_forget_sensor">Esquecer sensor Libre 2</string>
 
     <!-- Mi Band -->
     <string name="miband_title">Mi Band</string>
-    <string name="miband_intro">Mostre a sua glicemia no visor da Mi Band (4, 5 ou 6) ou do Amazfit (Band 5, Bip, GTR, GTS 2, T-Rex Pro). Para parear, o app precisa do endereço da band e da chave de autenticação, que você obtém no Zepp, no Mi Fitness ou no Gadgetbridge.</string>
-    <string name="miband_mac_label">Endereço da band (MAC)</string>
+    <string name="miband_intro">Mostre a sua glicemia no visor da Mi Band (4, 5 ou 6) ou do Amazfit (Band 5, Bip, GTR, GTS 2, T-Rex Pro). Para parear, o app precisa do endereço da pulseira e da chave de autenticação, que você obtém no Zepp, no Mi Fitness ou no Gadgetbridge.</string>
+    <string name="miband_mac_label">Endereço da pulseira (MAC)</string>
     <string name="miband_authkey_label">Chave de autenticação</string>
     <string name="miband_connecting">Conectando…</string>
     <string name="miband_connect_authenticate">Testar conexão</string>
     <string name="miband_send_current_watchface">Enviar visor com glicemia atual</string>
     <string name="miband_auto_update">Atualização automática</string>
-    <string name="miband_auto_update_desc">Reenvia o visor à band com a leitura mais recente, no intervalo configurado abaixo</string>
-    <string name="miband_send_frequency">Frequência de envio</string>
+    <string name="miband_auto_update_desc">Reenvia o visor à pulseira com a leitura mais recente, no intervalo configurado abaixo</string>
     <string name="miband_update_every_reading">Atualizar a cada nova medição</string>
-    <string name="miband_update_every_reading_desc">Ignora o intervalo abaixo e reenvia o visor a cada leitura nova do sensor (~1/min). Se o sensor ficar sem sinal além do tempo configurado em Sensor, a band é atualizada mesmo assim mostrando “há Xmin sem sinal”, para deixar visível que os dados pararam de chegar.</string>
+    <string name="miband_update_every_reading_desc">Ignora o intervalo abaixo e reenvia o visor a cada leitura nova do sensor (~1/min). Se o sensor ficar sem sinal além do tempo configurado em Sensor, a pulseira é atualizada mesmo assim mostrando “há Xmin sem sinal”, para deixar visível que os dados pararam de chegar.</string>
     <string name="miband_special_period">Período especial</string>
     <string name="miband_special_period_desc">Fora desse período, usa o intervalo padrão abaixo. Útil pra atualizar menos durante a madrugada, por exemplo.</string>
     <string name="miband_from">De</string>
     <string name="miband_until">Até</string>
-    <string name="miband_update_every_min">Atualiza a cada (min)</string>
     <string name="miband_rest_of_day">Restante do dia</string>
     <string name="miband_saved_check">Salvo</string>
     <string name="miband_save_frequency">Salvar frequência</string>
-    <string name="miband_status">Status</string>
 
     <!-- Watch Face Editor -->
     <string name="watchface_new">Novo visor</string>
     <string name="watchface_edit">Editar visor</string>
     <string name="watchface_undo">Desfazer</string>
     <string name="watchface_redo">Refazer</string>
-    <string name="watchface_overlap_detected">Sobreposicao detectada. Ela e permitida, mas os componentes em conflito estao destacados.</string>
     <string name="watchface_apply_prompt_title">Enviar o visor agora?</string>
     <string name="watchface_apply_prompt_body">O visor vai por Bluetooth para o wearable configurado.</string>
-    <string name="watchface_apply">Aplicar</string>
-    <string name="watchface_not_now">Agora nao</string>
-    <string name="watchface_target_wearable">Wearable alvo</string>
     <string name="watchface_compatible_wearables">Wearables compatíveis</string>
     <string name="watchface_compatible_wearables_hint">Além do wearable principal, este visor também pode ser enviado para:</string>
-    <string name="watchface_compatible_no_compiler">%1$s (sem compilador ainda)</string>
     <string name="watchface_apply_choose_wearable">Enviar para qual wearable?</string>
     <string name="watchface_publish">Publicar na loja</string>
     <string name="watchface_catalog">Catálogo</string>
@@ -778,7 +700,6 @@
     <string name="watchface_snap">Encaixar na grade</string>
     <string name="watchface_custom_text">Texto do componente</string>
     <string name="watchface_custom_text_placeholder">Digite o texto</string>
-    <string name="watchface_simulation_title">Simulacao de dados</string>
     <string name="watchface_simulation_toggle">Usar dados simulados</string>
     <string name="watchface_simulation_hint">A prévia usa dados de teste por padrão, para não expor a sua glicemia real. Desligue para ver com dados reais.</string>
     <string name="watchface_sim_glucose">Glicemia</string>
@@ -790,41 +711,27 @@
     <string name="watchface_sim_custom_time">Hora personalizada</string>
     <string name="watchface_sim_hour">Hora</string>
     <string name="watchface_sim_minute">Minuto</string>
-    <string name="watchface_component_library">Biblioteca de componentes</string>
     <string name="watchface_tap_variation_to_add">Toque num estilo para adicioná-lo ao visor.</string>
-    <string name="watchface_variation">Variacao %1$s</string>
-    <string name="watchface_add">Adicionar</string>
     <string name="watchface_ready_made_templates">Modelos prontos</string>
-    <string name="watchface_start_from_layout">Comece com um layout pronto e ajuste como quiser.</string>
-    <string name="watchface_use_template">Usar modelo</string>
     <string name="watchface_tap_component_to_select">Toque num componente do visor (ou nas Camadas) para selecionar.</string>
-    <string name="watchface_selected_label">Selecionado: %1$s</string>
-    <string name="watchface_adjust">Ajustar</string>
     <string name="watchface_duplicate">Duplicar</string>
     <string name="watchface_send_backward">Para trás</string>
     <string name="watchface_bring_forward">Para a frente</string>
     <string name="watchface_remove">Remover</string>
-    <string name="watchface_adjust_label">Ajustar: %1$s</string>
     <string name="watchface_position">Posição</string>
     <string name="watchface_size">Tamanho</string>
     <string name="watchface_transform">Transformar</string>
     <string name="watchface_scale">Escala</string>
     <string name="watchface_rotation">Rotação</string>
-    <string name="watchface_transparency">Transparencia</string>
     <string name="watchface_color">Cor</string>
     <string name="watchface_font">Fonte</string>
     <string name="watchface_alignment">Alinhamento</string>
     <string name="watchface_my_watchface">Meu visor</string>
     <string name="watchface_save_dialog_title">Salvar visor</string>
     <string name="watchface_name_label">Nome do visor</string>
-    <string name="watchface_wearable_value">Wearable: %1$s</string>
-    <string name="watchface_created_at">Criado em: %1$s</string>
-    <string name="watchface_last_edited">Ultima edicao: %1$s</string>
-    <string name="watchface_components_value">Componentes: %1$s</string>
 
     <!-- Watch Face Manager -->
     <string name="watchface_manager_title">Wearables</string>
-    <string name="watchface_manager_watchfaces">Visores</string>
     <string name="watchface_manager_none_yet">Nenhum visor ainda</string>
     <string name="watchface_delete_title">Excluir visor?</string>
     <string name="watchface_delete_confirm">Excluir “%1$s”? Esta ação não pode ser desfeita.</string>
@@ -832,14 +739,10 @@
     <string name="watchface_apply_to_wearable">Enviar para a pulseira</string>
     <string name="watchface_device_card_desc">Pareamento, envio do visor e frequência de atualização</string>
     <string name="watchface_configure">Configurar</string>
-    <string name="watchface_edited_realtime">Editado em %1$s | Componentes em tempo real: %2$s</string>
-    <string name="watchface_realtime_active">ativos</string>
-    <string name="watchface_realtime_waiting">aguardando</string>
     <string name="watchface_edit_button">Editar</string>
 
     <!-- Watch Face Store -->
     <string name="watchface_store_title">Loja de visores</string>
-    <string name="watchface_store_search_placeholder">Buscar visores</string>
     <string name="watchface_store_empty">Nenhum visor publicado ainda</string>
     <string name="watchface_store_closed_beta">A loja ainda está em beta fechado pra esta conta.</string>
     <string name="watchface_store_load_error">Não foi possível carregar a loja agora.</string>
@@ -847,7 +750,6 @@
     <string name="watchface_store_install_to_wearable">Instalar em qual wearable?</string>
     <string name="watchface_store_no_installable_wearable">Nenhum wearable compatível com este visor tem instalação por Bluetooth ainda.</string>
     <string name="watchface_store_installing">Instalando…</string>
-    <string name="watchface_store_menu_entry">Loja de visores</string>
 
     <!-- Diagnostic -->
     <string name="diagnostic_glusync_service">Serviço GluSync</string>
@@ -859,7 +761,6 @@
     <string name="diagnostic_last_sync">Última sincronização</string>
     <string name="diagnostic_never">Nunca</string>
     <string name="diagnostic_last_error">Último erro</string>
-    <string name="diagnostic_sibionics_sensor">Sensor Sibionics</string>
     <string name="diagnostic_ble_connection">Conexão BLE</string>
     <string name="diagnostic_sensor_age">Idade do sensor</string>
     <string name="diagnostic_unknown">Desconhecida</string>
@@ -871,26 +772,14 @@
     <string name="diagnostic_ble_signal_rssi">Sinal BLE (RSSI)</string>
     <string name="diagnostic_dbm_value">%1$d dBm</string>
     <string name="diagnostic_sensor_battery">Bateria do sensor</string>
-    <string name="diagnostic_low_battery_suffix"> ⚠ baixa</string>
     <string name="diagnostic_validation_vs_meter">Validação contra o medidor</string>
     <string name="diagnostic_sensor_now">Sensor agora: %1$.0f mg/dL</string>
     <string name="diagnostic_meter_mgdl">Medidor (mg/dL)</string>
     <string name="diagnostic_record">Registrar</string>
-    <string name="diagnostic_mard_value">MARD: %1$.1f%%</string>
     <string name="diagnostic_last_comparisons">Últimas comparações</string>
     <string name="diagnostic_sensor_meter_values">Sensor %1$.0f · Medidor %2$.0f</string>
 
     <!-- Event Log -->
-    <string name="eventlog_no_events">Nenhum evento registrado</string>
-    <string name="eventlog_type_meal">Refeição</string>
-    <string name="eventlog_type_insulin">Insulina</string>
-    <string name="eventlog_type_exercise">Exercício</string>
-    <string name="eventlog_type_note">Nota</string>
-    <string name="eventlog_unit_carbs">g carbs</string>
-    <string name="eventlog_unit_insulin">U</string>
-    <string name="eventlog_unit_minutes_short">min</string>
-    <string name="eventlog_time_glucose">%1$s  |  Glicemia: %2$d mg/dL</string>
-    <string name="eventlog_new_event">Novo evento</string>
     <string name="eventlog_notes_optional">Observações (opcional)</string>
 
     <!-- App Log -->
@@ -905,18 +794,15 @@
 
     <!-- Terms (chrome only — TermsContent.kt has its own PT/EN legal text) -->
     <string name="terms_read_carefully_banner">Leia com atenção antes de continuar. O GluView não substitui seu medidor nem orientação médica.</string>
-    <string name="terms_registering">Registrando…</string>
     <string name="terms_accept_button">Li e aceito os termos</string>
     <string name="terms_version">Versão %1$d</string>
 
     <!-- Fluxo guiado de configuração/troca de sensor (sem jargão técnico). -->
     <string name="setup_title">Configurar sensor</string>
-    <string name="setup_back">Voltar</string>
     <string name="setup_cancel">Cancelar</string>
     <string name="setup_choose_title">Qual sensor você está usando?</string>
     <string name="setup_choose_body">Escolha o modelo que você acabou de colocar.</string>
     <string name="setup_in_use">Em uso agora</string>
-    <string name="setup_not_available_yet">Ainda não disponível</string>
     <string name="setup_unavailable_on_device">Indisponível neste aparelho</string>
     <string name="setup_package_title">Pegue a caixa do sensor</string>
     <string name="setup_package_body">Você vai precisar do código impresso na embalagem — é ele que identifica o seu sensor.</string>
@@ -949,7 +835,6 @@
     <string name="common_retry">Tentar novamente</string>
     <string name="common_cancel">Cancelar</string>
     <string name="common_close">Fechar</string>
-    <string name="common_confirm">Confirmar</string>
     <string name="common_loading">Carregando</string>
     <string name="common_help">Ajuda</string>
     <string name="common_load_error_title">Não foi possível carregar</string>
@@ -1029,7 +914,7 @@
     <string name="settings_integrations_subtitle">Dexcom, LibreLinkUp e chaves de API</string>
     <string name="settings_display_section">Exibição</string>
     <string name="settings_graphs_section">Gráficos</string>
-    <string name="settings_graphs_section_desc">Valem para a Home, o widget e a notificação.</string>
+    <string name="settings_graphs_section_desc">Valem para a tela inicial, o widget e a notificação.</string>
     <string name="settings_profile_section">Perfil</string>
     <string name="settings_email_label">E-mail</string>
     <string name="settings_password_min">Mínimo de 8 caracteres</string>
@@ -1155,16 +1040,9 @@
     <string name="integrations_region_with_host">%1$s (%2$s)</string>
     <string name="common_today">Hoje</string>
     <string name="common_yesterday">Ontem</string>
-    <string name="eventlog_empty_body">Registre refeições, insulina, exercícios e notas: cada evento guarda a glicemia do momento.</string>
-    <string name="eventlog_add">Registrar evento</string>
     <string name="eventlog_no_reading">sem leitura no momento</string>
     <string name="eventlog_time_glucose2">%1$s · Glicemia %2$s</string>
-    <string name="eventlog_value_label">%1$s (%2$s)</string>
     <string name="eventlog_example_meal">Ex.: 45</string>
-    <string name="eventlog_example_insulin">Ex.: 4</string>
-    <string name="eventlog_example_exercise">Ex.: 30</string>
-    <string name="eventlog_delete_title">Excluir este evento?</string>
-    <string name="eventlog_delete_body">O evento sai do registro. Não dá para desfazer.</string>
     <string name="alerthistory_empty_body">Os alertas de glicemia, os avisos de gravação e os convites de acompanhamento aparecem aqui.</string>
     <string name="alerthistory_caregiver_invite">Novo convite de acompanhamento</string>
     <string name="alerthistory_caregiver_accepted">Convite aceito</string>
@@ -1240,7 +1118,7 @@
     <string name="calibration_meter_label">Glicemia do medidor</string>
     <string name="calibration_meter_help">Valor de uma ponta de dedo feita agora.</string>
     <string name="libre2_keep_close">Mantenha o celular encostado no sensor.</string>
-    <string name="libre2_where_to_tap">Encoste o topo de trás do celular no sensor e segure por 2 a 3 segundos.</string>
+    <string name="libre2_where_to_tap">Encoste a parte de trás do celular, perto do topo, no sensor e segure por 2 a 3 segundos.</string>
     <string name="libre2_read_failed_title">Não foi possível ler o sensor</string>
     <string name="libre2_read_failed_body">Mantenha o celular bem encostado no sensor por 2 a 3 segundos e tente de novo.</string>
     <string name="libre2_activated_title">Sensor ativado</string>
@@ -1251,9 +1129,9 @@
     <string name="miband_key_help">32 caracteres (0–9 e a–f)</string>
     <string name="miband_key_invalid">A chave precisa ter 32 caracteres (0–9 e a–f).</string>
     <string name="miband_outcome_connected">Conectado e autenticado.</string>
-    <string name="miband_outcome_sent">Visor enviado para a band.</string>
+    <string name="miband_outcome_sent">Visor enviado para a pulseira.</string>
     <string name="miband_outcome_failed">Não foi possível concluir. Confira o endereço, a chave e se o Bluetooth está ligado.</string>
-    <string name="miband_outcome_timeout">Tempo esgotado. Confira se a band está ligada e perto do celular.</string>
+    <string name="miband_outcome_timeout">Tempo esgotado. Confira se a pulseira está ligada e perto do celular.</string>
     <string name="miband_hide_details">Ocultar detalhes</string>
     <string name="miband_update_every">Atualiza a cada</string>
     <string name="setup_coming_soon_desc">Ainda não dá para escolher: falta implementar o protocolo ou este aparelho não roda a biblioteca do fabricante.</string>
@@ -1301,7 +1179,7 @@
     <string name="wfp_daily_name">Visor completo (dia a dia)</string>
     <string name="wfp_daily_desc">Dia, hora, data, gráfico, glicemia, variação e status do sensor — todos os dados, com espaço para ler no dia a dia.</string>
     <string name="wfp_debug_name">Todos os tipos</string>
-    <string name="wfp_debug_desc">Empilha quase todos os tipos de componente numa tela só, para validar a geração e o envio na band real.</string>
+    <string name="wfp_debug_desc">Empilha quase todos os tipos de componente numa tela só, para validar a geração e o envio na pulseira real.</string>
     <string name="wf_test_badge">Teste</string>
     <string name="wf_shape_rectangle">Retangular</string>
     <string name="wf_shape_round">Redondo</string>
@@ -1380,7 +1258,6 @@
     <string name="wf_fact_wearable">Wearable</string>
     <string name="wf_fact_created">Criado em</string>
     <string name="wf_fact_components">Componentes</string>
-    <string name="wf_manager_intro">Desenhe visores de glicemia para a sua pulseira, a partir de um modelo pronto ou do zero, e envie por Bluetooth.</string>
     <string name="wf_create">Criar visor</string>
     <string name="wf_device_section">Dispositivo e loja</string>
     <string name="wf_store_row_desc">Visores publicados por outras pessoas</string>
@@ -1409,8 +1286,6 @@
     <string name="wf_store_installs_on">Instala em: %1$s</string>
     <string name="settings_display_name_load_failed">Não foi possível carregar o seu nome agora; ele não pode ser alterado até carregar.</string>
     <string name="home_fetch_error">Não foi possível buscar a glicemia no GluSync. Puxe a tela para baixo para tentar de novo.</string>
-    <string name="settings_beta_applied_msg">Pedido enviado. Você recebe um e-mail com a resposta.</string>
-    <string name="settings_beta_apply_failed">Não foi possível enviar o pedido agora. Tente de novo mais tarde.</string>
     <string name="setup_error_permission_title">Falta a permissão de dispositivos por perto</string>
     <string name="setup_error_permission_body">Sem essa permissão o GluView não consegue procurar o sensor pelo Bluetooth. A caixa já foi lida: permita e tentamos de novo.</string>
     <string name="setup_open_bluetooth_settings">Abrir ajustes do Bluetooth</string>
@@ -1589,15 +1464,15 @@
     <string name="settings_stop_sensor_title">Parar de usar este sensor?</string>
     <string name="settings_stop_sensor_body">Este celular deixa de ler o sensor e as leituras passam a vir só do GluSync. Para voltar, use Configurar sensor.</string>
     <string name="settings_stop_sensor_confirm">Parar de usar</string>
-    <string name="setup_serial_title_g6">Transmitter ID do G6</string>
+    <string name="setup_serial_title_g6">ID do transmissor do G6</string>
     <string name="setup_serial_body_g6">São os 6 caracteres (letras e números) impressos embaixo do transmissor e na caixa dele. Exemplo: 8G1A2B.</string>
-    <string name="setup_serial_label_g6">Transmitter ID</string>
-    <string name="setup_serial_invalid_g6">O Transmitter ID tem exatamente 6 letras e números.</string>
+    <string name="setup_serial_label_g6">ID do transmissor</string>
+    <string name="setup_serial_invalid_g6">O ID do transmissor tem exatamente 6 letras e números.</string>
     <string name="setup_pairing_body_g6">Esperando o transmissor. Ele se comunica a cada 5 minutos, então isso pode levar até 5 minutos. Deixe o celular perto dele.</string>
-    <string name="setup_error_g6_id_title">O transmissor não aceitou este Transmitter ID</string>
+    <string name="setup_error_g6_id_title">O transmissor não aceitou este ID</string>
     <string name="setup_error_g6_id_body">Confira os 6 caracteres impressos no transmissor e digite de novo. Cada transmissor só conversa com o próprio ID.</string>
-    <string name="dexcom_warn_wrong_id_title">Transmitter ID não confere</string>
-    <string name="dexcom_warn_wrong_id_body">O transmissor Dexcom por perto não aceitou o Transmitter ID salvo. Confira o ID no assistente de sensor.</string>
+    <string name="dexcom_warn_wrong_id_title">ID do transmissor não confere</string>
+    <string name="dexcom_warn_wrong_id_body">O transmissor Dexcom por perto não aceitou o ID do transmissor salvo. Confira o ID no assistente de sensor.</string>
     <string name="dexcom_warn_ended_title">Sessão do Dexcom G6 encerrada</string>
     <string name="dexcom_warn_ended_body">O transmissor informou que a sessão do sensor acabou. Troque o sensor para voltar a receber leituras.</string>
     <string name="dexcom_warn_failed_title">Sensor Dexcom G6 com falha</string>
@@ -1609,7 +1484,7 @@
     <string name="alertsettings_type_dnd_vibrate">Vibra no Não perturbe</string>
     <string name="alertsettings_dnd_access_missing">Alguma faixa está marcada para ignorar o Não perturbe, mas o GluView ainda não tem o acesso ao Não perturbe. Sem ele, esses alertas só tocam se o seu Não perturbe deixar alarmes passarem (o padrão do Android). No Silêncio total, ou com alarmes bloqueados, eles NÃO tocam. Permita o acesso para não depender disso.</string>
     <string name="alertsettings_dnd_access_cta">Permitir acesso</string>
-    <string name="alertsettings_dnd_urgent_low_off">A hipoglicemia urgente está respeitando o Não perturbe: com ele ligado, esse alerta não vai tocar. Para ele tocar mesmo assim, marque "Ignora o Não perturbe" na faixa urgente baixa.</string>
+    <string name="alertsettings_dnd_urgent_low_off">A hipoglicemia urgente está respeitando o Não perturbe: com ele ligado, esse alerta não vai tocar. Para ele tocar mesmo assim, marque “Ignora o Não perturbe” na faixa urgente baixa.</string>
     <string name="alerthistory_type_dnd_vibrated">Só vibrou (Não perturbe)</string>
     <string name="alerthistory_type_dnd_suppressed">Silenciado pelo Não perturbe</string>
     <string name="alerthistory_type_dnd_no_access">Não furou o Não perturbe (sem permissão)</string>
@@ -1721,7 +1596,7 @@
     <string name="aaps_edit_warn_title">Mude também no AndroidAPS</string>
     <string name="aaps_edit_warn_body">Este registro já foi enviado ao AAPS. Mudanças e exclusões não chegam lá: faça a mesma mudança no AAPS.</string>
     <string name="alerthistory_type_dnd_total_silence">Silêncio total: não tocou (só tentou vibrar)</string>
-    <string name="settings_home_title">Home</string>
+    <string name="settings_home_title">Tela inicial</string>
     <string name="settings_home_subtitle">O que aparece na tela inicial</string>
     <string name="settings_home_intro">A glicemia e o gráfico aparecem sempre. As linhas que você ocultar dão espaço para o gráfico ficar maior. Na tela inicial, um toque longo numa linha também oculta.</string>
     <string name="settings_home_section">Linhas acima do gráfico</string>
@@ -1731,14 +1606,14 @@
     <string name="settings_home_diary_desc">Carboidrato e insulina do dia, com atalhos para registrar.</string>
     <string name="home_hide_stats_title">Ocultar o resumo de 24 h?</string>
     <string name="home_hide_diary_title">Ocultar o diário de hoje?</string>
-    <string name="home_hide_body">O gráfico fica maior. Para mostrar de novo, vá em Ajustes › Home.</string>
+    <string name="home_hide_body">O gráfico fica maior. Para mostrar de novo, vá em Ajustes › Tela inicial.</string>
     <string name="home_hide_confirm">Ocultar</string>
     <!-- Plano 21, F1: janela flutuante -->
     <string name="floating_title">Janela flutuante</string>
     <string name="floating_subtitle">Glicemia por cima dos outros apps</string>
     <string name="floating_intro">Mostra a glicemia numa janela pequena por cima de qualquer app. Ela usa a mesma leitura da notificação e, no modo seguidor, mostra a pessoa que você acompanha.</string>
     <string name="floating_permission_title">Falta a permissão do Android</string>
-    <string name="floating_permission_body">Para desenhar por cima dos outros apps, o Android pede a permissão "Sobrepor a outros apps". O GluView só usa essa permissão para esta janela.</string>
+    <string name="floating_permission_body">Para desenhar por cima dos outros apps, o Android pede a permissão “Sobrepor a outros apps”. O GluView só usa essa permissão para esta janela.</string>
     <string name="floating_permission_action">Permitir</string>
     <string name="floating_enable">Mostrar janela flutuante</string>
     <string name="floating_enable_desc">Fica visível enquanto o GluView estiver rodando.</string>
@@ -1758,7 +1633,7 @@
     <string name="floating_hide_locked">Esconder com a tela bloqueada</string>
     <string name="floating_hide_minutes">Toque longo esconde por</string>
     <string name="floating_reset_position">Voltar à posição inicial</string>
-    <string name="floating_how_to">Toque na janela para abrir o GluView. Arraste para mudar de lugar. Toque longo esconde a janela pelo tempo escolhido. Quando a leitura fica velha, o valor some e aparece "Sem sinal".</string>
+    <string name="floating_how_to">Toque na janela para abrir o GluView. Arraste para mudar de lugar. Toque longo esconde a janela pelo tempo escolhido. Quando a leitura fica velha, o valor some e aparece “Sem sinal”.</string>
     <string name="floating_trend_up_fast">subindo rápido</string>
     <string name="floating_trend_up">subindo</string>
     <string name="floating_trend_flat">estável</string>
@@ -1795,7 +1670,8 @@
     <string name="mirror_revoke">Tirar acesso</string>
     <string name="mirror_add_follower">Adicionar seguidor</string>
     <string name="mirror_section_http">Servidor web local</string>
-    <string name="mirror_http_desc">Para relógios e apps que leem a glicemia do celular (o mesmo formato do xDrip e do Juggluco, porta 17580). Só leitura.</string>
+    <!-- "leem" sem acento é a grafia do Acordo Ortográfico de 1990; o dicionário do lint é anterior. -->
+    <string name="mirror_http_desc" tools:ignore="Typos">Para relógios e apps que leem a glicemia do celular (o mesmo formato do xDrip e do Juggluco, porta 17580). Só leitura.</string>
     <string name="mirror_http_enable">Ligar o servidor local</string>
     <string name="mirror_http_wifi">Também na rede Wi-Fi</string>
     <string name="mirror_http_wifi_desc">Desligado: só apps deste celular. Ligado: qualquer aparelho da rede com a senha.</string>
@@ -2033,7 +1909,7 @@
     <string name="libre3_not_libre3">Isto não respondeu como um Libre 3. Para Libre 2 ou 2 Plus, escolha esse sensor no assistente.</string>
     <string name="libre3_lingo">O Lingo usa outra credencial e não é suportado pelo GluView.</string>
     <string name="libre3_failed_title">Não deu para ler o sensor</string>
-    <string name="libre3_failed_body">Encoste o topo de trás do celular no sensor e segure parado por 2 a 3 segundos.</string>
+    <string name="libre3_failed_body">Encoste a parte de trás do celular, perto do topo, no sensor e segure parado por 2 a 3 segundos.</string>
     <string name="libre3_account_id_label">ID da conta</string>
     <string name="libre3_account_id_help">Só é preciso mudar para assumir um sensor ativado em outro app. Para sensor ativado pelo GluView, deixe como está.</string>
     <string name="libre3_account_id_field">Número da conta</string>
@@ -2066,7 +1942,8 @@
     <string name="mirror_stun_desc">Pergunta o IP público a um servidor grátis (Google ou Cloudflare) e o seguidor tenta por ele por último. O pedido não leva nenhum dado seu. Não fura CGNAT: só ajuda com porta redirecionada ou IP público.</string>
     <string name="assistant_glucose_short">Glicose</string>
     <string name="assistant_glucose_long">Falar minha glicose</string>
-    <string-array name="assistant_glucose_synonyms">
+    <!-- Sinônimos são de cada idioma: o número de itens muda de propósito. -->
+    <string-array name="assistant_glucose_synonyms" tools:ignore="InconsistentArrays">
         <item>glicose</item>
         <item>glicemia</item>
         <item>minha glicose</item>
@@ -2093,7 +1970,7 @@
     <!-- Busca em Ajustes: sinônimos de cada item (SettingsSearchIndex) -->
     <string name="search_kw_settings_unit">mg/dl, mmol, unidade, unit</string>
     <string name="search_kw_settings_time_format">24h, 12h, relógio, hora</string>
-    <string name="search_kw_settings_language">idioma, língua, inglês, português, language</string>
+    <string name="search_kw_settings_language">idioma, língua, inglês, português, espanhol, language</string>
     <string name="search_kw_settings_theme">tema, escuro, claro, dark, light</string>
     <string name="search_kw_settings_graphs_widget">widget</string>
     <string name="search_kw_settings_graphs_notification">notificação, notification</string>

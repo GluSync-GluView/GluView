@@ -13,7 +13,7 @@
     <string name="own_ns_url_not_https">Use https:// — sem criptografia o segredo iria aberto</string>
     <string name="own_ns_auth">Acesso</string>
     <string name="own_ns_auth_secret">API_SECRET</string>
-    <string name="own_ns_auth_secret_desc">A senha do servidor. Vai cifrada (SHA-1), nunca em texto puro.</string>
+    <string name="own_ns_auth_secret_desc">A senha do servidor. Vai como hash SHA-1, nunca em texto puro.</string>
     <string name="own_ns_auth_token">Token de acesso</string>
     <string name="own_ns_auth_token_desc">Criado nas ferramentas de administração do Nightscout, com um papel que possa gravar (admin, ou um papel com api:entries:create e api:treatments:create).</string>
     <string name="own_ns_secret">API_SECRET</string>
