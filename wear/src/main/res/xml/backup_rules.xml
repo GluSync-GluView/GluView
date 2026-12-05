@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auditoria 28 (AUD-040): regras para o Android 11 ou mais antigo. Lá o allowBackup="false" já desliga a
+  cópia na nuvem e a troca de aparelho; isto só repete o mesmo (as do Android 12+ estão em
+  data_extraction_rules.xml).
+-->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="device_root" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

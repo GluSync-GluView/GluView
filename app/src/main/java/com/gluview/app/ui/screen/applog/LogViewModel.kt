@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.local.dao.AppLogDao
 import com.gluview.app.data.local.entity.AppLogEntity
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.DiagnosticDirs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ class LogViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val logDir = context.getExternalFilesDir("logs") ?: File(context.filesDir, "logs")
+            val logDir = DiagnosticDirs.dir(context, DiagnosticDirs.LOGS)
             _logSizeBytes.value = logDir.listFiles()?.sumOf { it.length() } ?: 0L
         }
     }
@@ -101,7 +102,7 @@ class LogViewModel @Inject constructor(
             runCatching {
                 // Textos no idioma do app (no Android < 13 o contexto da aplicação fica no do sistema).
                 val text = context.withAppLanguage(preferences.appLanguage.first())
-                val logDir = context.getExternalFilesDir("logs") ?: File(context.filesDir, "logs")
+                val logDir = DiagnosticDirs.dir(context, DiagnosticDirs.LOGS)
                 val dir = File(context.cacheDir, "exports").also { it.mkdirs() }
                 val out = File(dir, "gluview_logs.txt")
                 out.bufferedWriter().use { w ->

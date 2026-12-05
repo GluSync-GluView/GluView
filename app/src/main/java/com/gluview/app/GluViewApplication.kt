@@ -53,6 +53,8 @@ class GluViewApplication : Application() {
         installRxJavaErrorHandler()
         super.onCreate()
         followAppLanguage()
+        // Auditoria 28 (AUD-043): no Android 9 e 10 o log saiu do armazenamento externo; apaga o que ficou lá.
+        appScope.launch { runCatching { com.gluview.app.util.DiagnosticDirs.purgeLegacyExternal(this@GluViewApplication) } }
         if (com.gluview.app.demo.DemoMode.isRuntime) {
             // Primeira abertura da demonstração: conta fictícia + 45 dias de curva antes da 1ª tela
             // (a MainActivity decide a tela inicial lendo essas preferências).
@@ -134,8 +136,7 @@ class GluViewApplication : Application() {
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, ex ->
             try {
-                val dir = getExternalFilesDir("logs") ?: File(filesDir, "logs")
-                dir.mkdirs()
+                val dir = com.gluview.app.util.DiagnosticDirs.dir(this, com.gluview.app.util.DiagnosticDirs.LOGS)
                 val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
                 val sw = StringWriter()
                 ex.printStackTrace(PrintWriter(sw))

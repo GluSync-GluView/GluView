@@ -36,8 +36,7 @@ class AppLogger @Inject constructor(
     private val mutex = Mutex()
 
     private val logDir: File
-        get() = (context.getExternalFilesDir("logs") ?: File(context.filesDir, "logs"))
-            .also { it.mkdirs() }
+        get() = DiagnosticDirs.dir(context, DiagnosticDirs.LOGS)
 
     fun usage(tag: String, msg: String, data: Map<String, Any> = emptyMap()) =
         write("usage", tag, callerOrigin(), msg, data)

@@ -1,7 +1,5 @@
 package com.gluview.app.ui.screen.mirror
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -53,6 +51,7 @@ import com.gluview.app.ui.components.kit.SliderRow
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.copySecretToClipboard
 import com.gluview.mirror.FollowerAlertKind
 import com.gluview.mirror.LinkStatus
 import com.gluview.mirror.MirrorCandidate
@@ -350,10 +349,7 @@ private fun CodeDialog(label: String, code: PairingCode, context: Context, onDis
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
-        dismissButton = { TextButton(onClick = {
-            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                .setPrimaryClip(ClipData.newPlainText("GluView", text))
-        }) { Text(stringResource(R.string.mirror_copy_code)) } })
+        dismissButton = { TextButton(onClick = { context.copySecretToClipboard(text) }) { Text(stringResource(R.string.mirror_copy_code)) } })
 }
 
 @Composable

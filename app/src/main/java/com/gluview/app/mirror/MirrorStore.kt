@@ -2,8 +2,7 @@ package com.gluview.app.mirror
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.mirror.FollowerAlertKind
 import com.gluview.mirror.FollowerAlertPrefs
 import com.gluview.mirror.Json
@@ -62,12 +61,7 @@ data class MirrorSettings(
  */
 @Singleton
 class MirrorStore @Inject constructor(@ApplicationContext private val context: Context) {
-    private val prefs: SharedPreferences by lazy {
-        val mk = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(context, "gluview_mirror", mk,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-    }
+    private val prefs: SharedPreferences by lazy { SecurePrefs.open(context, "gluview_mirror") }
     private val _settings = MutableStateFlow(MirrorSettings())
     val settings: StateFlow<MirrorSettings> = _settings
     @Volatile private var loaded = false

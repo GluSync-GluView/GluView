@@ -88,7 +88,8 @@ class MiBandWatchFaceGenerator(
         val parsed = parseTemplate()
         val screen = drawScreen(d)
 
-        runCatching {
+        // Só no build de depuração (auditoria 28, AUD-043): a imagem tem a glicemia atual e era gravada a cada envio.
+        if (com.gluview.app.BuildConfig.DEBUG) runCatching {
             java.io.File(context.getExternalFilesDir(null), "debug_screen.png").outputStream().use {
                 screen.compress(Bitmap.CompressFormat.PNG, 100, it)
             }

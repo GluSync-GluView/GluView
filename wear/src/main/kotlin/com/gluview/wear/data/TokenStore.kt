@@ -14,8 +14,25 @@ import com.gluview.wear.contract.WearToken
 object TokenStore {
     private const val FILE = "gluview_token"
 
+    /**
+     * Auditoria 28 (AUD-040): se o arquivo não abre mais (chave do Keystore perdida ou arquivo estragado),
+     * tenta de novo e depois começa vazio; o celular manda o token outra vez. Antes o save() fechava o app.
+     */
     private fun prefs(context: Context): SharedPreferences {
         val app = context.applicationContext
+        return try {
+            create(app)
+        } catch (e: Exception) {
+            try {
+                create(app)
+            } catch (e2: Exception) {
+                app.deleteSharedPreferences(FILE)
+                create(app)
+            }
+        }
+    }
+
+    private fun create(app: Context): SharedPreferences {
         val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         return EncryptedSharedPreferences.create(
             app, FILE, key,

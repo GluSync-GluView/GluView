@@ -25,10 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -47,6 +45,7 @@ import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.ServerDates
+import com.gluview.app.util.copySecretToClipboard
 import com.gluview.app.util.formatElapsed
 
 @Composable
@@ -86,7 +85,6 @@ fun ApiKeysScreen(
     }
 
     ui.createdKey?.let { created ->
-        val clipboard = LocalClipboardManager.current
         AlertDialog(
             onDismissRequest = vm::dismissCreated,
             title = { Text(stringResource(R.string.apikeys_created_title)) },
@@ -103,7 +101,7 @@ fun ApiKeysScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    clipboard.setText(AnnotatedString(created.key))
+                    context.copySecretToClipboard(created.key)
                     vm.dismissCreated()
                 }) {
                     Icon(Icons.Default.ContentCopy, null, modifier = Modifier.padding(end = 4.dp))

@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.gluview.app.alert.AlertType
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
@@ -37,17 +35,9 @@ class AppPreferences @Inject constructor(
     // no DataStore normal, sem mudança de comportamento. Lazy: a primeira leitura/escrita cria a
     // master key no Keystore, então isso só deve rodar em background (ver KEY_ACCESS_TOKEN/
     // KEY_REFRESH_TOKEN abaixo, que não existem mais como PreferencesKey do DataStore).
+    // Auditoria 28 (AUD-040): SecurePrefs recria o arquivo que não abre mais (troca de celular) em vez de fechar o app.
     private val securePrefs: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        EncryptedSharedPreferences.create(
-            appContext,
-            com.gluview.app.demo.DemoMode.securePrefsName,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        SecurePrefs.open(appContext, com.gluview.app.demo.DemoMode.securePrefsName)
     }
 
     companion object {

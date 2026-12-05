@@ -2,8 +2,7 @@ package com.gluview.app.data.aaps.clientcontrol
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +55,7 @@ class AapsPairingStore @Inject constructor(@ApplicationContext private val conte
         override fun toString(): String = "Pairing(clientId=$clientId, secret=****, role=$role, keyExchanged=$keyExchanged)"
     }
 
-    private val prefs: SharedPreferences by lazy {
-        val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(context, "gluview_aaps_client", key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-    }
+    private val prefs: SharedPreferences by lazy { SecurePrefs.open(context, "gluview_aaps_client") }
 
     fun current(): Pairing? {
         val id = prefs.getString("clientId", null) ?: return null

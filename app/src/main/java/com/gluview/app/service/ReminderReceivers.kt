@@ -79,9 +79,22 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
     @Inject lateinit var reminders: ReminderRepository
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Só as ações do manifesto (auditoria 28): o receiver não é exportado, mas a conferência deixa isso explícito.
+        if (intent.action !in ACTIONS) return
         runAsync {
             scheduler.rescheduleAll()
             reminders.pruneLog()
         }
+    }
+
+    companion object {
+        /** As mesmas ações do `<intent-filter>` no manifesto. */
+        internal val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            "android.intent.action.TIME_SET",
+            Intent.ACTION_TIMEZONE_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+        )
     }
 }

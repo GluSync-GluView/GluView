@@ -3,8 +3,7 @@ package com.gluview.app.wear
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.data.remote.GluSyncApi
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,14 +36,7 @@ class WearCredentialProvider @Inject constructor(
     private val mutex = Mutex()
     @Volatile private var lastFailureAtMs = 0L
 
-    private val prefs: SharedPreferences by lazy {
-        val masterKey = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(
-            context, "gluview_wear_credential", masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
+    private val prefs: SharedPreferences by lazy { SecurePrefs.open(context, "gluview_wear_credential") }
 
     /** A credencial do relógio (chave, validade em ms), pedindo uma nova ao GluSync quando precisa. */
     suspend fun current(nowMs: Long = System.currentTimeMillis()): Pair<String, Long>? = mutex.withLock {

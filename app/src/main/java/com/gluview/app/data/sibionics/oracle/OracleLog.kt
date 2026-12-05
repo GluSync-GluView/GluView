@@ -13,7 +13,7 @@ import javax.inject.Singleton
  * Logger DEDICADO e ISOLADO da validação do decoder experimental do Sibionics.
  *
  * ⚠️ NÃO tem NADA a ver com o [com.gluview.app.util.AppLogger] do app:
- *  - grava numa pasta própria (`getExternalFilesDir("sibionics_oracle")`), separada de "logs";
+ *  - grava numa pasta própria (`sibionics_oracle`, ver `DiagnosticDirs`), separada de "logs";
  *  - NÃO escreve no banco (Room), NÃO envia nada pra rede;
  *  - existe só para coletar dados que permitam, no futuro, validar uma reimplementação em Kotlin
  *    da calibração hoje feita pela `.so` proprietária. Ver notas internas do projeto.
@@ -34,8 +34,7 @@ class OracleLog @Inject constructor(
     enum class Kind(val file: String) { SO("oracle_so"), EXP("oracle_exp"), CMP("oracle_cmp") }
 
     private val dir: File
-        get() = (context.getExternalFilesDir(SUBDIR) ?: File(context.filesDir, SUBDIR))
-            .also { runCatching { it.mkdirs() } }
+        get() = com.gluview.app.util.DiagnosticDirs.dir(context, SUBDIR)
 
     private val lock = Any()
 
