@@ -1,35 +1,47 @@
 # Linha de base do check-strings (StringsAuditTest). Só pode DIMINUIR.
 # Regerar: gradlew :app:testDebugUnitTest --tests *StringsAuditTest -Pgluview.visualaudit.updateBaseline=true
-missing-en	data_source_libre3
-missing-en	sensor_model_libre3
-missing-en	sensor_model_lingo
-missing-en	sensor_region_global
-missing-en	setup_title_libre3
-pt-literals	dream/GluViewDreamService.kt	1
-pt-literals	notification/NotificationHelper.kt	6
-pt-literals	ui/screen/accessrequests/AccessRequestStatusScreen.kt	1
-pt-literals	ui/screen/accessrequests/MyAccessRequestsScreen.kt	1
-pt-literals	ui/screen/alertsettings/AlertSettingsScreen.kt	16
-pt-literals	ui/screen/apikeys/ApiKeysViewModel.kt	1
-pt-literals	ui/screen/caregiver/CaregiverViewModel.kt	3
-pt-literals	ui/screen/caregiver/FollowedPatientViewModel.kt	1
-pt-literals	ui/screen/chart/ChartViewModel.kt	1
-pt-literals	ui/screen/dailypattern/DailyPatternViewModel.kt	1
-pt-literals	ui/screen/eventlog/EventLogViewModel.kt	3
-pt-literals	ui/screen/integrations/ExternalIntegrationScreen.kt	18
-pt-literals	ui/screen/integrations/ExternalIntegrationViewModel.kt	2
-pt-literals	ui/screen/libre2/Libre2ActivationScreen.kt	1
-pt-literals	ui/screen/libre2/Libre2ActivationViewModel.kt	4
-pt-literals	ui/screen/login/LoginViewModel.kt	13
-pt-literals	ui/screen/miband/MiBandViewModel.kt	5
-pt-literals	ui/screen/passkeys/PasskeysViewModel.kt	2
-pt-literals	ui/screen/report/ReportViewModel.kt	1
-pt-literals	ui/screen/sensorscan/SensorScanViewModel.kt	4
-pt-literals	ui/screen/settings/SettingsViewModel.kt	2
+pt-literals	data/aaps/clientcontrol/AapsClientService.kt	1
+pt-literals	data/accuchek/AccuChekBleManager.kt	2
+pt-literals	data/accuchek/cgm/CgmControlPoints.kt	1
+pt-literals	data/accuchek/cgm/CgmRecords.kt	4
+pt-literals	data/dexcom/DexcomG6BleManager.kt	1
+pt-literals	data/integration/DexcomShareUploader.kt	1
+pt-literals	data/libre2/Libre2BleManager.kt	5
+pt-literals	data/libre2/Libre2NfcActivator.kt	2
+pt-literals	data/libre2/LibrePatchInfo.kt	1
+pt-literals	data/libre3/Libre3BleManager.kt	25
+pt-literals	data/libre3/Libre3NfcActivator.kt	1
+pt-literals	data/librebridge/LibreBridgeFramDecoder.kt	5
+pt-literals	data/ownnightscout/OwnNightscout.kt	1
+pt-literals	data/ownnightscout/OwnNightscoutSync.kt	6
+pt-literals	data/repository/AuthRepository.kt	2
+pt-literals	data/repository/LocalStats.kt	4
+pt-literals	data/repository/WatchFaceRepository.kt	4
+pt-literals	data/sibionics/GlucoseDisplayMode.kt	2
+pt-literals	data/sibionics/SibionicsBleManager.kt	1
+pt-literals	data/sibionics/SibionicsGS3Protocol.kt	6
+pt-literals	data/sibionics/SibionicsV110Protocol.kt	2
+pt-literals	data/sibionics/SibionicsV112Protocol.kt	5
+pt-literals	data/sibionics/oracle/ExperimentalSibionicsDecoder.kt	2
+pt-literals	data/source/DataSourceType.kt	1
+pt-literals	demo/DemoBackend.kt	2
+pt-literals	demo/DemoSeeder.kt	1
+pt-literals	mirror/MirrorManager.kt	1
+pt-literals	ui/screen/miband/MiBandViewModel.kt	1
+pt-literals	ui/screen/sensorscan/SensorScanViewModel.kt	1
 pt-literals	ui/screen/terms/TermsContent.kt	1
-pt-literals	ui/screen/tir/TirViewModel.kt	1
-pt-literals	ui/screen/watchface/WatchFaceEditorViewModel.kt	1
-pt-literals	ui/screen/watchface/WatchFaceManagerViewModel.kt	2
-pt-literals	ui/screen/watchface/WatchfaceStoreViewModel.kt	1
-pt-literals	widget/GluViewChartWidget.kt	1
-pt-literals	widget/GluViewXDripWidget.kt	1
+pt-literals	watchface/ComponentKind.kt	30
+pt-literals	watchface/apply/MiBand5WatchFaceApplier.kt	2
+pt-literals	watchface/apply/MiBand6WatchFaceApplier.kt	2
+pt-literals	watchface/apply/MiBandClient.kt	7
+pt-literals	watchface/apply/WatchFaceApplierRegistry.kt	1
+pt-literals	watchface/apply/WearOsWatchFaceApplier.kt	5
+pt-literals	watchface/miband/MiBandUploader.kt	9
+pt-literals	watchface/miband/MiBandWatchFacePusher.kt	4
+pt-literals	watchface/wff/WffCompiler.kt	1
+pt-literals	watchface/wff/WffRules.kt	1
+pt-literals	watchface/xiaomi/XiaomiWatchfacePusher.kt	2
+pt-literals	wearables/huami/HuamiAlertSender.kt	6
+pt-literals	wearables/hub/AlertTransports.kt	1
+pt-literals	wearables/hub/WearablesHub.kt	1
+pt-literals	wearables/xiaomi/XiaomiBandClient.kt	5

@@ -10,6 +10,8 @@ import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.toGraphReading
+import com.gluview.app.ui.screen.watchface.watchFaceWords
+import com.gluview.app.util.withAppLanguage
 import com.gluview.app.watchface.WatchFaceDesign
 import com.gluview.app.watchface.miband.MiBandTemplateSpec
 import com.gluview.app.watchface.miband.MiBandUploader
@@ -110,7 +112,8 @@ class MiBand5WatchFaceApplier @Inject constructor(
             urgentHigh = preferences.urgentHighThreshold.first(),
             timeFormat = com.gluview.app.util.TimeFormat.fromString(preferences.timeFormat.first()),
             batteryPercent = com.gluview.app.util.PhoneBattery.currentPercent(context),
-            unit = com.gluview.app.util.GlucoseUnit.fromString(preferences.glucoseUnit.first())
+            unit = com.gluview.app.util.GlucoseUnit.fromString(preferences.glucoseUnit.first()),
+            words = context.withAppLanguage(preferences.appLanguage.first()).watchFaceWords()
         )
     }
 

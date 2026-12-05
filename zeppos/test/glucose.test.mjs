@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseWatch, display, chartOps, layout, valueGroup, arrowPoly, arrowOf, zoneColor, usableW,
-  clockText, dateText, STALE_MIN, C, newAlert, vibePlan, layoutBar,
+  clockText, dateText, STALE_MIN, C, newAlert, vibePlan, layoutBar, NO_WORD, wordsOf,
 } from "../utils/glucose.js";
 
 const json = {
@@ -12,6 +12,9 @@ const json = {
   pts: [178, 150, 120, 60, 90, 75, 60, 200, 2, 132],
 };
 const ok = { ok: true, json };
+// O mesmo /watch.json com as palavras que o celular manda no idioma do GluView.
+const words = { ns: "Sin señal", days: ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"] };
+const okEs = { ok: true, json: { ...json, w: words } };
 
 test("parseWatch aceita o /watch.json e recusa o resto", () => {
   assert.deepEqual(parseWatch(JSON.stringify(json)), { ok: true, json });
@@ -29,16 +32,18 @@ test("display: valor, seta, cor da faixa e idade pela diferença do relógio", (
   assert.equal(d.color, C.IN);
 });
 
-test("display: 20 min ou mais vira Sem sinal, com a idade", () => {
-  const d = display(ok, 0, (STALE_MIN - 2) * 60_000);
-  assert.equal(d.value, "Sem sinal");
+test("display: 20 min ou mais vira Sem sinal (na palavra do celular), com a idade", () => {
+  const d = display(okEs, 0, (STALE_MIN - 2) * 60_000);
+  assert.equal(d.value, "Sin señal");
   assert.equal(d.deltaAge, `${STALE_MIN} min`);
   assert.equal(d.dir, null);
 });
 
-test("display: falha na busca some com o valor; sem nada = Sem dados", () => {
-  assert.equal(display({ ok: false, json }, 0, 0).value, "Sem sinal");
-  assert.equal(display(null, 0, 0).value, "Sem dados");
+test("display: falha na busca some com o valor; sem palavras ou sem nada = traços, nunca português fixo", () => {
+  assert.equal(display({ ok: false, json: okEs.json }, 0, 0).value, "Sin señal");
+  assert.equal(display({ ok: false, json }, 0, 0).value, NO_WORD);   // GluView antigo, sem `w`
+  assert.equal(display(null, 0, 0).value, NO_WORD);
+  assert.deepEqual(wordsOf({ ok: true, json: { ...json, w: [1] } }), {});
 });
 
 test("cores iguais às do visor da Mi Band (o limite conta como fora)", () => {
@@ -101,10 +106,13 @@ test("seta: polígono fechado, dupla tem 2 centros e o grupo fica centrado", () 
   assert.equal(valueGroup("132", lv, 480, "").dx, 0);
 });
 
-test("hora e data em português", () => {
+test("hora e data com os dias que o celular manda", () => {
   const d = new Date(2026, 10, 21, 9, 5);
   assert.equal(clockText(d), "09:05");
-  assert.equal(dateText(d), "SAB 21/11");
+  assert.equal(dateText(d, okEs), "SÁB 21/11");
+  assert.equal(dateText(d, ok), "21/11");             // sem as palavras, só a data
+  assert.equal(dateText(d, null), "21/11");
+  assert.equal(dateText(d, { ok: true, json: { ...json, w: { days: ["DOM"] } } }), "21/11");
 });
 
 test("alerta novo vibra uma vez só, e o plano segue os trechos", () => {

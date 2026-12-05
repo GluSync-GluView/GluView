@@ -52,6 +52,10 @@
     <string name="info_reading_age">Antigüedad de la lectura (GluView)</string>
     <string name="info_low_alert">Alerta de baja (GluView)</string>
     <string name="info_high_alert">Alerta de alta (GluView)</string>
+    <!-- Wear OS: textos das complications de alerta e o nome do canal de alertas -->
+    <string name="info_low_text">⚠ Baja</string>
+    <string name="info_high_text">⚠ Alta</string>
+    <string name="alert_channel_name">Alertas de glucosa</string>
     <string name="info_sensor">Sensor (GluView)</string>
     <string name="info_phone_battery">Batería del teléfono (GluView)</string>
 </resources>

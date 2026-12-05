@@ -73,7 +73,8 @@ fun CaregiverScreen(
     // L26: desfazer vínculo pede confirmação (antes a lixeira removia na hora, sem volta).
     var confirmRevoke by remember { mutableStateOf<Pair<CaregiverItem, RevokeKind>?>(null) }
 
-    LaunchedEffect(ui.message) { ui.message?.let { snackbar.showSnackbar(it); vm.clearMessage() } }
+    val messageContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(ui.message) { ui.message?.let { snackbar.showSnackbar(it.asString(messageContext)); vm.clearMessage() } }
 
     Scaffold(
         topBar = {
@@ -95,7 +96,7 @@ fun CaregiverScreen(
             // Carregando no formato da lista (sem spinner solto) e erro com "Tentar novamente".
             ui.loading -> ListSkeleton(Modifier.padding(padding).padding(Spacing.md))
             ui.error != null -> Box(Modifier.fillMaxSize().padding(padding).padding(Spacing.md), Alignment.Center) {
-                ErrorState(ui.error!!, onRetry = vm::refresh)
+                ErrorState(ui.error!!.asString(), onRetry = vm::refresh)
             }
             else -> {
                 val invitesReceivedTitle = stringResource(R.string.caregiver_invites_received)

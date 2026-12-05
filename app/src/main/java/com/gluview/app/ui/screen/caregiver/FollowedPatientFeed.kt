@@ -8,6 +8,8 @@ import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.util.directionToArrow
 import com.gluview.app.util.liveArrow
 import com.gluview.app.util.GraphReading
+import com.gluview.app.util.UiText
+import com.gluview.app.util.toUiText
 import com.microsoft.signalr.HubConnection
 import com.microsoft.signalr.HubConnectionBuilder
 import io.reactivex.rxjava3.core.Single
@@ -26,7 +28,7 @@ import kotlinx.coroutines.runBlocking
 /** O que se sabe do paciente acompanhado agora. */
 data class FollowedFeedState(
     val loading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
     val sgv: Int? = null,
     val arrow: String = "",
     val delta: Int = 0,
@@ -151,9 +153,9 @@ class FollowedPatientFeed(
         }
     }
 
-    private fun friendly(e: Throwable): String = when {
-        e.message?.contains("403") == true -> "Sem acesso aos dados deste paciente."
-        e.message?.contains("401") == true -> "Entre na sua conta do servidor (GluSync)."
-        else -> e.message ?: "Erro de rede."
+    private fun friendly(e: Throwable): UiText = when {
+        e.message?.contains("403") == true -> UiText.Res(com.gluview.app.R.string.followed_error_no_access)
+        e.message?.contains("401") == true -> UiText.Res(com.gluview.app.R.string.followed_error_sign_in)
+        else -> e.toUiText()
     }
 }

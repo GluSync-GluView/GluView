@@ -495,7 +495,7 @@ class AccuChekSource @Inject constructor(
     }
 
     private fun warn(titleRes: Int, bodyRes: Int) =
-        notificationHelper.showSensorWarning(context.getString(titleRes), context.getString(bodyRes))
+        notificationHelper.showSensorWarning(titleRes, bodyRes)
 
     /** Sem tendência do sensor: diferença para a leitura anterior (mesma regra do Libre2Source). */
     private fun arrowFromDelta(delta: Int): String = when {

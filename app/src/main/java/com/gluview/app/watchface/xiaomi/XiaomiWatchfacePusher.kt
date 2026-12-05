@@ -17,6 +17,8 @@ import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.graph.GraphPalette
 import com.gluview.app.util.toGraphReading
+import com.gluview.app.R
+import com.gluview.app.util.withAppLanguage
 import com.gluview.app.watchface.miband.MIBAND_GRAPH_HOURS
 import com.gluview.app.wearables.xiaomi.XiaomiBandClient
 import com.gluview.wearables.xiaomi.watchface.XiaomiWatchfaceBuilder
@@ -96,7 +98,8 @@ class XiaomiWatchfacePusher @Inject constructor(
                 value = with(unit) { reading.sgvMgDl.toDisplay() },
                 delta = with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) },
                 ageMin = ageMin, arrow = reading.arrow, stale = stale,
-                color = zoneColor(reading.zone)
+                color = zoneColor(reading.zone),
+                noSignal = context.withAppLanguage(prefs.appLanguage.first()).getString(R.string.miband_no_signal)
             )
             val graph = withContext(Dispatchers.Default) {
                 val fromMs = System.currentTimeMillis() - MIBAND_GRAPH_HOURS * 3_600_000L
@@ -125,7 +128,11 @@ class XiaomiWatchfacePusher @Inject constructor(
         } finally { mutex.unlock() }
     }
 
-    data class FaceData(val value: String, val delta: String, val ageMin: Int, val arrow: String, val stale: Boolean, val color: Int)
+    /** [noSignal]: "sem sinal" no idioma do app, desenhado na pulseira quando a leitura está velha. */
+    data class FaceData(
+        val value: String, val delta: String, val ageMin: Int, val arrow: String, val stale: Boolean, val color: Int,
+        val noSignal: String = "sem sinal"
+    )
 
     private fun zoneColor(z: GlucoseZone) = when (z) {
         GlucoseZone.URGENT_LOW, GlucoseZone.URGENT_HIGH -> GraphPalette.ZONE_URGENT
@@ -162,7 +169,7 @@ class XiaomiWatchfacePusher @Inject constructor(
         c.drawText(text, cx - groupW / 2 + tw / 2, valueY, p)
         if (!d.stale) drawArrow(c, cx - groupW / 2 + tw + 8 + arrowS / 2, valueY - p.textSize * 0.35f, arrowS, d.arrow, p)
         p.color = STALE_GREY; p.textSize = if (tall) 22f else 18f
-        c.drawText(if (d.stale) "sem sinal · ${d.ageMin} min" else "${d.delta} · ${d.ageMin} min", cx.toFloat(), valueY + (if (tall) 34 else 26), p)
+        c.drawText(if (d.stale) "${d.noSignal} · ${d.ageMin} min" else "${d.delta} · ${d.ageMin} min", cx.toFloat(), valueY + (if (tall) 34 else 26), p)
         // gráfico
         graph?.let { c.drawBitmap(it, 4f, (if (tall) 260 else 190).toFloat(), null) }
 

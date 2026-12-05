@@ -1,6 +1,7 @@
 package com.gluview.app.data.libre2
 
 import android.content.Context
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -361,10 +362,7 @@ class Libre2Source @Inject constructor(
             if (!stopped) {
                 appLogger.error(LOG, "Sensor não reconectou após 60 min", mapOf("mac" to mac))
                 notificationHelper.showSensorWarning(
-                    "Sensor desconectado",
-                    "Não foi possível reconectar ao Libre 2 após 60 minutos. " +
-                        "Verifique se o sensor está próximo e o Bluetooth está ativo."
-                )
+                    R.string.sensor_warn_disconnected_title, R.string.libre2_warn_disconnected_body)
             }
         }
     }

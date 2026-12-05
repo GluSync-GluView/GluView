@@ -17,6 +17,17 @@ class TermsSectionsTest {
 
     @Test fun `en sem perder linha`() = check(TERMS_TEXT_EN)
 
+    @Test fun `es sem perder linha`() = check(TERMS_TEXT_ES)
+
+    @Test fun `cada idioma com o seu texto`() {
+        assertEquals(TERMS_TEXT, termsTextFor("pt"))
+        assertEquals(TERMS_TEXT_EN, termsTextFor("en"))
+        assertEquals(TERMS_TEXT_ES, termsTextFor("es"))
+        assertEquals("es", termsLocaleFor("es"))
+        assertEquals("pt-BR", termsLocaleFor("pt"))
+        assertEquals("1. NATURALEZA DE LA APLICACIÓN", parseTerms(TERMS_TEXT_ES).sections.first().title)
+    }
+
     @Test fun `titulo e versao saem das duas primeiras linhas`() {
         val doc = parseTerms(TERMS_TEXT)
         assertEquals("Versão $TERMS_VERSION", doc.version)

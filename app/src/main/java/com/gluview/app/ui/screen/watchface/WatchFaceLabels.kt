@@ -12,6 +12,45 @@ import com.gluview.app.watchface.WearableKind
 import com.gluview.app.watchface.WearableShape
 import com.gluview.app.watchface.WearableSpec
 
+/** Palavras desenhadas no visor, no idioma deste contexto (ver [WatchFaceWords]). */
+fun android.content.Context.watchFaceWords(): com.gluview.app.watchface.WatchFaceWords =
+    com.gluview.app.watchface.WatchFaceWords(
+        now = getString(R.string.wf_word_now),
+        minutesAgo = getString(R.string.wf_word_minutes_ago),
+        low = getString(R.string.wf_word_low),
+        high = getString(R.string.wf_word_high),
+        placeholderText = getString(R.string.wf_word_placeholder_text),
+        pumpOff = getString(R.string.wf_word_pump_off),
+        shortLabels = SHORT_LABELS.mapValues { (id, res) -> res?.let(::getString) ?: UNIVERSAL_SHORT_LABELS.getValue(id) }
+    )
+
+/**
+ * Rótulo curto do estilo "labelled" por typeId (auditoria 28). null = a palavra é igual nos três idiomas e
+ * fica em [UNIVERSAL_SHORT_LABELS]. Componente novo sem entrada aqui cai no rótulo gravado (ver labelledText).
+ */
+internal val SHORT_LABELS: Map<String, Int?> = mapOf(
+    "time_hms" to R.string.wf_short_time, "time_hm" to R.string.wf_short_time,
+    "seconds" to R.string.wf_short_seconds,
+    "date_dm" to R.string.wf_short_date, "date_dmy" to R.string.wf_short_date,
+    "date_ymd" to R.string.wf_short_date, "date_md" to R.string.wf_short_date,
+    "month" to R.string.wf_short_month, "year" to R.string.wf_short_year, "weekday" to R.string.wf_short_weekday,
+    "glucose_current" to R.string.wf_short_glucose, "glucose_delta" to null, "glucose_unit" to R.string.wf_short_unit,
+    "last_reading_time" to R.string.wf_short_reading, "reading_age" to R.string.wf_short_age,
+    "target_range" to R.string.wf_short_target,
+    "hipo_alert" to R.string.wf_short_low, "hiper_alert" to R.string.wf_short_high,
+    "fixed_text" to R.string.wf_short_text,
+    "sensor_life" to null, "sensor_connected" to null,
+    "phone_battery" to R.string.wf_short_phone, "glucose_chart" to R.string.wf_short_chart,
+    "insulin_iob" to null, "insulin_basal_rate" to null, "insulin_last_bolus" to R.string.wf_short_bolus,
+    "insulin_reservoir" to R.string.wf_short_reservoir,
+    "insulin_pump_battery" to R.string.wf_short_pump, "insulin_pump_connected" to R.string.wf_short_pump
+)
+
+private val UNIVERSAL_SHORT_LABELS = mapOf(
+    "glucose_delta" to "Delta", "sensor_life" to "Sensor", "sensor_connected" to "Sensor",
+    "insulin_iob" to "IOB", "insulin_basal_rate" to "Basal"
+)
+
 /*
  * Nomes de exibição dos visores no idioma do app (redesign visual, Fase 9). O domínio guarda
  * rótulos em pt ("Grafico de glicemia V3") e o `label` gravado no JSON NÃO muda — ele é desenhado

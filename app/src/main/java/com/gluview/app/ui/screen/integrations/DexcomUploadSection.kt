@@ -22,12 +22,14 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.integration.DexcomShareUploader
+import com.gluview.app.data.integration.dexcomStatusRes
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,10 +48,12 @@ data class DexcomUploadUi(
     val hasSavedPassword: Boolean = false,
     val serial: String = "",
     val us: Boolean = false,
-    val status: String = "",
+    /** Hora e código do último estado do envio (a tela traduz o código). */
+    val statusAtMs: Long = 0L,
+    val statusCode: String = "",
     val statusOk: Boolean = false,
     val testing: Boolean = false,
-    val testResult: String? = null
+    val testResult: UiText? = null
 )
 
 /** F8.3 — envio ao Dexcom Share (API não oficial, desligado por padrão, decisão do Felipe 21/11/2026). */
@@ -70,9 +74,8 @@ class DexcomUploadViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            preferences.dexcomUploadStatus.collect { (ms, text, ok) ->
-                val s = if (ms > 0) "${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))} — $text" else ""
-                _ui.update { it.copy(status = s, statusOk = ok) }
+            preferences.dexcomUploadStatus.collect { (ms, code, ok) ->
+                _ui.update { it.copy(statusAtMs = ms, statusCode = code, statusOk = ok) }
             }
         }
     }
@@ -125,9 +128,11 @@ fun DexcomUploadSection(vm: DexcomUploadViewModel = hiltViewModel()) {
                 OutlinedButton(onClick = vm::test, enabled = !ui.testing, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.dexcom_upload_test))
                 }
-                ui.testResult?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                if (ui.status.isNotBlank()) {
-                    Text(stringResource(R.string.dexcom_upload_last, ui.status), style = MaterialTheme.typography.bodySmall,
+                ui.testResult?.let { Text(it.asString(), style = MaterialTheme.typography.bodyMedium) }
+                if (ui.statusAtMs > 0) {
+                    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ui.statusAtMs))
+                    val label = dexcomStatusRes(ui.statusCode)?.let { stringResource(it) } ?: ui.statusCode
+                    Text(stringResource(R.string.dexcom_upload_last, "$time — $label"), style = MaterialTheme.typography.bodySmall,
                         color = if (ui.statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 }
             }

@@ -1,13 +1,13 @@
 package com.gluview.app.ui.screen.caregiver
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
+import com.gluview.app.util.UiText
+import com.gluview.app.util.toUiText
 import com.gluview.app.data.remote.dto.CaregiverLinkViewDto
 import com.gluview.app.data.repository.CaregiverRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,8 +25,8 @@ data class CaregiverItem(
 
 data class CaregiverUiState(
     val loading: Boolean = true,
-    val error: String? = null,
-    val message: String? = null,
+    val error: UiText? = null,
+    val message: UiText? = null,
     val invitesReceived: List<CaregiverItem> = emptyList(),
     val invitesSent: List<CaregiverItem> = emptyList(),
     val following: List<CaregiverItem> = emptyList(),  // pacientes que sigo (accepted)
@@ -35,8 +35,7 @@ data class CaregiverUiState(
 
 @HiltViewModel
 class CaregiverViewModel @Inject constructor(
-    private val repo: CaregiverRepository,
-    @ApplicationContext private val context: Context
+    private val repo: CaregiverRepository
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(CaregiverUiState())
@@ -84,10 +83,10 @@ class CaregiverViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repo.invite(email, if (asFollower) "follower" else "patient") }
                 .onSuccess {
-                    _ui.update { it.copy(message = "Convite enviado.") }
+                    _ui.update { it.copy(message = UiText.Res(R.string.caregiver_msg_invite_sent)) }
                     refresh()
                 }
-                .onFailure { e -> _ui.update { it.copy(message = "Falha ao convidar: ${friendly(e)}") } }
+                .onFailure { e -> _ui.update { it.copy(message = UiText.Res(R.string.caregiver_msg_invite_failed, friendly(e))) } }
         }
     }
 
@@ -95,7 +94,9 @@ class CaregiverViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repo.respond(linkId, accept) }
                 .onSuccess {
-                    _ui.update { it.copy(message = if (accept) "Convite aceito." else "Convite recusado.") }
+                    _ui.update {
+                        it.copy(message = UiText.Res(if (accept) R.string.caregiver_msg_accepted else R.string.caregiver_msg_declined))
+                    }
                     refresh()
                 }
                 .onFailure { e -> _ui.update { it.copy(message = friendly(e)) } }
@@ -106,7 +107,7 @@ class CaregiverViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { repo.revoke(linkId) }
                 .onSuccess {
-                    _ui.update { it.copy(message = "Acesso removido.") }
+                    _ui.update { it.copy(message = UiText.Res(R.string.caregiver_msg_access_removed)) }
                     refresh()
                 }
                 .onFailure { e -> _ui.update { it.copy(message = friendly(e)) } }
@@ -115,13 +116,18 @@ class CaregiverViewModel @Inject constructor(
 
     fun clearMessage() = _ui.update { it.copy(message = null) }
 
-    private fun friendly(e: Throwable): String = when {
-        // ADR-0030 — convite novo exige o acompanhamento liberado para o PACIENTE do vínculo.
-        (e as? retrofit2.HttpException)?.let {
-            it.code() == 403 && it.response()?.errorBody()?.string()?.contains("feature_not_entitled") == true
-        } == true -> context.getString(R.string.caregiver_follow_not_entitled)
-        e.message?.contains("401") == true || e.message?.contains("403") == true ->
-            "Entre na sua conta do servidor (GluSync) para usar o acompanhamento."
-        else -> e.message ?: "Erro de rede."
+    // O corpo do erro só pode ser lido uma vez: lido aqui, serve à regra do ADR-0030 e ao motivo do servidor.
+    private fun friendly(e: Throwable): UiText {
+        val http = e as? retrofit2.HttpException
+        val body = runCatching { http?.response()?.errorBody()?.string() }.getOrNull()
+        val code = http?.code()
+        return when {
+            // ADR-0030 — convite novo exige o acompanhamento liberado para o PACIENTE do vínculo.
+            code == 403 && body?.contains("feature_not_entitled") == true -> UiText.Res(R.string.caregiver_follow_not_entitled)
+            code == 401 || code == 403 || e.message?.contains("401") == true || e.message?.contains("403") == true ->
+                UiText.Res(R.string.caregiver_need_login)
+            else -> body?.let { runCatching { org.json.JSONObject(it).optString("erro").ifBlank { null } }.getOrNull() }
+                ?.let { UiText.Raw(it) } ?: e.toUiText()
+        }
     }
 }

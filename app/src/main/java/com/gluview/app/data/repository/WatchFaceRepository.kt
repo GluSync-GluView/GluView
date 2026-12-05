@@ -195,15 +195,17 @@ class WatchFaceRepository @Inject constructor(
         return try {
             val response = api.downloadWatchfaceStoreArtifact(listing.publicationId, wearableId)
             if (!response.isSuccessful) {
-                return ApplyResult.Failure(
-                    if (response.code() == 404) "Artefato ainda não compilado pra este wearable — tente de novo em instantes."
-                    else "GluSync respondeu HTTP ${response.code()}"
-                )
+                return if (response.code() == 404) {
+                    ApplyResult.Failure("Artefato ainda não compilado pra este wearable", com.gluview.app.R.string.wf_fail_not_ready)
+                } else {
+                    ApplyResult.Failure("GluSync respondeu HTTP ${response.code()}")
+                }
             }
             val bytes = response.body()?.bytes() ?: return ApplyResult.Failure("Resposta vazia do GluSync")
             val installer = MiBandWatchfaceInstaller(uploader, mac, parseHex(authKey))
             val ok = installer.install(bytes, onLog)
-            if (ok) ApplyResult.Success else ApplyResult.Failure("Falha ao enviar por Bluetooth")
+            if (ok) ApplyResult.Success
+            else ApplyResult.Failure("Falha ao enviar por Bluetooth", com.gluview.app.R.string.wf_fail_bluetooth)
         } catch (e: Exception) {
             ApplyResult.Failure(e.message ?: "erro desconhecido ao instalar")
         }

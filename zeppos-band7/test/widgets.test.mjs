@@ -47,8 +47,10 @@ test("seta com haste e ponta, apontando para o lado certo", () => {
 test("hora pelo sensor do relógio", () => {
   const d = timeAdapter({ hour: 7, minute: 5, week: 7, day: 22, month: 11 });
   assert.equal(clockText(d), "07:05");
-  assert.equal(dateText(d), "DOM 22/11");
-  assert.equal(dateText(timeAdapter({ hour: 0, minute: 0, week: 1, day: 3, month: 1 })), "SEG 03/01");
+  const pt = { ok: true, json: { w: { ns: "Sem sinal", days: ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"] } } };
+  assert.equal(dateText(d, pt), "DOM 22/11");
+  assert.equal(dateText(timeAdapter({ hour: 0, minute: 0, week: 1, day: 3, month: 1 }), pt), "SEG 03/01");
+  assert.equal(dateText(d, null), "22/11");
 });
 
 test("sem polilinha no firmware: discos encostados ao longo do caminho", () => {

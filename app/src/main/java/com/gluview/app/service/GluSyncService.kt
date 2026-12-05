@@ -48,6 +48,7 @@ import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.notification.NotificationHelper.Companion.NOTIF_ID_PERSISTENT
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.TimeFormat
+import com.gluview.app.util.inAppLanguage
 import com.gluview.app.util.withAppLanguage
 import com.gluview.app.util.graph.systemIsDark
 import com.gluview.app.notification.buildPersistentNotificationContent
@@ -181,7 +182,7 @@ class GluSyncService : LifecycleService() {
         lifecycleScope.launch { repository.claimUnownedReadings(preferences.userEmail.first()) }
         notificationHelper.createChannels()
         val initialNotif = notificationHelper.buildPersistentNotification(
-            getString(com.gluview.app.R.string.notif_service_text)
+            inAppLanguage().getString(com.gluview.app.R.string.notif_service_text)
         )
         // Escolhe o tipo de FGS conforme a fonte de dados configurada. Para a fonte BLE
         // Sibionics usamos CONNECTED_DEVICE, que NÃO tem limite diário de tempo. O tipo
@@ -731,8 +732,9 @@ class GluSyncService : LifecycleService() {
     }
 
     private fun fireUploadErrorAlert() {
-        val title = "Erro ao gravar glicemia"
-        val message = "Nenhuma leitura foi salva na nuvem há mais de 1 hora."
+        val res = inAppLanguage()
+        val title = res.getString(com.gluview.app.R.string.notif_upload_error_title)
+        val message = res.getString(com.gluview.app.R.string.notif_upload_error_text)
         appLogger.error("WS_UP", "Erro de gravação persistente (>1h sem sucesso)")
         lifecycleScope.launch {
             alertLogDao.insert(AlertLogEntity(kind = "upload_error", title = title, message = message))
@@ -1113,6 +1115,7 @@ class GluSyncService : LifecycleService() {
         val links = caregiverRepository.links()
         val notifiedReceived = preferences.notifiedInvitesReceived.first()
         val notifiedAccepted = preferences.notifiedInvitesAccepted.first()
+        val res = withAppLanguage(preferences.appLanguage.first())
 
         for (link in links) {
             val iAmFollower = link.iAmFollower(myId)
@@ -1120,28 +1123,25 @@ class GluSyncService : LifecycleService() {
 
             // Convite recebido: alguém me convidou e eu ainda não respondi nem fui avisado.
             if (link.status == "pending" && link.initiatedBy != myId && link.id !in notifiedReceived) {
-                val action = if (iAmFollower) "convidou você para acompanhar a glicemia dele(a)"
-                             else "pediu para acompanhar sua glicemia"
-                val message = "$otherName $action."
-                alertLogDao.insert(
-                    AlertLogEntity(kind = "caregiver_invite", title = "Novo convite de acompanhamento", message = message)
+                // Quem convida para eu SEGUIR é o paciente (quer compartilhar); senão, pede para me seguir.
+                val message = res.getString(
+                    if (iAmFollower) com.gluview.app.R.string.notif_caregiver_invite_share
+                    else com.gluview.app.R.string.notif_caregiver_invite_follow,
+                    otherName
                 )
-                notificationHelper.showCaregiverNotification(
-                    "Novo convite de acompanhamento", message, NotificationHelper.NOTIF_ID_CAREGIVER_INVITE
-                )
+                val title = res.getString(com.gluview.app.R.string.notif_caregiver_invite_title)
+                alertLogDao.insert(AlertLogEntity(kind = "caregiver_invite", title = title, message = message))
+                notificationHelper.showCaregiverNotification(title, message, NotificationHelper.NOTIF_ID_CAREGIVER_INVITE)
                 preferences.markInviteReceivedNotified(link.id)
                 appLogger.usage("CAREGIVER", "Convite recebido notificado", mapOf("linkId" to link.id))
             }
 
             // Convite aceito: SÓ quando aceito (não em recusa/revogação) — e só quem convidou é avisado.
             if (link.status == "accepted" && link.initiatedBy == myId && link.id !in notifiedAccepted) {
-                val message = "$otherName aceitou seu convite de acompanhamento."
-                alertLogDao.insert(
-                    AlertLogEntity(kind = "caregiver_accepted", title = "Convite aceito", message = message)
-                )
-                notificationHelper.showCaregiverNotification(
-                    "Convite aceito", message, NotificationHelper.NOTIF_ID_CAREGIVER_ACCEPTED
-                )
+                val message = res.getString(com.gluview.app.R.string.notif_caregiver_accepted_text, otherName)
+                val title = res.getString(com.gluview.app.R.string.notif_caregiver_accepted_title)
+                alertLogDao.insert(AlertLogEntity(kind = "caregiver_accepted", title = title, message = message))
+                notificationHelper.showCaregiverNotification(title, message, NotificationHelper.NOTIF_ID_CAREGIVER_ACCEPTED)
                 preferences.markInviteAcceptedNotified(link.id)
                 appLogger.usage("CAREGIVER", "Convite aceito notificado", mapOf("linkId" to link.id))
             }

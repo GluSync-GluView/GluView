@@ -10,8 +10,12 @@ import java.io.File
  * Mede dois problemas de i18n e falha se algum PIORAR em relação à linha de base versionada
  * (src/test/resources/visualaudit/strings-baseline.txt):
  *  1. chaves de values/strings.xml (pt) que não existem em values-en/strings.xml;
- *  2. texto em português fixo no código de interface (ui/, widget/, notification/, dream/,
- *     Android Auto): literais Kotlin com letra acentuada fora de comentário e de log.
+ *  2. texto em português fixo no código: literais Kotlin com letra acentuada fora de comentário e de
+ *     log, ou texto passado direto a Text/contentDescription/title/…. Até a auditoria 28 só a
+ *     interface (ui/, widget/, notification/, dream/, Android Auto) era medida, e texto fixo em pt
+ *     saía também dos avisos de sensor, do serviço, do assistente de voz, do espelho, dos visores e
+ *     do relógio; agora é o app inteiro mais o módulo :wear. Mensagem técnica nova (exceção, log
+ *     sem appLogger) também conta: confira se não chega à tela e regrave a linha de base.
  *
  * Relatório completo em app/build/visual-audit/strings-report.md. As fases do redesign zeram a
  * linha de base aos poucos; para registrar uma melhoria: -Pgluview.visualaudit.updateBaseline=true.
@@ -24,11 +28,9 @@ class StringsAuditTest {
     private val baselineFile = File(moduleDir, "src/test/resources/visualaudit/strings-baseline.txt")
     private val reportFile = File(moduleDir, "build/visual-audit/strings-report.md")
 
-    private val uiRoots = listOf(
-        "ui", "widget", "notification", "dream", "service/GluAutoService.kt",
-        // Plano OTA (E6/E7): o atualizador também produz texto visível (notificações e estados).
-        "service/UpdateCheckWorker.kt", "service/PostUpdateCheckWorker.kt", "data/update"
-    )
+
+    /** Módulo do relógio Wear OS: tudo é interface. Chaves da linha de base com o prefixo "wear/". */
+    private val wearSrc = File(moduleDir, "../wear/src/main/kotlin/com/gluview/wear")
 
     private fun keys(file: File): Set<String> =
         Regex("""<(?:string|plurals|string-array)\s+name="([^"]+)"""")
@@ -62,10 +64,8 @@ class StringsAuditTest {
 
     /** arquivo relativo -> literais pt encontrados (texto). */
     private fun ptLiterals(): Map<String, List<String>> {
-        val files = uiRoots.flatMap { root ->
-            val f = File(src, root)
-            if (f.isFile) listOf(f) else f.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
-        }
+        val files = (src.walkTopDown() + wearSrc.walkTopDown()).filter { it.isFile && it.extension == "kt" }.toList()
+        require(files.any { it.startsWith(wearSrc) }) { "módulo :wear não encontrado em $wearSrc" }
         val out = sortedMapOf<String, List<String>>()
         for (f in files) {
             val hits = mutableListOf<String>()
@@ -81,10 +81,14 @@ class StringsAuditTest {
                     .forEach { found += it }
                 hits += found
             }
-            if (hits.isNotEmpty()) out[f.relativeTo(src).invariantSeparatorsPath] = hits
+            if (hits.isNotEmpty()) out[key(f)] = hits
         }
         return out
     }
+
+    private fun key(f: File): String =
+        if (f.startsWith(wearSrc)) "wear/" + f.relativeTo(wearSrc).invariantSeparatorsPath
+        else f.relativeTo(src).invariantSeparatorsPath
 
     private fun readBaseline(): Pair<Set<String>, Map<String, Int>> {
         if (!baselineFile.exists()) return emptySet<String>() to emptyMap()

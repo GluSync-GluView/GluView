@@ -346,9 +346,14 @@ class LoginViewModel @Inject constructor(
             result.onSuccess { loggedIn ->
                 _uiState.value = _uiState.value.copy(passkeyLoading = false, success = loggedIn)
             }.onFailure { e ->
+                val reason = (e as? com.gluview.app.util.PasskeyException)?.reason
                 _uiState.value = _uiState.value.copy(
                     passkeyLoading = false,
-                    error = e.toUiText()
+                    error = when (reason) {
+                        com.gluview.app.util.PasskeyException.Reason.NONE_ON_DEVICE -> UiText.Res(R.string.login_passkey_none)
+                        null -> e.toUiText()
+                        else -> UiText.Res(R.string.login_passkey_failed)
+                    }
                 )
             }
         }

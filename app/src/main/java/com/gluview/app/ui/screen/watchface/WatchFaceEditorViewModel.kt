@@ -116,7 +116,7 @@ class WatchFaceEditorViewModel @Inject constructor(
         // (antes a prévia simulada pintava com 70/180, mg/dL e 24h fixos).
         if (simulation.enabled) simulation.toRuntimeData().copy(
             hipo = real.hipo, hiper = real.hiper, urgentLow = real.urgentLow, urgentHigh = real.urgentHigh,
-            timeFormat = real.timeFormat, unit = real.unit
+            timeFormat = real.timeFormat, unit = real.unit, words = real.words
         ) else real
     }.stateIn(
         viewModelScope,
@@ -353,7 +353,7 @@ class WatchFaceEditorViewModel @Inject constructor(
     }
 
     fun save(name: String) {
-        val trimmed = name.ifBlank { "Visor sem nome" }
+        val trimmed = name.trim() // a tela já troca nome vazio pelo padrão no idioma do app ("Meu visor")
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val current = _uiState.value.design

@@ -5,6 +5,7 @@ import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.GraphReading
 import com.gluview.app.util.TimeFormat
+import com.gluview.app.watchface.WatchFaceWords
 
 /**
  * Cópia local (NÃO compartilhada via srcDir) do mesmo tipo definido em WatchFaceRenderer.kt no
@@ -26,5 +27,6 @@ data class WatchFaceRuntimeData(
     val urgentHigh: Float = 250f,
     val timeFormat: TimeFormat = TimeFormat.H24,
     val batteryPercent: Int = 0,
-    val unit: GlucoseUnit = GlucoseUnit.MG_DL
+    val unit: GlucoseUnit = GlucoseUnit.MG_DL,
+    val words: WatchFaceWords = WatchFaceWords()
 )

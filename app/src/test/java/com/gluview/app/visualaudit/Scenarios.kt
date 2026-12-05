@@ -140,7 +140,7 @@ object Scenarios {
         "com_dados" to followerBase,
         "sem_paciente" to FollowerHomeUiState(loading = false),
         "carregando" to followerBase.copy(loading = true),
-        "erro" to followerBase.copy(error = "Sem acesso aos dados deste paciente."),
+        "erro" to followerBase.copy(error = com.gluview.app.util.UiText.Res(com.gluview.app.R.string.followed_error_no_access)),
         "sem_leituras_24h" to followerBase.copy(sgv = null, arrow = "", delta = 0, lastUpdatedMs = 0, readings = emptyList()),
         "nome_enorme" to followerBase.copy(patientName = "Maria Eduarda de Albuquerque Cavalcanti Figueiredo")
     )
@@ -148,7 +148,7 @@ object Scenarios {
     // ------------------------------------------------------------------ Paciente acompanhado
     val followedScenarios: Map<String, FollowedPatientUiState> = linkedMapOf(
         "com_dados" to FollowedPatientUiState(loading = false, sgv = current.toInt(), arrow = "→", readings = day),
-        "erro" to FollowedPatientUiState(loading = false, error = "Paciente inválido"),
+        "erro" to FollowedPatientUiState(loading = false, error = com.gluview.app.util.UiText.Res(com.gluview.app.R.string.followed_error_invalid_patient)),
         "sem_leituras" to FollowedPatientUiState(loading = false, sgv = null, readings = emptyList())
     )
 

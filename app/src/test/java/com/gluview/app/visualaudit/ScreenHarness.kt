@@ -63,10 +63,10 @@ data class Variant(val profile: Profile, val fontScale: Float, val dark: Boolean
 }
 
 object Matrix {
-    /** 3 perfis × 3 fontes × 2 temas × 2 idiomas = 36 — só para Home, seguidor e Histórico. */
+    /** 3 perfis × 3 fontes × 2 temas × 3 idiomas = 54 — só para Home, seguidor e Histórico. */
     val FULL: List<Variant> = Profiles.ALL.flatMap { p ->
         listOf(1.0f, 1.3f, 2.0f).flatMap { fs ->
-            listOf(false, true).flatMap { dark -> listOf("pt", "en").map { Variant(p, fs, dark, it) } }
+            listOf(false, true).flatMap { dark -> listOf("pt", "en", "es").map { Variant(p, fs, dark, it) } }
         }
     }
 
@@ -75,14 +75,17 @@ object Matrix {
         listOf(false, true).map { dark -> Variant(Profiles.MOTO, fs, dark, "pt") }
     } + Variant(Profiles.MOTO, 1.3f, false, "en")
 
-    /** 6 combinações que cobrem os extremos — para as demais telas. */
+    /** 8 combinações que cobrem os extremos — para as demais telas. O espanhol, de frases mais
+     *  compridas, entra na tela estreita com a fonte no máximo. */
     val REDUCED: List<Variant> = listOf(
         Variant(Profiles.S23FE, 1.0f, false, "pt"),
         Variant(Profiles.S23FE, 1.0f, true, "en"),
         Variant(Profiles.NARROW, 1.3f, false, "en"),
         Variant(Profiles.NARROW, 2.0f, true, "pt"),
         Variant(Profiles.PIXEL6, 2.0f, false, "en"),
-        Variant(Profiles.S23FE, 1.3f, false, "pt")
+        Variant(Profiles.S23FE, 1.3f, false, "pt"),
+        Variant(Profiles.NARROW, 2.0f, false, "es"),
+        Variant(Profiles.S23FE, 1.0f, true, "es")
     )
 }
 
@@ -123,12 +126,16 @@ class ScreenHarness(private val compose: ComposeTestRule, run: String) {
         content: @Composable () -> Unit
     ) {
         val p = variant.profile
-        val lang = if (variant.lang == "pt") "pt-rBR" else "en"
+        val lang = when (variant.lang) { "pt" -> "pt-rBR"; "es" -> "es"; else -> "en" }
         RuntimeEnvironment.setQualifiers(
             "$lang-w${p.widthDp}dp-h${p.heightDp}dp-${if (p.widthDp > p.heightDp) "land" else "port"}-${if (variant.dark) "night" else "notnight"}-${p.dpi}dpi"
         )
         RuntimeEnvironment.setFontScale(variant.fontScale)
-        Locale.setDefault(if (variant.lang == "pt") Locale.forLanguageTag("pt-BR") else Locale.US)
+        Locale.setDefault(when (variant.lang) {
+            "pt" -> Locale.forLanguageTag("pt-BR")
+            "es" -> Locale.forLanguageTag("es")
+            else -> Locale.US
+        })
 
         val captureId = "${screen}__${scenario}__${variant.id}"
         ActivityScenario.launch(ComponentActivity::class.java).use { sc ->

@@ -4,7 +4,9 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.RequiresApi
+import com.gluview.app.R
 import com.gluview.app.alert.AlertManager
+import com.gluview.app.util.inAppLanguage
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -31,14 +33,15 @@ class GluViewTileService : TileService() {
 
     private fun refreshTile() {
         val tile = qsTile ?: return
+        val res = inAppLanguage()
         if (alertManager.isSilenced()) {
             tile.state = Tile.STATE_ACTIVE
-            tile.label = "Alertas silenciados"
-            tile.contentDescription = "Toque para reativar alertas"
+            tile.label = res.getString(R.string.tile_silenced_label)
+            tile.contentDescription = res.getString(R.string.tile_silenced_desc)
         } else {
             tile.state = Tile.STATE_INACTIVE
-            tile.label = "GluView"
-            tile.contentDescription = "Toque para silenciar alertas por 2h"
+            tile.label = res.getString(R.string.tile_label)
+            tile.contentDescription = res.getString(R.string.tile_active_desc)
         }
         tile.updateTile()
     }

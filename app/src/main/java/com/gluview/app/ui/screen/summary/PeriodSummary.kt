@@ -161,9 +161,9 @@ internal fun PeriodSummaryContent(state: SummaryUiState, onSelect: (SummaryPerio
                     MetricRow(stringResource(R.string.summary_gmi), s.gmi, pct1(s.gmi!!.current), s.gmi.delta?.let { signedPts(it, 1) })
                     MetricRow(stringResource(R.string.summary_tir), s.tir, pct0(s.tir!!.current), s.tir.delta?.let { signedPts(it, 0) })
                     MetricRow(stringResource(R.string.summary_tbr), s.tbr, pct1(s.tbr!!.current), s.tbr.delta?.let { signedPts(it, 1) },
-                        sub = stringResource(R.string.summary_tbr54, pct1(s.tbr54!!.current)))
+                        sub = stringResource(R.string.summary_tbr54, glu(54.0), pct1(s.tbr54!!.current)))
                     MetricRow(stringResource(R.string.summary_tar), s.tar, pct0(s.tar!!.current), s.tar.delta?.let { signedPts(it, 0) },
-                        sub = stringResource(R.string.summary_tar250, pct0(s.tar250!!.current)))
+                        sub = stringResource(R.string.summary_tar250, glu(250.0), pct0(s.tar250!!.current)))
                     MetricRow(stringResource(R.string.summary_cv), s.cv, pct0(s.cv!!.current), s.cv.delta?.let { signedPts(it, 0) })
                     MetricRow(stringResource(R.string.summary_hypos), s.hypoEvents, s.hypoEvents!!.current.roundToInt().toString(),
                         s.hypoEvents.delta?.let { signedInt(it) })

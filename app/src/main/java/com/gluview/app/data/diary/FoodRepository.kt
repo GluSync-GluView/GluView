@@ -56,20 +56,32 @@ object FoodCatalog {
     const val USER_PREFIX = "u:"
     const val ASSET = "diary/foods_base.json"
 
-    /** Lê a base embutida no idioma ([lang] "pt" ou "en"). Puro: testável sem Android. */
+    /**
+     * Lê a base embutida no idioma ([lang] "pt", "en" ou "es"). Cada porção é [pt, en, gramas, es];
+     * sem o espanhol, vale o português. Puro: testável sem Android.
+     */
     fun parse(json: String, lang: String): List<FoodItem> {
         val foods = JSONObject(json).getJSONArray("foods")
-        val en = lang == "en"
         return (0 until foods.length()).map { i ->
             val o = foods.getJSONObject(i)
             val por = o.optJSONArray("por")
             val portions = if (por == null) emptyList() else (0 until por.length()).map { j ->
                 val p = por.getJSONArray(j)
-                Portion(if (en) p.getString(1) else p.getString(0), p.getDouble(2))
+                val label = when (lang) {
+                    "en" -> p.getString(1)
+                    "es" -> p.optString(3).ifBlank { p.getString(0) }
+                    else -> p.getString(0)
+                }
+                Portion(label, p.getDouble(2))
+            }
+            val name = when (lang) {
+                "en" -> o.getString("en")
+                "es" -> o.optString("es").ifBlank { o.getString("pt") }
+                else -> o.getString("pt")
             }
             FoodItem(
                 key = BASE_PREFIX + o.getString("k"),
-                name = if (en) o.getString("en") else o.getString("pt"),
+                name = name,
                 carbsPer100 = o.getDouble("c"),
                 kcalPer100 = o.optDouble("e", 0.0),
                 proteinPer100 = o.optDouble("p", 0.0),
@@ -128,7 +140,7 @@ class FoodRepository @Inject constructor(
     @Volatile private var baseCache: Pair<String, List<FoodItem>>? = null
 
     private suspend fun base(): List<FoodItem> {
-        val lang = if (preferences.appLanguage.first() == "en") "en" else "pt"
+        val lang = preferences.appLanguage.first().takeIf { it == "en" || it == "es" } ?: "pt"
         baseCache?.let { if (it.first == lang) return it.second }
         val list = withContext(Dispatchers.IO) {
             runCatching {

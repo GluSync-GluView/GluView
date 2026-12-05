@@ -13,6 +13,7 @@ import com.gluview.app.util.PhoneBattery
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.UiText
 import com.gluview.app.util.toGraphReading
+import com.gluview.app.util.withAppLanguage
 import com.gluview.app.watchface.WearableCatalog
 import com.gluview.app.watchface.apply.ApplyResult
 import com.gluview.app.watchface.apply.WatchFaceApplierRegistry
@@ -29,7 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 
-private data class RuntimeExtras(val limits: GlucoseThresholds, val timeFormat: String, val unit: String)
+private data class RuntimeExtras(
+    val limits: GlucoseThresholds, val timeFormat: String, val unit: String,
+    val words: com.gluview.app.watchface.WatchFaceWords
+)
 
 /**
  * Composição de [WatchFaceRuntimeData] compartilhada entre [WatchFaceEditorViewModel] e
@@ -61,14 +65,15 @@ fun watchFaceRuntimeFlow(
         },
         statusHolder.status,
         combine(
-            preferences.glucoseThresholds, preferences.timeFormat, preferences.glucoseUnit
-        ) { limits, tf, unit -> RuntimeExtras(limits, tf, unit) }
+            preferences.glucoseThresholds, preferences.timeFormat, preferences.glucoseUnit,
+            preferences.appLanguage.map { context.withAppLanguage(it).watchFaceWords() }
+        ) { limits, tf, unit, words -> RuntimeExtras(limits, tf, unit, words) }
     ) { now, reading, graphRows, sensorStatus, extras ->
         WatchFaceRuntimeData(
             now, reading, graphRows, sensorStatus, extras.limits.low, extras.limits.high,
             extras.limits.urgentLow, extras.limits.urgentHigh,
             TimeFormat.fromString(extras.timeFormat), PhoneBattery.currentPercent(context),
-            GlucoseUnit.fromString(extras.unit)
+            GlucoseUnit.fromString(extras.unit), extras.words
         )
     }.stateIn(
         scope,
@@ -96,7 +101,7 @@ fun ApplyResult.toMessage(): WatchFaceMessage = when (this) {
         ?: WatchFaceMessage(UiText.Res(R.string.wf_msg_needs_setup), WatchFaceMessageAction.SETUP_MIBAND)
     is ApplyResult.Unsupported -> WatchFaceMessage(UiText.Res(messageRes ?: R.string.wf_msg_unsupported))
     is ApplyResult.InProgress  -> WatchFaceMessage(UiText.Res(R.string.wf_msg_in_progress))
-    is ApplyResult.Failure     -> WatchFaceMessage(UiText.Res(R.string.wf_msg_failed, message))
+    is ApplyResult.Failure     -> WatchFaceMessage(UiText.Res(R.string.wf_msg_failed, messageRes?.let { UiText.Res(it) } ?: message))
 }
 
 /**

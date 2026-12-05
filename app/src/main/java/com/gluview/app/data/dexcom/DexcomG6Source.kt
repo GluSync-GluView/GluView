@@ -159,8 +159,7 @@ class DexcomG6Source @Inject constructor(
     override fun onWrongTransmitterId() {
         if (warnedWrongId) return
         warnedWrongId = true
-        notificationHelper.showSensorWarning(
-            context.getString(R.string.dexcom_warn_wrong_id_title), context.getString(R.string.dexcom_warn_wrong_id_body))
+        notificationHelper.showSensorWarning(R.string.dexcom_warn_wrong_id_title, R.string.dexcom_warn_wrong_id_body)
     }
 
     override fun onRssi(rssi: Int) {
@@ -246,13 +245,11 @@ class DexcomG6Source @Inject constructor(
         when {
             state.ended -> {
                 statusHolder.onSensorLifetime(sessionEnded = true)
-                notificationHelper.showSensorWarning(
-                    context.getString(R.string.dexcom_warn_ended_title), context.getString(R.string.dexcom_warn_ended_body))
+                notificationHelper.showSensorWarning(R.string.dexcom_warn_ended_title, R.string.dexcom_warn_ended_body)
             }
             state.failed -> {
                 statusHolder.onSensorLifetime(sessionEnded = true)
-                notificationHelper.showSensorWarning(
-                    context.getString(R.string.dexcom_warn_failed_title), context.getString(R.string.dexcom_warn_failed_body))
+                notificationHelper.showSensorWarning(R.string.dexcom_warn_failed_title, R.string.dexcom_warn_failed_body)
             }
             else -> {
                 statusHolder.onSensorLifetime(sessionEnded = false)

@@ -55,12 +55,12 @@ object AlertNotifier {
             return
         }
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Alertas de glicose", NotificationManager.IMPORTANCE_HIGH).apply {
-                enableVibration(false)
-                setSound(null, null)
-            })
-        }
+        // Criar de novo só atualiza o nome (no idioma atual do relógio); importância e som ficam os da criação.
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.alert_channel_name),
+            NotificationManager.IMPORTANCE_HIGH).apply {
+            enableVibration(false)
+            setSound(null, null)
+        })
         val open = PendingIntent.getActivity(context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

@@ -75,7 +75,7 @@ class SurfacesCaptureTest {
         )
         for ((name, reading, unit) in cases)
             for (night in listOf(false, true))
-                for (lang in listOf("pt-rBR", "en-rUS"))
+                for (lang in listOf("pt-rBR", "en-rUS", "es"))
                     for (fs in listOf(1.0f, 1.3f, 2.0f)) {
                         if (name != "ao-vivo" && fs != 1.0f) continue
                         RuntimeEnvironment.setQualifiers("+$lang-${if (night) "night" else "notnight"}")
@@ -124,7 +124,7 @@ class SurfacesCaptureTest {
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
     @Test fun widgets() = runBlocking {
         val out = File("build/visual-audit/screens/$run/widgets").apply { mkdirs() }
-        for (night in listOf(false, true)) for (lang in listOf("pt-rBR", "en-rUS")) {
+        for (night in listOf(false, true)) for (lang in listOf("pt-rBR", "en-rUS", "es")) {
             RuntimeEnvironment.setQualifiers("+$lang-${if (night) "night" else "notnight"}")
             RuntimeEnvironment.setFontScale(1.0f)
             val ctx = ApplicationProvider.getApplicationContext<Context>()

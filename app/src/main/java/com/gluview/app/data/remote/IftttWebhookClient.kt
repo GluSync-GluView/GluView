@@ -1,9 +1,14 @@
 package com.gluview.app.data.remote
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.withAppLanguage
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -18,6 +23,7 @@ import javax.inject.Singleton
 
 @Singleton
 class IftttWebhookClient @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val prefs: AppPreferences
 ) {
     private val http = OkHttpClient.Builder()
@@ -37,15 +43,20 @@ class IftttWebhookClient @Inject constructor(
         GlucoseZone.NORMAL      -> "normal"
     }
 
-    private fun zoneLabel(zone: GlucoseZone): String = when (zone) {
-        GlucoseZone.URGENT_LOW  -> "Hipoglicemia urgente"
-        GlucoseZone.LOW         -> "Hipoglicemia"
-        GlucoseZone.HIGH        -> "Hiperglicemia"
-        GlucoseZone.URGENT_HIGH -> "Hiperglicemia urgente"
-        GlucoseZone.STALE       -> "Sensor sem sinal"
-        GlucoseZone.QUICK_DROP  -> "Queda rápida"
-        GlucoseZone.NORMAL      -> ""
+    /** Mesmo título da notificação do alerta. */
+    @StringRes
+    private fun zoneLabelRes(zone: GlucoseZone): Int? = when (zone) {
+        GlucoseZone.URGENT_LOW  -> R.string.alert_title_urgent_low
+        GlucoseZone.LOW         -> R.string.alert_title_low
+        GlucoseZone.HIGH        -> R.string.alert_title_high
+        GlucoseZone.URGENT_HIGH -> R.string.alert_title_urgent_high
+        GlucoseZone.STALE       -> R.string.alert_title_stale
+        GlucoseZone.QUICK_DROP  -> R.string.alert_title_quick_drop
+        GlucoseZone.NORMAL      -> null
     }
+
+    /** Os valores vão no idioma do app: o applet do IFTTT os mostra como chegam. */
+    private suspend fun localized(): Context = context.withAppLanguage(prefs.appLanguage.first())
 
     /** Dispara webhook para uma zona de alerta. Erros são silenciados — nunca bloqueia alertas locais. */
     suspend fun triggerZone(zone: GlucoseZone, reading: GlucoseReading) {
@@ -58,7 +69,7 @@ class IftttWebhookClient @Inject constructor(
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
         val v1 = with(unit) { "${reading.sgvMgDl.toDisplay()} $label" }
         val v2 = "${reading.arrow} ${with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) }}"
-        post("$prefix${zoneSlug(zone)}", key, v1, v2, zoneLabel(zone))
+        post("$prefix${zoneSlug(zone)}", key, v1, v2, zoneLabelRes(zone)?.let { localized().getString(it) }.orEmpty())
     }
 
     /** Dispara webhook para o alerta preditivo. */
@@ -71,15 +82,17 @@ class IftttWebhookClient @Inject constructor(
         val prefix = prefs.iftttEventPrefix.first().trim().ifBlank { "gluview_" }
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
         val v1 = with(unit) { "${reading.sgvMgDl.toDisplay()} $label" }
-        val v2 = "${reading.arrow} em ~$minutesToHypo min"
-        post("${prefix}predictive", key, v1, v2, "Hipo preditiva")
+        val res = localized()
+        val v2 = res.getString(R.string.ifttt_predictive_value, reading.arrow, minutesToHypo)
+        post("${prefix}predictive", key, v1, v2, res.getString(R.string.alerthistory_zone_predictive))
     }
 
     /** Envia evento de teste com valores fictícios. Retorna true se o servidor respondeu sem exceção. */
     suspend fun triggerTest(apiKey: String, prefix: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val event = "${prefix.trim().ifBlank { "gluview_" }}test"
-            post(event, apiKey.trim(), "GluView", "Teste OK", "Integração IFTTT configurada")
+            val res = localized()
+            post(event, apiKey.trim(), "GluView", res.getString(R.string.ifttt_test_value2), res.getString(R.string.ifttt_test_value3))
             true
         }.getOrDefault(false)
     }

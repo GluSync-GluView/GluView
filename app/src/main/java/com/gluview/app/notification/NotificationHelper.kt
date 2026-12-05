@@ -15,10 +15,12 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.car.app.notification.CarAppExtender
 import androidx.car.app.notification.CarNotificationManager
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.gluview.app.MainActivity
 import com.gluview.app.R
+import com.gluview.app.util.inAppLanguage
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -75,14 +77,17 @@ class NotificationHelper @Inject constructor(
 
     private val manager = context.getSystemService(NotificationManager::class.java)
 
+    /** Textos no idioma do app, também no Android 9 a 12 (ver [com.gluview.app.util.AppLanguageCache]). */
+    private val res: Context get() = context.inAppLanguage()
+
     fun createChannels() {
         val channels = listOf(
             NotificationChannel(
                 CHANNEL_PERSISTENT,
-                context.getString(R.string.notif_channel_persistent_name),
+                res.getString(R.string.notif_channel_persistent_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = context.getString(R.string.notif_channel_persistent_desc)
+                description = res.getString(R.string.notif_channel_persistent_desc)
                 setShowBadge(false)
                 setSound(null, null)
                 enableVibration(false)
@@ -91,15 +96,15 @@ class NotificationHelper @Inject constructor(
             },
             NotificationChannel(
                 CHANNEL_ALERT,
-                context.getString(R.string.notif_channel_alert_name),
+                res.getString(R.string.notif_channel_alert_name),
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = context.getString(R.string.notif_channel_alert_desc) },
+            ).apply { description = res.getString(R.string.notif_channel_alert_desc) },
             NotificationChannel(
                 CHANNEL_ALARM,
-                context.getString(R.string.notif_channel_alarm_name),
+                res.getString(R.string.notif_channel_alarm_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = context.getString(R.string.notif_channel_alarm_desc)
+                description = res.getString(R.string.notif_channel_alarm_desc)
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
@@ -107,10 +112,10 @@ class NotificationHelper @Inject constructor(
             },
             NotificationChannel(
                 CHANNEL_DND,
-                context.getString(R.string.notif_channel_dnd_name),
+                res.getString(R.string.notif_channel_dnd_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = context.getString(R.string.notif_channel_dnd_desc)
+                description = res.getString(R.string.notif_channel_dnd_desc)
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
@@ -123,35 +128,35 @@ class NotificationHelper @Inject constructor(
             },
             NotificationChannel(
                 CHANNEL_ERROR,
-                context.getString(R.string.notif_channel_error_name),
+                res.getString(R.string.notif_channel_error_name),
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = context.getString(R.string.notif_channel_error_desc) },
+            ).apply { description = res.getString(R.string.notif_channel_error_desc) },
             NotificationChannel(
                 CHANNEL_SENSOR,
-                context.getString(R.string.notif_channel_sensor_name),
+                res.getString(R.string.notif_channel_sensor_name),
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = context.getString(R.string.notif_channel_sensor_desc) },
+            ).apply { description = res.getString(R.string.notif_channel_sensor_desc) },
             NotificationChannel(
                 CHANNEL_CAREGIVER,
-                context.getString(R.string.notif_channel_caregiver_name),
+                res.getString(R.string.notif_channel_caregiver_name),
                 NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = context.getString(R.string.notif_channel_caregiver_desc) },
+            ).apply { description = res.getString(R.string.notif_channel_caregiver_desc) },
             NotificationChannel(
                 CHANNEL_UPDATE,
-                context.getString(R.string.notif_channel_update_name),
+                res.getString(R.string.notif_channel_update_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = context.getString(R.string.notif_channel_update_desc)
+                description = res.getString(R.string.notif_channel_update_desc)
                 setShowBadge(true)
                 setSound(null, null)
                 enableVibration(false)
             },
             if (!com.gluview.app.data.donation.DONATION_IN_APP) null else NotificationChannel(
                 CHANNEL_DONATION,
-                context.getString(R.string.notif_channel_donation_name),
+                res.getString(R.string.notif_channel_donation_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = context.getString(R.string.notif_channel_donation_desc)
+                description = res.getString(R.string.notif_channel_donation_desc)
                 setSound(null, null)
                 enableVibration(false)
             }
@@ -218,10 +223,10 @@ class NotificationHelper @Inject constructor(
             setClass(context, MainActivity::class.java)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        val message = context.getString(R.string.notif_donation_text, amount)
+        val message = res.getString(R.string.notif_donation_text, amount)
         val notification = NotificationCompat.Builder(context, CHANNEL_DONATION)
             .setSmallIcon(R.drawable.ic_glucose)
-            .setContentTitle(context.getString(R.string.notif_donation_title))
+            .setContentTitle(res.getString(R.string.notif_donation_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -317,9 +322,9 @@ class NotificationHelper @Inject constructor(
         val builder = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
             .setSmallIcon(R.drawable.ic_glucose)
             // Plano 24, P5: valor fictício nunca aparece sem o rótulo de demonstração fora do app.
-            .setContentTitle(if (com.gluview.app.demo.DemoMode.isRuntime) context.getString(R.string.demo_notification_title, sgvArrowText ?: context.getString(R.string.app_name))
-                else sgvArrowText ?: context.getString(R.string.app_name))
-            .setContentText(if (com.gluview.app.demo.DemoMode.isRuntime) context.getString(R.string.demo_notification_text) else detailText ?: text)
+            .setContentTitle(if (com.gluview.app.demo.DemoMode.isRuntime) res.getString(R.string.demo_notification_title, sgvArrowText ?: res.getString(R.string.app_name))
+                else sgvArrowText ?: res.getString(R.string.app_name))
+            .setContentText(if (com.gluview.app.demo.DemoMode.isRuntime) res.getString(R.string.demo_notification_text) else detailText ?: text)
             .setOngoing(true)
             .setContentIntent(pending)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -498,8 +503,8 @@ class NotificationHelper @Inject constructor(
             context, REQUEST_CODE_ERROR, deepLinkIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val title = context.getString(if (sessionExpired) R.string.notif_error_session_title else R.string.notif_error_sync_title)
-        val text  = context.getString(if (sessionExpired) R.string.notif_error_session_text else R.string.notif_error_sync_text)
+        val title = res.getString(if (sessionExpired) R.string.notif_error_session_title else R.string.notif_error_sync_title)
+        val text  = res.getString(if (sessionExpired) R.string.notif_error_session_text else R.string.notif_error_sync_text)
         val notification = NotificationCompat.Builder(context, CHANNEL_ERROR)
             .setSmallIcon(R.drawable.ic_glucose)
             .setContentTitle(title)
@@ -514,9 +519,11 @@ class NotificationHelper @Inject constructor(
 
     /**
      * Aviso de saúde do sensor (Frente B), estilo "bateria fraca". É só informativo —
-     * NUNCA implica parar a leitura. Abre o app ao tocar.
+     * NUNCA implica parar a leitura. Abre o app ao tocar. Textos por recurso, no idioma do app.
      */
-    fun showSensorWarning(title: String, message: String) {
+    fun showSensorWarning(@StringRes titleRes: Int, @StringRes messageRes: Int, vararg messageArgs: Any) {
+        val title = res.getString(titleRes)
+        val message = res.getString(messageRes, *messageArgs)
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }

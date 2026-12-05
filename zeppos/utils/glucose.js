@@ -9,6 +9,10 @@
 // Dados = /watch.json do servidor local do GluView: `pts` = [idadeMin, mg/dL, ...] do mais velho ao
 // mais novo, idades pela hora do CELULAR. No relógio só entra a diferença desde a chegada (rxMs), então
 // a hora absoluta do relógio não importa. Leitura com 20 min ou mais, ou falha na busca → "Sem sinal".
+//
+// Auditoria 28: as palavras desenhadas vêm do celular, no idioma do GluView, em `w` no /watch.json
+// (`ns` = "Sem sinal", `days` = dias da semana abreviados, domingo primeiro). Sem elas (nada recebido
+// ainda, ou GluView antigo) não há português fixo: NO_WORD no lugar do valor e a data sem o dia.
 
 export const STALE_MIN = 20;
 export const WINDOW_MIN = 180;
@@ -23,6 +27,14 @@ export const C = {
 };
 
 export const STYLES = ["Clássico", "Glicemia em destaque", "Completo"];
+
+export const NO_WORD = "---";
+
+// Palavras do celular (`w` do /watch.json) guardadas com a última resposta; {} sem elas.
+export function wordsOf(data) {
+  const w = data && data.json ? data.json.w : null;
+  return w && typeof w === "object" && !Array.isArray(w) ? w : {};
+}
 
 // No CELULAR (serviço lateral): corpo do /watch.json → resposta para o relógio.
 export function parseWatch(body) {
@@ -57,7 +69,8 @@ export function display(data, rxMs, nowMs) {
   const age = ageMin === null ? "" : ageMin + " min";
   const fresh = linkOk && json && json.txt != null && ageMin !== null && ageMin < STALE_MIN;
   if (!fresh) {
-    return { fresh: false, value: last ? "Sem sinal" : "Sem dados", deltaAge: age, dir: null, color: C.WHITE };
+    const ns = wordsOf(data).ns;
+    return { fresh: false, value: last && typeof ns === "string" && ns ? ns : NO_WORD, deltaAge: age, dir: null, color: C.WHITE };
   }
   const deltaAge = json.dtxt ? json.dtxt + "  ·  " + age : age;
   return { fresh: true, value: String(json.txt), deltaAge, dir: json.dir || null, color: zoneColor(json.sgv, json) };
@@ -199,9 +212,12 @@ export function clockText(d) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
-export function dateText(d) {
-  const days = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"];
-  return days[d.getDay()] + " " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+// Data do mostrador: "SÁB 21/11" com os dias que o celular mandou em [data]; sem eles, só "21/11".
+export function dateText(d, data) {
+  const days = wordsOf(data).days;
+  const dm = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  const day = Array.isArray(days) && days.length === 7 ? days[d.getDay()] : null;
+  return typeof day === "string" && day ? day + " " + dm : dm;
 }
 
 // ---- Plano 21, F7.1 — alerta do celular com a vibração escolhida (`alert` no /watch.json?app=zepp).

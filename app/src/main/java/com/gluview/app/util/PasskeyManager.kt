@@ -31,7 +31,7 @@ class PasskeyManager @Inject constructor() {
     } catch (e: CreateCredentialCancellationException) {
         null
     } catch (e: CreateCredentialException) {
-        throw Exception(friendlyCreateError(e))
+        throw PasskeyException(PasskeyException.Reason.CREATE_FAILED, e)
     }
 
     /** Retorna o authenticationResponseJson, ou null se o usuário cancelou o prompt. */
@@ -42,14 +42,17 @@ class PasskeyManager @Inject constructor() {
     } catch (e: GetCredentialCancellationException) {
         null
     } catch (e: NoCredentialException) {
-        throw Exception("Nenhuma passkey encontrada neste dispositivo")
+        throw PasskeyException(PasskeyException.Reason.NONE_ON_DEVICE, e)
     } catch (e: GetCredentialException) {
-        throw Exception(friendlyGetError(e))
+        throw PasskeyException(PasskeyException.Reason.USE_FAILED, e)
     }
+}
 
-    private fun friendlyCreateError(e: CreateCredentialException): String =
-        "Não foi possível criar a passkey neste dispositivo"
-
-    private fun friendlyGetError(e: GetCredentialException): String =
-        "Não foi possível usar a passkey neste dispositivo"
+/**
+ * Falha do Credential Manager. [reason] diz à tela qual frase mostrar no idioma do app; a mensagem
+ * é a do Android, só para o registro. Antes a frase em português ia na exceção e o login mostrava
+ * o erro genérico ("Não foi possível concluir agora") até quando faltava a chave no aparelho.
+ */
+class PasskeyException(val reason: Reason, cause: Throwable) : Exception(cause.message ?: reason.name, cause) {
+    enum class Reason { NONE_ON_DEVICE, CREATE_FAILED, USE_FAILED }
 }

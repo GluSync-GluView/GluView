@@ -19,6 +19,14 @@
     <string name="notif_error_session_text">Muitas falhas consecutivas. Toque para verificar ou faça login novamente.</string>
     <string name="notif_error_sync_title">Falha na sincronização</string>
     <string name="notif_error_sync_text">3 tentativas consecutivas falharam. Toque para verificar.</string>
+    <!-- Notificações do serviço: gravação na nuvem e convites de acompanhamento -->
+    <string name="notif_upload_error_title">Erro ao gravar glicemia</string>
+    <string name="notif_upload_error_text">Nenhuma leitura foi salva na nuvem há mais de 1 hora.</string>
+    <string name="notif_caregiver_invite_title">Novo convite de acompanhamento</string>
+    <string name="notif_caregiver_invite_share">%1$s quer compartilhar a glicemia com você.</string>
+    <string name="notif_caregiver_invite_follow">%1$s pediu para acompanhar sua glicemia.</string>
+    <string name="notif_caregiver_accepted_title">Convite aceito</string>
+    <string name="notif_caregiver_accepted_text">%1$s aceitou seu convite de acompanhamento.</string>
     <string name="notif_channel_alert_name">Alertas de glicemia</string>
     <string name="notif_channel_alert_desc">Notificações de hipo e hiperglicemia</string>
     <string name="notif_channel_alarm_name">Alarmes de glicemia</string>
@@ -27,6 +35,10 @@
     <string name="notif_channel_dnd_desc">Alertas críticos que superam o modo silencioso</string>
     <string name="notif_service_text">Monitorando glicemia…</string>
     <string name="tile_label">GluView</string>
+    <!-- Bloco de Ajustes rápidos (silenciar alertas) -->
+    <string name="tile_silenced_label">Alertas silenciados</string>
+    <string name="tile_silenced_desc">Toque para reativar os alertas</string>
+    <string name="tile_active_desc">Toque para silenciar os alertas por 2 h</string>
     <string name="widget_mini_chart_desc">Widget compacto com gráfico</string>
     <string name="widget_strip_desc">Widget faixa 2×1 com gráfico</string>
     <string name="widget_xdrip_desc">Widget estilo xDrip com mini gráfico</string>
@@ -74,6 +86,16 @@
     <string name="settings_cloud_requested">Pedido enviado. Avisamos por e-mail quando for analisado.</string>
     <string name="settings_cloud_request_error">Não foi possível enviar o pedido. Tente de novo.</string>
     <string name="caregiver_follow_not_entitled">O acompanhamento ainda não foi liberado para o paciente. Peça a liberação em Ajustes › Conta › Nuvem e acompanhamento.</string>
+    <!-- Mensagens da tela de acompanhamento e do paciente acompanhado -->
+    <string name="caregiver_msg_invite_sent">Convite enviado.</string>
+    <string name="caregiver_msg_invite_failed">Não foi possível enviar o convite: %1$s</string>
+    <string name="caregiver_msg_accepted">Convite aceito.</string>
+    <string name="caregiver_msg_declined">Convite recusado.</string>
+    <string name="caregiver_msg_access_removed">Acesso removido.</string>
+    <string name="caregiver_need_login">Entre na sua conta do servidor (GluSync) para usar o acompanhamento.</string>
+    <string name="followed_error_no_access">Sem acesso aos dados deste paciente.</string>
+    <string name="followed_error_sign_in">Entre na sua conta do servidor (GluSync).</string>
+    <string name="followed_error_invalid_patient">Paciente não encontrado.</string>
     <string name="sensor_model_libre2">FreeStyle Libre 2</string>
     <string name="sensor_model_libre2_plus">FreeStyle Libre 2 Plus</string>
     <string name="sensor_model_libre3">FreeStyle Libre 3</string>
@@ -484,7 +506,7 @@
     <string name="alert_title_quick_drop">Queda rápida</string>
     <string name="alert_stale_body">Sem leitura nova há %1$d min.</string>
     <string name="alert_tts">Glicemia %1$s, %2$s</string>
-    <string name="alert_predictive_title">Hipo prevista em ~%1$d min</string>
+    <string name="alert_predictive_title">Baixa prevista em ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, caindo %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Mensagem</string>
     <string name="alertsettings_zone_urgent_low">Baixa urgente (&lt;%1$s)</string>
@@ -505,6 +527,10 @@
     <string name="alertsettings_ifttt_prefix_hint">Ex.: %1$surgent_low, %1$slow, %1$shigh…</string>
     <string name="alertsettings_ifttt_zones_label">Disparar nas zonas</string>
     <string name="alertsettings_ifttt_zone_predictive">Baixa prevista</string>
+    <!-- Valores enviados ao IFTTT (o applet monta a notificação ou mensagem com eles) -->
+    <string name="ifttt_predictive_value">%1$s em ~%2$d min</string>
+    <string name="ifttt_test_value2">Teste OK</string>
+    <string name="ifttt_test_value3">Integração IFTTT configurada</string>
     <string name="alertsettings_ifttt_test_button">Testar webhook</string>
     <string name="alertsettings_ifttt_help_title">Como usar o IFTTT</string>
     <!-- Value1 é o nome do campo no IFTTT. -->
@@ -541,6 +567,9 @@
     <string name="passkeys_beta_switch_subtitle">Recurso experimental: permite entrar sem senha. Desligado por padrão.</string>
     <string name="passkeys_nav_subtitle">Gerenciar chaves de acesso</string>
     <string name="login_with_passkey">Entrar com chave de acesso</string>
+    <!-- Login com chave de acesso: o que deu errado no aparelho -->
+    <string name="login_passkey_none">Nenhuma chave de acesso salva neste aparelho. Entre com e-mail e senha.</string>
+    <string name="login_passkey_failed">Não foi possível usar a chave de acesso neste aparelho.</string>
 
     <!-- Chart -->
     <string name="chart_ok">OK</string>
@@ -1223,6 +1252,39 @@
     <string name="wf_msg_unsupported">Ainda não há envio automático para este wearable.</string>
     <string name="wf_msg_in_progress">O envio para este wearable ainda está em desenvolvimento.</string>
     <string name="wf_msg_failed">Não foi possível enviar o visor: %1$s</string>
+    <!-- Motivo da falha de envio do visor (completa wf_msg_failed) -->
+    <string name="wf_fail_not_ready">ele ainda não foi preparado para esta pulseira; tente de novo em instantes</string>
+    <string name="wf_fail_bluetooth">o envio por Bluetooth falhou</string>
+    <!-- Palavras desenhadas no visor da pulseira (curtas: o espaço é pequeno) -->
+    <string name="wf_word_now">agora</string>
+    <string name="wf_word_minutes_ago">há %1$dmin</string>
+    <string name="wf_word_low">⚠ Baixo</string>
+    <string name="wf_word_high">⚠ Alto</string>
+    <string name="wf_word_placeholder_text">Texto</string>
+    <string name="wf_word_pump_off">Bomba OFF</string>
+    <!-- Rótulo curto do estilo "labelled" dos visores (desenhado na pulseira acima do valor) -->
+    <string name="wf_short_time">Hora</string>
+    <string name="wf_short_seconds">Seg</string>
+    <string name="wf_short_date">Data</string>
+    <string name="wf_short_month">Mês</string>
+    <string name="wf_short_year">Ano</string>
+    <string name="wf_short_weekday">Dia</string>
+    <string name="wf_short_glucose">Glicemia</string>
+    <string name="wf_short_unit">Unidade</string>
+    <string name="wf_short_reading">Leitura</string>
+    <string name="wf_short_age">Idade</string>
+    <string name="wf_short_target">Meta</string>
+    <string name="wf_short_low">Baixa</string>
+    <string name="wf_short_high">Alta</string>
+    <string name="wf_short_text">Texto</string>
+    <string name="wf_short_phone">Celular</string>
+    <string name="wf_short_chart">Gráfico</string>
+    <string name="wf_short_bolus">Bolus</string>
+    <string name="wf_short_reservoir">Reservatório</string>
+    <string name="wf_short_pump">Bomba</string>
+    <!-- Palavras que os apps de relógio (Zepp OS) desenham, mandadas pelo celular no /watch.json -->
+    <string name="watch_word_no_signal">Sem sinal</string>
+    <string name="watch_weekdays_short">DOM,SEG,TER,QUA,QUI,SEX,SÁB</string>
     <string name="wf_msg_published">Enviado para revisão da loja.</string>
     <string name="wf_msg_publish_failed">Não foi possível publicar agora. Tente de novo mais tarde.</string>
     <string name="wf_msg_template_applied">Modelo aplicado.</string>
@@ -1477,6 +1539,27 @@
     <string name="dexcom_warn_ended_body">O transmissor informou que a sessão do sensor acabou. Troque o sensor para voltar a receber leituras.</string>
     <string name="dexcom_warn_failed_title">Sensor Dexcom G6 com falha</string>
     <string name="dexcom_warn_failed_body">O transmissor informou falha no sensor e parou de mandar leituras. Troque o sensor.</string>
+    <!-- Avisos de sensor (notificação Saúde do sensor) do Dexcom G7, Libre 2, Libre 3 e Sibionics -->
+    <string name="dexcom_g7_warn_wrong_code_title">Código do Dexcom G7 não confere</string>
+    <string name="dexcom_g7_warn_wrong_code_body">Confira o código de pareamento de 4 dígitos do aplicador e configure o sensor de novo.</string>
+    <string name="dexcom_g7_warn_pair_official_title">Pareie o G7 no app oficial</string>
+    <string name="dexcom_g7_warn_pair_official_body">O GluView lê o Dexcom G7 depois que ele foi pareado pelo app oficial da Dexcom neste celular. Pareie lá e mantenha o app oficial como referência.</string>
+    <string name="dexcom_g7_warn_warmup_title">Dexcom G7 aquecendo</string>
+    <string name="dexcom_g7_warn_warmup_body">As leituras aparecem depois do aquecimento (cerca de 30 min).</string>
+    <string name="dexcom_g7_warn_expired_title">Dexcom G7 expirou</string>
+    <string name="dexcom_g7_warn_expired_body">O sensor chegou ao fim da vida útil. Troque o sensor.</string>
+    <string name="dexcom_g7_warn_failed_title">Falha no Dexcom G7</string>
+    <string name="dexcom_g7_warn_failed_body">O sensor informou uma falha. Confira no app oficial e troque o sensor se for o caso.</string>
+    <string name="libre3_warn_no_link_title">Libre 3 sem conexão</string>
+    <string name="libre3_warn_no_link_body">O GluView não fala com o sensor há mais de 30 minutos. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
+    <string name="sensor_warn_disconnected_title">Sensor desconectado</string>
+    <string name="libre2_warn_disconnected_body">Não foi possível reconectar ao Libre 2 após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
+    <string name="sibionics_warn_disconnected_body">Não foi possível reconectar ao sensor Sibionics após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
+    <string name="sensor_warn_no_signal_body">Sem leitura nova há %1$d min. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
+    <string name="sensor_warn_expired_title">Sensor expirado</string>
+    <string name="sensor_warn_expired_body">Este sensor chegou ao fim da vida útil (%1$d dias) e não envia mais medições. Coloque um sensor novo para voltar a medir.</string>
+    <string name="sensor_warn_check_title">Verifique o sensor</string>
+    <string name="sensor_warn_check_body">Sensor sem dados há %1$d min. Pode estar expirado, descolado ou sem Bluetooth.</string>
     <string name="sensor_maturity_works">Funciona</string>
     <string name="sensor_maturity_testing">Em teste</string>
     <string name="sensor_maturity_untested">Sem teste com sensor real</string>
@@ -1648,10 +1731,10 @@
     <string name="mirror_revoked">O paciente parou de compartilhar com este celular.</string>
     <string name="mirror_alert_link_down">Sem notícias do celular do paciente há mais de %1$d min. A glicemia pode ter mudado.</string>
     <string name="mirror_alert_no_data">O celular do paciente está conectado, mas não chega leitura nova do sensor.</string>
-    <string name="mirror_alert_urgent_low">Glicemia baixa urgente: %1$s mg/dL</string>
-    <string name="mirror_alert_low">Glicemia baixa: %1$s mg/dL</string>
-    <string name="mirror_alert_high">Glicemia alta: %1$s mg/dL</string>
-    <string name="mirror_alert_urgent_high">Glicemia alta urgente: %1$s mg/dL</string>
+    <string name="mirror_alert_urgent_low">Glicemia baixa urgente: %1$s</string>
+    <string name="mirror_alert_low">Glicemia baixa: %1$s</string>
+    <string name="mirror_alert_high">Glicemia alta: %1$s</string>
+    <string name="mirror_alert_urgent_high">Glicemia alta urgente: %1$s</string>
     <string name="mirror_section_follow">Seguir alguém</string>
     <string name="mirror_follow_desc">Leia o QR code que aparece no celular do paciente.</string>
     <string name="mirror_scan">Ler QR code</string>
@@ -1929,6 +2012,13 @@
     <string name="dexcom_upload_save">Salvar</string>
     <string name="dexcom_upload_test">Testar login</string>
     <string name="dexcom_upload_last">Último envio: %1$s</string>
+    <!-- Estado do envio e teste de login do Dexcom Share -->
+    <string name="dexcom_status_sent">Enviado</string>
+    <string name="dexcom_status_incomplete">Configuração incompleta (conta, senha e número de série do receptor)</string>
+    <string name="dexcom_test_fill">Preencha a conta, a senha e o número de série do receptor.</string>
+    <string name="dexcom_test_ok">Login aceito pela Dexcom.</string>
+    <string name="dexcom_test_failed">Falhou: %1$s</string>
+    <string name="dexcom_test_bad_credentials">a Dexcom recusou a conta ou a senha</string>
     <string name="mirror_reach_title">Por onde o seguidor tenta, nesta ordem</string>
     <string name="mirror_reach_none">Ainda sem endereço (ligue o Wi-Fi ou os dados).</string>
     <string name="mirror_reach_lan">Mesma rede Wi-Fi</string>
@@ -1950,6 +2040,22 @@
         <item>minha glicemia</item>
         <item>açúcar no sangue</item>
     </string-array>
+    <!-- Fala do atalho do Assistente (lida em voz alta: unidade por extenso) -->
+    <string name="voice_no_reading">Ainda não há leitura de glicose no GluView.</string>
+    <string name="voice_stale">A última leitura do GluView foi %1$s: %2$s %3$s. Pode estar sem sinal; confira o sensor.</string>
+    <string name="voice_current">Sua glicose está em %1$s %2$s, medida %3$s.</string>
+    <string name="voice_current_trend">Sua glicose está em %1$s %2$s, %3$s, medida %4$s.</string>
+    <string name="voice_below_range">Abaixo da sua faixa.</string>
+    <string name="voice_above_range">Acima da sua faixa.</string>
+    <string name="voice_unit_mgdl">miligramas por decilitro</string>
+    <string name="voice_unit_mmol">milimols por litro</string>
+    <string name="voice_age_now">agora há pouco</string>
+    <plurals name="voice_age_minutes">
+        <item quantity="one">há %1$d minuto</item>
+        <item quantity="other">há %1$d minutos</item>
+    </plurals>
+    <string name="voice_age_over_hour">há mais de uma hora</string>
+    <string name="voice_age_over_hours">há mais de %1$d horas</string>
     <string name="miband_model_label">Modelo da pulseira</string>
     <string name="miband_model_help">A Mi Band 6 foi testada com pulseira de verdade; os outros modelos só na pulseira virtual.</string>
     <string name="xiaomi_band_section">Mi Band 8 e 9 Active (Xiaomi nova): alertas no pulso</string>
@@ -2121,7 +2227,7 @@
     <string name="calendar_legend_mean_in">Média dentro da faixa</string>
     <string name="calendar_legend_mean_high">Média acima da faixa</string>
     <string name="calendar_legend_mean_low">Média abaixo da faixa</string>
-    <string name="calendar_legend_hypo">Teve hipo (abaixo de 70 por 15 min ou mais)</string>
+    <string name="calendar_legend_hypo">Teve hipo (abaixo de %1$s por 15 min ou mais)</string>
     <string name="calendar_legend_low_coverage" formatted="false">Dia apagado: o sensor ficou sem dados em mais de 30% do dia.</string>
     <string name="calendar_hint">Toque num dia para ver o gráfico, os momentos e o diário.</string>
     <string name="calendar_load_error">Não foi possível montar o calendário.</string>
@@ -2147,9 +2253,9 @@
     <string name="summary_gmi">A1c estimada (GMI)</string>
     <string name="summary_tir">Tempo na meta</string>
     <string name="summary_tbr">Tempo abaixo</string>
-    <string name="summary_tbr54">abaixo de 54: %1$s</string>
+    <string name="summary_tbr54">abaixo de %1$s: %2$s</string>
     <string name="summary_tar">Tempo acima</string>
-    <string name="summary_tar250">acima de 250: %1$s</string>
+    <string name="summary_tar250">acima de %1$s: %2$s</string>
     <string name="summary_cv">Variabilidade (CV)</string>
     <string name="summary_hypos">Hipos (eventos)</string>
     <string name="summary_hypers">Hipers (eventos)</string>
@@ -2178,7 +2284,7 @@
     <string name="risk_band_moderate">risco moderado</string>
     <string name="risk_band_high">risco alto</string>
     <string name="summary_extras_sheet_title">O que são estes números?</string>
-    <string name="summary_extras_sheet_lbgi">Resume num número só quantas vezes e o quanto a glicemia desceu. Leituras perto de 70 pesam pouco; leituras bem baixas pesam muito. Até 1,1 o risco é mínimo; de 1,1 a 2,5, baixo; de 2,5 a 5, moderado; acima de 5, alto.</string>
+    <string name="summary_extras_sheet_lbgi">Resume num número só quantas vezes e o quanto a glicemia desceu. Leituras só um pouco baixas pesam pouco; leituras muito baixas pesam muito. Até 1,1 o risco é mínimo; de 1,1 a 2,5, baixo; de 2,5 a 5, moderado; acima de 5, alto.</string>
     <string name="summary_extras_sheet_hbgi">O mesmo para as altas: quanto mais alta e mais frequente, maior o número. Abaixo de 4,5 o risco é baixo; de 4,5 a 9, moderado; acima de 9, alto.</string>
     <string name="summary_extras_sheet_mage">Altura média das subidas e descidas grandes, as que passam do tamanho normal do sobe e desce do período (1 desvio-padrão). Oscilação pequena não conta. Embaixo do número aparecem as subidas e as descidas separadas.</string>
     <string name="summary_extras_sheet_compare" formatted="false">Use para comparar você com você. O MAGE muda conforme o método de cálculo, então compare só períodos seus calculados aqui. A medida de variabilidade do consenso internacional continua sendo o CV (meta: até 36%).</string>

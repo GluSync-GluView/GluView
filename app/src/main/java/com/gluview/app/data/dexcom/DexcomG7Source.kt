@@ -1,5 +1,6 @@
 package com.gluview.app.data.dexcom
 
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -111,18 +112,12 @@ class DexcomG7Source @Inject constructor(
 
     override fun onWrongCode() {
         scope?.launch { preferences.saveDexcomG7Key("") }
-        notificationHelper.showSensorWarning(
-            "Código do Dexcom G7 não confere",
-            "Confira o código de pareamento de 4 dígitos do aplicador e configure o sensor de novo."
-        )
+        notificationHelper.showSensorWarning(R.string.dexcom_g7_warn_wrong_code_title, R.string.dexcom_g7_warn_wrong_code_body)
     }
 
     private fun warnOfficialPairing() {
         notificationHelper.showSensorWarning(
-            "Pareie o G7 no app oficial",
-            "O GluView lê o Dexcom G7 depois que ele foi pareado pelo app oficial da Dexcom neste celular. " +
-                "Pareie lá e mantenha o app oficial como referência."
-        )
+            R.string.dexcom_g7_warn_pair_official_title, R.string.dexcom_g7_warn_pair_official_body)
     }
 
     override fun onReading(packet: ByteArray) {
@@ -158,12 +153,12 @@ class DexcomG7Source @Inject constructor(
             lastState = r.state
             appLogger.usage(LOG, "Estado do G7", mapOf("estado" to r.state.name))
             when (r.state) {
-                G7SensorState.WARMING_UP -> notificationHelper.showSensorWarning("Dexcom G7 aquecendo",
-                    "As leituras aparecem depois do aquecimento (cerca de 30 min).")
-                G7SensorState.EXPIRED, G7SensorState.ENDED -> notificationHelper.showSensorWarning("Dexcom G7 expirou",
-                    "O sensor chegou ao fim da vida útil. Troque o sensor.")
-                G7SensorState.FAILED -> notificationHelper.showSensorWarning("Falha no Dexcom G7",
-                    "O sensor informou uma falha. Confira no app oficial e troque o sensor se for o caso.")
+                G7SensorState.WARMING_UP -> notificationHelper.showSensorWarning(
+                    R.string.dexcom_g7_warn_warmup_title, R.string.dexcom_g7_warn_warmup_body)
+                G7SensorState.EXPIRED, G7SensorState.ENDED -> notificationHelper.showSensorWarning(
+                    R.string.dexcom_g7_warn_expired_title, R.string.dexcom_g7_warn_expired_body)
+                G7SensorState.FAILED -> notificationHelper.showSensorWarning(
+                    R.string.dexcom_g7_warn_failed_title, R.string.dexcom_g7_warn_failed_body)
                 G7SensorState.OK -> notificationHelper.cancelSensorWarning()
                 else -> {}
             }

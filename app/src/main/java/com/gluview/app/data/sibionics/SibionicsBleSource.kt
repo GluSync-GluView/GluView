@@ -1,5 +1,6 @@
 package com.gluview.app.data.sibionics
 
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.SensorHistoryDao
 import com.gluview.app.data.sensor.SensorCode
@@ -349,10 +350,7 @@ class SibionicsBleSource @Inject constructor(
                 appLogger.error(LOG, "Sensor não reconectou após 60 min",
                     mapOf("mac" to mac, "tentativas" to RECONNECT_SCHEDULE_MS.size))
                 notificationHelper.showSensorWarning(
-                    "Sensor desconectado",
-                    "Não foi possível reconectar ao sensor Sibionics após 60 minutos. " +
-                        "Verifique se o sensor está próximo e o Bluetooth está ativo."
-                )
+                    R.string.sensor_warn_disconnected_title, R.string.sibionics_warn_disconnected_body)
             }
         }
     }
@@ -571,9 +569,7 @@ class SibionicsBleSource @Inject constructor(
                             val min = status.minutesSinceReading() ?: 0
                             appLogger.usage(LOG, "Aviso: sem sinal", mapOf("minutosDesde" to min))
                             notificationHelper.showSensorWarning(
-                                "Sensor sem sinal",
-                                "Sem novas leituras há $min min. Verifique a proximidade e o Bluetooth."
-                            )
+                                R.string.alert_title_stale, R.string.sensor_warn_no_signal_body, min)
                             // Sem leitura nova não há gatilho pro envio automático da Mi Band —
                             // sem isto o visor ficaria congelado sem nenhum indício de que os
                             // dados pararam de chegar.
@@ -584,19 +580,14 @@ class SibionicsBleSource @Inject constructor(
                             appLogger.error(LOG, "Aviso: sensor expirado",
                                 mapOf("dias" to dias, "index" to status.lastIndex))
                             notificationHelper.showSensorWarning(
-                                "Sensor expirado",
-                                "Este sensor chegou ao fim da vida útil ($dias dias) e não envia " +
-                                    "mais medições. Coloque um sensor novo para voltar a medir."
-                            )
+                                R.string.sensor_warn_expired_title, R.string.sensor_warn_expired_body, dias)
                             miBandPusher.maybeSendStaleRefresh(status.minutesSinceReading()?.toInt() ?: 0)
                         }
                         SensorWarning.CHECK_SENSOR -> {
                             val min = status.minutesSinceReading() ?: 0
                             appLogger.error(LOG, "Aviso: sensor inoperante", mapOf("minutosDesde" to min))
                             notificationHelper.showSensorWarning(
-                                "Verifique o sensor",
-                                "Sensor sem dados há $min min. Pode estar expirado, descolado ou sem Bluetooth."
-                            )
+                                R.string.sensor_warn_check_title, R.string.sensor_warn_check_body, min)
                             miBandPusher.maybeSendStaleRefresh(min.toInt())
                         }
                         SensorWarning.AGING -> {

@@ -50,10 +50,38 @@ interface StatusComponentKind : ComponentKind {
 private fun now(runtime: WatchFaceRuntimeData) = Date(runtime.nowMs)
 private fun locale() = Locale.getDefault()
 
+/**
+ * Palavras desenhadas no visor, já no idioma do app (o app monta com os recursos; ver
+ * `watchFaceWords()` em WatchFaceLabels.kt). O padrão em português serve ao compiler-cli, que roda
+ * em JVM puro, sem recursos do Android. "Sensor ON/OFF" e "Sensor 3d" são iguais nos três idiomas.
+ */
+data class WatchFaceWords(
+    val now: String = "agora",
+    /** Formato com um inteiro (minutos): "há %1$dmin". */
+    val minutesAgo: String = "há %1\$dmin",
+    val low: String = "⚠ Baixo",
+    val high: String = "⚠ Alto",
+    /** Texto fixo ainda sem texto escolhido. */
+    val placeholderText: String = "Texto",
+    val pumpOff: String = "Bomba OFF",
+    /**
+     * Rótulo curto de cada componente (typeId → "Glicemia") para o estilo "labelled". Vazio = a
+     * primeira palavra do rótulo gravado no visor, como era antes (compiler-cli).
+     */
+    val shortLabels: Map<String, String> = emptyMap()
+)
+
+/**
+ * Texto do estilo "labelled": rótulo curto em cima, valor embaixo. Até a auditoria 28 o rótulo era a
+ * primeira palavra do nome interno em português ("Hora,", "Variacao", "Grafico"), em qualquer idioma.
+ */
+fun labelledText(component: WatchFaceComponent, text: String, words: WatchFaceWords): String =
+    "${words.shortLabels[component.typeId] ?: component.label.substringBefore(" ")}\n$text"
+
 /** "há Xmin" / "agora" — usado por ReadingAgeKind. */
-private fun ageText(minutesAgo: Int): String = when {
-    minutesAgo <= 0 -> "agora"
-    else -> "há ${minutesAgo}min"
+private fun ageText(minutesAgo: Int, words: WatchFaceWords): String = when {
+    minutesAgo <= 0 -> words.now
+    else -> String.format(Locale.ROOT, words.minutesAgo, minutesAgo)
 }
 
 object TimeHmsKind : TextComponentKind {
@@ -177,7 +205,7 @@ object ReadingAgeKind : TextComponentKind {
     override fun baseSize(variation: Int) = SizeF(110f + variation * 3f, 32f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
         val reading = runtime.reading ?: return "--"
-        return ageText(reading.minutesAgo)
+        return ageText(reading.minutesAgo, runtime.words)
     }
 }
 
@@ -195,7 +223,7 @@ object HipoAlertKind : TextComponentKind {
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
         val sgv = runtime.reading?.sgvMgDl ?: return ""
-        return if (sgv < runtime.hipo) "⚠ Baixo" else ""
+        return if (sgv < runtime.hipo) runtime.words.low else ""
     }
 }
 
@@ -205,7 +233,7 @@ object HiperAlertKind : TextComponentKind {
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
         val sgv = runtime.reading?.sgvMgDl ?: return ""
-        return if (sgv > runtime.hiper) "⚠ Alto" else ""
+        return if (sgv > runtime.hiper) runtime.words.high else ""
     }
 }
 
@@ -214,7 +242,7 @@ object FixedTextKind : TextComponentKind {
     override val label = "Texto fixo"
     override fun baseSize(variation: Int) = SizeF(120f + variation * 4f, 36f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
-        component.customText ?: "Texto"
+        component.customText ?: runtime.words.placeholderText
 }
 
 object SensorLifeKind : TextComponentKind {
@@ -295,7 +323,7 @@ object InsulinPumpConnectedKind : StatusComponentKind {
     override val id = "insulin_pump_connected"
     override val label = "Bomba conectada"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 42f)
-    override fun statusText(runtime: WatchFaceRuntimeData): String = "Bomba OFF"
+    override fun statusText(runtime: WatchFaceRuntimeData): String = runtime.words.pumpOff
     override fun statusColor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): Long = 0xFFFF5252L
 }
 

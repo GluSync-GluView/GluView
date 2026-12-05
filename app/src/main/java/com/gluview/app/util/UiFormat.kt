@@ -121,15 +121,19 @@ sealed interface UiText {
 
     // Sem argumentos, NÃO formata: getString(id, *vazio) passa por String.format e quebra com "%"
     // literal ("100% local").
+    // Argumento que é outro UiText (ex.: o motivo dentro de "Falha ao convidar: %1$s") também sai
+    // no idioma da tela.
     @Composable
     fun asString(): String = when (this) {
         is Raw -> value
-        is Res -> if (args.isEmpty()) stringResource(id) else stringResource(id, *args)
+        is Res -> if (args.isEmpty()) stringResource(id)
+                  else stringResource(id, *args.map { if (it is UiText) it.asString() else it }.toTypedArray())
     }
 
     fun asString(context: Context): String = when (this) {
         is Raw -> value
-        is Res -> if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
+        is Res -> if (args.isEmpty()) context.getString(id)
+                  else context.getString(id, *args.map { if (it is UiText) it.asString(context) else it }.toTypedArray())
     }
 }
 

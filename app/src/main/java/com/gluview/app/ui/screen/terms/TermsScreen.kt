@@ -63,7 +63,7 @@ fun TermsScreen(
  */
 @Composable
 internal fun TermsContent(appLanguage: String?, accepting: Boolean, onAccept: () -> Unit) {
-    val doc = appLanguage?.let { remember(it) { parseTerms(if (it == "en") TERMS_TEXT_EN else TERMS_TEXT) } }
+    val doc = appLanguage?.let { remember(it) { parseTerms(termsTextFor(it)) } }
     Scaffold(topBar = { AppTopBar(stringResource(R.string.terms_short_title)) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(

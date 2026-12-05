@@ -11,6 +11,8 @@ import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.inAppLanguage
 import com.gluview.app.util.withAppLanguage
 import com.gluview.mirror.FollowerAlertKind
 import com.gluview.mirror.FollowerAlerts
@@ -90,6 +92,9 @@ class MirrorManager @Inject constructor(
     /** F7.1 — alertas para os apps de relógio que buscam o /watch.json (Garmin, Zepp OS). */
     private val watchAlerts: com.gluview.app.wearables.hub.WatchAlertBoard
 ) {
+    /** Textos no idioma do app (no Android < 13 o contexto da aplicação segue o do sistema). */
+    private val res: Context get() = context.inAppLanguage()
+
     private class Followed(@Volatile var cfg: FollowedPatient, val client: MirrorClient) {
         val state = FollowerState()
         val alerts = FollowerAlerts()
@@ -193,7 +198,7 @@ class MirrorManager @Inject constructor(
         val id = MirrorCrypto.newPairId(); val key = MirrorCrypto.newKey()
         val s = store.update { it.copy(shared = it.shared + SharedFollower(MirrorCrypto.hex(id), MirrorCrypto.b64(key),
             label.trim(), System.currentTimeMillis()), shareEnabled = true) }
-        return PairingCode(id, key, wifiIpv4().orEmpty(), s.sharePort, s.patientName.ifBlank { context.getString(R.string.mirror_default_patient) },
+        return PairingCode(id, key, wifiIpv4().orEmpty(), s.sharePort, s.patientName.ifBlank { res.getString(R.string.mirror_default_patient) },
             extraCandidates(s))
     }
 
@@ -205,7 +210,7 @@ class MirrorManager @Inject constructor(
     fun pairingFor(f: SharedFollower): PairingCode? {
         val s = store.load()
         return PairingCode(MirrorCrypto.unhex(f.pairIdHex) ?: return null, MirrorCrypto.unb64(f.keyB64) ?: return null,
-            wifiIpv4().orEmpty(), s.sharePort, s.patientName.ifBlank { context.getString(R.string.mirror_default_patient) },
+            wifiIpv4().orEmpty(), s.sharePort, s.patientName.ifBlank { res.getString(R.string.mirror_default_patient) },
             extraCandidates(s))
     }
 
@@ -250,7 +255,7 @@ class MirrorManager @Inject constructor(
                     }
                 )
                 runCatching { srv.start() }.onSuccess { shareServer = srv; registerNsd(s.sharePort); kickStun() }
-                    .onFailure { e -> setError(context.getString(R.string.mirror_err_port, s.sharePort)); log("Falha ao abrir o espelho", e) }
+                    .onFailure { e -> setError(res.getString(R.string.mirror_err_port, s.sharePort)); log("Falha ao abrir o espelho", e) }
             }
             shareConfig = shareKey
         }
@@ -264,7 +269,7 @@ class MirrorManager @Inject constructor(
             if (httpWanted) {
                 val srv = LocalHttpServer(s.httpPort, !s.httpOnWifi, s.httpSecret.ifBlank { null }, httpData())
                 runCatching { srv.start() }.onSuccess { httpServer = srv }
-                    .onFailure { e -> setError(context.getString(R.string.mirror_err_port, s.httpPort)); log("Falha ao abrir o servidor local", e) }
+                    .onFailure { e -> setError(res.getString(R.string.mirror_err_port, s.httpPort)); log("Falha ao abrir o servidor local", e) }
             }
             httpConfig = httpKey
         }
@@ -332,8 +337,8 @@ class MirrorManager @Inject constructor(
                 override fun onRevoked() {
                     holder?.revoked = true
                     store.update { s -> s.copy(followed = s.followed.map { if (it.pairIdHex == cfg.pairIdHex) it.copy(revoked = true) else it }) }
-                    holder?.lastError = context.getString(R.string.mirror_revoked); refreshViews()
-                    notify(cfg, context.getString(R.string.mirror_revoked), FollowerAlertKind.LINK_DOWN, urgent = false)
+                    holder?.lastError = res.getString(R.string.mirror_revoked); refreshViews()
+                    notify(cfg, res.getString(R.string.mirror_revoked), FollowerAlertKind.LINK_DOWN, urgent = false)
                 }
             }
         )
@@ -341,7 +346,7 @@ class MirrorManager @Inject constructor(
         previous?.let { p -> f.state.merge(p.state.all(), System.currentTimeMillis()); f.meta = p.meta }
         holder = f
         followed[cfg.pairIdHex] = f
-        if (cfg.revoked) f.lastError = context.getString(R.string.mirror_revoked) else client.start()
+        if (cfg.revoked) f.lastError = res.getString(R.string.mirror_revoked) else client.start()
     }
 
     private suspend fun tickAlerts() {
@@ -352,7 +357,9 @@ class MirrorManager @Inject constructor(
             val kind = f.alerts.evaluate(now, f.state.latest(), f.lastAlive, th, f.cfg.alerts) ?: continue
             val c = context.withAppLanguage(preferences.appLanguage.first())
             val name = f.meta?.patientName?.ifBlank { null } ?: f.cfg.name
-            val v = f.state.latest()?.sgvMgDl?.let { Math.round(it).toString() }
+            // Na unidade de Ajustes (antes sempre "mg/dL", mesmo para quem usa mmol/L).
+            val unit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
+            val v = f.state.latest()?.sgvMgDl?.let { "${with(unit) { it.toDisplay() }} ${unit.label}" }
             val msg = when (kind) {
                 FollowerAlertKind.LINK_DOWN -> c.getString(R.string.mirror_alert_link_down, f.cfg.alerts.linkTimeoutMin)
                 FollowerAlertKind.NO_SENSOR_DATA -> c.getString(R.string.mirror_alert_no_data)
@@ -367,7 +374,7 @@ class MirrorManager @Inject constructor(
 
     private fun notify(cfg: FollowedPatient, message: String, kind: FollowerAlertKind, urgent: Boolean, name: String = cfg.name) {
         val id = 7_000 + (cfg.pairIdHex.hashCode() and 0x3ff)
-        notifications.showAlertNotification(name.ifBlank { context.getString(R.string.mirror_title) }, message,
+        notifications.showAlertNotification(name.ifBlank { res.getString(R.string.mirror_title) }, message,
             if (urgent) NotificationHelper.CHANNEL_ALARM else NotificationHelper.CHANNEL_ALERT, id)
         appLogger.usage("MIRROR", "Alerta do seguidor", mapOf("tipo" to kind.name))
     }
@@ -403,7 +410,7 @@ class MirrorManager @Inject constructor(
     private fun friendlyError(reason: String): String {
         appLogger.usage("MIRROR", "Conexão do seguidor caiu", mapOf("motivo" to reason.take(200)))
         val r = reason.lowercase()
-        return context.getString(when {
+        return res.getString(when {
             "desafio" in r || "quadro" in r || "tag mismatch" in r || "aead" in r || "versão" in r -> R.string.mirror_err_protocol
             "refused" in r || "unreach" in r || "no route" in r || "timed out" in r || "timeout" in r ||
                 "failed to connect" in r || "unknownhost" in r || "unable to resolve" in r -> R.string.mirror_err_unreachable
@@ -420,7 +427,7 @@ class MirrorManager @Inject constructor(
 
     private suspend fun meta(): MirrorMeta {
         val t = preferences.glucoseThresholds.first()
-        val name = store.settings.value.patientName.ifBlank { context.getString(R.string.mirror_default_patient) }
+        val name = store.settings.value.patientName.ifBlank { res.getString(R.string.mirror_default_patient) }
         return MirrorMeta(name, MirrorThresholds(t.urgentLow.toDouble(), t.low.toDouble(), t.high.toDouble(), t.urgentHigh.toDouble()),
             preferences.glucoseUnit.first())
     }
@@ -434,6 +441,11 @@ class MirrorManager @Inject constructor(
         override fun unit(): String = runBlocking { preferences.glucoseUnit.first() }
         override fun version(): String = BuildConfig.VERSION_NAME
         override fun watchAlert(app: String): Map<String, Any?>? = watchAlerts.forApp(app)
+        // Auditoria 28: o relógio Zepp desenha estas palavras no idioma do GluView.
+        override fun watchWords(): Map<String, Any?> = mapOf(
+            "ns" to res.getString(R.string.watch_word_no_signal),
+            "days" to res.getString(R.string.watch_weekdays_short).split(',').map { it.trim() }
+        )
     }
 
     // ---- rede local

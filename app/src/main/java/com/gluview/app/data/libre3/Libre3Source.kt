@@ -1,5 +1,6 @@
 package com.gluview.app.data.libre3
 
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -118,10 +119,7 @@ class Libre3Source @Inject constructor(
             delay(wait)
             if (!isActive || stopped) return@launch
             if (lastConnectedMs > 0 && System.currentTimeMillis() - lastConnectedMs > WARN_AFTER_MS) {
-                notificationHelper.showSensorWarning(
-                    "Libre 3 sem conexão",
-                    "O GluView não fala com o sensor há mais de 30 minutos. Deixe o celular perto do sensor e o Bluetooth ligado."
-                )
+                notificationHelper.showSensorWarning(R.string.libre3_warn_no_link_title, R.string.libre3_warn_no_link_body)
             }
             connectNow()
         }

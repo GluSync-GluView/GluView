@@ -84,7 +84,7 @@ internal fun FollowedPatientContent(
             ui.loading -> Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { CircularProgressIndicator() }
             ui.error != null -> Box(Modifier.fillMaxSize().padding(padding).padding(Spacing.md), Alignment.Center) {
                 // Erro com "Tentar novamente" (refresh() do ViewModel), nunca só um texto vermelho.
-                ErrorState(ui.error!!, onRetry)
+                ErrorState(ui.error!!.asString(), onRetry)
             }
             else -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),

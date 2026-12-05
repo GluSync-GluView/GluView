@@ -28,19 +28,15 @@ import java.time.Instant
  * e bateria do celular. Cada uma é um provedor próprio, então também funcionam em qualquer mostrador.
  *
  * Mesmas regras do visor da Mi Band (ComponentKind no :app): "⚠ Baixo" abaixo do limite baixo, "⚠ Alto"
- * acima do alto; "Sensor 5d" e "Sensor ON/OFF"; bateria em %. Sem dado (ou leitura velha, nos alertas) →
- * sem conteúdo: um alerta nunca fica na tela por causa de um valor antigo.
+ * acima do alto (no idioma do relógio, auditoria 28); "Sensor 5d" e "Sensor ON/OFF"; bateria em %. Sem dado
+ * (ou leitura velha, nos alertas) → sem conteúdo: um alerta nunca fica na tela por causa de um valor antigo.
  */
 object InfoTexts {
-    /** Texto do alerta de baixa/alta, ou null quando não há alerta (ou a leitura está velha). */
-    fun alert(snapshot: WatchFaceSnapshot?, nowMs: Long, low: Boolean): String? {
-        val s = snapshot ?: return null
-        if (s.isStale(nowMs)) return null
-        return when {
-            low && s.sgvMgdl < s.lowMgdl -> "⚠ Baixo"
-            !low && s.sgvMgdl > s.highMgdl -> "⚠ Alto"
-            else -> null
-        }
+    /** Se o alerta de baixa ([low]) ou de alta está valendo; nunca com leitura velha ou sem leitura. */
+    fun alertActive(snapshot: WatchFaceSnapshot?, nowMs: Long, low: Boolean): Boolean {
+        val s = snapshot ?: return false
+        if (s.isStale(nowMs)) return false
+        return if (low) s.sgvMgdl < s.lowMgdl else s.sgvMgdl > s.highMgdl
     }
 
     /** Dias do sensor ("5d") ou "--" quando o início não veio do celular. */
@@ -89,21 +85,23 @@ class ReadingAgeComplicationService : SuspendingComplicationDataSourceService() 
 /** Alerta de baixa: "⚠ Baixo" só enquanto a leitura atual estiver abaixo do limite baixo do usuário. */
 class LowAlertComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        shortText(this, "⚠ Baixo", getString(R.string.info_low_alert))
+        shortText(this, getString(R.string.info_low_text), getString(R.string.info_low_alert))
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        InfoTexts.alert(SnapshotStore.load(this), System.currentTimeMillis(), low = true)
-            ?.let { shortText(this, it, getString(R.string.info_low_alert)) } ?: NoDataComplicationData()
+        if (InfoTexts.alertActive(SnapshotStore.load(this), System.currentTimeMillis(), low = true))
+            shortText(this, getString(R.string.info_low_text), getString(R.string.info_low_alert))
+        else NoDataComplicationData()
 }
 
 /** Alerta de alta: "⚠ Alto" só enquanto a leitura atual estiver acima do limite alto do usuário. */
 class HighAlertComplicationService : SuspendingComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
-        shortText(this, "⚠ Alto", getString(R.string.info_high_alert))
+        shortText(this, getString(R.string.info_high_text), getString(R.string.info_high_alert))
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        InfoTexts.alert(SnapshotStore.load(this), System.currentTimeMillis(), low = false)
-            ?.let { shortText(this, it, getString(R.string.info_high_alert)) } ?: NoDataComplicationData()
+        if (InfoTexts.alertActive(SnapshotStore.load(this), System.currentTimeMillis(), low = false))
+            shortText(this, getString(R.string.info_high_text), getString(R.string.info_high_alert))
+        else NoDataComplicationData()
 }
 
 /** Sensor: texto = dias de uso ("5d"), título = "ON"/"OFF" (conexão do celular com o sensor). */

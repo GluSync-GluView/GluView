@@ -229,7 +229,7 @@ Page({
         const g = d.fresh ? valueGroup(d.value, L.value, W, d.dir) : { dx: 0, centers: [] };
         g.centers.forEach((p) => arrowLines(p.cx, p.cy, g.s, g.deg, d.color).forEach((w) => widget(w, "arrow")));
         step = "textos";
-        if (L.date) text(L.date, dateText(now), C.GREY);
+        if (L.date) text(L.date, dateText(now, last), C.GREY);
         text(L.time, clockText(now), C.WHITE);
         text(d.fresh ? L.value : { ...L.value, size: Math.round(L.value.size * 0.45) }, d.value, d.color, g.dx);
         text(L.deltaAge, d.deltaAge, C.GREY);

@@ -112,7 +112,7 @@ fun SupportSettingsScreen(
                         modifier      = Modifier.fillMaxWidth()
                     )
                     supportReportState.error?.let { error ->
-                        Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Text(text = error.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },

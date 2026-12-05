@@ -1,0 +1,9 @@
+<strings>
+    <string id="AppName">GluView Carátula</string>
+    <string id="StyleTitle">Estilo</string>
+    <string id="StyleClassic">Clásico (gráfico grande)</string>
+    <string id="StyleFocus">Glucosa destacada</string>
+    <string id="StyleComplete">Completo</string>
+    <string id="NoSignal">Sin señal</string>
+    <string id="NoData">Sin datos</string>
+</strings>

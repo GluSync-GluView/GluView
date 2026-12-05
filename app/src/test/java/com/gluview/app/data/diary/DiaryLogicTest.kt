@@ -57,8 +57,10 @@ class DiaryLogicTest {
         val json = File("src/main/assets/diary/foods_base.json").readText()
         val pt = FoodCatalog.parse(json, "pt")
         val en = FoodCatalog.parse(json, "en")
+        val es = FoodCatalog.parse(json, "es")
         assertTrue(pt.size >= 80)
         assertEquals(pt.size, en.size)
+        assertEquals(pt.size, es.size)
         assertEquals(pt.size, pt.map { it.key }.toSet().size) // chaves únicas
         assertTrue(pt.all { it.carbsPer100 in 0.0..100.0 && it.kcalPer100 >= 0 })
         val feijao = FoodCatalog.search(pt, "feijao")
@@ -70,6 +72,19 @@ class DiaryLogicTest {
         assertEquals(42.3, item.carbsG, 1e-9)
         assertEquals(195.0, item.kcal, 1e-9)
         assertEquals("White rice, cooked", en.first { it.key == rice.key }.name)
+        val arroz = es.first { it.key == rice.key }
+        assertEquals("Arroz blanco cocido", arroz.name)
+        assertEquals(listOf("cucharada colmada", "espumadera", "taza"), arroz.portions.map { it.label })
+        assertEquals(rice.portions.map { it.grams }, arroz.portions.map { it.grams })
+        // Todo alimento e toda porção têm nome em espanhol (nenhum caiu no português por falta).
+        val rawFoods = JSONObject(json).getJSONArray("foods")
+        for (i in 0 until rawFoods.length()) {
+            val o = rawFoods.getJSONObject(i)
+            assertTrue(o.getString("k"), o.optString("es").isNotBlank())
+            val por = o.getJSONArray("por")
+            for (j in 0 until por.length()) assertTrue(o.getString("k"), por.getJSONArray(j).optString(3).isNotBlank())
+        }
+        assertTrue(FoodCatalog.search(es, "frijoles").isNotEmpty())
     }
 
     @Test fun `busca vazia mostra os mais usados primeiro`() {

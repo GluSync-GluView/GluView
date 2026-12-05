@@ -852,7 +852,7 @@ private fun SaveWatchFaceDialog(state: WatchFaceEditorUiState, onDismiss: () -> 
                 ))
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name) }) { Text(stringResource(R.string.settings_save)) } },
+        confirmButton = { TextButton(onClick = { onSave(name.ifBlank { defaultName }) }) { Text(stringResource(R.string.settings_save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) } }
     )
 }

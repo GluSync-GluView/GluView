@@ -3,6 +3,7 @@ package com.gluview.app.watchface
 import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.ui.screen.watchface.SHORT_LABELS
 import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
 import com.gluview.app.util.GlucoseUnit
 import org.junit.Assert.assertEquals
@@ -57,6 +58,16 @@ class ComponentRegistryTest {
     @Test
     fun `todos os ids continuam registrados, incluindo os 10 componentes de texto novos`() {
         assertEquals(allIds, ComponentRegistry.all.map { it.id }.toSet())
+    }
+
+    // Auditoria 28: o estilo "labelled" desenhava a 1ª palavra do nome interno em pt em qualquer idioma.
+    @Test
+    fun `estilo labelled usa o rotulo curto do idioma e, sem ele, o rotulo gravado`() {
+        assertEquals(allIds, SHORT_LABELS.keys)
+        val c = component(GlucoseCurrentKind).copy(label = "Glicemia atual V7", styleTag = "labelled")
+        val es = WatchFaceWords(shortLabels = mapOf("glucose_current" to "Glucosa"))
+        assertEquals(listOf("Glucosa", "120"), labelledText(c, "120", es).lines())
+        assertEquals(listOf("Glicemia", "120"), labelledText(c, "120", WatchFaceWords()).lines())
     }
 
     @Test

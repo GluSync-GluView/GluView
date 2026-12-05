@@ -5,7 +5,9 @@ import com.gluview.wear.contract.SnapshotUnit
 import com.gluview.wear.contract.SnapshotZone
 import com.gluview.wear.contract.WatchFaceSnapshot
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Textos das complications de informação: mesmas regras do visor da Mi Band (ComponentKind do :app). */
@@ -18,19 +20,19 @@ class InfoTextsTest {
     )
 
     @Test fun alertaDeBaixa_soAbaixoDoLimite() {
-        assertEquals("⚠ Baixo", InfoTexts.alert(snap(69), now, low = true))
-        assertNull(InfoTexts.alert(snap(70), now, low = true))
-        assertNull(InfoTexts.alert(snap(69), now, low = false))
+        assertTrue(InfoTexts.alertActive(snap(69), now, low = true))
+        assertFalse(InfoTexts.alertActive(snap(70), now, low = true))
+        assertFalse(InfoTexts.alertActive(snap(69), now, low = false))
     }
 
     @Test fun alertaDeAlta_soAcimaDoLimite() {
-        assertEquals("⚠ Alto", InfoTexts.alert(snap(181), now, low = false))
-        assertNull(InfoTexts.alert(snap(180), now, low = false))
+        assertTrue(InfoTexts.alertActive(snap(181), now, low = false))
+        assertFalse(InfoTexts.alertActive(snap(180), now, low = false))
     }
 
     @Test fun leituraVelha_nuncaMostraAlerta() {
-        assertNull(InfoTexts.alert(snap(50, ageMin = 30), now, low = true))
-        assertNull(InfoTexts.alert(null, now, low = true))
+        assertFalse(InfoTexts.alertActive(snap(50, ageMin = 30), now, low = true))
+        assertFalse(InfoTexts.alertActive(null, now, low = true))
     }
 
     @Test fun sensorEBateria() {

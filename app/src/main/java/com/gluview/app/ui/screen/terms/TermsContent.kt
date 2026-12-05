@@ -2,7 +2,7 @@ package com.gluview.app.ui.screen.terms
 
 /**
  * F7/T54 — Termos de uso, isenção de responsabilidade e aviso de privacidade do GluView.
- * Disponível em português (padrão) e inglês — [TermsScreen] escolhe pelo idioma do app
+ * Disponível em português (padrão e referência), inglês e espanhol — [TermsScreen] escolhe pelo idioma do app
  * ([com.gluview.app.data.datastore.AppPreferences.appLanguage]).
  *
  * Incremente [TERMS_VERSION] sempre que o TEXTO mudar (em qualquer idioma): o app exigirá
@@ -114,3 +114,67 @@ GluView's source code is public. Versions modified and distributed by third part
 10. ACCEPTANCE
 By tapping "I have read and accept the terms," you confirm you are aware of all the limitations above, consent to the processing of your health data as described in section 8, and take full responsibility for using GluView to track your own health or the health of someone you follow.
 """.trimIndent()
+
+/** Tradução fiel da versão em português (a de referência), feita na auditoria 28 (D1). */
+val TERMS_TEXT_ES = """
+GluView — Términos de Uso, Exención de Responsabilidad y Aviso de Privacidad
+Versión $TERMS_VERSION
+
+Al usar GluView, declaras que leíste, entendiste y aceptas los términos a continuación. Léelos con atención.
+
+1. NATURALEZA DE LA APLICACIÓN
+GluView es una herramienta personal de VISUALIZACIÓN y SEGUIMIENTO de datos de glucosa. NO es un dispositivo médico y NO cuenta con certificación ni registro de ningún organismo regulador (ANVISA, FDA o equivalente). GluView depende de hardware externo (un sensor de glucosa continua compatible y, opcionalmente, un reloj inteligente): no genera ni estima la glucosa sin un sensor conectado.
+
+2. NO SUSTITUYE LA APLICACIÓN OFICIAL
+GluView NO sustituye la aplicación oficial del fabricante de tu sensor, el lector oficial ni un glucómetro de punción en el dedo. Usa siempre la aplicación y los equipos oficiales como tu referencia principal, sigue las instrucciones de uso del fabricante (incluido el plazo de uso del sensor) y mantén el soporte oficial del fabricante como tu canal para defectos del sensor. GluView es un complemento independiente.
+
+3. PROYECTO INDEPENDIENTE Y DE BUENA FE
+GluView es un proyecto independiente, de código abierto (licencia GPLv3) y sin fines de lucro. NO está afiliado, patrocinado, autorizado ni aprobado por Abbott, Sibionics, Dexcom, Roche, Xiaomi ni ningún otro fabricante. Las marcas citadas pertenecen a sus dueños y aparecen solo para indicar compatibilidad. La lectura directa de algunos sensores usa bibliotecas de los propios fabricantes, que no forman parte del código fuente de GluView, con el único objetivo de permitir que accedas a los datos de TU propio sensor (interoperabilidad). GluView no modifica el firmware del sensor. Los fabricantes o titulares de derechos que tengan cualquier objeción pueden escribir a glusync.gluview@gmail.com; toda manifestación se tratará de buena fe y con prioridad.
+
+4. PRECISIÓN DE LOS DATOS
+Las glucosas mostradas son estimaciones generadas a partir de la señal del sensor y pueden contener errores, retrasos, vacíos o valores incorrectos, incluso por fallas de Bluetooth, batería, colocación del sensor, calibración o antigüedad del sensor. Los valores pueden diferir de la aplicación oficial y de tu glucómetro de referencia.
+
+5. LAS DECISIONES DE SALUD SON TU RESPONSABILIDAD
+NUNCA tomes decisiones de tratamiento —en especial dosis de insulina, ingesta de carbohidratos o medicamentos— basándote solo en GluView. Confirma siempre con un glucómetro de punción en el dedo o con la aplicación oficial y sigue las indicaciones de tu médico o equipo de salud. La gestión de tu salud es de tu exclusiva responsabilidad. El diario, la base de alimentos (valores aproximados: revisa la etiqueta), los recordatorios, los avisos y la pantalla Patrones son solo registro y observación de lo que ya ocurrió: nada de eso es una recomendación de dosis ni de tratamiento, y un recordatorio puede retrasarse o no sonar.
+
+6. EMERGENCIAS
+GluView no hace llamadas de emergencia ni garantiza alertas en tiempo real. No dependas de él para detectar hipoglucemias o hiperglucemias graves; esto también vale para quien usa la aplicación como seguidor o cuidador de otra persona. En caso de emergencia, busca atención médica de inmediato.
+
+7. EXENCIÓN DE RESPONSABILIDAD
+GluView se ofrece "tal cual", sin garantías de ningún tipo. En la máxima medida permitida por la ley, los desarrolladores NO se responsabilizan por daños, perjuicios, afectaciones a la salud ni consecuencias derivadas del uso o de la imposibilidad de uso de la aplicación, ni de la confianza en los datos que muestra.
+
+8. PRIVACIDAD Y DATOS PERSONALES (LGPD de Brasil)
+8.1 Responsable: el mantenedor del proyecto GluView/GluSync (persona física). Contacto para cualquier asunto de privacidad: glusync.gluview@gmail.com.
+8.2 Qué tratamos: datos de la cuenta (correo electrónico, nombre visible y contraseña, guardada solo como resumen criptográfico); datos de salud (glucosa, tendencia, información del sensor y, si la usas, datos de la bomba de insulina); datos del diario que registres (comidas, carbohidratos, insulina, punciones en el dedo, cetonas, medicamentos, ejercicio, notas) y tus recordatorios; datos leídos de Health Connect, si lo activas (ejercicio, sueño, ciclo menstrual, comidas y glucosa de otras apps); y datos técnicos (identificador y estado del sensor y del dispositivo, y registros de diagnóstico).
+8.3 Dónde se guardan: las lecturas y el diario quedan siempre en tu dispositivo y puedes usar GluView 100 % en modo local. Las lecturas y el diario solo van a la nube (servidor GluSync) si la nube está habilitada para tu cuenta. Los recordatorios y los datos leídos de Health Connect nunca salen del dispositivo. Los registros de diagnóstico solo salen del dispositivo cuando tocas "Enviar registro al soporte".
+8.4 Para qué: mostrar tus lecturas, generar alertas e informes, sincronizar entre dispositivos y permitir el seguimiento por parte de quien autorices. Los datos de salud se tratan con base en tu consentimiento específico, otorgado al aceptar estos términos; puedes revocarlo en cualquier momento.
+8.5 Lo que NO hacemos: no vendemos, no alquilamos ni compartimos tus datos con terceros para publicidad o marketing; no mostramos anuncios; no usamos tus datos para crear perfiles comerciales.
+8.6 Compartir: tus datos solo son visibles para otra persona si aceptas de forma explícita un vínculo de seguimiento con ella, y puedes revocarlo en cualquier momento. Para funcionar, la nube usa proveedores de alojamiento, base de datos y envío de correo electrónico, que pueden almacenar los datos fuera de Brasil, bajo las salvaguardas de la LGPD para la transferencia internacional.
+8.7 Por cuánto tiempo: en la nube, las lecturas se conservan hasta 400 días; en el dispositivo, durante el plazo que elijas en Ajustes (100 días por defecto); el diario queda en el dispositivo hasta que lo borres; los registros de diagnóstico, 7 días.
+8.8 Seguridad: la comunicación con el servidor está cifrada (HTTPS) y las credenciales de acceso se guardan cifradas en el dispositivo. Eres responsable de mantener seguros tu contraseña y tu dispositivo.
+8.9 Tus derechos: puedes pedir acceso, corrección, copia o eliminación de tus datos y revocar el consentimiento por el correo glusync.gluview@gmail.com.
+8.10 Los menores de 18 años solo pueden usar GluView con el acompañamiento y el consentimiento de un representante legal.
+8.11 Health Connect: está desactivado por defecto y cada tipo de dato se activa por separado. Si lo activas, GluView puede guardar en Health Connect las lecturas del sensor, las punciones en el dedo y las comidas del diario, para que otras apps de salud de tu teléfono las vean, y leer de otras apps ejercicio, sueño, ciclo menstrual, comidas y glucosa. Lo que se lee queda solo en el dispositivo, sirve al diario y a la pantalla Patrones y no se envía a GluSync ni a terceros. Puedes desactivar cada tipo y revocar los permisos en el propio Health Connect en cualquier momento.
+8.12 Reloj Wear OS: lo que registras en el reloj va al diario del teléfono a través del propio Android (Wear OS) y sigue las mismas reglas del diario.
+
+9. CÓDIGO ABIERTO Y VERSIONES
+El código fuente de GluView es público. Las versiones modificadas y distribuidas por terceros no son el GluView oficial y no están cubiertas por estos términos. La aplicación oficial se distribuye por las Releases del repositorio GluSync-GluView/GluView y se actualiza desde la propia aplicación.
+
+10. ACEPTACIÓN
+Al tocar "Leí y acepto los términos", confirmas que conoces todas las limitaciones anteriores, consientes el tratamiento de tus datos de salud según la sección 8 y asumes total responsabilidad por el uso de GluView en el seguimiento de tu salud o de la salud de quien acompañas.
+""".trimIndent()
+
+/** Texto dos termos no idioma do app; o português é o padrão e a versão de referência. */
+fun termsTextFor(lang: String?): String = when {
+    lang == null -> TERMS_TEXT
+    lang.startsWith("en") -> TERMS_TEXT_EN
+    lang.startsWith("es") -> TERMS_TEXT_ES
+    else -> TERMS_TEXT
+}
+
+/** Idioma gravado junto do aceite no servidor (mesmo texto de [termsTextFor]). */
+fun termsLocaleFor(lang: String): String = when {
+    lang.startsWith("en") -> "en"
+    lang.startsWith("es") -> "es"
+    else -> "pt-BR"
+}

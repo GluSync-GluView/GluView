@@ -9,6 +9,7 @@ import com.gluview.app.data.local.dao.AppLogDao
 import com.gluview.app.data.repository.AppConfigRepository
 import com.gluview.app.data.repository.SupportReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.gluview.app.util.toUiText
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +25,7 @@ data class SupportReportUiState(
     val enabled: Boolean = false,
     val sending: Boolean = false,
     val sent: Boolean = false,
-    val error: String? = null
+    val error: com.gluview.app.util.UiText? = null
 )
 
 /** Botão "Enviar log para o suporte" (Ajustes) — grava no banco + notifica por e-mail (sem o
@@ -62,7 +63,7 @@ class SupportReportViewModel @Inject constructor(
             )
             _uiState.value = result.fold(
                 onSuccess = { _uiState.value.copy(sending = false, sent = true) },
-                onFailure = { e -> _uiState.value.copy(sending = false, error = e.message ?: "Erro ao conectar ao servidor") }
+                onFailure = { e -> _uiState.value.copy(sending = false, error = e.toUiText()) }
             )
         }
     }

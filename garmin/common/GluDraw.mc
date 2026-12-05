@@ -5,6 +5,7 @@ using Toybox.System;
 using Toybox.Time;
 using Toybox.Time.Gregorian;
 using Toybox.ActivityMonitor;
+using Toybox.WatchUi;
 
 // Plano 21, F7.5 — desenho compartilhado do app e do mostrador Garmin (pedido do Felipe, 21/11/2026:
 // gráfico igual ao da Mi Band e pelo menos 3 estilos de mostrador desenhados no código).
@@ -17,7 +18,8 @@ using Toybox.ActivityMonitor;
 // Dados = /watch.json do servidor local do GluView: `pts` = [idadeMin, mg/dL, ...] do mais velho ao
 // mais novo, idades pela hora do CELULAR; aqui só somamos o tempo passado desde a chegada (rxSec),
 // então hora errada no relógio não engana. Leitura com 20 min ou mais, ou falha na busca: o valor
-// some e aparece "Sem sinal" (o histórico continua no gráfico, cada ponto na sua hora).
+// some e aparece "Sem sinal" (o histórico continua no gráfico, cada ponto na sua hora). Os textos
+// ("Sem sinal", "Sem dados") vêm dos recursos de cada projeto, no idioma do relógio (auditoria 28).
 
 module GluDraw {
     const STALE_MIN = 20;
@@ -253,7 +255,8 @@ module GluDraw {
         var f = Gfx.FONT_MEDIUM;
         var fh = dc.getFontHeight(f);
         var hNum = dc.getFontHeight(numFont);
-        dc.drawText(cx, top + (hNum - fh) / 2, f, json == null ? "Sem dados" : "Sem sinal", Gfx.TEXT_JUSTIFY_CENTER);
+        var msg = WatchUi.loadResource(json == null ? Rez.Strings.NoData : Rez.Strings.NoSignal);
+        dc.drawText(cx, top + (hNum - fh) / 2, f, msg, Gfx.TEXT_JUSTIFY_CENTER);
         return hNum;
     }
 

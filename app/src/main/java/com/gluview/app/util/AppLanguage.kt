@@ -29,6 +29,20 @@ fun appLanguageFor(systemLanguage: String?): String = when {
 }
 
 /**
+ * Idioma do app guardado em memória, para quem monta texto fora de uma tela e não pode esperar o
+ * DataStore: notificações, avisos de sensor, o bloco de Ajustes rápidos. O [com.gluview.app.GluViewApplication]
+ * atualiza a cada troca; antes da primeira leitura vale o idioma do aparelho (o mesmo padrão de
+ * [com.gluview.app.data.datastore.AppPreferences.appLanguage]).
+ */
+object AppLanguageCache {
+    @Volatile var current: String? = null
+}
+
+/** Contexto no idioma do app guardado em [AppLanguageCache] (ver [withAppLanguage]). */
+fun Context.inAppLanguage(): Context =
+    withAppLanguage(AppLanguageCache.current ?: com.gluview.app.data.datastore.deviceLanguage())
+
+/**
  * Contexto no idioma escolhido em Ajustes ([lang], ex.: "pt", "en", "es"). Para o que sai fora das
  * Activities — notificação, widgets, exportação: no Android < 13 o contexto da aplicação e o do
  * serviço não seguem o AppCompatDelegate, e o texto sairia no idioma do SISTEMA.

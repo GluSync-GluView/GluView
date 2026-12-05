@@ -125,7 +125,7 @@ WatchFace(
       texts.value.setProperty(hmUI.prop.MORE, { x: -g.dx, y: L.value.y, w: W, h: L.value.h, text: d.value, color: d.color,
         text_size: d.fresh ? L.value.size : Math.round(L.value.size * 0.45) });
       texts.deltaAge.setProperty(hmUI.prop.TEXT, d.deltaAge);
-      if (texts.date) texts.date.setProperty(hmUI.prop.TEXT, dateText(now));
+      if (texts.date) texts.date.setProperty(hmUI.prop.TEXT, dateText(now, last));
       const showAlert = alertText && now.getTime() < alertUntil;
       if (showAlert) canvas.drawRect({ x1: 0, y1: 0, x2: W, y2: Math.round(H * 0.16), color: C.URGENT });
       texts.alert.setProperty(hmUI.prop.TEXT, showAlert ? alertText : "");

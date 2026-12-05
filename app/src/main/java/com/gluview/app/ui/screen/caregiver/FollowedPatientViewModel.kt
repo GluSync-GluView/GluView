@@ -7,6 +7,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.CaregiverRepository
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.util.GraphReading
+import com.gluview.app.util.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,7 @@ data class FollowedStats(val min: Double, val avg: Double, val max: Double)
 
 data class FollowedPatientUiState(
     val loading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
     val sgv: Int? = null,
     val arrow: String = "",
     val readings: List<GraphReading> = emptyList(),
@@ -47,7 +48,7 @@ class FollowedPatientViewModel @Inject constructor(
     val ui: StateFlow<FollowedPatientUiState> = feed.state.map { f ->
         FollowedPatientUiState(
             loading = f.loading,
-            error = if (patientId.isBlank()) "Paciente inválido" else f.error,
+            error = if (patientId.isBlank()) UiText.Res(com.gluview.app.R.string.followed_error_invalid_patient) else f.error,
             sgv = f.sgv, arrow = f.arrow, readings = f.readings,
             delta = f.delta, measuredAtMs = f.measuredAtMs, thresholds = f.thresholds,
             stats = f.readings.takeIf { it.isNotEmpty() }?.let { r ->

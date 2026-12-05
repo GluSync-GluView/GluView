@@ -151,7 +151,7 @@ internal fun FollowerHomeContent(
                     ui.patientId.isBlank() -> EmptyPatientState(onSelect = onOpenPicker)
                     ui.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     ui.error != null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text(ui.error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
+                        Text(ui.error!!.asString(), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
                     }
                     else -> {
                         // Card único da leitura (o mesmo da Home): valor na unidade, cor e selo da zona,

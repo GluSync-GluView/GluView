@@ -69,6 +69,8 @@ import com.gluview.app.watchface.WatchFaceComponentDefinition
 import com.gluview.app.watchface.WatchFaceTextAlign
 import com.gluview.app.watchface.WearableKind
 import com.gluview.app.watchface.WearableShape
+import com.gluview.app.watchface.WatchFaceWords
+import com.gluview.app.watchface.labelledText
 import com.gluview.app.watchface.WearableSpec
 import kotlin.math.roundToInt
 
@@ -91,7 +93,9 @@ data class WatchFaceRuntimeData(
     /** Usado pelo GlucoseUnitKind (rótulo "mg/dL"/"mmol/L"). Não afeta GlucoseCurrentKind/
      *  GlucoseDeltaKind, que continuam sempre em mg/dL — mudar isso seria alterar comportamento
      *  já em produção, fora do escopo desta adição. */
-    val unit: GlucoseUnit = GlucoseUnit.MG_DL
+    val unit: GlucoseUnit = GlucoseUnit.MG_DL,
+    /** Palavras desenhadas no visor no idioma do app (idade da leitura, avisos). */
+    val words: WatchFaceWords = WatchFaceWords()
 )
 
 data class WatchFaceCanvasOptions(
@@ -356,19 +360,19 @@ private fun ComponentContent(component: WatchFaceComponent, runtime: WatchFaceRu
     when (val kind = ComponentRegistry.byId(component.typeId)) {
         is ChartComponentKind -> GlucoseWatchChart(component, runtime)
         is StatusComponentKind -> SensorConnected(component, kind, runtime, canvasScale)
-        is TextComponentKind -> TextComponent(component, kind.textFor(component, runtime), canvasScale)
+        is TextComponentKind -> TextComponent(component, kind.textFor(component, runtime), canvasScale, runtime.words)
     }
 }
 
 @Composable
-private fun TextComponent(component: WatchFaceComponent, text: String, canvasScale: Float) {
+private fun TextComponent(component: WatchFaceComponent, text: String, canvasScale: Float, words: WatchFaceWords) {
     val align = WatchFaceTextAlign.fromValue(component.alignment)
     val boxAlignment = when (align) {
         WatchFaceTextAlign.START -> Alignment.CenterStart
         WatchFaceTextAlign.CENTER -> Alignment.Center
         WatchFaceTextAlign.END -> Alignment.CenterEnd
     }
-    val shown = decoratedText(component, text)
+    val shown = decoratedText(component, text, words)
     val heightFactor = when (component.styleTag) {
         "compact" -> 0.40f
         "stacked" -> 0.40f
@@ -427,8 +431,8 @@ private fun TextComponent(component: WatchFaceComponent, text: String, canvasSca
     }
 }
 
-private fun decoratedText(component: WatchFaceComponent, text: String): String = when (component.styleTag) {
-    "labelled" -> "${component.label.substringBefore(" ")}\n$text"
+private fun decoratedText(component: WatchFaceComponent, text: String, words: WatchFaceWords): String = when (component.styleTag) {
+    "labelled" -> labelledText(component, text, words)
     "split" -> text.replace(":", " : ").replace("/", " / ")
     else -> text
 }
@@ -440,7 +444,8 @@ private fun SensorConnected(component: WatchFaceComponent, kind: StatusComponent
     TextComponent(
         component.copy(color = kind.statusColor(component, runtime)),
         kind.statusText(runtime),
-        canvasScale
+        canvasScale,
+        runtime.words
     )
 }
 

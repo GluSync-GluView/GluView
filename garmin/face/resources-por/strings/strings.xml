@@ -4,4 +4,6 @@
     <string id="StyleClassic">Clássico (gráfico grande)</string>
     <string id="StyleFocus">Glicemia em destaque</string>
     <string id="StyleComplete">Completo</string>
+    <string id="NoSignal">Sem sinal</string>
+    <string id="NoData">Sem dados</string>
 </strings>

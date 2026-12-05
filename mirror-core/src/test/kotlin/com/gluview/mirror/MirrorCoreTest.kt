@@ -160,6 +160,18 @@ class LocalHttpServerTest {
         assertTrue("alert" !in (Json.parse(s.route("GET", "/watch.json", emptyMap()).body) as Map<*, *>))
     }
 
+    @Test fun watchJsonLevaAsPalavrasSoParaAppDeRelogio() {
+        val comPalavras = object : LocalHttpServer.DataSource by data {
+            override fun watchWords() = mapOf("ns" to "Sin señal", "days" to listOf("DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"))
+        }
+        val s = LocalHttpServer(0, true, null, comPalavras) { now }
+        val w = (Json.parse(s.route("GET", "/watch.json?app=zepp", emptyMap()).body) as Map<*, *>)["w"] as Map<*, *>
+        assertEquals("Sin señal", w["ns"])
+        assertEquals("SÁB", (w["days"] as List<*>)[6])
+        assertTrue("w" !in (Json.parse(s.route("GET", "/watch.json", emptyMap()).body) as Map<*, *>))
+        assertTrue("w" !in (Json.parse(LocalHttpServer(0, true, null, data) { now }.route("GET", "/watch.json?app=zepp", emptyMap()).body) as Map<*, *>))
+    }
+
     @Test fun watchJsonSemLeituraEEmMmol() {
         val vazio = object : LocalHttpServer.DataSource {
             override fun readings(count: Int, sinceMs: Long?) = emptyList<MirrorReading>()

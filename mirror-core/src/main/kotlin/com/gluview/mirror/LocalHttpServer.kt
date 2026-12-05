@@ -46,6 +46,12 @@ class LocalHttpServer(
          * um id novo. Sem `app` na URL (app de relógio antigo): nada.
          */
         fun watchAlert(app: String): Map<String, Any?>? = null
+        /**
+         * Auditoria 28 — palavras que o app de relógio desenha, no idioma do GluView: `ns` ("Sem sinal")
+         * e `days` (dias da semana abreviados, domingo primeiro). Vão em `w` só para apps de relógio
+         * (`app` na URL); sem elas o relógio não mostra texto fixo em português.
+         */
+        fun watchWords(): Map<String, Any?>? = null
     }
 
     data class RequestLog(val atMs: Long, val remote: String, val path: String, val status: Int)
@@ -219,6 +225,7 @@ class LocalHttpServer(
         ).also { m ->
             // Só aparece quando há alerta: mantém a resposta curta (limite do Garmin em segundo plano).
             app?.takeIf { it.isNotBlank() }?.let { a -> runCatching { data.watchAlert(a) }.getOrNull()?.let { m["alert"] = it } }
+            app?.takeIf { it.isNotBlank() }?.let { runCatching { data.watchWords() }.getOrNull()?.let { m["w"] = it } }
         }
     }
 

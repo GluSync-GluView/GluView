@@ -36,7 +36,7 @@
     <string name="wearable_kind_urgent_high">Hiper urgente</string>
     <string name="wearable_kind_quick_drop">Queda rápida</string>
     <string name="wearable_kind_stale">Sem sinal do sensor</string>
-    <string name="wearable_kind_predictive">Hipo prevista</string>
+    <string name="wearable_kind_predictive">Baixa prevista</string>
 
     <string name="vibration_off">Sem vibrar</string>
     <string name="vibration_short">Curta</string>

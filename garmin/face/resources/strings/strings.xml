@@ -4,4 +4,6 @@
     <string id="StyleClassic">Classic (big chart)</string>
     <string id="StyleFocus">Glucose in focus</string>
     <string id="StyleComplete">Complete</string>
+    <string id="NoSignal">No signal</string>
+    <string id="NoData">No data</string>
 </strings>

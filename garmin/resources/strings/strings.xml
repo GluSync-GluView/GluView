@@ -1,3 +1,5 @@
 <strings>
     <string id="AppName">GluView</string>
+    <string id="NoSignal">No signal</string>
+    <string id="NoData">No data</string>
 </strings>

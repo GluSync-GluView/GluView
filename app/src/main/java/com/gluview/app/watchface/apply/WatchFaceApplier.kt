@@ -14,7 +14,8 @@ sealed interface ApplyResult {
     data class Unsupported(val message: String, @androidx.annotation.StringRes val messageRes: Int? = null) : ApplyResult
     /** Estrutura pronta, mas o envio completo ainda está em desenvolvimento. */
     data class InProgress(val message: String) : ApplyResult
-    data class Failure(val message: String) : ApplyResult
+    /** [message] é o detalhe técnico (registro); [messageRes], quando houver, é o que a tela mostra. */
+    data class Failure(val message: String, @androidx.annotation.StringRes val messageRes: Int? = null) : ApplyResult
 }
 
 /**

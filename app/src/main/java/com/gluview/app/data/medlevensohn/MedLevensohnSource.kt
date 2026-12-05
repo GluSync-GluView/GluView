@@ -175,18 +175,16 @@ class MedLevensohnSource @Inject constructor(
         when (notice) {
             MedLevNotice.SENSOR_ENDED -> {
                 statusHolder.onSensorLifetime(sessionEnded = true)
-                notificationHelper.showSensorWarning(
-                    context.getString(R.string.medlev_warn_ended_title), context.getString(R.string.medlev_warn_ended_body))
+                notificationHelper.showSensorWarning(R.string.medlev_warn_ended_title, R.string.medlev_warn_ended_body)
             }
             MedLevNotice.UNPAIRED, MedLevNotice.CLEARED -> {
-                notificationHelper.showSensorWarning(
-                    context.getString(R.string.medlev_warn_unpaired_title), context.getString(R.string.medlev_warn_unpaired_body))
+                notificationHelper.showSensorWarning(R.string.medlev_warn_unpaired_title, R.string.medlev_warn_unpaired_body)
                 releaseSensor()
             }
             MedLevNotice.UNPAIR_FAILED, MedLevNotice.CLEAR_FAILED -> notificationHelper.showSensorWarning(
-                context.getString(R.string.medlev_warn_unpair_failed_title), context.getString(R.string.medlev_warn_unpair_failed_body))
+                R.string.medlev_warn_unpair_failed_title, R.string.medlev_warn_unpair_failed_body)
             MedLevNotice.ACTIVATION_REFUSED -> notificationHelper.showSensorWarning(
-                context.getString(R.string.medlev_warn_activation_refused_title), context.getString(R.string.medlev_warn_activation_refused_body))
+                R.string.medlev_warn_activation_refused_title, R.string.medlev_warn_activation_refused_body)
             MedLevNotice.START_TIME_CHANGED -> Unit
         }
     }
@@ -264,7 +262,7 @@ class MedLevensohnSource @Inject constructor(
                 if (!isActive || ble.isConnected) return@launch
             }
             if (!stopped) notificationHelper.showSensorWarning(
-                context.getString(R.string.medlev_warn_disconnected_title), context.getString(R.string.medlev_warn_disconnected_body))
+                R.string.medlev_warn_disconnected_title, R.string.medlev_warn_disconnected_body)
         }
     }
 

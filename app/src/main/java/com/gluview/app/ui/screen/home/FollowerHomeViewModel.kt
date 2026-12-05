@@ -8,6 +8,7 @@ import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.ui.screen.caregiver.CaregiverItem
 import com.gluview.app.ui.screen.caregiver.FollowedPatientFeed
 import com.gluview.app.util.GraphReading
+import com.gluview.app.util.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,7 +22,7 @@ import javax.inject.Inject
 
 data class FollowerHomeUiState(
     val loading: Boolean            = true,
-    val error: String?              = null,
+    val error: UiText?              = null,
     val patientId: String           = "",
     val patientName: String         = "",
     val sgv: Int?                   = null,

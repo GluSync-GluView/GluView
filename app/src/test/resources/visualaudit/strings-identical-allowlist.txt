@@ -51,6 +51,8 @@ integrations_status
 report_class_normal
 diary_insulin_basal
 diary_field_dose
+# "Bolus" (rótulo curto do visor)
+wf_short_bolus
 
 # Siglas e termos técnicos
 home_shortcut_tir

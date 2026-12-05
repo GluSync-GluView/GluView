@@ -10,9 +10,12 @@ import com.gluview.app.util.RxErrorHandlers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.gluview.app.util.RxUndeliverableClassifier
+import com.gluview.app.util.inAppLanguage
+import com.gluview.app.util.withAppLanguage
 import dagger.hilt.android.HiltAndroidApp
 import io.reactivex.plugins.RxJavaPlugins
 import io.reactivex.rxjava3.plugins.RxJavaPlugins as Rx3Plugins
@@ -34,6 +37,8 @@ class GluViewApplication : Application() {
     @Inject lateinit var diarySyncScheduler: com.gluview.app.data.diary.DiarySyncScheduler
     @Inject lateinit var healthScheduler: com.gluview.app.data.health.HealthConnectScheduler
     @Inject lateinit var wearDaySync: com.gluview.app.wear.WearDaySync
+    @Inject lateinit var preferences: com.gluview.app.data.datastore.AppPreferences
+    @Inject lateinit var notificationHelper: com.gluview.app.notification.NotificationHelper
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Inject lateinit var demoSeeder: com.gluview.app.demo.DemoSeeder
@@ -47,11 +52,12 @@ class GluViewApplication : Application() {
         installCrashLogger()
         installRxJavaErrorHandler()
         super.onCreate()
+        followAppLanguage()
         if (com.gluview.app.demo.DemoMode.isRuntime) {
             // Primeira abertura da demonstração: conta fictícia + 45 dias de curva antes da 1ª tela
             // (a MainActivity decide a tela inicial lendo essas preferências).
             kotlinx.coroutines.runBlocking(Dispatchers.IO) { runCatching { demoSeeder.seedIfNeeded() } }
-            runCatching { reminderNotifier.createChannels() }
+            runCatching { reminderNotifier.createChannels(inAppLanguage()) }
             appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }
             return
         }
@@ -63,7 +69,7 @@ class GluViewApplication : Application() {
         appScope.launch { runCatching { postUpdateVerifier.reconcile() } }
         // Doação via Pix: o processo pode ter morrido com um Pix pendente — volta a acompanhar.
         donationTracker.resume()
-        runCatching { reminderNotifier.createChannels() }
+        runCatching { reminderNotifier.createChannels(inAppLanguage()) }
         runCatching { diarySyncScheduler.schedulePeriodic() }
         runCatching { healthScheduler.schedulePeriodic() }
         runCatching { wearDaySync.request(10) }
@@ -71,6 +77,24 @@ class GluViewApplication : Application() {
         // Depois de atualizar o app (ou o processo reiniciar), os widgets ficavam em branco até chegar
         // uma leitura nova — redesenha já com a última guardada (ou "Sem sinal").
         appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }
+    }
+
+    /**
+     * Auditoria 28 (A4): no Android 9 a 12 o idioma escolhido em Ajustes só vale nas telas
+     * (AppCompat); notificação, aviso de sensor e nome de canal saíam no idioma do sistema — ou em
+     * português, o padrão, num aparelho em outra língua. Guarda o idioma em memória
+     * ([com.gluview.app.util.AppLanguageCache]) e refaz os nomes dos canais a cada troca.
+     */
+    private fun followAppLanguage() {
+        appScope.launch {
+            runCatching {
+                preferences.appLanguage.distinctUntilChanged().collect { lang ->
+                    com.gluview.app.util.AppLanguageCache.current = lang
+                    runCatching { notificationHelper.createChannels() }
+                    runCatching { reminderNotifier.createChannels(withAppLanguage(lang)) }
+                }
+            }
+        }
     }
 
     /**

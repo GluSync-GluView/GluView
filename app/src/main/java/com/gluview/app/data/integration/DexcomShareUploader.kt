@@ -1,5 +1,8 @@
 package com.gluview.app.data.integration
 
+import androidx.annotation.StringRes
+import com.gluview.app.R
+import com.gluview.app.util.UiText
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.util.AppLogger
@@ -52,20 +55,24 @@ class DexcomShareUploader @Inject constructor(
         if (com.gluview.app.demo.DemoMode.active) return@withLock // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!preferences.dexcomUploadEnabled.first()) return@withLock
         if (reading.epochMs <= lastSentMs || reading.sgvMgDl < 39) return@withLock
-        val cfg = config() ?: run { status("Configuração incompleta (conta, senha e série do receptor)", false); return@withLock }
+        val cfg = config() ?: run { status(STATUS_INCOMPLETE, false); return@withLock }
         val ok = withContext(Dispatchers.IO) { runCatching { upload(cfg, listOf(reading)) }.getOrElse {
             appLogger.error(LOG, "Envio ao Dexcom Share falhou", mapOf("erro" to (it.message ?: it::class.simpleName.orEmpty())))
             false
         } }
-        if (ok) { lastSentMs = reading.epochMs; status("Enviado", true) }
+        if (ok) { lastSentMs = reading.epochMs; status(STATUS_SENT, true) }
     }
 
     /** Teste da tela de ajustes: só faz o login e a ligação do receptor, sem enviar leitura. */
-    suspend fun testLogin(): String = mutex.withLock {
-        val cfg = config() ?: return@withLock "Preencha conta, senha e série do receptor."
+    suspend fun testLogin(): UiText = mutex.withLock {
+        val cfg = config() ?: return@withLock UiText.Res(R.string.dexcom_test_fill)
         withContext(Dispatchers.IO) {
-            runCatching { sessionId = login(cfg); "Login aceito pela Dexcom." }
-                .getOrElse { "Falhou: ${it.message ?: it::class.simpleName}" }
+            runCatching<UiText> { sessionId = login(cfg); UiText.Res(R.string.dexcom_test_ok) }
+                .getOrElse {
+                    val reason: Any = if (it is BadCredentials) UiText.Res(R.string.dexcom_test_bad_credentials)
+                                      else it.message ?: it::class.simpleName.orEmpty()
+                    UiText.Res(R.string.dexcom_test_failed, reason)
+                }
         }
     }
 
@@ -77,8 +84,12 @@ class DexcomShareUploader @Inject constructor(
         return Config(u, p, s, preferences.dexcomUploadUs.first())
     }
 
-    private suspend fun status(text: String, ok: Boolean) =
-        preferences.saveDexcomUploadStatus(System.currentTimeMillis(), text, ok)
+    /** Guarda um código ([STATUS_SENT], [STATUS_INCOMPLETE]); a tela o traduz com [dexcomStatusRes]. */
+    private suspend fun status(code: String, ok: Boolean) =
+        preferences.saveDexcomUploadStatus(System.currentTimeMillis(), code, ok)
+
+    /** A Dexcom devolveu a sessão nula: conta ou senha erradas. */
+    private class BadCredentials : IllegalStateException("conta ou senha recusadas pela Dexcom")
 
     private fun upload(cfg: Config, readings: List<GlucoseReading>): Boolean {
         val body = payload(cfg.receiverSerial, readings)
@@ -100,7 +111,7 @@ class DexcomShareUploader @Inject constructor(
         val (code, text) = post(cfg, "General/LoginPublisherAccountByName", auth)
         if (code !in 200..299) throw IllegalStateException("login recusado (HTTP $code)")
         val sid = text.trim().trim('"')
-        if (sid.isBlank() || sid == NULL_SESSION) throw IllegalStateException("conta ou senha recusadas pela Dexcom")
+        if (sid.isBlank() || sid == NULL_SESSION) throw BadCredentials()
         val sn = cfg.receiverSerial
         post(cfg, "General/AuthenticatePublisherAccount?sessionId=$sid&serialNumber=$sn", auth)
         post(cfg, "Publisher/StartRemoteMonitoringSession?sessionId=$sid&serialNumber=$sn", "")
@@ -155,4 +166,18 @@ class DexcomShareUploader @Inject constructor(
             else -> 0
         }
     }
+}
+
+const val STATUS_SENT = "sent"
+const val STATUS_INCOMPLETE = "incomplete"
+
+/**
+ * Frase do estado guardado pelo envio. Até a 1.8.0 o texto pronto em português era gravado; ele
+ * continua reconhecido para quem atualiza. Outro texto qualquer aparece como veio.
+ */
+@StringRes
+fun dexcomStatusRes(code: String): Int? = when (code) {
+    STATUS_SENT, "Enviado" -> R.string.dexcom_status_sent
+    STATUS_INCOMPLETE, "Configuração incompleta (conta, senha e série do receptor)" -> R.string.dexcom_status_incomplete
+    else -> null
 }

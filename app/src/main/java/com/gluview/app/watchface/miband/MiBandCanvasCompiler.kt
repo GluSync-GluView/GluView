@@ -15,6 +15,8 @@ import com.gluview.app.watchface.TextComponentKind
 import com.gluview.app.watchface.WatchFaceComponent
 import com.gluview.app.watchface.WatchFaceDesign
 import com.gluview.app.watchface.WatchFaceTextAlign
+import com.gluview.app.watchface.WatchFaceWords
+import com.gluview.app.watchface.labelledText
 import com.gluview.app.watchface.compiler.WatchfaceCompiler
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -67,8 +69,8 @@ class MiBandCanvasCompiler(private val context: Context) : WatchfaceCompiler {
         // comentário em WatchFaceRenderer.SensorConnected().
         when (val kind = ComponentRegistry.byId(c.typeId)) {
             is ChartComponentKind -> drawChart(canvas, c, runtime, box)
-            is StatusComponentKind -> drawText(canvas, c, kind.statusText(runtime), box, kind.statusColor(c, runtime))
-            is TextComponentKind -> drawText(canvas, c, kind.textFor(c, runtime), box, c.color)
+            is StatusComponentKind -> drawText(canvas, c, kind.statusText(runtime), box, kind.statusColor(c, runtime), runtime.words)
+            is TextComponentKind -> drawText(canvas, c, kind.textFor(c, runtime), box, c.color, runtime.words)
         }
         canvas.restore()
     }
@@ -85,9 +87,9 @@ class MiBandCanvasCompiler(private val context: Context) : WatchfaceCompiler {
 
     // Espelha TextComponent do preview (WatchFaceRenderer.kt): tamanho de fonte por altura/largura
     // da caixa, alinhamento, fundo por styleTag (pill/accent/outline) e decoratedText.
-    private fun drawText(canvas: Canvas, c: WatchFaceComponent, text: String, box: RectF, colorLong: Long) {
+    private fun drawText(canvas: Canvas, c: WatchFaceComponent, text: String, box: RectF, colorLong: Long, words: WatchFaceWords) {
         if (text.isEmpty()) return
-        val displayText = decoratedText(c, text)
+        val displayText = decoratedText(c, text, words)
         val heightFactor = when (c.styleTag) {
             "compact", "stacked" -> 0.40f
             "bold" -> 0.62f
@@ -139,8 +141,8 @@ class MiBandCanvasCompiler(private val context: Context) : WatchfaceCompiler {
         }
     }
 
-    private fun decoratedText(c: WatchFaceComponent, text: String): String = when (c.styleTag) {
-        "labelled" -> "${c.label.substringBefore(" ")}\n$text"
+    private fun decoratedText(c: WatchFaceComponent, text: String, words: WatchFaceWords): String = when (c.styleTag) {
+        "labelled" -> labelledText(c, text, words)
         "split" -> text.replace(":", " : ").replace("/", " / ")
         else -> text
     }

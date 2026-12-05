@@ -132,7 +132,7 @@ internal fun CalendarContent(
             state.error -> ErrorState(message = stringResource(R.string.calendar_load_error), onRetry = onRetry)
             state.data != null -> MonthGrid(state.data, state.unit, onDay)
         }
-        Legend(state.colorByMean)
+        Legend(state.colorByMean, state.unit)
         ChoiceChips(
             options = listOf(false, true),
             selected = state.colorByMean,
@@ -243,7 +243,7 @@ private fun DayCell(day: CalendarDay, unit: GlucoseUnit, isToday: Boolean, futur
 }
 
 @Composable
-private fun Legend(byMean: Boolean) {
+private fun Legend(byMean: Boolean, unit: GlucoseUnit) {
     GluCard {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             LegendRow(DayTone.GOOD.color(), stringResource(if (byMean) R.string.calendar_legend_mean_in else R.string.calendar_legend_tir_good))
@@ -253,7 +253,7 @@ private fun Legend(byMean: Boolean) {
                 Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(9.dp).background(GlucoseZone.URGENT_LOW.graphicColor(), CircleShape))
                 }
-                Text(stringResource(R.string.calendar_legend_hypo), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.calendar_legend_hypo, with(unit) { 70.0.toDisplay() }), style = MaterialTheme.typography.bodySmall)
             }
             Text(stringResource(R.string.calendar_legend_low_coverage), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
