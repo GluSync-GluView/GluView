@@ -85,7 +85,6 @@ class CalibrationViewModel @Inject constructor(
 /**
  * Plano 21, F3 — calibração com glicemia capilar (com avisos e explicação) e suavização da curva.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalibrationScreen(onBack: () -> Unit, vm: CalibrationViewModel = hiltViewModel()) {
     val enabled by vm.enabled.collectAsState()
@@ -93,17 +92,37 @@ fun CalibrationScreen(onBack: () -> Unit, vm: CalibrationViewModel = hiltViewMod
     val unit by vm.unit.collectAsState()
     val ui by vm.ui.collectAsState()
     val last by vm.last.collectAsState()
+    LaunchedEffect(Unit) { vm.refresh() }
+    CalibrationContent(enabled, smoothing, unit, ui, last, onBack, onSetEnabled = vm::setEnabled,
+        onSetSmoothing = vm::setSmoothing, onAdd = vm::add, onUndo = vm::undo, onClear = vm::clear)
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o estado fixo. [onAdd] recebe mg/dL. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CalibrationContent(
+    enabled: Boolean,
+    smoothing: SmoothingMethod,
+    unit: GlucoseUnit,
+    ui: CalUi,
+    last: CalAddResult?,
+    onBack: () -> Unit,
+    onSetEnabled: (Boolean) -> Unit,
+    onSetSmoothing: (SmoothingMethod) -> Unit,
+    onAdd: (Double) -> Unit,
+    onUndo: () -> Unit,
+    onClear: () -> Unit
+) {
     var askEnable by remember { mutableStateOf(false) }
     var askClear by remember { mutableStateOf(false) }
     var valueText by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) { vm.refresh() }
     fun show(v: Double) = with(unit) { v.toDisplay() }
 
     Page(title = stringResource(R.string.cal_title), onBack = onBack) {
         GluCallout(stringResource(R.string.cal_warning), tone = Tone.Warning, title = stringResource(R.string.cal_warning_title))
         Text(stringResource(R.string.cal_how), style = MaterialTheme.typography.bodyMedium)
         GluCard {
-            SwitchRow(stringResource(R.string.cal_enable), enabled, { on -> if (on) askEnable = true else vm.setEnabled(false) },
+            SwitchRow(stringResource(R.string.cal_enable), enabled, { on -> if (on) askEnable = true else onSetEnabled(false) },
                 description = stringResource(R.string.cal_enable_desc))
         }
         if (enabled) {
@@ -132,7 +151,7 @@ fun CalibrationScreen(onBack: () -> Unit, vm: CalibrationViewModel = hiltViewMod
                         label = { Text(stringResource(R.string.cal_value, unit.label)) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                     Button(onClick = {
-                        valueText.replace(',', '.').toDoubleOrNull()?.let { v -> vm.add(if (unit == GlucoseUnit.MMOL_L) v * 18.0 else v); valueText = "" }
+                        valueText.replace(',', '.').toDoubleOrNull()?.let { v -> onAdd(if (unit == GlucoseUnit.MMOL_L) v * 18.0 else v); valueText = "" }
                     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cal_add)) }
                     last?.let { r ->
                         when (r) {
@@ -140,8 +159,8 @@ fun CalibrationScreen(onBack: () -> Unit, vm: CalibrationViewModel = hiltViewMod
                             is CalAddResult.Added -> GluCallout(stringResource(if (r.calibration != null) R.string.cal_added_active else R.string.cal_added_waiting), tone = Tone.Success)
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        OutlinedButton(onClick = vm::undo, enabled = ui.pairs.isNotEmpty()) { Text(stringResource(R.string.cal_undo)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        OutlinedButton(onClick = onUndo, enabled = ui.pairs.isNotEmpty()) { Text(stringResource(R.string.cal_undo)) }
                         OutlinedButton(onClick = { askClear = true }, enabled = ui.pairs.isNotEmpty()) { Text(stringResource(R.string.cal_clear)) }
                     }
                 }
@@ -150,15 +169,15 @@ fun CalibrationScreen(onBack: () -> Unit, vm: CalibrationViewModel = hiltViewMod
         GluSection(stringResource(R.string.smooth_title), description = stringResource(R.string.smooth_desc)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 SmoothingMethod.entries.forEach { m ->
-                    FilterChip(selected = m == smoothing, onClick = { vm.setSmoothing(m) }, label = { Text(stringResource(smoothLabel(m))) })
+                    FilterChip(selected = m == smoothing, onClick = { onSetSmoothing(m) }, label = { Text(stringResource(smoothLabel(m))) })
                 }
             }
         }
     }
     if (askEnable) ConfirmDialog(stringResource(R.string.cal_enable), stringResource(R.string.cal_enable_confirm),
-        stringResource(R.string.cal_enable_ok), { vm.setEnabled(true); askEnable = false }, { askEnable = false }, destructive = false)
+        stringResource(R.string.cal_enable_ok), { onSetEnabled(true); askEnable = false }, { askEnable = false }, destructive = false)
     if (askClear) ConfirmDialog(stringResource(R.string.cal_clear), stringResource(R.string.cal_clear_confirm),
-        stringResource(R.string.cal_clear), { vm.clear(); askClear = false }, { askClear = false })
+        stringResource(R.string.cal_clear), { onClear(); askClear = false }, { askClear = false })
 }
 
 private fun fitText(p: CalFitProblem) = when (p) {

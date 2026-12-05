@@ -24,10 +24,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -96,16 +100,30 @@ fun NightscoutHubScreen(onBack: () -> Unit, onReports: () -> Unit, vm: Nightscou
     val aaps by vm.aaps.collectAsState()
     val loading by vm.loadingAaps.collectAsState()
     LaunchedEffect(Unit) { vm.loadHub() }
-    val now = System.currentTimeMillis()
+    NightscoutHubContent(ages, aaps, loading, now = System.currentTimeMillis(), onBack = onBack, onReports = onReports,
+        onRecord = { e, note -> vm.record(e, note) })
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa as idades e o status fixos. */
+@Composable
+internal fun NightscoutHubContent(
+    ages: CareAges?,
+    aaps: AapsStatus?,
+    loading: Boolean,
+    now: Long,
+    onBack: () -> Unit,
+    onReports: () -> Unit,
+    onRecord: (CareEvent, String) -> Unit
+) {
     val noteText = stringResource(R.string.ns_change_note)
 
     Page(title = stringResource(R.string.ns_title), onBack = onBack) {
         GluSection(stringResource(R.string.ns_ages), description = stringResource(R.string.ns_ages_desc)) {
             ages?.let { a ->
                 AgeCard(stringResource(R.string.ns_age_sensor), a.sensorSince, now, SENSOR_WARN, SENSOR_URGENT, null)
-                AgeCard(stringResource(R.string.ns_age_cannula), a.cannulaSince, now, CANNULA_WARN, CANNULA_URGENT) { vm.record(CareEvent.SITE_CHANGE, noteText) }
-                AgeCard(stringResource(R.string.ns_age_insulin), a.insulinSince, now, INSULIN_WARN, INSULIN_URGENT) { vm.record(CareEvent.INSULIN_CHANGE, noteText) }
-                AgeCard(stringResource(R.string.ns_age_battery), a.batterySince, now, BATTERY_WARN, BATTERY_URGENT) { vm.record(CareEvent.PUMP_BATTERY, noteText) }
+                AgeCard(stringResource(R.string.ns_age_cannula), a.cannulaSince, now, CANNULA_WARN, CANNULA_URGENT) { onRecord(CareEvent.SITE_CHANGE, noteText) }
+                AgeCard(stringResource(R.string.ns_age_insulin), a.insulinSince, now, INSULIN_WARN, INSULIN_URGENT) { onRecord(CareEvent.INSULIN_CHANGE, noteText) }
+                AgeCard(stringResource(R.string.ns_age_battery), a.batterySince, now, BATTERY_WARN, BATTERY_URGENT) { onRecord(CareEvent.PUMP_BATTERY, noteText) }
             }
         }
         GluSection(stringResource(R.string.ns_pump), description = stringResource(R.string.ns_pump_desc)) {
@@ -125,12 +143,15 @@ private fun hoursText(ms: Long): String {
     return if (h >= 48) "${h / 24}d ${h % 24}h" else "${h}h"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AgeCard(title: String, since: Long?, now: Long, warn: Int, urgent: Int, onChanged: (() -> Unit)?) {
     val level = Ages.level(since, now, warn, urgent)
     GluCard {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
+        // O botão "Troquei agora" desce para baixo quando não cabe ao lado: espremido, ele quebrava "Cánula" e
+        // "Não registrado" no meio da palavra com a fonte grande (auditoria 28, A7).
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(if (since == null) stringResource(R.string.ns_age_unknown) else hoursText(now - since),
                     style = MaterialTheme.typography.headlineSmall,
@@ -140,7 +161,7 @@ private fun AgeCard(title: String, since: Long?, now: Long, warn: Int, urgent: I
                         else -> MaterialTheme.colorScheme.onSurface
                     })
             }
-            onChanged?.let { TextButton(onClick = it) { Text(stringResource(R.string.ns_changed_now)) } }
+            onChanged?.let { TextButton(onClick = it, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.ns_changed_now)) } }
         }
     }
 }
@@ -176,15 +197,36 @@ private fun fmt(v: Double, d: Int) = String.format(Locale.getDefault(), "%.${d}f
 private enum class RTab { DAILY, DISTRIBUTION, HOURLY, WEEKLY, SUCCESS }
 
 /** Plano 21, F5.3 — relatórios no estilo do Nightscout, calculados no aparelho, com CSV. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltViewModel()) {
     var days by remember { mutableIntStateOf(14) }
-    var tab by remember { mutableStateOf(RTab.DAILY) }
     val points by vm.points.collectAsState()
     val limits by vm.limits.collectAsState()
     LaunchedEffect(days) { vm.loadReports(days) }
     val context = LocalContext.current
+    NightscoutReportsContent(points, limits, days, onDays = { days = it }, onBack = onBack, onShareCsv = { csv ->
+        val i = Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_TEXT, csv)
+            .putExtra(Intent.EXTRA_SUBJECT, "GluView")
+        context.startActivity(Intent.createChooser(i, null))
+    })
+}
+
+/**
+ * Sem ViewModel: o harness visual (auditoria 28, A7) passa as leituras fixas. [points] null = carregando;
+ * [initialTab] é a posição da aba (diário, distribuição, por hora, semanal, metas).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NightscoutReportsContent(
+    points: List<RPoint>?,
+    limits: RLimits,
+    days: Int,
+    onDays: (Int) -> Unit,
+    onBack: () -> Unit,
+    onShareCsv: (String) -> Unit,
+    initialTab: Int = 0
+) {
+    var tab by remember { mutableStateOf(RTab.entries[initialTab]) }
     val zone = ZoneId.systemDefault()
     val df = DateTimeFormatter.ofPattern("dd/MM")
     val ctx = LocalContext.current
@@ -192,7 +234,7 @@ fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltVi
 
     Page(title = stringResource(R.string.ns_reports), onBack = onBack) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            listOf(7, 14, 30, 90).forEach { d -> FilterChip(selected = d == days, onClick = { days = d }, label = { Text(stringResource(R.string.ns_days, d)) }) }
+            listOf(7, 14, 30, 90).forEach { d -> FilterChip(selected = d == days, onClick = { onDays(d) }, label = { Text(stringResource(R.string.ns_days, d)) }) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             RTab.entries.forEach { t -> FilterChip(selected = t == tab, onClick = { tab = t }, label = { Text(stringResource(tabLabel(t))) }) }
@@ -219,24 +261,36 @@ fun NightscoutReportsScreen(onBack: () -> Unit, vm: NightscoutViewModel = hiltVi
         if (tab == RTab.SUCCESS) Text(stringResource(R.string.ns_success_goal), style = MaterialTheme.typography.bodySmall)
         if (tab == RTab.DAILY || tab == RTab.WEEKLY) Text(stringResource(R.string.ns_extras_note), style = MaterialTheme.typography.bodySmall)
         Table(header, rows)
-        OutlinedButton(onClick = {
-            val csv = Reports.csv(header, rows)
-            val i = Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_TEXT, csv)
-                .putExtra(Intent.EXTRA_SUBJECT, "GluView")
-            context.startActivity(Intent.createChooser(i, null))
-        }) { Text(stringResource(R.string.ns_share_csv)) }
+        OutlinedButton(onClick = { onShareCsv(Reports.csv(header, rows)) }) { Text(stringResource(R.string.ns_share_csv)) }
     }
 }
 
 @Composable
 private fun Table(header: List<String>, rows: List<List<Any?>>) {
+    val cells = remember(rows) { rows.map { r -> r.map { if (it is Double) fmt(it, 1) else it?.toString() ?: "—" } } }
+    val headStyle = MaterialTheme.typography.labelMedium
+    val bodyStyle = MaterialTheme.typography.bodySmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Cada coluna tem a largura do texto mais largo dela (no mínimo 64 dp), numa linha só. Com a coluna fixa de
+    // 64 dp, a fonte grande quebrava datas e faixas no meio ("28/0|9", "280-|300"; auditoria 28, A7). A tabela
+    // já rola de lado.
+    val widths = remember(header, cells, headStyle, bodyStyle, density) {
+        fun w(text: String, style: TextStyle) = measurer.measure(text, style, maxLines = 1, softWrap = false).size.width
+        header.indices.map { c ->
+            val widest = maxOf(w(header[c], headStyle), cells.maxOfOrNull { r -> r.getOrNull(c)?.let { w(it, bodyStyle) } ?: 0 } ?: 0)
+            with(density) { maxOf(64.dp, widest.toDp() + 8.dp) }
+        }
+    }
     GluCard {
         Column(Modifier.horizontalScroll(rememberScrollState())) {
-            @Composable fun row(cells: List<String>, bold: Boolean) = Row {
-                cells.forEach { c -> Text(c, modifier = Modifier.width(64.dp), style = if (bold) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall) }
+            @Composable fun row(values: List<String>, style: TextStyle) = Row {
+                values.forEachIndexed { i, c ->
+                    Text(c, modifier = Modifier.width(widths.getOrElse(i) { 64.dp }), style = style, maxLines = 1, softWrap = false)
+                }
             }
-            row(header, true)
-            rows.forEach { r -> row(r.map { if (it is Double) fmt(it, 1) else it?.toString() ?: "—" }, false) }
+            row(header, headStyle)
+            cells.forEach { row(it, bodyStyle) }
         }
     }
 }

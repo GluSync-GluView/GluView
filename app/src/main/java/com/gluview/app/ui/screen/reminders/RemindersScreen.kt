@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -92,8 +93,6 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
     val smart by vm.smartMealPrompt.collectAsState()
     val exactAllowed by vm.exactAllowed.collectAsState()
     val notificationsAllowed by vm.notificationsAllowed.collectAsState()
-    var editing by remember { mutableStateOf<ReminderEntity?>(null) }
-    var deleting by remember { mutableStateOf<ReminderEntity?>(null) }
 
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -101,25 +100,57 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
+    RemindersContent(
+        reminders = reminders, insulins = insulins, medications = medications, log = log, smart = smart,
+        exactAllowed = exactAllowed, notificationsAllowed = notificationsAllowed, timeFormat = appearance.timeFormat,
+        onBack = onBack, onCatalog = onCatalog,
+        onOpenNotificationSettings = {
+            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        },
+        onAllowExact = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching {
+                context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        },
+        onSetEnabled = vm::setEnabled, onSetSmart = vm::setSmartMealPrompt, onSave = vm::save, onDelete = vm::delete
+    )
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o estado fixo. [reminders] null = ainda carregando. */
+@Composable
+internal fun RemindersContent(
+    reminders: List<ReminderEntity>?,
+    insulins: List<InsulinEntity>,
+    medications: List<MedicationEntity>,
+    log: List<ReminderLogEntity>,
+    smart: Boolean,
+    exactAllowed: Boolean,
+    notificationsAllowed: Boolean,
+    timeFormat: TimeFormat,
+    onBack: () -> Unit,
+    onCatalog: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onAllowExact: () -> Unit,
+    onSetEnabled: (ReminderEntity, Boolean) -> Unit,
+    onSetSmart: (Boolean) -> Unit,
+    onSave: (ReminderEntity) -> Unit,
+    onDelete: (ReminderEntity) -> Unit
+) {
+    var editing by remember { mutableStateOf<ReminderEntity?>(null) }
+    var deleting by remember { mutableStateOf<ReminderEntity?>(null) }
 
     Page(stringResource(R.string.reminders_title), onBack = onBack) {
         Text(stringResource(R.string.reminders_intro), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!notificationsAllowed) {
             GluCallout(stringResource(R.string.reminders_notifications_off), tone = Tone.Danger,
-                actionLabel = stringResource(R.string.reminders_open_settings), onAction = {
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                })
+                actionLabel = stringResource(R.string.reminders_open_settings), onAction = onOpenNotificationSettings)
         }
         if (!exactAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             GluCallout(stringResource(R.string.reminders_exact_off), tone = Tone.Warning,
-                actionLabel = stringResource(R.string.reminders_allow_exact), onAction = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                })
+                actionLabel = stringResource(R.string.reminders_allow_exact), onAction = onAllowExact)
         }
 
         GluSection(stringResource(R.string.reminders_mine), count = reminders?.size) {
@@ -131,7 +162,7 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
             if (list.isNotEmpty()) GluCard {
                 list.forEachIndexed { i, r ->
                     if (i > 0) HorizontalDivider()
-                    ReminderRow(r, appearance.timeFormat, onClick = { editing = r }, onToggle = { vm.setEnabled(r, it) })
+                    ReminderRow(r, timeFormat, onClick = { editing = r }, onToggle = { onSetEnabled(r, it) })
                 }
             }
             Button(onClick = { editing = ReminderEntity(title = "", kind = ReminderKind.MEASURE.key, timesCsv = "480") },
@@ -148,7 +179,7 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
             else GluCard {
                 val names = reminders.orEmpty().associate { it.id to it.title }
                 log.take(20).forEach { l ->
-                    Text(stringResource(R.string.reminders_log_line, formatTime(l.at, appearance.timeFormat),
+                    Text(stringResource(R.string.reminders_log_line, formatTime(l.at, timeFormat),
                         names[l.reminderId].orEmpty(), stringResource(actionLabel(l))),
                         style = MaterialTheme.typography.bodyMedium)
                 }
@@ -156,16 +187,16 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
         }
 
         GluSection(stringResource(R.string.reminders_smart), description = stringResource(R.string.reminders_smart_desc)) {
-            SwitchRow(stringResource(R.string.reminders_smart_meal), smart, vm::setSmartMealPrompt,
+            SwitchRow(stringResource(R.string.reminders_smart_meal), smart, onSetSmart,
                 description = stringResource(R.string.reminders_smart_meal_desc))
         }
     }
 
     editing?.let { r ->
         ReminderEditorSheet(
-            initial = r, insulins = insulins, medications = medications, timeFormat = appearance.timeFormat,
+            initial = r, insulins = insulins, medications = medications, timeFormat = timeFormat,
             onDismiss = { editing = null },
-            onSave = { vm.save(it); editing = null },
+            onSave = { onSave(it); editing = null },
             onDelete = if (r.id != 0L) ({ editing = null; deleting = r }) else null,
             onCatalog = { editing = null; onCatalog() }
         )
@@ -175,7 +206,7 @@ fun RemindersScreen(onBack: () -> Unit, onCatalog: () -> Unit, vm: RemindersView
             title = stringResource(R.string.reminders_delete_title),
             message = stringResource(R.string.reminders_delete_body),
             confirmLabel = stringResource(R.string.watchface_delete_button),
-            onConfirm = { vm.delete(r); deleting = null },
+            onConfirm = { onDelete(r); deleting = null },
             onDismiss = { deleting = null }
         )
     }
@@ -210,12 +241,15 @@ private fun ReminderRow(r: ReminderEntity, timeFormat: TimeFormat, onClick: () -
     val times = ReminderSchedule.parseTimes(r.timesCsv).joinToString(" · ") { minutesText(it, timeFormat) }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = Spacing.xxs),
         verticalAlignment = Alignment.CenterVertically) {
+        val title = r.title.ifBlank { kindLabel(ReminderKind.of(r.kind)) }
         Column(Modifier.weight(1f)) {
-            Text(r.title.ifBlank { kindLabel(ReminderKind.of(r.kind)) }, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             Text("$times — ${daysText(r.daysMask)}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = r.enabled, onCheckedChange = onToggle)
+        // A linha abre o editor; o Switch é um alvo à parte e precisa dizer de qual lembrete é (o TalkBack lia só
+        // "Chave, ligada"; auditoria 28, A7).
+        Switch(checked = r.enabled, onCheckedChange = onToggle, modifier = Modifier.semantics { contentDescription = title })
     }
 }
 

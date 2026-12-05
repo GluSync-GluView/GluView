@@ -57,7 +57,7 @@ import javax.inject.Inject
 class DiaryCatalogViewModel @Inject constructor(
     private val diary: DiaryRepository,
     private val foods: FoodRepository
-) : ViewModel() {
+) : ViewModel(), DiaryCatalogActions {
     val insulins: StateFlow<List<InsulinEntity>> = diary.observeInsulins()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val medications: StateFlow<List<MedicationEntity>> = diary.observeMedications()
@@ -65,22 +65,44 @@ class DiaryCatalogViewModel @Inject constructor(
     val userFoods: StateFlow<List<FoodEntity>> = foods.observeUserFoods()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun saveInsulin(i: InsulinEntity) { viewModelScope.launch { diary.saveInsulin(i) } }
-    fun archiveInsulin(i: InsulinEntity) { viewModelScope.launch { diary.archiveInsulin(i.uuid) } }
-    fun saveMedication(m: MedicationEntity) { viewModelScope.launch { diary.saveMedication(m) } }
-    fun archiveMedication(m: MedicationEntity) { viewModelScope.launch { diary.archiveMedication(m.uuid) } }
-    fun saveFood(f: FoodEntity) { viewModelScope.launch { foods.saveUserFood(f) } }
-    fun deleteFood(f: FoodEntity) { viewModelScope.launch { foods.deleteUserFood(f.uuid) } }
+    override fun saveInsulin(i: InsulinEntity) { viewModelScope.launch { diary.saveInsulin(i) } }
+    override fun archiveInsulin(i: InsulinEntity) { viewModelScope.launch { diary.archiveInsulin(i.uuid) } }
+    override fun saveMedication(m: MedicationEntity) { viewModelScope.launch { diary.saveMedication(m) } }
+    override fun archiveMedication(m: MedicationEntity) { viewModelScope.launch { diary.archiveMedication(m.uuid) } }
+    override fun saveFood(f: FoodEntity) { viewModelScope.launch { foods.saveUserFood(f) } }
+    override fun deleteFood(f: FoodEntity) { viewModelScope.launch { foods.deleteUserFood(f.uuid) } }
 }
 
 /** Cadastros do diário (F1.2 e F1.4): minhas insulinas, meus remédios e meus alimentos. */
 @Composable
 fun DiaryCatalogScreen(onBack: () -> Unit, vm: DiaryCatalogViewModel = hiltViewModel()) {
-    val context = LocalContext.current
-    val text = remember(context) { DiaryText(context) }
     val insulins by vm.insulins.collectAsState()
     val medications by vm.medications.collectAsState()
     val foods by vm.userFoods.collectAsState()
+    DiaryCatalogContent(insulins, medications, foods, onBack, vm)
+}
+
+/** O que a tela de cadastros faz (o [DiaryCatalogViewModel]); o harness visual passa um que não faz nada. */
+interface DiaryCatalogActions {
+    fun saveInsulin(i: InsulinEntity) {}
+    fun archiveInsulin(i: InsulinEntity) {}
+    fun saveMedication(m: MedicationEntity) {}
+    fun archiveMedication(m: MedicationEntity) {}
+    fun saveFood(f: FoodEntity) {}
+    fun deleteFood(f: FoodEntity) {}
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa as listas fixas. */
+@Composable
+internal fun DiaryCatalogContent(
+    insulins: List<InsulinEntity>,
+    medications: List<MedicationEntity>,
+    foods: List<FoodEntity>,
+    onBack: () -> Unit,
+    vm: DiaryCatalogActions
+) {
+    val context = LocalContext.current
+    val text = remember(context) { DiaryText(context) }
     var editInsulin by remember { mutableStateOf<InsulinEntity?>(null) }
     var editMed by remember { mutableStateOf<MedicationEntity?>(null) }
     var editFood by remember { mutableStateOf<FoodEntity?>(null) }

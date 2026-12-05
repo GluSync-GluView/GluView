@@ -68,6 +68,18 @@ class VisualAuditSelfTest {
         assertTrue(kinds.toString(), kinds.values.flatten().none { it.startsWith("Ok, cabe") })
     }
 
+    /** Auditoria 28, A7: texto de botão espremido ao lado de outro ("Colar códig/o", no espelho) é acusado. */
+    @Test fun flagsBrokenWordInsideButton() {
+        compose.setContent {
+            androidx.compose.foundation.layout.Row(Modifier.width(180.dp)) {
+                Button(onClick = {}) { Text("Ler QR code") }
+                androidx.compose.material3.OutlinedButton(onClick = {}) { Text("Colar código") }
+            }
+        }
+        val issues = VisualAudit.audit(compose, "self-botao")
+        assertTrue(issues.toString(), issues.any { it.kind == "palavra-quebrada" && it.detail.startsWith("Colar") })
+    }
+
     @Test fun belowTheFoldSkipsOnlyTheClippedTouchArea() {
         compose.setContent {
             // Tela inteira com uma área rolável de 200dp em cima (como a página acima da barra inferior).

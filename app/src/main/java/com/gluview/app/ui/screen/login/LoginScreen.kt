@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
+import com.gluview.app.util.breakableEmail
 import com.gluview.app.ui.components.kit.CheckboxRow
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
@@ -289,7 +290,7 @@ private fun WideTextButton(label: String, enabled: Boolean, onClick: () -> Unit)
 
 @Composable
 private fun ColumnScope.VerifyForm(state: LoginUiState, actions: LoginActions) {
-    FormHeader(state, stringResource(R.string.login_verify_title), stringResource(R.string.login_verify_subtitle, state.email))
+    FormHeader(state, stringResource(R.string.login_verify_title), stringResource(R.string.login_verify_subtitle, breakableEmail(state.email)))
     CodeField(state, actions.onCode, ImeAction.Done)
     PrimaryButton(stringResource(R.string.login_confirm_code), state.isLoading, actions.onConfirmCode)
     // ADR-0029 — reenviar código só existe pro fluxo de conta (open); a
@@ -302,7 +303,7 @@ private fun ColumnScope.VerifyForm(state: LoginUiState, actions: LoginActions) {
 
 @Composable
 private fun ColumnScope.ResetForm(state: LoginUiState, actions: LoginActions) {
-    FormHeader(state, stringResource(R.string.login_reset_password_title), stringResource(R.string.login_verify_subtitle, state.email), step = 2)
+    FormHeader(state, stringResource(R.string.login_reset_password_title), stringResource(R.string.login_verify_subtitle, breakableEmail(state.email)), step = 2)
     CodeField(state, actions.onCode, ImeAction.Next)
     val err = state.fieldError(LoginField.NEW_PASSWORD)
     SecretTextField(state.newPassword, actions.onNewPassword, stringResource(R.string.login_new_password_label),

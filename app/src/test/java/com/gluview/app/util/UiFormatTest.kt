@@ -43,8 +43,9 @@ class UiFormatTest {
     @Test fun `tempo decorrido em portugues com plural`() {
         RuntimeEnvironment.setQualifiers("pt-rBR")
         assertEquals("agora", context.formatElapsed(now, now))
-        assertEquals("há 5 min", context.formatElapsed(now - 5 * min, now))
-        assertEquals("há 2 h", context.formatElapsed(now - 125 * min, now))
+        // Número e unidade com espaço inseparável (auditoria 28, A7): "5" e "min" nunca ficam em linhas diferentes.
+        assertEquals("há 5\u00A0min", context.formatElapsed(now - 5 * min, now))
+        assertEquals("há 2\u00A0h", context.formatElapsed(now - 125 * min, now))
         assertEquals("há 1 dia", context.formatElapsed(now - 24 * 60 * min, now))
         assertEquals("há 2 dias", context.formatElapsed(now - 2 * 24 * 60 * min, now))
     }

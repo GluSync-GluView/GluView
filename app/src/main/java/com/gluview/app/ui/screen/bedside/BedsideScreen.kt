@@ -25,7 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedButton
+
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -273,7 +274,8 @@ private fun StatusLines(state: BedsideUiState, palette: BedsidePalette) {
         }
         if (state.silencedUntilMs > 0) {
             Text(stringResource(R.string.bedside_silenced_until, epochMsToTimeOfDay(state.silencedUntilMs, state.timeFormat)),
-                color = palette.warn, fontSize = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Duas linhas, como os avisos vizinhos: em espanhol com a fonte grande a hora sumia no "…" (auditoria 28, A7).
+                color = palette.warn, fontSize = small, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (state.serviceStopped) {
             Text(stringResource(R.string.bedside_service_stopped), color = palette.warn, fontSize = small, maxLines = 2,

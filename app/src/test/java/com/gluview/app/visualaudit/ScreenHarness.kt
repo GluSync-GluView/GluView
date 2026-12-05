@@ -115,6 +115,8 @@ class ScreenHarness(private val compose: ComposeTestRule, run: String) {
     val issues = mutableListOf<AuditIssue>()
     var captures = 0
         private set
+    /** Capturas feitas por este harness (com ou sem achado), para juntar o relatório da seção. */
+    private val capturedIds = mutableListOf<String>()
 
     fun capture(
         screen: String,
@@ -165,6 +167,7 @@ class ScreenHarness(private val compose: ComposeTestRule, run: String) {
             compose.onRoot().captureRoboImage(File(outDir, "$screen/$captureId.png").path)
             issues += VisualAudit.audit(compose, captureId)
             captures++
+            capturedIds += captureId
         }
     }
 
@@ -178,18 +181,34 @@ class ScreenHarness(private val compose: ComposeTestRule, run: String) {
                 .joinToString("") { "%02x".format(it) }
             File(outDir, "auditor.txt").writeText("VisualAudit.kt sha256 $sha" + System.lineSeparator())
         }
-        File(outDir, "audit-$section.tsv").writeText(
-            "captura\ttipo\tdetalhe\n" + issues.joinToString("\n") { "${it.capture}\t${it.kind}\t${it.detail}" }
+        // Vários métodos @Test (cada um com o seu harness) escrevem a mesma seção: junta com o que já está no
+        // arquivo e troca só as capturas refeitas agora. Antes cada método apagava os achados do anterior
+        // (auditoria 28, A7) e a seção mostrava só os do último método que rodou.
+        val idsFile = File(outDir, "audit-$section.ids")
+        val tsvFile = File(outDir, "audit-$section.tsv")
+        val mine = capturedIds.toSet()
+        val oldIds = if (idsFile.exists()) idsFile.readLines().filter { it.isNotBlank() } else emptyList()
+        val oldIssues = if (tsvFile.exists()) {
+            tsvFile.readLines().drop(1).mapNotNull { line ->
+                val cols = line.split('\t')
+                if (cols.size >= 3) AuditIssue(cols[0], cols[1], cols.drop(2).joinToString("\t")) else null
+            }
+        } else emptyList()
+        val allIds = (oldIds.filter { it !in mine } + capturedIds).distinct()
+        val all = oldIssues.filter { it.capture !in mine } + issues
+        idsFile.writeText(allIds.joinToString("\n"))
+        tsvFile.writeText(
+            "captura\ttipo\tdetalhe\n" + all.joinToString("\n") { "${it.capture}\t${it.kind}\t${it.detail}" }
         )
         File(outDir, "audit-$section.md").writeText(buildString {
             appendLine("# Auditoria visual — ${outDir.name} · $section")
             appendLine()
-            appendLine("- Capturas: $captures · achados: ${issues.size}")
-            issues.groupBy { it.kind }.toSortedMap().forEach { (kind, list) ->
+            appendLine("- Capturas: ${allIds.size} · achados: ${all.size}")
+            all.groupBy { it.kind }.toSortedMap().forEach { (kind, list) ->
                 appendLine("- $kind: ${list.size} (em ${list.map { it.capture }.distinct().size} capturas)")
             }
             appendLine()
-            issues.groupBy { it.capture.substringBefore("__") + " · " + it.kind }.toSortedMap()
+            all.groupBy { it.capture.substringBefore("__") + " · " + it.kind }.toSortedMap()
                 .forEach { (key, list) ->
                     appendLine("## $key (${list.size})")
                     list.map { it.detail }.groupingBy { it }.eachCount().entries

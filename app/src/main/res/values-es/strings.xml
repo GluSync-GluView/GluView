@@ -5,7 +5,7 @@
     <string name="notif_channel_persistent_desc">Muestra el valor actual de la glucosa en tiempo real</string>
     <string name="notif_chart_description">Gráfico de glucosa</string>
     <string name="widget_waiting">Esperando lecturas</string>
-    <string name="widget_chart_description">Gráfico de glucosa de las últimas %1$d h</string>
+    <string name="widget_chart_description">Gráfico de glucosa de las últimas %1$d h</string>
     <string name="widget_chart_description_short">Gráfico de glucosa</string>
     <string name="miband_no_signal">sin señal</string>
     <string name="notif_last_reading">Última lectura %1$s</string>
@@ -132,12 +132,12 @@
     <string name="home_sensor_disconnected_reconnect">Sensor desconectado — reconectar</string>
     <string name="home_refresh">Actualizar</string>
     <string name="home_alert_history">Historial de alertas</string>
-    <string name="home_no_update_warning">Sin actualización hace %1$d min — revisa el servicio</string>
+    <string name="home_no_update_warning">Sin actualización hace %1$d min — revisa el servicio</string>
     <string name="home_waiting_sensor_data">Esperando datos del sensor…</string>
     <!-- Aquecimento do sensor Sibionics: 1ª hora após a inserção (índices 0..59 do protocolo). -->
-    <string name="home_sensor_warmup_banner">Sensor en calentamiento — faltan %1$d min. Toda lectura válida que llegue antes ya entra en el gráfico.</string>
+    <string name="home_sensor_warmup_banner">Sensor en calentamiento — faltan %1$d min. Toda lectura válida que llegue antes ya entra en el gráfico.</string>
     <string name="home_sensor_warmup_progress">Calentando %1$d/%2$d</string>
-    <string name="home_sensor_warmup_waiting">Sensor en calentamiento — primeras lecturas en hasta %1$d min…</string>
+    <string name="home_sensor_warmup_waiting">Sensor en calentamiento — primeras lecturas en hasta %1$d min…</string>
     <string name="home_history">Historial</string>
     <string name="home_stat_min">Mín</string>
     <string name="home_stat_avg">Media</string>
@@ -155,7 +155,7 @@
     <string name="home_sensor_aging_body">Este sensor lleva %1$d días en uso — más allá de su vida útil de %2$d días. Las lecturas siguen con normalidad; es solo un aviso informativo, la app nunca interrumpe la lectura por la edad del sensor.</string>
     <string name="home_understood">Entendido</string>
     <string name="home_age_now">ahora</string>
-    <string name="home_age_minutes_ago">hace %1$d min</string>
+    <string name="home_age_minutes_ago">hace %1$d min</string>
     <string name="home_sensor_no_signal">Sensor sin señal</string>
     <string name="home_sensor_check_label">Revisa el sensor</string>
     <string name="home_sensor_check_dialog_title">Sensor sin señal</string>
@@ -342,12 +342,12 @@
         <item quantity="other">%1$d días</item>
     </plurals>
     <string name="settings_no_signal_after">Sin señal después de</string>
-    <string name="settings_minutes_value">%1$d min</string>
+    <string name="settings_minutes_value">%1$d min</string>
     <string name="settings_glucose_display_mode">Modo de lectura</string>
     <string name="settings_glucose_display_mode_desc">El sensor transmite cada 1 min, pero la calibración confirma un nuevo valor cada ~5 min. Elige ver todas las lecturas, solo las confirmadas, o todas con la distinción marcada en el gráfico.</string>
     <string name="settings_glusync_upload">Envío a GluSync</string>
     <string name="settings_upload_over_mobile_data">Enviar con datos móviles</string>
-    <string name="settings_upload_mobile_data_desc_on">Con Wi-Fi envía al instante; con datos móviles reenvía en lote cada %1$d min.</string>
+    <string name="settings_upload_mobile_data_desc_on">Con Wi-Fi envía al instante; con datos móviles reenvía en lote cada %1$d min.</string>
     <string name="settings_upload_mobile_data_desc_off">Solo envía con Wi-Fi. Las lecturas se siguen guardando con normalidad en el dispositivo.</string>
     <string name="settings_mobile_data_interval">Intervalo con datos móviles</string>
     <string name="settings_wifi_reconnect_flush">Al reconectarse al Wi-Fi, todas las glucosas pendientes se envían de una vez.</string>
@@ -444,7 +444,7 @@
     <string name="caregiver_invite">Invitar</string>
     <string name="caregiver_no_links_yet">Todavía no hay vínculos. Toca Invitar para seguir a alguien o pedir que te sigan.</string>
     <string name="caregiver_invites_received">Invitaciones recibidas</string>
-    <string name="caregiver_you_would_follow">Seguirías a</string>
+    <string name="caregiver_you_would_follow">Seguirías a esta persona</string>
     <string name="caregiver_asked_to_follow_you">Pidió seguirte</string>
     <string name="caregiver_invites_sent">Invitaciones enviadas</string>
     <string name="caregiver_awaiting_response">Esperando respuesta</string>
@@ -503,9 +503,9 @@
     <string name="alert_title_urgent_high">Hiperglucemia urgente</string>
     <string name="alert_title_stale">Sensor sin señal</string>
     <string name="alert_title_quick_drop">Descenso rápido</string>
-    <string name="alert_stale_body">Sin lectura nueva desde hace %1$d min.</string>
+    <string name="alert_stale_body">Sin lectura nueva desde hace %1$d min.</string>
     <string name="alert_tts">Glucosa %1$s, %2$s</string>
-    <string name="alert_predictive_title">Baja prevista en ~%1$d min</string>
+    <string name="alert_predictive_title">Baja prevista en ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, bajando %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Mensaje</string>
     <string name="alertsettings_zone_urgent_low">Baja urgente (&lt;%1$s)</string>
@@ -527,7 +527,7 @@
     <string name="alertsettings_ifttt_zones_label">Disparar en las zonas</string>
     <string name="alertsettings_ifttt_zone_predictive">Baja prevista</string>
     <!-- Valores enviados ao IFTTT (o applet monta a notificação ou mensagem com eles) -->
-    <string name="ifttt_predictive_value">%1$s en ~%2$d min</string>
+    <string name="ifttt_predictive_value">%1$s en ~%2$d min</string>
     <string name="ifttt_test_value2">Prueba OK</string>
     <string name="ifttt_test_value3">Integración con IFTTT configurada</string>
     <string name="alertsettings_ifttt_test_button">Probar webhook</string>
@@ -637,7 +637,7 @@
     <string name="sensorscan_scan_package_code">Escanear código del empaque</string>
     <string name="sensorscan_connection_code">Código de conexión</string>
     <string name="sensorscan_connection_code_example">Ej.: 1A2B3C4D</string>
-    <string name="sensorscan_connection_code_help">8 caracteres, completados por el escaneo. También aparece como \"连接码\" en la caja.</string>
+    <string name="sensorscan_connection_code_help">8 caracteres, completados por el escaneo. También aparece como \"&#x2060;连&#x2060;接&#x2060;码&#x2060;\" en la caja.</string>
     <string name="sensorscan_serial_number">Número de serie</string>
     <string name="sensorscan_serial_number_example">Ej.: 2509461A2B3C4DEF12</string>
     <string name="sensorscan_save_code_serial">Guardar código/serie en el sensor actual</string>
@@ -793,7 +793,7 @@
     <string name="diagnostic_unknown">Desconocida</string>
     <string name="diagnostic_last_reading">Última lectura</string>
     <string name="diagnostic_now">Ahora</string>
-    <string name="diagnostic_min_ago">Hace %1$d min</string>
+    <string name="diagnostic_min_ago">Hace %1$d min</string>
     <string name="diagnostic_hours_min_ago">Hace %1$dh%2$dmin</string>
     <string name="diagnostic_none">Ninguna</string>
     <string name="diagnostic_ble_signal_rssi">Señal BLE (RSSI)</string>
@@ -878,12 +878,12 @@
     <!-- Tempo relativo (formatElapsed) -->
     <string name="elapsed_now">ahora</string>
     <plurals name="elapsed_minutes">
-        <item quantity="one">hace %1$d min</item>
-        <item quantity="other">hace %1$d min</item>
+        <item quantity="one">hace %1$d min</item>
+        <item quantity="other">hace %1$d min</item>
     </plurals>
     <plurals name="elapsed_hours">
-        <item quantity="one">hace %1$d h</item>
-        <item quantity="other">hace %1$d h</item>
+        <item quantity="one">hace %1$d h</item>
+        <item quantity="other">hace %1$d h</item>
     </plurals>
     <plurals name="elapsed_days">
         <item quantity="one">hace %1$d día</item>
@@ -1553,11 +1553,11 @@
     <string name="sensor_warn_disconnected_title">Sensor desconectado</string>
     <string name="libre2_warn_disconnected_body">No se pudo reconectar al Libre 2 después de 60 minutos. Revisa que el sensor esté cerca y que el Bluetooth esté activado.</string>
     <string name="sibionics_warn_disconnected_body">No se pudo reconectar al sensor Sibionics después de 60 minutos. Revisa que el sensor esté cerca y que el Bluetooth esté activado.</string>
-    <string name="sensor_warn_no_signal_body">Sin lectura nueva desde hace %1$d min. Deja el teléfono cerca del sensor y el Bluetooth activado.</string>
+    <string name="sensor_warn_no_signal_body">Sin lectura nueva desde hace %1$d min. Deja el teléfono cerca del sensor y el Bluetooth activado.</string>
     <string name="sensor_warn_expired_title">Sensor vencido</string>
     <string name="sensor_warn_expired_body">Este sensor llegó al final de su vida útil (%1$d días) y ya no envía mediciones. Coloca un sensor nuevo para volver a medir.</string>
     <string name="sensor_warn_check_title">Revisa el sensor</string>
-    <string name="sensor_warn_check_body">Sensor sin datos desde hace %1$d min. Puede estar vencido, despegado o sin Bluetooth.</string>
+    <string name="sensor_warn_check_body">Sensor sin datos desde hace %1$d min. Puede estar vencido, despegado o sin Bluetooth.</string>
     <string name="sensor_maturity_works">Funciona</string>
     <string name="sensor_maturity_testing">En prueba</string>
     <string name="sensor_maturity_untested">Sin prueba con sensor real</string>
@@ -1623,7 +1623,7 @@
     <string name="aaps_not_installed">No se encontró AndroidAPS en este teléfono.</string>
     <string name="aaps_switch">Integración con AndroidAPS</string>
     <string name="aaps_status_none">Todavía no llegó nada de AAPS. Revisa los pasos de abajo.</string>
-    <string name="aaps_status_age">Último estado de AAPS: hace %1$d min</string>
+    <string name="aaps_status_age">Último estado de AAPS: hace %1$d min</string>
     <string name="aaps_feed_ok">AAPS está recibiendo las lecturas de GluView.</string>
     <string name="aaps_feed_behind">AAPS está usando la lectura de las %1$s, más antigua que la última enviada. Revisa la fuente de glucosa en AAPS.</string>
     <string name="aaps_steps_title">En AndroidAPS</string>
@@ -1633,10 +1633,10 @@
     <string name="aaps_step_diary">4. Carbohidratos e insulina de pluma del diario: con el modo reforzado de AAPS (el predeterminado), solo llegan a AAPS si GluView está vinculado como cliente (sección de abajo). Sin vinculación, regístralos en AAPS.</string>
     <string name="aaps_step_diary_later">4. Los carbohidratos y la insulina de pluma registrados en el diario de GluView todavía no van a AAPS. Regístralos en AAPS.</string>
     <string name="aaps_warn_once">Registra cada comida y cada dosis en un solo lugar (en GluView o en AAPS). Lo que viene de AAPS no vuelve a él.</string>
-    <string name="aaps_home_iob">IOB %1$s U</string>
-    <string name="aaps_home_cob">COB %1$s g</string>
-    <string name="aaps_home_basal">%1$s U/h</string>
-    <string name="aaps_home_age">hace %1$d min</string>
+    <string name="aaps_home_iob">IOB %1$s U</string>
+    <string name="aaps_home_cob">COB %1$s g</string>
+    <string name="aaps_home_basal">%1$s U/h</string>
+    <string name="aaps_home_age">hace %1$d min</string>
     <string name="aaps_home_desc">Estado de AndroidAPS</string>
     <string name="bolus_aaps_title">Usa la calculadora de AndroidAPS</string>
     <string name="bolus_aaps_body">Con la integración con AndroidAPS activada, GluView no sugiere dosis: no sabe todo lo que la bomba ya administró, y dos calculadoras con insulina activa distinta son peligrosas.</string>
@@ -1660,8 +1660,8 @@
     <string name="aaps_role_caregiver">cuidador</string>
     <string name="aaps_role_admin">administrador</string>
     <string name="aaps_role_readonly">solo lectura</string>
-    <string name="aaps_dose_carbs">%1$d g de carbohidratos</string>
-    <string name="aaps_dose_insulin">%1$s U de insulina rápida</string>
+    <string name="aaps_dose_carbs">%1$d g de carbohidratos</string>
+    <string name="aaps_dose_insulin">%1$s U de insulina rápida</string>
     <string name="aaps_send_ask_title">¿Enviar a AndroidAPS?</string>
     <string name="aaps_send_ask_body">%1$s a las %2$s. AAPS solo lo registra: la bomba no administra nada.</string>
     <string name="aaps_send_button">Enviar</string>
@@ -1727,7 +1727,7 @@
     <string name="mirror_default_patient">Paciente</string>
     <string name="mirror_err_port">No se pudo abrir el puerto %1$d. Puede que otra app lo esté usando; cambia el puerto.</string>
     <string name="mirror_revoked">El paciente dejó de compartir con este teléfono.</string>
-    <string name="mirror_alert_link_down">Sin noticias del teléfono del paciente desde hace más de %1$d min. La glucosa puede haber cambiado.</string>
+    <string name="mirror_alert_link_down">Sin noticias del teléfono del paciente desde hace más de %1$d min. La glucosa puede haber cambiado.</string>
     <string name="mirror_alert_no_data">El teléfono del paciente está conectado, pero no llega ninguna lectura nueva del sensor.</string>
     <string name="mirror_alert_urgent_low">Glucosa baja urgente: %1$s</string>
     <string name="mirror_alert_low">Glucosa baja: %1$s</string>
@@ -1770,9 +1770,9 @@
     <string name="mirror_remove_title">¿Dejar de seguir?</string>
     <string name="mirror_remove_body">Dejas de recibir la glucosa y las alertas de %1$s.</string>
     <string name="mirror_remove">Dejar de seguir</string>
-    <string name="mirror_age">medida hace %1$d min</string>
+    <string name="mirror_age">medida hace %1$d min</string>
     <string name="mirror_link_ok">Conectado %1$s</string>
-    <string name="mirror_link_down">Sin conexión desde hace %1$d min</string>
+    <string name="mirror_link_down">Sin conexión desde hace %1$d min</string>
     <string name="mirror_link_never">Todavía no se conectó</string>
     <string name="mirror_edit">Ajustar</string>
     <string name="mirror_follower_label">Nombre de quien va a seguir</string>
@@ -1807,9 +1807,9 @@
     <string name="bolus_need_profile">Configura la sensibilidad, la relación de carbohidratos, el objetivo y la insulina antes de usar la calculadora.</string>
     <string name="bolus_saved">Registrado en el diario.</string>
     <string name="bolus_turn_off">Desactivar funciones de dosis</string>
-    <string name="bolus_glucose_now">Glucosa %1$s %2$s · medida hace %3$d min</string>
+    <string name="bolus_glucose_now">Glucosa %1$s %2$s · medida hace %3$d min</string>
     <string name="bolus_no_glucose">Sin glucosa reciente</string>
-    <string name="bolus_iob_cob">Insulina activa %1$s U · Carbohidratos activos %2$s g</string>
+    <string name="bolus_iob_cob">Insulina activa %1$s U · Carbohidratos activos %2$s g</string>
     <string name="bolus_carbs">Carbohidratos de la comida (g)</string>
     <string name="bolus_use_bg">Corregir según la glucosa</string>
     <string name="bolus_use_iob">Descontar insulina activa</string>
@@ -1817,16 +1817,16 @@
     <string name="bolus_use_cob">Contar carbohidratos todavía activos</string>
     <string name="bolus_use_trend">Considerar la tendencia (15 min)</string>
     <string name="bolus_parts">Cálculo</string>
-    <string name="bolus_part_carbs">Carbohidratos %1$s g ÷ %2$s</string>
+    <string name="bolus_part_carbs">Carbohidratos %1$s g ÷ %2$s</string>
     <string name="bolus_part_correction">Corrección (objetivo %1$s, sensibilidad %2$s)</string>
     <string name="bolus_part_iob">Insulina activa</string>
     <string name="bolus_part_cob">Carbohidratos activos</string>
     <string name="bolus_part_trend">Tendencia</string>
-    <string name="bolus_suggested">Sugerencia: %1$s U</string>
-    <string name="bolus_carbs_needed">Faltan unos %1$s g de carbohidratos para no bajar.</string>
+    <string name="bolus_suggested">Sugerencia: %1$s U</string>
+    <string name="bolus_carbs_needed">Faltan unos %1$s g de carbohidratos para no bajar.</string>
     <string name="bolus_always_check">Sugerencia — revisa antes de aplicar.</string>
     <string name="bolus_record">Registrar en el diario</string>
-    <string name="bolus_record_confirm">¿Registrar %1$s U de insulina rápida y %2$s g de carbohidratos ahora? GluView solo lo anota: quien aplica eres tú.</string>
+    <string name="bolus_record_confirm">¿Registrar %1$s U de insulina rápida y %2$s g de carbohidratos ahora? GluView solo lo anota: quien aplica eres tú.</string>
     <string name="bolus_record_ok">Registrar</string>
     <string name="bolus_w_profile">El perfil tiene un problema: la calculadora no sugiere dosis.</string>
     <string name="bolus_w_no_glucose">Sin glucosa: solo los carbohidratos entran en el cálculo.</string>
@@ -1840,14 +1840,14 @@
     <string name="prediction_title">Predicción de las próximas 3 h</string>
     <string name="prediction_desc">Estimación del modelo (insulina activa, carbohidratos y tendencia). No es una medición.</string>
     <string name="prediction_unavailable">Sin glucosa reciente y continua: no se muestra la predicción.</string>
-    <string name="prediction_in30">En 30 min: unos %1$s %2$s</string>
-    <string name="prediction_lowest">Menor valor previsto: %1$s %2$s en %3$d min</string>
+    <string name="prediction_in30">En 30 min: unos %1$s %2$s</string>
+    <string name="prediction_lowest">Menor valor previsto: %1$s %2$s en %3$d min</string>
     <string name="prediction_chart_desc">Gráfico de la predicción de las próximas 3 horas</string>
     <string name="prediction_legend">Líneas: solo insulina (color principal), con carbohidratos y con la tendencia actual. Banda: entre las dos curvas que cuentan los carbohidratos (de ellas sale el menor valor previsto).</string>
     <string name="therapy_profile_title">Perfil de terapia</string>
     <string name="therapy_profile_intro">Valores acordados con tu médico. Cambian la dosis sugerida: revísalos con calma.</string>
     <string name="therapy_person">Tipo de persona (límites de seguridad)</string>
-    <string name="therapy_person_limits">Bolo máximo permitido: %1$s U · duración máxima de la insulina: %2$s h</string>
+    <string name="therapy_person_limits">Bolo máximo permitido: %1$s U · duración máxima de la insulina: %2$s h</string>
     <string name="therapy_person_child">Niño</string>
     <string name="therapy_person_teen">Adolescente</string>
     <string name="therapy_person_adult">Adulto</string>
@@ -1931,18 +1931,18 @@
     <string name="ns_pump_desc">Lo que AndroidAPS envió a GluSync. GluView solo lo muestra; no controla la bomba.</string>
     <string name="ns_loading">Cargando…</string>
     <string name="ns_pump_none">No hay estado de la bomba en GluSync. Quien usa AndroidAPS puede apuntar su NSClient a GluSync.</string>
-    <string name="ns_status_age">Recibido hace %1$d min · %2$s</string>
+    <string name="ns_status_age">Recibido hace %1$d min · %2$s</string>
     <string name="ns_status_old">Estado antiguo: AndroidAPS no envía nada desde hace más de 15 min.</string>
-    <string name="ns_loop_enacted">El lazo actuó hace %1$d min</string>
-    <string name="ns_loop_suggested">Última sugerencia hace %1$d min (no aplicada)</string>
+    <string name="ns_loop_enacted">El lazo actuó hace %1$d min</string>
+    <string name="ns_loop_suggested">Última sugerencia hace %1$d min (no aplicada)</string>
     <string name="ns_suspended">Bomba suspendida</string>
-    <string name="ns_iob">IOB %1$s U</string>
-    <string name="ns_cob">COB %1$s g</string>
-    <string name="ns_temp_basal">Basal temporal %1$s U/h durante %2$d min</string>
-    <string name="ns_reservoir">Reservorio %1$s U</string>
+    <string name="ns_iob">IOB %1$s U</string>
+    <string name="ns_cob">COB %1$s g</string>
+    <string name="ns_temp_basal">Basal temporal %1$s U/h durante %2$d min</string>
+    <string name="ns_reservoir">Reservorio %1$s U</string>
     <string name="ns_pump_battery">Batería de la bomba %1$d %%</string>
     <string name="ns_phone_battery">Teléfono %1$d %%</string>
-    <string name="ns_eventual">Glucosa prevista por AAPS: %1$s mg/dL</string>
+    <string name="ns_eventual">Glucosa prevista por AAPS: %1$s mg/dL</string>
     <string name="ns_reports">Informes</string>
     <string name="ns_days">%1$d días</string>
     <string name="ns_tab_daily">Por día</string>
@@ -2172,7 +2172,7 @@
     <string name="profile_time_dinner">Cena</string>
     <string name="profile_time_bed">Dormir</string>
     <string name="profile_post_meal">Posprandial medido después de</string>
-    <string name="profile_post_meal_hours">%1$d h</string>
+    <string name="profile_post_meal_hours">%1$d h</string>
     <string name="profile_therapy_link_subtitle">Insulina, sensibilidad y relación de carbohidratos</string>
     <string name="profile_save">Guardar</string>
     <string name="profile_continue">Continuar</string>
@@ -2232,7 +2232,7 @@
     <string name="calendar_day_good">Día bajo control</string>
     <string name="calendar_day_attention">Día de atención</string>
     <string name="calendar_day_bad">Día fuera de la meta</string>
-    <string name="calendar_day_summary">Media %1$s %2$s · %3$d %% en rango · mín. %4$s · máx. %5$s</string>
+    <string name="calendar_day_summary">Media %1$s %2$s · %3$d %% en rango · mín. %4$s · máx. %5$s</string>
     <plurals name="calendar_day_hypos">
         <item quantity="one">%1$d baja en este día</item>
         <item quantity="other">%1$d bajas en este día</item>
@@ -2354,7 +2354,7 @@
     <string name="bedside_tap_controls">mostrar los botones</string>
     <string name="bedside_no_reading">Sin lectura</string>
     <string name="bedside_waiting">Esperando la primera lectura</string>
-    <string name="bedside_last_reading">Sin lectura nueva · la última fue %1$s a las %2$s (hace %3$d min)</string>
+    <string name="bedside_last_reading">Sin lectura nueva · la última fue %1$s a las %2$s (hace %3$d min)</string>
     <string name="bedside_source_sensor">Sensor leído por este teléfono</string>
     <string name="bedside_source_glusync">Por internet (GluSync)</string>
     <string name="bedside_source_follower">%1$s · por internet (GluSync)</string>
@@ -2364,12 +2364,12 @@
     <string name="bedside_silenced_until">Alarmas silenciadas hasta las %1$s</string>
     <string name="bedside_service_stopped">GluView dejó de recibir datos: abre la app para reactivarlo</string>
     <string name="bedside_link_down">sin conexión</string>
-    <string name="bedside_alarm_no_data">Sin lectura nueva desde hace %1$d min</string>
+    <string name="bedside_alarm_no_data">Sin lectura nueva desde hace %1$d min</string>
     <string name="bedside_alarm_no_link">Sin conexión con el teléfono del paciente</string>
     <string name="bedside_alarm_battery">Batería baja: %1$d %%</string>
     <string name="bedside_alarm_charger">Cargador desconectado</string>
-    <string name="bedside_silence_minutes">Silenciar %1$d min</string>
-    <string name="bedside_tap_hint">Tocar fuera de los botones silencia esta alarma durante %1$d min.</string>
+    <string name="bedside_silence_minutes">Silenciar %1$d min</string>
+    <string name="bedside_tap_hint">Tocar fuera de los botones silencia esta alarma durante %1$d min.</string>
     <string name="bedside_unsilence">Reactivar alarmas</string>
     <string name="bedside_exit">Salir del modo mesita de noche</string>
     <string name="bedside_chart_desc">Gráfico de las últimas %1$d horas</string>

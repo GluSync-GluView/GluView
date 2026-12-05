@@ -1,6 +1,7 @@
 package com.gluview.app.ui.components.kit
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,12 +21,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gluview.app.ui.theme.Spacing
@@ -50,26 +53,48 @@ fun SwitchRow(
     description: String? = null,
     enabled: Boolean = true
 ) {
-    Row(
-        modifier
-            .searchHighlight(title)
+    BoxWithConstraints(modifier.searchHighlight(title).fillMaxWidth()) {
+        // Palavra que não cabe ao lado do Switch ("automaticamente" na tela estreita com a fonte no máximo,
+        // auditoria 28, A7) quebraria no meio: aí o Switch desce para baixo do texto, alinhado à direita.
+        val measurer = rememberTextMeasurer()
+        val titleStyle = MaterialTheme.typography.bodyLarge
+        val descStyle = MaterialTheme.typography.bodySmall
+        val besidePx = constraints.maxWidth - with(LocalDensity.current) { (SWITCH_WIDTH + Spacing.md).roundToPx() }
+        fun widestWord(text: String, style: androidx.compose.ui.text.TextStyle) = text.split(' ', '\n')
+            .filter { it.isNotEmpty() }
+            .maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
+        val stacked = constraints.hasBoundedWidth &&
+            (widestWord(title, titleStyle) > besidePx || (description != null && widestWord(description, descStyle) > besidePx))
+        val row = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = Spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (description != null) {
-                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            .padding(vertical = Spacing.xs)
+        val texts: @Composable (Modifier) -> Unit = { m ->
+            Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = titleStyle)
+                if (description != null) {
+                    Text(description, style = descStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-        // onCheckedChange = null: o toque vai para a linha (um alvo só, sem duplo anúncio).
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        if (stacked) {
+            Column(row, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                texts(Modifier.fillMaxWidth())
+                Switch(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.align(Alignment.End))
+            }
+        } else {
+            Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                texts(Modifier.weight(1f))
+                // onCheckedChange = null: o toque vai para a linha (um alvo só, sem duplo anúncio).
+                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            }
+        }
     }
 }
+
+/** Largura do Switch do M3 (52 dp). */
+private val SWITCH_WIDTH = 52.dp
 
 /**
  * Linha de ajuste numérico: título, valor formatado à direita e slider de trilho LISO (sem o
@@ -136,24 +161,41 @@ fun <T> ChoiceChips(
     /** false = só a largura dos chips (para dividir a linha com um título que quebra junto). */
     fillWidth: Boolean = true
 ) {
-    FlowRow(
-        modifier = modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-    ) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            // O FilterChip já é selecionável (um nó, um clique); só troca o papel Checkbox por
-            // RadioButton, que é o que a escolha única é.
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) },
-                modifier = Modifier.semantics { role = Role.RadioButton }
-            )
+    BoxWithConstraints(modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)) {
+        // Rótulo mais largo que a linha inteira (espanhol com a fonte no máximo em tela estreita, auditoria 28,
+        // A7) quebra entre palavras em vez de sair da tela; os outros seguem numa linha só (o chip desce inteiro).
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelLarge
+        val maxLabelPx = constraints.maxWidth - with(LocalDensity.current) { CHIP_LABEL_MARGIN.roundToPx() }
+        val boundedWidth = constraints.hasBoundedWidth
+        FlowRow(
+            modifier = Modifier.then(if (fillWidth) Modifier.fillMaxWidth() else Modifier).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                val text = label(option)
+                val tooWide = boundedWidth &&
+                    measurer.measure(text, labelStyle, maxLines = 1, softWrap = false).size.width > maxLabelPx
+                // O FilterChip já é selecionável (um nó, um clique); só troca o papel Checkbox por
+                // RadioButton, que é o que a escolha única é.
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelect(option) },
+                    label = {
+                        if (tooWide) Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        else Text(text, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+                    },
+                    modifier = Modifier.semantics { role = Role.RadioButton }
+                )
+            }
         }
     }
 }
+
+/** Padding e borda do FilterChip em volta do rótulo, com folga. */
+private val CHIP_LABEL_MARGIN = 24.dp
 
 /**
  * Seletor de período (1/3/6/12/24h, 7/14/30 dias): [ChoiceChips] com um rótulo opcional à

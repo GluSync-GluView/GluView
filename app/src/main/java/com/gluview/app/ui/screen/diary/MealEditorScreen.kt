@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
 import com.gluview.app.data.diary.FoodItem
+import com.gluview.app.data.diary.MealItem
 import com.gluview.app.data.local.entity.MealFavoriteEntity
 import com.gluview.app.ui.components.chart.rememberChartAppearance
 import com.gluview.app.ui.components.kit.AppTopBar
@@ -57,27 +59,56 @@ import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.DiaryText
+import com.gluview.app.util.TimeFormat
 
 /** Refeição (plano 17, F1.4–F1.5): busca na base embutida + alimentos próprios, favoritas e avulso. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MealEditorScreen(onBack: () -> Unit, vm: MealEditorViewModel = hiltViewModel()) {
-    val context = LocalContext.current
-    val text = remember(context) { DiaryText(context) }
     val appearance = rememberChartAppearance()
     val draft by vm.draft.collectAsState()
     val query by vm.query.collectAsState()
     val results by vm.results.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val saved by vm.saved.collectAsState()
+    vm.extraLabel = stringResource(R.string.diary_meal_extra_item)
+
+    LaunchedEffect(saved) { if (saved) onBack() }
+    MealEditorContent(draft, query, results, favorites, appearance.timeFormat, onBack, vm)
+}
+
+/** O que a tela da refeição faz (o [MealEditorViewModel]); o harness visual passa um que não faz nada. */
+interface MealEditorActions {
+    fun setQuery(q: String) {}
+    fun setTime(ms: Long) {}
+    fun setExtraCarbs(t: String) {}
+    fun setNotes(t: String) {}
+    fun addItem(item: MealItem) {}
+    fun removeItem(index: Int) {}
+    fun applyFavorite(f: MealFavoriteEntity) {}
+    fun deleteFavorite(f: MealFavoriteEntity) {}
+    fun save(favoriteName: String) {}
+    fun createFood(name: String, carbs: Double, kcal: Double, protein: Double, fat: Double, portionLabel: String, portionGrams: Double?) {}
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o rascunho fixo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MealEditorContent(
+    draft: MealDraft,
+    query: String,
+    results: List<FoodItem>,
+    favorites: List<MealFavoriteEntity>,
+    timeFormat: TimeFormat,
+    onBack: () -> Unit,
+    vm: MealEditorActions
+) {
+    val context = LocalContext.current
+    val text = remember(context) { DiaryText(context) }
     var picking by remember { mutableStateOf<FoodItem?>(null) }
     var creating by remember { mutableStateOf(false) }
     var asFavorite by remember { mutableStateOf(false) }
     var favoriteName by remember { mutableStateOf("") }
     var deletingFavorite by remember { mutableStateOf<MealFavoriteEntity?>(null) }
-    vm.extraLabel = stringResource(R.string.diary_meal_extra_item)
-
-    LaunchedEffect(saved) { if (saved) onBack() }
 
     Scaffold(
         topBar = { AppTopBar(stringResource(if (draft.uuid == null) R.string.diary_meal_new else R.string.diary_meal_edit), onBack) },
@@ -98,7 +129,7 @@ fun MealEditorScreen(onBack: () -> Unit, vm: MealEditorViewModel = hiltViewModel
             contentPadding = PaddingValues(horizontal = Spacing.gutter, vertical = Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            item(key = "time") { DateTimeRow(draft.occurredAt, appearance.timeFormat, vm::setTime) }
+            item(key = "time") { DateTimeRow(draft.occurredAt, timeFormat, vm::setTime) }
 
             if (draft.uuid == null && favorites.isNotEmpty()) item(key = "fav") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -111,9 +142,13 @@ fun MealEditorScreen(onBack: () -> Unit, vm: MealEditorViewModel = hiltViewModel
                                 onClick = { vm.applyFavorite(f) },
                                 label = { Text("${f.name} · ${text.amount(f.carbsG)} g") },
                                 leadingIcon = { Icon(Icons.Outlined.Star, null) },
+                                // Alvo de 32 dp (o chip inteiro tem 32 dp de altura): o "x" de 24 dp ficava pequeno e
+                                // colado no toque que aplica a favorita (auditoria 28, A7).
                                 trailingIcon = {
-                                    Icon(Icons.Outlined.Close, stringResource(R.string.diary_meal_favorite_delete, f.name),
-                                        modifier = Modifier.clickable { deletingFavorite = f })
+                                    IconButton(onClick = { deletingFavorite = f }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Outlined.Close, stringResource(R.string.diary_meal_favorite_delete, f.name),
+                                            modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             )
                         }

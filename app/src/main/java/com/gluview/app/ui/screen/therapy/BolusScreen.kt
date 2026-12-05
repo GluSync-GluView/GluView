@@ -3,6 +3,8 @@ package com.gluview.app.ui.screen.therapy
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,7 +112,28 @@ fun BolusScreen(onBack: () -> Unit, onProfile: () -> Unit, vm: BolusViewModel = 
     val saved by vm.saved.collectAsState()
     val aapsOn by vm.aapsOn.collectAsState()
     LaunchedEffect(Unit) { while (true) { vm.refresh(); delay(60_000) } }
+    BolusContent(aapsOn, enabled, accepted, profile, snap, unit, saved, onBack, onProfile,
+        onAccept = vm::accept, onRecord = vm::record, onClearSaved = vm::clearSaved, onDisable = vm::disable)
+}
 
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o estado fixo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BolusContent(
+    aapsOn: Boolean,
+    enabled: Boolean,
+    accepted: Boolean,
+    profile: TherapyProfile?,
+    snap: TherapySnapshot?,
+    unit: GlucoseUnit,
+    saved: Boolean,
+    onBack: () -> Unit,
+    onProfile: () -> Unit,
+    onAccept: () -> Unit,
+    onRecord: (Double, Double) -> Unit,
+    onClearSaved: () -> Unit,
+    onDisable: () -> Unit
+) {
     Page(title = stringResource(R.string.bolus_title), onBack = onBack) {
         // Plano 25, L1.6: o GluView não sabe o que a bomba já aplicou — nenhuma sugestão de dose.
         if (aapsOn) {
@@ -118,7 +141,7 @@ fun BolusScreen(onBack: () -> Unit, onProfile: () -> Unit, vm: BolusViewModel = 
             return@Page
         }
         if (!enabled || !accepted) {
-            IntroCard(onAccept = vm::accept)
+            IntroCard(onAccept = onAccept)
             return@Page
         }
         val p = profile
@@ -129,11 +152,11 @@ fun BolusScreen(onBack: () -> Unit, onProfile: () -> Unit, vm: BolusViewModel = 
             return@Page
         }
         val s = snap ?: return@Page
-        Calculator(p, s, unit, onRecord = vm::record)
-        if (saved) GluCallout(stringResource(R.string.bolus_saved), tone = Tone.Success, actionLabel = stringResource(android.R.string.ok), onAction = vm::clearSaved)
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Calculator(p, s, unit, onRecord = onRecord)
+        if (saved) GluCallout(stringResource(R.string.bolus_saved), tone = Tone.Success, actionLabel = stringResource(android.R.string.ok), onAction = onClearSaved)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(onClick = onProfile) { Text(stringResource(R.string.therapy_profile_title)) }
-            OutlinedButton(onClick = vm::disable) { Text(stringResource(R.string.bolus_turn_off)) }
+            OutlinedButton(onClick = onDisable) { Text(stringResource(R.string.bolus_turn_off)) }
         }
     }
 }

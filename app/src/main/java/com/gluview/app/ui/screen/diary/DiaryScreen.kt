@@ -367,14 +367,18 @@ internal fun DiaryContent(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SummaryCard(s: DaySummary, text: DiaryText, cloudOn: Boolean) {
     GluCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // FlowRow (auditoria 28, A7): com a fonte grande em tela estreita o selo desce para a linha de baixo,
+        // em vez de espremer o título até partir "Resumo" no meio.
+        FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.diary_summary_title), style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f).semantics { heading() })
+                modifier = Modifier.weight(1f).align(Alignment.CenterVertically).semantics { heading() })
             StatusBadge(
                 stringResource(if (cloudOn) R.string.diary_badge_cloud else R.string.diary_badge_local),
+                modifier = Modifier.align(Alignment.CenterVertically),
                 tone = if (cloudOn) Tone.Info else Tone.Neutral
             )
         }

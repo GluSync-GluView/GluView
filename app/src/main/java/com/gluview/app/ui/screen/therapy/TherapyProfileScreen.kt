@@ -70,6 +70,19 @@ fun TherapyProfileScreen(onBack: () -> Unit, vm: TherapyProfileViewModel = hiltV
     var savedMsg by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load().let { (p, u) -> draft = p; unit = u } }
     val p = draft ?: return
+    TherapyProfileContent(p, unit, savedMsg, onBack, onChange = { draft = it }, onSave = { vm.save(p); savedMsg = true })
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o perfil fixo. */
+@Composable
+internal fun TherapyProfileContent(
+    p: TherapyProfile,
+    unit: GlucoseUnit,
+    savedMsg: Boolean,
+    onBack: () -> Unit,
+    onChange: (TherapyProfile) -> Unit,
+    onSave: () -> Unit
+) {
     val problems = p.problems()
     val mmol = unit == GlucoseUnit.MMOL_L
     val gluFactor = if (mmol) 18.0 else 1.0
@@ -78,36 +91,36 @@ fun TherapyProfileScreen(onBack: () -> Unit, vm: TherapyProfileViewModel = hiltV
         Text(stringResource(R.string.therapy_profile_intro), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         GluSection(stringResource(R.string.therapy_person)) {
-            ChipRow(PersonType.entries, p.person, { stringResource(personLabel(it)) }) { draft = p.copy(person = it) }
+            ChipRow(PersonType.entries, p.person, { stringResource(personLabel(it)) }) { onChange(p.copy(person = it)) }
             Text(stringResource(R.string.therapy_person_limits, fmt(p.person.maxBolus), fmt(p.person.maxDiaHours)),
                 style = MaterialTheme.typography.bodySmall)
         }
         GluSection(stringResource(R.string.therapy_insulin)) {
-            ChipRow(InsulinPreset.entries, p.insulin, { it.label }) { draft = p.copy(insulin = it) }
+            ChipRow(InsulinPreset.entries, p.insulin, { it.label }) { onChange(p.copy(insulin = it)) }
             GluCard {
                 Column {
                     if (p.insulin == InsulinPreset.CUSTOM) SliderRow(stringResource(R.string.therapy_peak), p.customPeakMin.toFloat(), 35f..120f, 5f,
-                        { "${it.roundToInt()} min" }, { draft = p.copy(customPeakMin = it.toDouble()) })
+                        { "${it.roundToInt()} min" }, { onChange(p.copy(customPeakMin = it.toDouble())) })
                     SliderRow(stringResource(R.string.therapy_dia), p.diaHours.toFloat(), 5f..p.person.maxDiaHours.toFloat(), 0.5f,
-                        { "${fmt(it.toDouble())} h" }, { draft = p.copy(diaHours = it.toDouble()) })
+                        { "${fmt(it.toDouble())} h" }, { onChange(p.copy(diaHours = it.toDouble())) })
                     SliderRow(stringResource(R.string.therapy_absorption), p.carbAbsorptionMin.toFloat(), 60f..480f, 15f,
-                        { "${it.roundToInt()} min" }, { draft = p.copy(carbAbsorptionMin = it.roundToInt()) })
+                        { "${it.roundToInt()} min" }, { onChange(p.copy(carbAbsorptionMin = it.roundToInt())) })
                     SliderRow(stringResource(R.string.therapy_max_bolus), p.maxBolus.toFloat().coerceAtMost(p.person.maxBolus.toFloat()),
-                        0.5f..p.person.maxBolus.toFloat(), 0.5f, { "${fmt(it.toDouble())} U" }, { draft = p.copy(maxBolus = it.toDouble()) })
+                        0.5f..p.person.maxBolus.toFloat(), 0.5f, { "${fmt(it.toDouble())} U" }, { onChange(p.copy(maxBolus = it.toDouble())) })
                 }
             }
             Text(stringResource(R.string.therapy_pen_step), style = MaterialTheme.typography.titleSmall)
-            ChipRow(listOf(0.5, 1.0, 0.1, 0.05), p.penStep, { "${fmt(it, 2)} U" }) { draft = p.copy(penStep = it) }
+            ChipRow(listOf(0.5, 1.0, 0.1, 0.05), p.penStep, { "${fmt(it, 2)} U" }) { onChange(p.copy(penStep = it)) }
             Text(stringResource(R.string.therapy_concentration), style = MaterialTheme.typography.titleSmall)
-            ChipRow(listOf(1, 2, 5), p.concentration, { "U${it * 100}" }) { draft = p.copy(concentration = it) }
+            ChipRow(listOf(1, 2, 5), p.concentration, { "U${it * 100}" }) { onChange(p.copy(concentration = it)) }
         }
-        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), p.isf, gluFactor) { draft = p.copy(isf = it) }
-        ScheduleEditor(stringResource(R.string.therapy_ic), p.ic, 1.0) { draft = p.copy(ic = it) }
-        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), p.targetLow, gluFactor) { draft = p.copy(targetLow = it) }
-        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), p.targetHigh, gluFactor) { draft = p.copy(targetHigh = it) }
+        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), p.isf, gluFactor) { onChange(p.copy(isf = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_ic), p.ic, 1.0) { onChange(p.copy(ic = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), p.targetLow, gluFactor) { onChange(p.copy(targetLow = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), p.targetHigh, gluFactor) { onChange(p.copy(targetHigh = it)) }
 
         problems.forEach { GluCallout(stringResource(problemText(it)), tone = Tone.Danger) }
-        Button(onClick = { vm.save(p); savedMsg = true }, enabled = problems.isEmpty(), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onSave, enabled = problems.isEmpty(), modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.therapy_save))
         }
         if (savedMsg) GluCallout(stringResource(R.string.therapy_saved), tone = Tone.Success)

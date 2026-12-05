@@ -188,7 +188,8 @@ private fun AvailableCard(ui: UpdatesUi, latest: com.gluview.app.data.update.Upd
     GluCard {
         Text(stringResource(R.string.updates_available_title, latest.versionName), style = MaterialTheme.typography.titleMedium)
         if (latest.sizeBytes > 0) {
-            Text(stringResource(R.string.updates_available_size, String.format(Locale.ROOT, "%.1f MB", latest.sizeBytes / 1_048_576.0)),
+            // Vírgula decimal no idioma do aparelho ("30,0 MB" em pt e es; era "30.0") e o "MB" junto do número.
+            Text(stringResource(R.string.updates_available_size, String.format(Locale.getDefault(), "%.1f MB", latest.sizeBytes / 1_048_576.0)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (latest.security) GluCallout(stringResource(R.string.updates_security), tone = Tone.Warning)

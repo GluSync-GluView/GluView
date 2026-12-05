@@ -45,6 +45,7 @@ import com.gluview.app.ui.components.kit.NavRow
 import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
+import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.formatDateTime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -143,7 +144,6 @@ fun HealthConnectScreen(onBack: () -> Unit, onPatterns: () -> Unit, vm: HealthCo
     val lastSync by vm.lastSync.collectAsState()
     val lastError by vm.lastError.collectAsState()
     val syncing by vm.syncing.collectAsState()
-    var confirmClear by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         vm.refresh(); vm.syncNow()
@@ -155,60 +155,94 @@ fun HealthConnectScreen(onBack: () -> Unit, onPatterns: () -> Unit, vm: HealthCo
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     val missing = vm.required(toggles) - granted
+    HealthConnectContent(
+        status = status, toggles = toggles, missing = missing, backfill = backfill, lastSync = lastSync,
+        lastError = lastError, syncing = syncing, timeFormat = appearance.timeFormat, onBack = onBack, onPatterns = onPatterns,
+        onInstall = { openHealthConnectInstall(context) },
+        onGrant = { launcher.launch(vm.required(toggles)) },
+        onSetToggles = vm::setToggles, onSetBackfill = vm::setBackfill, onSyncNow = vm::syncNow,
+        onOpenHealthConnect = {
+            runCatching { context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        },
+        onClearImported = vm::clearImported
+    )
+}
 
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa o estado fixo. [missing] = permissões que faltam. */
+@Composable
+internal fun HealthConnectContent(
+    status: HealthConnectStatus,
+    toggles: HealthConnectToggles,
+    missing: Set<String>,
+    backfill: Int,
+    lastSync: Long,
+    lastError: String,
+    syncing: Boolean,
+    timeFormat: TimeFormat,
+    onBack: () -> Unit,
+    onPatterns: () -> Unit,
+    onInstall: () -> Unit,
+    onGrant: () -> Unit,
+    onSetToggles: (HealthConnectToggles) -> Unit,
+    onSetBackfill: (Int) -> Unit,
+    onSyncNow: () -> Unit,
+    onOpenHealthConnect: () -> Unit,
+    onClearImported: () -> Unit
+) {
+    var confirmClear by remember { mutableStateOf(false) }
     Page(stringResource(R.string.hc_title), onBack = onBack) {
         Text(stringResource(R.string.hc_intro), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         when (status) {
             HealthConnectStatus.NOT_INSTALLED -> GluCallout(stringResource(R.string.hc_not_installed), tone = Tone.Warning,
-                actionLabel = stringResource(R.string.hc_install), onAction = { openHealthConnectInstall(context) })
+                actionLabel = stringResource(R.string.hc_install), onAction = onInstall)
             HealthConnectStatus.NEEDS_UPDATE -> GluCallout(stringResource(R.string.hc_needs_update), tone = Tone.Warning,
-                actionLabel = stringResource(R.string.hc_update), onAction = { openHealthConnectInstall(context) })
+                actionLabel = stringResource(R.string.hc_update), onAction = onInstall)
             HealthConnectStatus.AVAILABLE -> if (toggles.any && missing.isNotEmpty()) {
                 GluCallout(stringResource(R.string.hc_missing_permissions), tone = Tone.Warning,
-                    actionLabel = stringResource(R.string.hc_grant), onAction = { launcher.launch(vm.required(toggles)) })
+                    actionLabel = stringResource(R.string.hc_grant), onAction = onGrant)
             }
         }
 
         val enabled = status == HealthConnectStatus.AVAILABLE
         GluSection(stringResource(R.string.hc_section_write), description = stringResource(R.string.hc_section_write_desc)) {
             GluCard {
-                SwitchRow(stringResource(R.string.hc_write_glucose), toggles.writeGlucose, { vm.setToggles(toggles.copy(writeGlucose = it)) },
+                SwitchRow(stringResource(R.string.hc_write_glucose), toggles.writeGlucose, { onSetToggles(toggles.copy(writeGlucose = it)) },
                     description = stringResource(R.string.hc_write_glucose_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_write_nutrition), toggles.writeNutrition, { vm.setToggles(toggles.copy(writeNutrition = it)) },
+                SwitchRow(stringResource(R.string.hc_write_nutrition), toggles.writeNutrition, { onSetToggles(toggles.copy(writeNutrition = it)) },
                     description = stringResource(R.string.hc_write_nutrition_desc), enabled = enabled)
             }
         }
         GluSection(stringResource(R.string.hc_section_read), description = stringResource(R.string.hc_section_read_desc)) {
             GluCard {
-                SwitchRow(stringResource(R.string.hc_read_activity), toggles.readActivity, { vm.setToggles(toggles.copy(readActivity = it)) },
+                SwitchRow(stringResource(R.string.hc_read_activity), toggles.readActivity, { onSetToggles(toggles.copy(readActivity = it)) },
                     description = stringResource(R.string.hc_read_activity_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_read_exercise), toggles.readExercise, { vm.setToggles(toggles.copy(readExercise = it)) },
+                SwitchRow(stringResource(R.string.hc_read_exercise), toggles.readExercise, { onSetToggles(toggles.copy(readExercise = it)) },
                     description = stringResource(R.string.hc_read_exercise_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_read_sleep), toggles.readSleep, { vm.setToggles(toggles.copy(readSleep = it)) },
+                SwitchRow(stringResource(R.string.hc_read_sleep), toggles.readSleep, { onSetToggles(toggles.copy(readSleep = it)) },
                     description = stringResource(R.string.hc_read_sleep_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_read_cycle), toggles.readCycle, { vm.setToggles(toggles.copy(readCycle = it)) },
+                SwitchRow(stringResource(R.string.hc_read_cycle), toggles.readCycle, { onSetToggles(toggles.copy(readCycle = it)) },
                     description = stringResource(R.string.hc_read_cycle_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_read_nutrition), toggles.readNutrition, { vm.setToggles(toggles.copy(readNutrition = it)) },
+                SwitchRow(stringResource(R.string.hc_read_nutrition), toggles.readNutrition, { onSetToggles(toggles.copy(readNutrition = it)) },
                     description = stringResource(R.string.hc_read_nutrition_desc), enabled = enabled)
-                SwitchRow(stringResource(R.string.hc_read_glucose), toggles.readGlucose, { vm.setToggles(toggles.copy(readGlucose = it)) },
+                SwitchRow(stringResource(R.string.hc_read_glucose), toggles.readGlucose, { onSetToggles(toggles.copy(readGlucose = it)) },
                     description = stringResource(R.string.hc_read_glucose_desc), enabled = enabled)
             }
         }
         GluSection(stringResource(R.string.hc_section_history)) {
-            ChoiceChips(listOf(1, 7, 30), backfill, vm::setBackfill, { pluralStringResource(R.plurals.hc_days_plural, it, it) })
+            ChoiceChips(listOf(1, 7, 30), backfill, onSetBackfill, { pluralStringResource(R.plurals.hc_days_plural, it, it) })
             Text(stringResource(R.string.hc_history_desc), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         if (enabled && toggles.any) {
-            Button(onClick = { if (missing.isNotEmpty()) launcher.launch(vm.required(toggles)) else vm.syncNow() },
+            Button(onClick = { if (missing.isNotEmpty()) onGrant() else onSyncNow() },
                 enabled = !syncing, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (missing.isNotEmpty()) R.string.hc_grant else R.string.hc_sync_now))
             }
             Text(
-                if (lastSync > 0) stringResource(R.string.hc_last_sync, formatDateTime(lastSync, appearance.timeFormat))
+                if (lastSync > 0) stringResource(R.string.hc_last_sync, formatDateTime(lastSync, timeFormat))
                 else stringResource(R.string.hc_never_synced),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -217,9 +251,7 @@ fun HealthConnectScreen(onBack: () -> Unit, onPatterns: () -> Unit, vm: HealthCo
 
         GluCard {
             NavRow(stringResource(R.string.patterns_title), onPatterns, subtitle = stringResource(R.string.patterns_subtitle))
-            if (enabled) NavRow(stringResource(R.string.hc_open), {
-                runCatching { context.startActivity(HealthConnectClient.getHealthConnectManageDataIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }, subtitle = stringResource(R.string.hc_open_desc))
+            if (enabled) NavRow(stringResource(R.string.hc_open), onOpenHealthConnect, subtitle = stringResource(R.string.hc_open_desc))
         }
         OutlinedButton(onClick = { confirmClear = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.hc_clear_imported))
@@ -230,7 +262,7 @@ fun HealthConnectScreen(onBack: () -> Unit, onPatterns: () -> Unit, vm: HealthCo
         title = stringResource(R.string.hc_clear_imported),
         message = stringResource(R.string.hc_clear_imported_body),
         confirmLabel = stringResource(R.string.watchface_delete_button),
-        onConfirm = { vm.clearImported(); confirmClear = false },
+        onConfirm = { onClearImported(); confirmClear = false },
         onDismiss = { confirmClear = false }
     )
 }

@@ -3,7 +3,8 @@ package com.gluview.app.ui.screen.mirror
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +36,7 @@ import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.mirror.FollowedPatient
 import com.gluview.app.mirror.FollowedView
+import com.gluview.mirror.LocalHttpServer
 import com.gluview.app.mirror.MirrorManager
 import com.gluview.app.mirror.MirrorServerStatus
 import com.gluview.app.mirror.MirrorSettings
@@ -107,9 +109,59 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
     val status by vm.status.collectAsState()
     val followerOnly by vm.isFollowerOnly.collectAsState()
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // O relógio fica aqui: a cada 15 s a tela inteira recompõe e relê a lista de pedidos do servidor local.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val scanner = remember {
+        GmsBarcodeScanning.getClient(context, GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+    }
+    val actions = remember(vm, scanner) {
+        object : MirrorActions {
+            override fun update(t: (MirrorSettings) -> MirrorSettings) = vm.update(t)
+            override fun scan(onText: (String) -> Unit) { scanner.startScan().addOnSuccessListener { b -> b.rawValue?.let(onText) } }
+            override fun reconnect() = vm.reconnect()
+            override suspend fun addFollower(label: String): PairingCode = vm.addFollower(label)
+            override suspend fun codeFor(f: SharedFollower): PairingCode? = vm.codeFor(f)
+            override fun revoke(id: String) = vm.revoke(id)
+            override fun follow(code: PairingCode) = vm.follow(code)
+            override fun unfollow(id: String) = vm.unfollow(id)
+        }
+    }
+    MirrorContent(s, followed, status, followerOnly, now, wifi = vm.wifi(),
+        httpRequests = if (status.httpRunning) vm.httpRequests() else emptyList(), actions = actions, onBack = onBack)
+}
+
+/** O que a tela do espelho faz. O harness visual (auditoria 28, A7) passa um que não faz nada. */
+internal interface MirrorActions {
+    fun update(t: (MirrorSettings) -> MirrorSettings) {}
+    /** Abre o leitor de QR; [onText] recebe o texto lido. */
+    fun scan(onText: (String) -> Unit) {}
+    fun reconnect() {}
+    suspend fun addFollower(label: String): PairingCode? = null
+    suspend fun codeFor(f: SharedFollower): PairingCode? = null
+    fun revoke(id: String) {}
+    fun follow(code: PairingCode) {}
+    fun unfollow(id: String) {}
+}
+
+/** Sem ViewModel: o harness visual passa o estado fixo. [wifi] e [httpRequests] vêm do servidor local. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MirrorContent(
+    s: MirrorSettings,
+    followed: List<FollowedView>,
+    status: MirrorServerStatus,
+    followerOnly: Boolean,
+    now: Long,
+    wifi: String?,
+    httpRequests: List<LocalHttpServer.RequestLog>,
+    actions: MirrorActions,
+    onBack: () -> Unit
+) {
+    val vm = actions
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     var showCode by remember { mutableStateOf<Pair<String, PairingCode>?>(null) }
     var askLabel by remember { mutableStateOf(false) }
@@ -125,10 +177,6 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
     var portText by remember { mutableStateOf<String?>(null) }
     var publicHostText by remember { mutableStateOf<String?>(null) }
 
-    val scanner = remember {
-        GmsBarcodeScanning.getClient(context, GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
-    }
     fun onCodeText(text: String) {
         val c = PairingCode.decode(text)
         if (c == null) invalidCode = true else pending = c
@@ -143,10 +191,8 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
         GluSection(stringResource(R.string.mirror_section_follow), description = stringResource(R.string.mirror_follow_desc)) {
             followed.forEach { f -> FollowedCard(f, now, onEdit = { editTarget = s.followed.firstOrNull { it.pairIdHex == f.pairIdHex } },
                 onRemove = { removeTarget = f }) }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Button(onClick = {
-                    scanner.startScan().addOnSuccessListener { b -> b.rawValue?.let(::onCodeText) }
-                }) { Text(stringResource(R.string.mirror_scan)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Button(onClick = { vm.scan(::onCodeText) }) { Text(stringResource(R.string.mirror_scan)) }
                 OutlinedButton(onClick = { pasteOpen = true }) { Text(stringResource(R.string.mirror_paste)) }
             }
             if (followed.isNotEmpty()) TextButton(onClick = vm::reconnect) { Text(stringResource(R.string.mirror_reconnect)) }
@@ -175,7 +221,7 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
                             Text(f.label.ifBlank { stringResource(R.string.mirror_follower_unnamed) }, style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(if (f.pairIdHex in status.connectedFollowers) R.string.mirror_follower_connected
                                 else R.string.mirror_follower_offline), style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 TextButton(onClick = { scope.launch { vm.codeFor(f)?.let { showCode = f.label to it } } }) {
                                     Text(stringResource(R.string.mirror_show_code)) }
                                 TextButton(onClick = { revokeTarget = f }) { Text(stringResource(R.string.mirror_revoke)) }
@@ -192,7 +238,7 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
             GluCard {
                 RowGroup(listOf(
                     { SwitchRow(stringResource(R.string.mirror_http_enable), s.httpEnabled, { on -> vm.update { it.copy(httpEnabled = on) } },
-                        description = if (status.httpRunning) httpUrl(s, vm.wifi()) else null) },
+                        description = if (status.httpRunning) httpUrl(s, wifi) else null) },
                     { SwitchRow(stringResource(R.string.mirror_http_wifi), s.httpOnWifi, { on -> vm.update { it.copy(httpOnWifi = on) } },
                         description = stringResource(R.string.mirror_http_wifi_desc)) }
                 ))
@@ -208,7 +254,7 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
                 label = { Text(stringResource(R.string.mirror_http_port)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             if (status.httpRunning) {
-                val reqs = vm.httpRequests()
+                val reqs = httpRequests
                 Text(stringResource(R.string.mirror_http_recent, reqs.size), style = MaterialTheme.typography.labelLarge)
                 reqs.take(8).forEach { r ->
                     Text("${android.text.format.DateFormat.format("HH:mm:ss", r.atMs)}  ${r.remote}  ${r.path}  ${r.status}",
@@ -222,7 +268,7 @@ fun MirrorScreen(onBack: () -> Unit, vm: MirrorViewModel = hiltViewModel()) {
 
     if (askLabel) LabelDialog(onDismiss = { askLabel = false }) { label ->
         askLabel = false
-        scope.launch { showCode = label to vm.addFollower(label) }
+        scope.launch { vm.addFollower(label)?.let { showCode = label to it } }
     }
     showCode?.let { (label, code) -> CodeDialog(label, code, context) { showCode = null } }
     if (pasteOpen) PasteDialog(onDismiss = { pasteOpen = false }) { pasteOpen = false; onCodeText(it) }
@@ -272,7 +318,10 @@ private fun InternetReach(
                     MirrorCandidate.Kind.STUN -> R.string.mirror_reach_stun
                 })
                 val host = if (':' in c.host) "[${c.host}]" else c.host
-                Text("${i + 1}. $label: $host:${c.port}", style = MaterialTheme.typography.bodySmall)
+                // Endereço comprido (IPv6) com fonte grande: quebra depois de ":" e ".", não no meio do número
+                // ("1|7580", auditoria 28, A7). O espaço de largura zero não aparece.
+                val address = "$host:${c.port}".replace(":", ":​").replace(".", ".​")
+                Text("${i + 1}. $label: $address", style = MaterialTheme.typography.bodySmall)
             }
             Text(stringResource(R.string.mirror_reach_note), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -289,6 +338,7 @@ private fun InternetReach(
 private fun httpUrl(s: MirrorSettings, wifi: String?): String =
     if (s.httpOnWifi) "http://${wifi ?: "?"}:${s.httpPort}/sgv.json" else "http://127.0.0.1:${s.httpPort}/sgv.json"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FollowedCard(f: FollowedView, now: Long, onEdit: () -> Unit, onRemove: () -> Unit) {
     val r = f.latest
@@ -309,7 +359,7 @@ private fun FollowedCard(f: FollowedView, now: Long, onEdit: () -> Unit, onRemov
             Text(shownLink, style = MaterialTheme.typography.bodySmall,
                 color = if (f.link == LinkStatus.OK && !f.revoked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             if (f.link != LinkStatus.OK && !f.revoked) f.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 TextButton(onClick = onEdit) { Text(stringResource(R.string.mirror_edit)) }
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.mirror_remove)) }
             }

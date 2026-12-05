@@ -47,7 +47,7 @@ class MealEditorViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val diary: DiaryRepository,
     private val foods: FoodRepository
-) : ViewModel() {
+) : ViewModel(), MealEditorActions {
 
     private val editUuid: String? = savedState.get<String>("uuid")?.takeIf { it.isNotBlank() }
 
@@ -86,14 +86,14 @@ class MealEditorViewModel @Inject constructor(
         }
     }
 
-    fun setQuery(q: String) { _query.value = q }
-    fun setTime(ms: Long) { _draft.value = _draft.value.copy(occurredAt = ms, sgvAtEvent = 0.0) }
-    fun setExtraCarbs(t: String) { _draft.value = _draft.value.copy(extraCarbsText = t) }
-    fun setNotes(t: String) { _draft.value = _draft.value.copy(notes = t) }
-    fun addItem(item: MealItem) { _draft.value = _draft.value.copy(items = _draft.value.items + item) }
-    fun removeItem(index: Int) { _draft.value = _draft.value.copy(items = _draft.value.items.filterIndexed { i, _ -> i != index }) }
+    override fun setQuery(q: String) { _query.value = q }
+    override fun setTime(ms: Long) { _draft.value = _draft.value.copy(occurredAt = ms, sgvAtEvent = 0.0) }
+    override fun setExtraCarbs(t: String) { _draft.value = _draft.value.copy(extraCarbsText = t) }
+    override fun setNotes(t: String) { _draft.value = _draft.value.copy(notes = t) }
+    override fun addItem(item: MealItem) { _draft.value = _draft.value.copy(items = _draft.value.items + item) }
+    override fun removeItem(index: Int) { _draft.value = _draft.value.copy(items = _draft.value.items.filterIndexed { i, _ -> i != index }) }
 
-    fun applyFavorite(f: MealFavoriteEntity) {
+    override fun applyFavorite(f: MealFavoriteEntity) {
         val items = MealItem.decode(f.itemsJson)
         val foodItems = items.filter { it.foodKey.isNotBlank() }
         val extra = items.filter { it.foodKey.isBlank() }.sumOf { it.carbsG } + if (items.isEmpty()) f.carbsG else 0.0
@@ -101,10 +101,10 @@ class MealEditorViewModel @Inject constructor(
         viewModelScope.launch { foods.markFavoriteUsed(f.uuid) }
     }
 
-    fun deleteFavorite(f: MealFavoriteEntity) { viewModelScope.launch { foods.deleteFavorite(f.uuid) } }
+    override fun deleteFavorite(f: MealFavoriteEntity) { viewModelScope.launch { foods.deleteFavorite(f.uuid) } }
 
     /** Salva a refeição; [favoriteName] não vazio = também vira favorita. */
-    fun save(favoriteName: String) {
+    override fun save(favoriteName: String) {
         val d = _draft.value
         if (!d.canSave) return
         viewModelScope.launch {
@@ -123,7 +123,7 @@ class MealEditorViewModel @Inject constructor(
     }
 
     /** Alimento próprio (F1.4: "a receita da casa"). Volta o item para já usar. */
-    fun createFood(name: String, carbs: Double, kcal: Double, protein: Double, fat: Double, portionLabel: String, portionGrams: Double?) {
+    override fun createFood(name: String, carbs: Double, kcal: Double, protein: Double, fat: Double, portionLabel: String, portionGrams: Double?) {
         viewModelScope.launch {
             val portions = if (portionLabel.isNotBlank() && portionGrams != null && portionGrams > 0)
                 listOf(Portion(portionLabel.trim(), portionGrams)) else emptyList()
