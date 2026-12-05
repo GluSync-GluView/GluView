@@ -231,7 +231,21 @@ module GluDraw {
 
     function dateText() {
         var i = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
-        return i.day_of_week.toUpper() + " " + i.day.format("%02d") + "/" + Gregorian.info(Time.now(), Time.FORMAT_SHORT).month.format("%02d");
+        return upperLatin(i.day_of_week) + " " + i.day.format("%02d") + "/" + Gregorian.info(Time.now(), Time.FORMAT_SHORT).month.format("%02d");
+    }
+
+    // String.toUpper() do Connect IQ só sobe a–z: "sáb" virava "SáB" (auditoria 28, A7, medido no simulador).
+    // Aqui, letra a letra: sobe a–z e as acentuadas do Latin-1 (à–þ, menos ÷) → "SÁB". (O "SÃ¡B" que o
+    // simulador mostra em pt e es vem do nome do dia que ele mesmo entrega, já com a codificação errada.)
+    function upperLatin(s) {
+        var chars = s.toCharArray();
+        var out = "";
+        for (var k = 0; k < chars.size(); k++) {
+            var n = chars[k].toNumber();
+            if ((n >= 97 && n <= 122) || (n >= 224 && n <= 254 && n != 247)) { n -= 32; }
+            out += n.toChar();
+        }
+        return out;
     }
 
     function ageText(json, rxSec) {

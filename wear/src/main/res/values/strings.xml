@@ -41,7 +41,7 @@
     <string name="unit_mmol">mmol/L (sangue)</string>
     <string name="unit_minutes">min</string>
     <string name="today">Hoje</string>
-    <string name="today_totals">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="today_totals">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
     <string name="next_reminder">Próximo lembrete</string>
     <string name="next_reminder_at">Lembrete %1$s · %2$s</string>
     <string name="no_reminder">Sem lembrete agendado</string>

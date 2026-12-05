@@ -130,7 +130,10 @@ private fun Screen(content: @Composable () -> Unit) {
 @Composable
 private fun TypeStep(day: WearDayInfo?, onPick: (String) -> Unit, onFavorite: (WearDayInfo.WearItem) -> Unit) {
     Screen {
-        Text(stringResource(R.string.log_title), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        // Margem a mais: no alto da tela redonda a parte visível é mais estreita que a coluna, e "Registrar en el
+        // diario" perdia as pontas no relógio de 192 dp (auditoria 28, A7). Assim quebra em duas linhas dentro do círculo.
+        Text(stringResource(R.string.log_title), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp))
         listOf(
             "meal" to R.string.type_meal, "insulin" to R.string.type_insulin, "fingerstick" to R.string.type_fingerstick,
             "ketone" to R.string.type_ketone, "exercise" to R.string.type_exercise
@@ -241,7 +244,10 @@ private fun ConfirmStep(e: WearDiaryEntry, onBack: () -> Unit, onOk: () -> Unit)
     Screen {
         Text(stringResource(R.string.log_confirm), fontSize = 13.sp, color = Color(Display.COLOR_TEXT_DIM))
         Text(listOf(typeLabel(e.type), e.itemName).filter { it.isNotBlank() }.joinToString(" · "), textAlign = TextAlign.Center)
-        Text("${fmt(e.value)} ${unitLabel(e.type)}", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        // Valor grande e unidade embaixo, como no seletor: "30 g de carbohidratos" inteiro em 28 sp partia
+        // "carbohidrat/os", as linhas se sobrepunham e os botões saíam do círculo (auditoria 28, A7).
+        Text(fmt(e.value), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(unitLabel(e.type), fontSize = 14.sp, textAlign = TextAlign.Center)
         Chip(onClick = onOk, label = { Text(stringResource(R.string.log_save)) }, colors = ChipDefaults.primaryChipColors(),
             modifier = Modifier.fillMaxWidth())
         Chip(onClick = onBack, label = { Text(stringResource(R.string.log_cancel)) }, colors = ChipDefaults.secondaryChipColors(),

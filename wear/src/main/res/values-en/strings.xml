@@ -39,7 +39,7 @@
     <string name="unit_mmol">mmol/L (blood)</string>
     <string name="unit_minutes">min</string>
     <string name="today">Today</string>
-    <string name="today_totals">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
+    <string name="today_totals">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
     <string name="next_reminder">Next reminder</string>
     <string name="next_reminder_at">Reminder %1$s · %2$s</string>
     <string name="no_reminder">No reminder scheduled</string>
