@@ -17,6 +17,8 @@ import java.io.File
  *     do relógio; agora é o app inteiro mais o módulo :wear. Mensagem técnica nova (exceção, log
  *     sem appLogger) também conta: confira se não chega à tela e regrave a linha de base.
  *
+ * E, sem linha de base: número e unidade sempre com espaço inseparável ([numberAndUnitStayTogether]).
+ *
  * Relatório completo em app/build/visual-audit/strings-report.md. As fases do redesign zeram a
  * linha de base aos poucos; para registrar uma melhoria: -Pgluview.visualaudit.updateBaseline=true.
  */
@@ -101,6 +103,26 @@ class StringsAuditTest {
             }
         }
         return missing to counts
+    }
+
+    /**
+     * Número e unidade com espaço inseparável (auditoria 28, AUD-050): com espaço comum, a quebra de linha deixa
+     * "5" no fim de uma linha e "min" no começo da outra. Vale para todo arquivo de texto do app e do relógio,
+     * em todos os idiomas. Tradução, chave faltando e marcador diferente entre idiomas o lint já barra.
+     */
+    @Test fun numberAndUnitStayTogether() {
+        val unitAfterSpace = Regex("""%\d+\$[sd] (g|U|min|h|mg/dL|kcal)\b""")
+        val files = listOf(File(moduleDir, "src"), File(moduleDir, "../wear/src")).flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.name.startsWith("strings") && it.extension == "xml" &&
+                it.parentFile.name.startsWith("values") }.toList()
+        }
+        require(files.size > 10) { "arquivos de texto não encontrados (${files.size})" }
+        val hits = files.flatMap { f ->
+            f.readLines().mapIndexedNotNull { i, line ->
+                if (unitAfterSpace.containsMatchIn(line)) "${f.relativeTo(moduleDir.parentFile).invariantSeparatorsPath}:${i + 1}: ${line.trim()}" else null
+            }
+        }
+        assertTrue("número e unidade separados por espaço comum (use U+00A0):\n" + hits.joinToString("\n"), hits.isEmpty())
     }
 
     @Test fun i18nDoesNotRegress() {

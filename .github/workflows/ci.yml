@@ -3,6 +3,11 @@ name: CI
 # Testes JVM + busca de segredos. Sem nenhum secret: o CI nunca assina nem publica APK (a
 # assinatura é offline, no PC de publicação — tools/publish-release.ps1). As bibliotecas
 # proprietárias dos sensores não existem aqui, então os testes rodam no build sem elas.
+#
+# Auditoria 28 (AUD-014): até a 1.8.0 só os testes do :app rodavam aqui; o :compiler-cli ficou sem
+# compilar por duas semanas e os testes dos outros módulos e o lint nunca eram conferidos. Os portões
+# barram só REGRESSÃO: o que já existia está nas linhas de base (lint-baseline.xml do app e do
+# relógio, strings-baseline.txt do check-strings), que só podem diminuir.
 
 on:
   push:
@@ -26,8 +31,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Testes unitários
-        run: ./gradlew :app:testDebugUnitTest --console=plain
+      # Inclui o check-strings (StringsAuditTest) e o portão das migrações do banco (AllSchemasMigrateTest).
+      - name: Testes unitários (todos os módulos)
+        run: >-
+          ./gradlew --console=plain
+          :app:testDebugUnitTest :wear:testDebugUnitTest :wearables-xiaomi:testDebugUnitTest
+          :wear-contract:test :therapy-core:test :mirror-core:test :wearables-core:test
+
+      - name: Compilador de visores (loja)
+        run: ./gradlew --console=plain :compiler-cli:build
+
+      - name: Lint do app e do relógio (só regressão)
+        run: ./gradlew --console=plain :app:lintDebug :wear:lintDebug
+
+  zepp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Testes do desenho e dos dados do Zepp OS (sem o simulador, que pede login).
+      - name: Testes do Zepp OS
+        run: node --test zeppos/test/*.test.mjs zeppos-band7/test/*.test.mjs
 
   secrets-scan:
     runs-on: ubuntu-latest
