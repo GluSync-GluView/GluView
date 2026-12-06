@@ -15,8 +15,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,6 +48,22 @@ class AapsIntegration @Inject constructor(
     val status: Flow<AapsStatus?> = combine(preferences.aapsIntegration, preferences.aapsLastStatusJson) { on, raw ->
         if (on && raw.isNotBlank()) AapsLiveStatus.fromJson(raw) else null
     }
+
+    /**
+     * Último bolus (insulina rápida) das últimas 24 h no diário — vindo do AAPS ou registrado no
+     * GluView —, para o componente "Último bolus" do visor. Desligado: sempre null. Só para mostrar.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun lastBolusU(sinceMs: Long = System.currentTimeMillis() - 24 * 3_600_000L): Flow<Double?> =
+        combine(preferences.aapsIntegration, preferences.userEmail) { on, owner -> on to owner }
+            .flatMapLatest { (on, owner) ->
+                if (!on) flowOf(null)
+                else dao.observeFrom(owner, sinceMs).map { rows ->
+                    rows.filter { it.type == com.gluview.app.data.diary.DiaryType.INSULIN.key &&
+                        it.subtype == com.gluview.app.data.diary.InsulinKind.RAPID.key }
+                        .maxByOrNull { it.occurredAt }?.value
+                }
+            }
 
     /** Apps do AndroidAPS instalados que recebem a glicemia (pacotes `info.nightscout.*`). */
     fun installedAaps(): List<Pair<String, String>> =

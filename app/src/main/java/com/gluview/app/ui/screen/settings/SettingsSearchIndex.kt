@@ -49,6 +49,8 @@ internal enum class SearchScreen(
     API_KEYS(R.string.apikeys_title, Screen.ApiKeys.route, INTEGRATIONS, SearchGate.CLOUD),
     // Plano 27, E3 — sem pai: também existe no modo só local (onde Integrações some).
     OWN_NIGHTSCOUT(R.string.own_ns_title, Screen.OwnNightscout.route, gate = SearchGate.PATIENT),
+    // AndroidAPS: sem pai, existe também no modo só local (o AAPS fala com o GluView pelo celular).
+    AAPS(R.string.aaps_section, Screen.AapsSettings.route, gate = SearchGate.PATIENT),
     SUPPORT(R.string.settings_support_section_title, Screen.SettingsSupport.route),
     DONATE(R.string.settings_donate_title, Screen.Donation.route, gate = SearchGate.DONATE),
     // Aba "Sensor" da barra inferior — entra na busca porque é ajuste também.
@@ -183,7 +185,9 @@ internal object SettingsSearchIndex {
         i(R.string.wearable_alerts_snooze_section, SearchScreen.WEARABLE_ALERTS, SearchGate.ALL, R.string.search_kw_wearable_alerts_snooze_section),
         // Nightscout
         i(R.string.ns_ages, SearchScreen.NIGHTSCOUT),
-        i(R.string.ns_pump, SearchScreen.NIGHTSCOUT, SearchGate.ALL, R.string.search_kw_ns_pump),
+        // AndroidAPS (a bomba e a alça ficam na aba AAPS, que aparece ao ligar a integração)
+        i(R.string.aaps_switch, SearchScreen.AAPS, SearchGate.ALL, R.string.search_kw_ns_pump),
+        i(R.string.aaps_pair_title, SearchScreen.AAPS, SearchGate.CLOUD),
         // Calibração
         i(R.string.cal_enable, SearchScreen.CALIBRATION, SearchGate.ALL, R.string.search_kw_cal_enable),
         i(R.string.cal_section_sensor, SearchScreen.CALIBRATION),

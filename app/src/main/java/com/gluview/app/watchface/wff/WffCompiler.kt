@@ -80,7 +80,8 @@ object WffCompiler {
         "sensor_life" -> Mapping.Slot("SHORT_TEXT", "TEXT", SENSOR, prefix = "Sensor ", sample = "Sensor 00d")
         "sensor_connected" -> Mapping.Slot("SHORT_TEXT", "TITLE", SENSOR, prefix = "Sensor ", sample = "Sensor OFF")
         "phone_battery" -> Mapping.Slot("SHORT_TEXT", "TEXT", PHONE_BATTERY, sample = "100%")
-        // Bomba de insulina: nenhum dado existe ainda (ComponentKind devolve "--" na Mi Band também).
+        // Bomba pelo AndroidAPS: o visor compilado não recebe o estado do AAPS (não há complication
+        // dele); fica "--". Na prévia do app e na Mi Band o ComponentKind lê o estado do AAPS.
         "insulin_iob", "insulin_basal_rate", "insulin_last_bolus", "insulin_reservoir",
         "insulin_pump_battery", "insulin_pump_connected" -> Mapping.Static { _, _ -> "--" }
         "glucose_unit" -> Mapping.Static { _, o -> o.unitLabel }

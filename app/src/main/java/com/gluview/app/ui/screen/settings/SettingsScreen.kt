@@ -48,6 +48,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.BuildConfig
 import com.gluview.app.R
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Vaccines
 import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
@@ -68,8 +69,8 @@ fun SettingsScreen(
     // Plano 24, P1 — Ajustes › Perfil.
     onProfile: () -> Unit = {},
     onCaregiver: () -> Unit,
-    // ADR-0029 — Wearables saiu da barra inferior (deu lugar à Bomba); a tela em si não muda,
-    // só ganha esta porta de entrada nova (mesmo padrão de quando o Mi Band saiu de Ajustes).
+    // ADR-0029 — Wearables saiu da barra inferior; a tela em si não muda, só ganha esta porta de
+    // entrada nova (mesmo padrão de quando o Mi Band saiu de Ajustes).
     onWatchFaces: () -> Unit,
     onIntegrations: () -> Unit,
     onLogout: () -> Unit,
@@ -87,6 +88,9 @@ fun SettingsScreen(
     onNightscout: () -> Unit = {},
     // Plano 27, E3 — Nightscout próprio (no modo só local, Integrações some e ele fica aqui).
     onOwnNightscout: () -> Unit = {},
+    // AndroidAPS: ligar a integração faz a aba AAPS aparecer. Fica fora de Integrações para
+    // existir também no modo só local (o AAPS conversa com o GluView pelo celular, sem internet).
+    onAapsSettings: () -> Unit = {},
     /** Busca em Ajustes: abre a tela de um resultado (rota do NavHost). */
     onNavigateRoute: (String) -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -167,7 +171,7 @@ fun SettingsScreen(
         nav = SettingsNav(onAccountSettings, onGeneralSettings, onSyncSettings, onAlertSettings, onWatchFaces,
             onCaregiver, onIntegrations, onSupportSettings, onUpdates, onDonate, onDiary, onReminders, onHealthConnect,
             onHomeSettings, onFloatingSettings, onMirror, onBolus, onCalibration, onNightscout, onProfile, onBedsideSettings,
-            onOwnNightscout),
+            onOwnNightscout, onAapsSettings),
         updateAvailableName = updatesUi.available?.versionName,
         showDonate = donationsEnabled,
         onDebugSeedToggle = viewModel::onDebugSeedToggle,
@@ -249,7 +253,9 @@ internal data class SettingsNav(
     // Plano 27, Bloco D — modo cabeceira (com padrão, mesmo motivo).
     val bedside: () -> Unit = {},
     // Plano 27, Bloco E — Nightscout próprio (com padrão, mesmo motivo).
-    val ownNightscout: () -> Unit = {}
+    val ownNightscout: () -> Unit = {},
+    // AndroidAPS (com padrão, mesmo motivo): fora de Integrações, existe também no modo só local.
+    val aaps: () -> Unit = {}
 )
 
 /**
@@ -340,7 +346,7 @@ internal fun SettingsContent(
                         subtitle = stringResource(R.string.settings_hc_subtitle)) }
                     if (!isFollowerOnly) add { NavRow(stringResource(R.string.settings_sync_section_title), nav.sync, icon = Icons.Default.Devices,
                         subtitle = stringResource(R.string.settings_sync_section_subtitle)) }
-                    // ADR-0029 — Wearables saiu da barra inferior (deu lugar à Bomba).
+                    // ADR-0029 — Wearables saiu da barra inferior.
                     add { NavRow(stringResource(R.string.nav_wearables), nav.wearables, icon = Icons.Default.Watch,
                         subtitle = stringResource(R.string.settings_wearables_subtitle)) }
                     // Plano OTA (E6) — o estado vai no subtítulo (a NavRow não tem badge).
@@ -354,20 +360,24 @@ internal fun SettingsContent(
         if (!isLocalOnly) {
             GluSection(stringResource(R.string.settings_group_connections)) {
                 GluCard {
-                    RowGroup(listOf(
-                        { NavRow(stringResource(R.string.settings_caregiver_section), nav.caregiver, icon = Icons.Default.Groups,
-                            subtitle = stringResource(R.string.settings_caregiver_subtitle)) },
-                        { NavRow(stringResource(R.string.settings_integrations_title), nav.integrations, icon = Icons.Default.Cloud,
+                    RowGroup(buildList {
+                        add { NavRow(stringResource(R.string.settings_caregiver_section), nav.caregiver, icon = Icons.Default.Groups,
+                            subtitle = stringResource(R.string.settings_caregiver_subtitle)) }
+                        add { NavRow(stringResource(R.string.settings_integrations_title), nav.integrations, icon = Icons.Default.Cloud,
                             subtitle = stringResource(R.string.settings_integrations_subtitle)) }
-                    ))
+                        if (!isFollowerOnly) add { AapsNavRow(nav.aaps) }
+                    })
                 }
             }
         } else if (!isFollowerOnly) {
             // Plano 27, E3 — sem nuvem, Integrações some; o Nightscout próprio continua (não usa o GluSync).
             GluSection(stringResource(R.string.settings_group_connections)) {
                 GluCard {
-                    NavRow(stringResource(R.string.own_ns_title), nav.ownNightscout, icon = Icons.Default.CloudUpload,
-                        subtitle = stringResource(R.string.own_ns_entry_subtitle))
+                    RowGroup(listOf(
+                        { NavRow(stringResource(R.string.own_ns_title), nav.ownNightscout, icon = Icons.Default.CloudUpload,
+                            subtitle = stringResource(R.string.own_ns_entry_subtitle)) },
+                        { AapsNavRow(nav.aaps) }
+                    ))
                 }
             }
         }
@@ -416,4 +426,11 @@ internal fun SettingsContent(
             modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
         )
     }
+}
+
+/** Entrada do AndroidAPS em Ajustes › Conexões (com e sem nuvem). */
+@Composable
+private fun AapsNavRow(onClick: () -> Unit) {
+    NavRow(stringResource(R.string.aaps_section), onClick, icon = Icons.Default.Vaccines,
+        subtitle = stringResource(R.string.settings_aaps_subtitle))
 }

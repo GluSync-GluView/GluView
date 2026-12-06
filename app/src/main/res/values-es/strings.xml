@@ -175,15 +175,8 @@
     <string name="nav_history">Historial</string>
     <string name="nav_settings">Ajustes</string>
     <!-- ADR-0029 — aba "Bomba" no lugar de Wearables (que migrou pra Ajustes). -->
-    <string name="nav_insulin_pump">Bomba</string>
 
     <!-- ADR-0029 — tela da bomba de insulina (beta), estática por enquanto. -->
-    <string name="insulin_pump_title">Bomba de insulina</string>
-    <string name="insulin_pump_apply_beta">Postularse a la beta</string>
-    <string name="insulin_pump_status_pending">Tu solicitud está en revisión.</string>
-    <string name="insulin_pump_status_waitlisted">Estás en la lista de espera.</string>
-    <string name="insulin_pump_status_approved">¡Te aceptaron en la beta! Pronto habrá más novedades aquí.</string>
-    <string name="insulin_pump_status_rejected">Tu postulación no fue aprobada esta vez. Puedes postularte de nuevo.</string>
 
     <!-- Android Auto -->
     <string name="autoapp_select_patient_message">Selecciona un paciente para seguir en la app GluView.</string>
@@ -217,14 +210,12 @@
     <string name="settings_cancel">Cancelar</string>
     <!-- ADR-0029 — candidatura de beta por sensor "coming soon". -->
     <!-- Achado 2026-09-26 — "recusado" não era tratado como estado terminal, deixava recandidatar sem avisar. -->
-    <string name="settings_beta_rejected_reapply">Postularse de nuevo</string>
 
     <!-- Achado 2026-09-26 — histórico de candidaturas (Config > Acesso) -->
     <string name="access_requests_title">Mis postulaciones</string>
     <string name="access_requests_nav_subtitle">Solicitadas, rechazadas y pendientes</string>
     <string name="access_requests_empty">Las postulaciones que hagas (beta de la bomba, sensores) aparecen aquí.</string>
     <string name="access_requests_feature_app">Acceso a la app</string>
-    <string name="access_requests_feature_insulin_pump">Bomba de insulina (beta)</string>
     <string name="access_requests_note_label">Tu nota</string>
     <string name="access_requests_admin_note_label">Comentario</string>
     <string name="access_requests_created_at_label">Solicitado el</string>
@@ -1054,13 +1045,6 @@
     <string name="passkeys_register_failed">No se pudo registrar la llave de acceso.</string>
     <string name="passkeys_removed">Llave de acceso quitada.</string>
     <string name="passkeys_remove_failed">No se pudo quitar la llave de acceso.</string>
-    <string name="insulin_pump_how_title">Cómo va a funcionar</string>
-    <string name="insulin_pump_how_body">GluView se va a conectar a tu bomba de insulina y sugerir dosis según tu glucosa.</string>
-    <string name="insulin_pump_future_body">En el futuro, con parámetros que tú definas, la app podrá aplicar las dosis sola.</string>
-    <string name="insulin_pump_safety_title">Tú siempre confirmas</string>
-    <string name="insulin_pump_safety">Toda sugerencia de dosis necesita tu confirmación antes de aplicarse.</string>
-    <string name="insulin_pump_not_active">Nada de esto está activo todavía: aquí te postulas a la beta.</string>
-    <string name="insulin_pump_apply_failed">No se pudo enviar la postulación (%1$s).</string>
     <string name="access_requests_empty_title">Ninguna postulación</string>
     <string name="access_requests_status_revoked">Revocada</string>
     <string name="access_requests_status_unknown">Estado desconocido</string>
@@ -1260,6 +1244,7 @@
     <string name="wf_word_high">⚠ Alta</string>
     <string name="wf_word_placeholder_text">Texto</string>
     <string name="wf_word_pump_off">Bomba OFF</string>
+    <string name="wf_word_pump_on">Bomba ON</string>
     <!-- Rótulo curto do estilo "labelled" dos visores (desenhado na pulseira acima do valor) -->
     <string name="wf_short_time">Hora</string>
     <string name="wf_short_seconds">Seg</string>
@@ -1307,8 +1292,7 @@
     <string name="wf_group_time">Hora y fecha</string>
     <string name="wf_group_glucose">Glucosa</string>
     <string name="wf_group_device">Sensor y teléfono</string>
-    <string name="wf_group_pump">Bomba (beta)</string>
-    <string name="wf_pump_beta">Beta · todavía sin datos</string>
+    <string name="wf_group_pump">Bomba (AndroidAPS)</string>
     <string name="wf_chart_3h">Gráfico de glucosa · 3 h</string>
     <string name="wf_style_n">Estilo %1$d</string>
     <string name="wf_template_replaces">Aplicar una plantilla reemplaza todos los componentes de la carátula (se puede deshacer).</string>
@@ -1676,6 +1660,59 @@
     <string name="aaps_send_refused">AndroidAPS lo rechazó (%1$s). No se registró nada en él: regístralo en AAPS.</string>
     <string name="aaps_edit_warn_title">Cámbialo también en AndroidAPS</string>
     <string name="aaps_edit_warn_body">Este registro ya se envió a AAPS. Los cambios y las eliminaciones no llegan allí: haz el mismo cambio en AAPS.</string>
+    <!-- Aba AAPS (substitui a antiga aba Bomba de candidatura ao beta) -->
+    <string name="nav_aaps">AAPS</string>
+    <string name="aaps_tab_title">AndroidAPS</string>
+    <string name="aaps_tab_now">Bomba y lazo ahora</string>
+    <string name="aaps_tab_now_desc">El último estado que envió AndroidAPS. GluView solo lo muestra: quien controla la bomba es AAPS.</string>
+    <string name="aaps_tab_none">Todavía no llegó ningún estado de AAPS. Sigue \"Cómo configurar\" abajo.</string>
+    <string name="aaps_tab_profile">Perfil: %1$s</string>
+    <string name="aaps_tab_pump_status">Bomba: %1$s</string>
+    <string name="aaps_tile_iob">Insulina activa (IOB)</string>
+    <string name="aaps_tile_cob">Carbohidratos activos (COB)</string>
+    <string name="aaps_tile_basal">Basal</string>
+    <string name="aaps_tile_basal_temp">Temporal, faltan %1$d min</string>
+    <string name="aaps_tile_basal_temp_open">Temporal</string>
+    <string name="aaps_tile_basal_profile">Del perfil</string>
+    <string name="aaps_tile_reservoir">Reservorio</string>
+    <string name="aaps_tile_pump_battery">Batería de la bomba</string>
+    <string name="aaps_tile_phone_battery">Batería del teléfono</string>
+    <string name="aaps_tab_doses">Dosis y comidas</string>
+    <string name="aaps_tab_doses_desc">Los bolos, la basal temporal, el perfil y el lazo se hacen en AndroidAPS.</string>
+    <string name="aaps_tab_open">Abrir AndroidAPS</string>
+    <string name="aaps_tab_log">Registrar comida o insulina</string>
+    <string name="aaps_tab_log_paired">Vinculado como %1$s: al guardar carbohidratos o insulina rápida en el diario, GluView pregunta si los envía a AAPS y tú confirmas lo que va a registrar. AAPS solo registra: la bomba no aplica nada.</string>
+    <string name="aaps_tab_log_unpaired">GluView todavía no está vinculado con AAPS: lo que registras en el diario queda solo en GluView. Registra la dosis en AAPS o haz la vinculación (mira \"Cómo configurar\").</string>
+    <string name="aaps_tab_care">Cambios de la bomba</string>
+    <string name="aaps_tab_settings">Abrir los ajustes de AndroidAPS</string>
+    <string name="aaps_tab_safety_title">Quien controla la bomba es AAPS</string>
+    <string name="aaps_tab_safety">GluView muestra y registra, pero nunca aplica insulina ni cambia la basal. Revisa siempre AAPS antes de decidir una dosis y sigue las indicaciones de tu equipo de salud.</string>
+    <string name="aaps_guide_setup">Cómo configurar</string>
+    <string name="aaps_guide_use">Cómo usar</string>
+    <string name="aaps_guide_open">abierto</string>
+    <string name="aaps_guide_closed">cerrado</string>
+    <string name="aaps_guide_phone">En GluView</string>
+    <string name="aaps_guide_install">1. Instala AndroidAPS oficial, compilado por ti con la guía de AAPS, y cumple sus Objetivos. GluView no reemplaza ningún paso de AAPS.</string>
+    <string name="aaps_guide_switch">2. La integración ya está activada (Ajustes › AndroidAPS): cada lectura del sensor va a AAPS en el mismo teléfono, sin internet. Si la desactivas, esta pestaña desaparece.</string>
+    <string name="aaps_guide_pair_title">Comidas e insulina del diario en AAPS (opcional)</string>
+    <string name="aaps_guide_pair_1">1. En GluView, en Ajustes › Integraciones › Claves de API, activa \"Usar claves de API\" y crea una clave con \"Leer glucosa\" y \"Enviar glucosa\". Copia la clave en el momento: no vuelve a aparecer.</string>
+    <string name="aaps_guide_pair_2">2. En AAPS, configura NSClient v3 con la dirección de GluSync (la misma del inicio de sesión de GluView) y esa clave, con WebSocket activado.</string>
+    <string name="aaps_guide_pair_3">3. En AAPS, en Clientes autorizados, agrega un cliente con el rol \"Asistente de comidas\". AAPS muestra un PIN de 8 dígitos.</string>
+    <string name="aaps_guide_pair_4">4. En GluView, en Ajustes › AndroidAPS › Cliente de AndroidAPS, escribe el PIN y toca \"Vincular con AndroidAPS\".</string>
+    <string name="aaps_guide_check">Para comprobar</string>
+    <string name="aaps_guide_check_body">En los ajustes de AndroidAPS de GluView aparece \"AAPS está recibiendo las lecturas de GluView\". Si dice que AAPS usa una lectura más antigua, revisa que la fuente de glucosa de AAPS sea xDrip+.</string>
+    <string name="aaps_use_home">• Inicio: la IOB, los COB y la basal de AAPS aparecen en una fila debajo de la glucosa (tócala para abrir esta pestaña), y el gráfico muestra las predicciones de AAPS después de \"ahora\".</string>
+    <string name="aaps_use_tab">• Esta pestaña: estado de la bomba y del lazo, reservorio, baterías y cuánto hace que cambiaste la cánula, la insulina y la batería de la bomba. Toca \"Lo cambié ahora\" cuando los cambies.</string>
+    <string name="aaps_use_dose">• Bolos, basal temporal, perfil y lazo: siempre en AAPS (botón \"Abrir AndroidAPS\"). GluView nunca envía órdenes a la bomba.</string>
+    <string name="aaps_use_calc">• Calculadora: con la integración activada, la calculadora de bolo de GluView no sugiere dosis, porque no sabe todo lo que la bomba ya aplicó. Usa la de AAPS.</string>
+    <string name="aaps_use_diary">• Comidas e insulina de pluma: regístralas en el diario de GluView (vinculado, pregunta si las envía a AAPS y tú confirmas) o directamente en AAPS.</string>
+    <string name="aaps_use_from_aaps">• Los bolos y carbohidratos hechos en AAPS aparecen en el diario con la marca AndroidAPS, solo para ver. Para cambiarlos o borrarlos, hazlo en AAPS.</string>
+    <string name="aaps_use_old">• Estado en rojo (más de 15 min sin noticias): abre AAPS y revisa que \"Apps complementarias externas\" siga activado y que el ahorro de batería no esté cerrando AAPS.</string>
+    <string name="aaps_setting_tab_hint">Activada, la pestaña AAPS aparece en la barra de abajo: estado de la bomba y del lazo, cambios de la bomba y la guía paso a paso de configuración y uso.</string>
+    <string name="ns_pump_moved">El estado de la bomba y del lazo y los cambios de cánula, insulina y batería están en la pestaña AAPS. Aparece en la barra de abajo cuando activas la integración en Ajustes › AndroidAPS.</string>
+    <string name="wf_pump_aaps">Viene de AndroidAPS</string>
+    <string name="settings_aaps_subtitle">Bomba y lazo con AndroidAPS de este teléfono; activa la pestaña AAPS</string>
+    <string name="aaps_setting_connect">En este teléfono</string>
     <string name="alerthistory_type_dnd_total_silence">Silencio total: no sonó (solo intentó vibrar)</string>
     <string name="settings_home_title">Pantalla de inicio</string>
     <string name="settings_home_subtitle">Lo que aparece en la pantalla de inicio</string>
@@ -1928,20 +1965,12 @@
     <string name="ns_changed_now">Lo cambié ahora</string>
     <string name="ns_change_note">Cambio registrado en GluView</string>
     <string name="ns_pump">Bomba y lazo</string>
-    <string name="ns_pump_desc">Lo que AndroidAPS envió a GluSync. GluView solo lo muestra; no controla la bomba.</string>
     <string name="ns_loading">Cargando…</string>
-    <string name="ns_pump_none">No hay estado de la bomba en GluSync. Quien usa AndroidAPS puede apuntar su NSClient a GluSync.</string>
     <string name="ns_status_age">Recibido hace %1$d min · %2$s</string>
     <string name="ns_status_old">Estado antiguo: AndroidAPS no envía nada desde hace más de 15 min.</string>
     <string name="ns_loop_enacted">El lazo actuó hace %1$d min</string>
     <string name="ns_loop_suggested">Última sugerencia hace %1$d min (no aplicada)</string>
     <string name="ns_suspended">Bomba suspendida</string>
-    <string name="ns_iob">IOB %1$s U</string>
-    <string name="ns_cob">COB %1$s g</string>
-    <string name="ns_temp_basal">Basal temporal %1$s U/h durante %2$d min</string>
-    <string name="ns_reservoir">Reservorio %1$s U</string>
-    <string name="ns_pump_battery">Batería de la bomba %1$d %%</string>
-    <string name="ns_phone_battery">Teléfono %1$d %%</string>
     <string name="ns_eventual">Glucosa prevista por AAPS: %1$s mg/dL</string>
     <string name="ns_reports">Informes</string>
     <string name="ns_days">%1$d días</string>

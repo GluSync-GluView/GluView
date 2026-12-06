@@ -54,7 +54,7 @@ class AapsSettingViewModel @Inject constructor(
 }
 
 /** O AAPS está usando a leitura que o GluView mandou? (L1.2) */
-internal enum class AapsFeed { UNKNOWN, OK, BEHIND }
+enum class AapsFeed { UNKNOWN, OK, BEHIND }
 
 internal fun aapsFeed(status: AapsStatus?, lastSentMs: Long): AapsFeed {
     val used = status?.glucoseAtMs ?: return AapsFeed.UNKNOWN
@@ -78,6 +78,18 @@ internal fun AapsSetting(vm: AapsSettingViewModel = hiltViewModel()) {
     AapsSettingContent(enabled, installed, status, aapsFeed(status, vm.lastSentMs()), now, vm::setEnabled)
 }
 
+/**
+ * Ajustes › AndroidAPS: ligar a integração (a aba AAPS aparece na barra de baixo) e, com nuvem,
+ * parear como cliente. Fora de Integrações para existir também no modo só local.
+ */
+@Composable
+fun AapsSettingsScreen(onBack: () -> Unit) {
+    com.gluview.app.ui.components.kit.Page(title = stringResource(R.string.aaps_section), onBack = onBack) {
+        AapsSetting()
+        AapsPairingSection()
+    }
+}
+
 /** Sem ViewModel: o que a seção desenha (também usado pelo harness visual). */
 @Composable
 internal fun AapsSettingContent(
@@ -89,11 +101,13 @@ internal fun AapsSettingContent(
     onEnabled: (Boolean) -> Unit,
     pairingAvailable: Boolean = com.gluview.app.data.aaps.clientcontrol.AapsClientControl.available
 ) {
-    GluSection(stringResource(R.string.aaps_section), description = stringResource(R.string.aaps_desc)) {
+    GluSection(stringResource(R.string.aaps_setting_connect), description = stringResource(R.string.aaps_desc)) {
         if (!installed) GluCallout(stringResource(R.string.aaps_not_installed), tone = Tone.Info)
         GluCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SwitchRow(stringResource(R.string.aaps_switch), enabled, onEnabled)
+                Text(stringResource(R.string.aaps_setting_tab_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (enabled) {
                     if (status == null) {
                         Text(stringResource(R.string.aaps_status_none), style = MaterialTheme.typography.bodySmall,

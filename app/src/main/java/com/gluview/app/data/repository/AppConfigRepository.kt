@@ -6,8 +6,8 @@ import com.gluview.app.data.remote.dto.FeatureFlagsDto
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** ADR-0029 — flags de exposição de UI (modo de cadastro, aba Bomba, beta de sensores, log de
- *  suporte), lidas do servidor sem exigir rebuild do app. */
+/** ADR-0029 — flags de exposição de UI (modo de cadastro, beta de sensores, log de suporte),
+ *  lidas do servidor sem exigir rebuild do app. A aba AAPS não depende do servidor. */
 @Singleton
 class AppConfigRepository @Inject constructor(
     private val api: GluSyncApi,
@@ -20,6 +20,6 @@ class AppConfigRepository @Inject constructor(
         api.getFeatureFlags()
     }
 
-    // Já logado (aba Bomba, sensores beta, log de suporte) — usa o baseUrl já salvo.
+    // Já logado (sensores beta, log de suporte) — usa o baseUrl já salvo.
     suspend fun getFeatureFlags(): Result<FeatureFlagsDto> = runCatching { api.getFeatureFlags() }
 }

@@ -82,7 +82,8 @@ class WatchFaceEditorViewModel @Inject constructor(
     glucoseRepository: GlucoseRepository,
     statusHolder: SibionicsStatusHolder,
     preferences: com.gluview.app.data.datastore.AppPreferences,
-    private val applierRegistry: WatchFaceApplierRegistry
+    private val applierRegistry: WatchFaceApplierRegistry,
+    aaps: com.gluview.app.data.aaps.AapsIntegration
 ) : ViewModel() {
 
     private val faceId: Long = savedStateHandle.get<String>("faceId")?.toLongOrNull() ?: 0L
@@ -95,7 +96,7 @@ class WatchFaceEditorViewModel @Inject constructor(
     private var gestureSnapshotOpen = false
 
     private val realRuntime: StateFlow<WatchFaceRuntimeData> =
-        watchFaceRuntimeFlow(viewModelScope, context, glucoseRepository, statusHolder, preferences)
+        watchFaceRuntimeFlow(viewModelScope, context, glucoseRepository, statusHolder, preferences, aaps)
 
     // Recalcula o runtime simulado a cada segundo (pro relógio da prévia continuar andando quando
     // não há hora customizada) e troca pra dado real só se o usuário desligar a simulação.

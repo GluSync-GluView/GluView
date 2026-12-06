@@ -59,7 +59,7 @@ import com.gluview.app.ui.screen.health.PatternsScreen
 import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.ui.screen.history.HistoryScreen
 import com.gluview.app.ui.screen.home.HomeScreen
-import com.gluview.app.ui.screen.insulinpump.InsulinPumpScreen
+import com.gluview.app.ui.screen.aaps.AapsScreen
 import com.gluview.app.ui.screen.libre2.Libre2ActivationScreen
 import com.gluview.app.ui.screen.login.LoginScreen
 import com.gluview.app.ui.screen.miband.MiBandScreen
@@ -97,9 +97,10 @@ fun AppNavigation(
     val isFollowerOnly by navVm.isFollowerOnly.collectAsState()
     val needsSensorSetup by navVm.needsSensorSetup.collectAsState()
     val needsProfileStep by navVm.needsProfileStep.collectAsState()
-    // ADR-0029 — aba "Bomba" no lugar de Wearables (que migrou pra Ajustes); flag de rollout
-    // gradual, independente do modo de cadastro.
-    val insulinPumpTabEnabled by navVm.insulinPumpTabEnabled.collectAsState()
+    // Aba "AAPS": só com a integração com o AndroidAPS ligada em Ajustes (nunca na demonstração,
+    // que ignora o AAPS — plano 24, P5).
+    val aapsIntegration by navVm.aapsTabEnabled.collectAsState()
+    val aapsTabEnabled = aapsIntegration && !DemoMode.active
 
     // S34 — processa deep links (ex: gluview://diagnostic) passados pela MainActivity
     LaunchedEffect(pendingDeepLink) {
@@ -110,10 +111,15 @@ fun AppNavigation(
     }
 
     // Destinos principais com barra inferior (auto-explicativa, com rótulos).
-    val mainRoutes = setOf(Screen.Home.route, Screen.SettingsSensor.route, Screen.InsulinPump.route, Screen.Chart.route, Screen.Settings.route)
+    val mainRoutes = setOf(Screen.Home.route, Screen.SettingsSensor.route, Screen.Aaps.route, Screen.Chart.route, Screen.Settings.route)
     val backEntry by nav.currentBackStackEntryAsState()
     val currentRoute = backEntry?.destination?.route
     val showBottomBar = currentRoute in mainRoutes
+
+    // Desligou a integração com a aba AAPS aberta: a aba some, então volta para o Início.
+    LaunchedEffect(aapsTabEnabled, currentRoute) {
+        if (!aapsTabEnabled && currentRoute == Screen.Aaps.route) nav.navigateToTab(Screen.Home.route)
+    }
 
     Scaffold(
         bottomBar = {
@@ -121,7 +127,7 @@ fun AppNavigation(
                 MainBottomBar(
                     currentRoute          = currentRoute,
                     isFollowerOnly        = isFollowerOnly,
-                    insulinPumpTabEnabled = insulinPumpTabEnabled,
+                    aapsTabEnabled        = aapsTabEnabled,
                     onNavigate            = { route -> nav.navigateToTab(route) }
                 )
             }
@@ -162,7 +168,8 @@ fun AppNavigation(
                 onNavigateToDiaryCatalog = { nav.navigate(Screen.DiaryCatalog.route) },
                 onNavigateToProfile      = { nav.navigate(Screen.Profile.createRoute()) },
                 // Abre o Histórico já na aba TIR (onde fica o resumo), sem restaurar a aba antiga.
-                onNavigateToSummary      = { nav.navigateToSummary() }
+                onNavigateToSummary      = { nav.navigateToSummary() },
+                onNavigateToAaps         = { nav.navigateToTab(Screen.Aaps.route) }
             )
         }
         composable(Screen.Settings.route) {
@@ -175,8 +182,8 @@ fun AppNavigation(
                 onAccountSettings = { nav.navigate(Screen.SettingsAccount.route) },
                 onProfile         = { nav.navigate(Screen.Profile.createRoute()) },
                 onCaregiver       = { nav.navigate(Screen.Caregiver.route) },
-                // ADR-0029 — Wearables saiu da barra inferior (deu lugar à Bomba), mas continua
-                // acessível daqui — a tela em si (WatchFaceManagerScreen) não muda em nada.
+                // Wearables saiu da barra inferior (ADR-0029), mas continua acessível daqui — a
+                // tela em si (WatchFaceManagerScreen) não muda em nada.
                 onWatchFaces      = { nav.navigate(Screen.WatchFaces.route) },
                 onIntegrations    = { nav.navigate(Screen.ExternalIntegrations.route) },
                 onUpdates         = { nav.navigate(Screen.SettingsUpdates.route) },
@@ -192,6 +199,7 @@ fun AppNavigation(
                 onCalibration     = { nav.navigate(Screen.Calibration.route) },
                 onNightscout      = { nav.navigate(Screen.NightscoutHub.route) },
                 onOwnNightscout   = { nav.navigate(Screen.OwnNightscout.route) },
+                onAapsSettings    = { nav.navigate(Screen.AapsSettings.route) },
                 onNavigateRoute   = { route -> nav.navigate(route) },
                 onLogout          = {
                     nav.navigate(Screen.Login.route) {
@@ -200,10 +208,16 @@ fun AppNavigation(
                 }
             )
         }
-        composable(Screen.InsulinPump.route) {
-            // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
+        composable(Screen.Aaps.route) {
+            // Plano 24, P5: a demonstração ignora o AAPS.
             if (DemoMode.active) { DemoBlockedScreen(onBack = null); return@composable }
-            InsulinPumpScreen()
+            AapsScreen(
+                onSettings = { nav.navigate(Screen.AapsSettings.route) },
+                onDiary    = { type -> nav.navigate(Screen.Diary.createRoute(type)) }
+            )
+        }
+        composable(Screen.AapsSettings.route) {
+            com.gluview.app.ui.screen.integrations.AapsSettingsScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.SettingsGeneral.route) {
             GeneralSettingsScreen(onBack = { nav.popBackStack() })
@@ -624,16 +638,16 @@ private const val NAV_LABEL_MIN_FONT_SCALE = 0.85f
 internal fun MainBottomBar(
     currentRoute: String?,
     isFollowerOnly: Boolean,
-    insulinPumpTabEnabled: Boolean,
+    aapsTabEnabled: Boolean,
     onNavigate: (String) -> Unit
 ) {
     val home = stringResource(R.string.nav_home)
     val sensor = stringResource(R.string.nav_sensor)
     val history = stringResource(R.string.nav_history)
-    val pump = stringResource(R.string.nav_insulin_pump)
+    val aaps = stringResource(R.string.nav_aaps)
     val settings = stringResource(R.string.nav_settings)
     val labels = listOfNotNull(home, sensor.takeIf { !isFollowerOnly }, history,
-        pump.takeIf { insulinPumpTabEnabled }, settings)
+        aaps.takeIf { aapsTabEnabled }, settings)
     NavigationBar {
         NavigationBarItem(
             selected = currentRoute == Screen.Home.route,
@@ -656,14 +670,13 @@ internal fun MainBottomBar(
             icon = { Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null) },
             label = { NavLabel(history, labels) }
         )
-        // ADR-0029 — aba "Bomba" no lugar de Wearables (migrou pra Ajustes),
-        // gated por Features:InsulinPumpTabEnabled (rollout gradual).
-        if (insulinPumpTabEnabled) {
+        // Aba "AAPS" (bomba e alça pelo AndroidAPS): só com a integração ligada em Ajustes.
+        if (aapsTabEnabled) {
             NavigationBarItem(
-                selected = currentRoute == Screen.InsulinPump.route,
-                onClick = { onNavigate(Screen.InsulinPump.route) },
+                selected = currentRoute == Screen.Aaps.route,
+                onClick = { onNavigate(Screen.Aaps.route) },
                 icon = { Icon(Icons.Default.Vaccines, contentDescription = null) },
-                label = { NavLabel(pump, labels) }
+                label = { NavLabel(aaps, labels) }
             )
         }
         NavigationBarItem(

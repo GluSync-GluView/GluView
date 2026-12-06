@@ -84,7 +84,6 @@ private fun AccessRequestCard(request: MyAccessRequestDto, timeFormat: TimeForma
 @Composable
 internal fun featureKeyLabel(featureKey: String): String = when {
     featureKey == "APP" -> stringResource(R.string.access_requests_feature_app)
-    featureKey == "insulin_pump_beta" -> stringResource(R.string.access_requests_feature_insulin_pump)
     featureKey.startsWith("sensor_beta:") ->
         stringResource(DataSourceType.fromId(featureKey.removePrefix("sensor_beta:")).labelRes)
     else -> featureKey

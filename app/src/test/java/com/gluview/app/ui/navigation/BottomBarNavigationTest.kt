@@ -37,15 +37,15 @@ class BottomBarNavigationTest {
     @get:Rule val compose = createComposeRule()
 
     @Composable
-    private fun AppLikeTabs() {
+    private fun AppLikeTabs(aapsTabEnabled: Boolean = true) {
         val nav = rememberNavController()
         val backEntry by nav.currentBackStackEntryAsState()
         val currentRoute = backEntry?.destination?.route
         // Como no app: a barra só existe nas abas principais, então ela nasce já com a rota "home".
-        val mainRoutes = setOf(Screen.Home.route, Screen.SettingsSensor.route, Screen.InsulinPump.route, Screen.Chart.route, Screen.Settings.route)
+        val mainRoutes = setOf(Screen.Home.route, Screen.SettingsSensor.route, Screen.Aaps.route, Screen.Chart.route, Screen.Settings.route)
         Scaffold(bottomBar = {
             if (currentRoute in mainRoutes) {
-                MainBottomBar(currentRoute = currentRoute, isFollowerOnly = false, insulinPumpTabEnabled = true, onNavigate = { nav.navigateToTab(it) })
+                MainBottomBar(currentRoute = currentRoute, isFollowerOnly = false, aapsTabEnabled = aapsTabEnabled, onNavigate = { nav.navigateToTab(it) })
             }
         }) { p ->
             NavHost(nav, startDestination = Screen.Home.route, modifier = Modifier.padding(p)) {
@@ -55,14 +55,14 @@ class BottomBarNavigationTest {
                 }
                 composable(Screen.SettingsSensor.route) { Text("TELA_SENSOR") }
                 composable(Screen.Chart.route, arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "chart" })) { e -> Text("TELA_HISTORICO_" + e.arguments?.getString("tab")) }
-                composable(Screen.InsulinPump.route) { Text("TELA_BOMBA") }
+                composable(Screen.Aaps.route) { Text("TELA_AAPS") }
                 composable(Screen.Settings.route) { Text("TELA_AJUSTES") }
             }
         }
     }
 
     private val tela = mapOf("Início" to "TELA_HOME", "Sensor" to "TELA_SENSOR", "Histórico" to "TELA_HISTORICO_", "RESUMO" to "TELA_HISTORICO_tir",
-        "Bomba" to "TELA_BOMBA", "Ajustes" to "TELA_AJUSTES")
+        "AAPS" to "TELA_AAPS", "Ajustes" to "TELA_AJUSTES")
 
     /** Toca as abas na ordem e confere, a cada toque, que a tela da aba apareceu. */
     private fun walk(vararg tabs: String) {
@@ -82,7 +82,15 @@ class BottomBarNavigationTest {
     @Test fun idaEVoltaDuasVezes() { compose.setContent { AppLikeTabs() }; walk("Sensor", "Início", "Sensor", "Início") }
     @Test fun todasAsAbas() {
         compose.setContent { AppLikeTabs() }
-        walk("Sensor", "Histórico", "Bomba", "Ajustes", "Início", "Ajustes", "Sensor", "Início", "Histórico", "Início")
+        walk("Sensor", "Histórico", "AAPS", "Ajustes", "Início", "Ajustes", "Sensor", "Início", "Histórico", "Início")
+    }
+
+    // A aba AAPS só existe com a integração com o AndroidAPS ligada em Ajustes (sem flag nem aprovação).
+    @Test fun semIntegracaoNaoTemAbaAaps() {
+        compose.setContent { AppLikeTabs(aapsTabEnabled = false) }
+        compose.waitForIdle()
+        if (compose.onAllNodesWithText("AAPS").fetchSemanticsNodes().isNotEmpty()) throw AssertionError("aba AAPS sem a integração")
+        walk("Sensor", "Histórico", "Ajustes", "Início")
     }
 
     // Bug de 04/12: tocar no resumo de 7 dias da Home e depois em Início não voltava para a Home.

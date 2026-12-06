@@ -173,15 +173,8 @@
     <string name="nav_wearables">Wearables</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
-    <string name="nav_insulin_pump">Pump</string>
 
     <!-- ADR-0029 — insulin pump screen (beta), static for now. -->
-    <string name="insulin_pump_title">Insulin pump</string>
-    <string name="insulin_pump_apply_beta">Apply for the beta</string>
-    <string name="insulin_pump_status_pending">Your request is under review.</string>
-    <string name="insulin_pump_status_waitlisted">You are on the waitlist.</string>
-    <string name="insulin_pump_status_approved">You\'re in the beta! More news coming soon.</string>
-    <string name="insulin_pump_status_rejected">Your application was not approved this time. You can apply again.</string>
 
     <!-- Android Auto -->
     <string name="autoapp_select_patient_message">Select a patient to follow in the GluView app.</string>
@@ -213,13 +206,11 @@
     <string name="settings_confirm_logout_title">Confirm sign-out</string>
     <string name="settings_confirm_logout_subtitle">Authenticate to sign out of your account</string>
     <string name="settings_cancel">Cancel</string>
-    <string name="settings_beta_rejected_reapply">Apply again</string>
 
     <string name="access_requests_title">My applications</string>
     <string name="access_requests_nav_subtitle">Requested, denied and pending</string>
     <string name="access_requests_empty">Applications you make (pump beta, sensors) show up here.</string>
     <string name="access_requests_feature_app">App access</string>
-    <string name="access_requests_feature_insulin_pump">Insulin pump (beta)</string>
     <string name="access_requests_note_label">Your note</string>
     <string name="access_requests_admin_note_label">Comment</string>
     <string name="access_requests_created_at_label">Requested on</string>
@@ -1047,13 +1038,6 @@
     <string name="passkeys_register_failed">Could not add the passkey.</string>
     <string name="passkeys_removed">Passkey removed.</string>
     <string name="passkeys_remove_failed">Could not remove the passkey.</string>
-    <string name="insulin_pump_how_title">How it will work</string>
-    <string name="insulin_pump_how_body">GluView will connect to your insulin pump and suggest doses based on your glucose.</string>
-    <string name="insulin_pump_future_body">In the future, with parameters you set, the app may apply doses on its own.</string>
-    <string name="insulin_pump_safety_title">You always confirm</string>
-    <string name="insulin_pump_safety">Every dose suggestion needs your confirmation before it is applied.</string>
-    <string name="insulin_pump_not_active">None of this is active yet: here you apply for the beta.</string>
-    <string name="insulin_pump_apply_failed">Could not send the application (%1$s).</string>
     <string name="access_requests_empty_title">No applications</string>
     <string name="access_requests_status_revoked">Revoked</string>
     <string name="access_requests_status_unknown">Unknown status</string>
@@ -1253,6 +1237,7 @@
     <string name="wf_word_high">⚠ High</string>
     <string name="wf_word_placeholder_text">Text</string>
     <string name="wf_word_pump_off">Pump OFF</string>
+    <string name="wf_word_pump_on">Pump ON</string>
     <!-- Rótulo curto do estilo "labelled" dos visores (desenhado na pulseira acima do valor) -->
     <string name="wf_short_time">Time</string>
     <string name="wf_short_seconds">Sec</string>
@@ -1300,8 +1285,7 @@
     <string name="wf_group_time">Time and date</string>
     <string name="wf_group_glucose">Glucose</string>
     <string name="wf_group_device">Sensor and phone</string>
-    <string name="wf_group_pump">Pump (beta)</string>
-    <string name="wf_pump_beta">Beta · no data yet</string>
+    <string name="wf_group_pump">Pump (AndroidAPS)</string>
     <string name="wf_chart_3h">Glucose chart · 3 h</string>
     <string name="wf_style_n">Style %1$d</string>
     <string name="wf_template_replaces">Applying a template replaces every component on the face (you can undo).</string>
@@ -1669,6 +1653,59 @@
     <string name="aaps_send_refused">AndroidAPS refused (%1$s). Nothing was recorded there: record it in AAPS.</string>
     <string name="aaps_edit_warn_title">Change it in AndroidAPS too</string>
     <string name="aaps_edit_warn_body">This entry was already sent to AAPS. Changes and deletions do not reach it: make the same change in AAPS.</string>
+    <!-- Aba AAPS (substitui a antiga aba Bomba de candidatura ao beta) -->
+    <string name="nav_aaps">AAPS</string>
+    <string name="aaps_tab_title">AndroidAPS</string>
+    <string name="aaps_tab_now">Pump and loop now</string>
+    <string name="aaps_tab_now_desc">The last status AndroidAPS sent. GluView only shows it: AAPS is what controls the pump.</string>
+    <string name="aaps_tab_none">No AAPS status has arrived yet. Follow \"How to set up\" below.</string>
+    <string name="aaps_tab_profile">Profile: %1$s</string>
+    <string name="aaps_tab_pump_status">Pump: %1$s</string>
+    <string name="aaps_tile_iob">Insulin on board (IOB)</string>
+    <string name="aaps_tile_cob">Carbs on board (COB)</string>
+    <string name="aaps_tile_basal">Basal</string>
+    <string name="aaps_tile_basal_temp">Temporary, %1$d min left</string>
+    <string name="aaps_tile_basal_temp_open">Temporary</string>
+    <string name="aaps_tile_basal_profile">From profile</string>
+    <string name="aaps_tile_reservoir">Reservoir</string>
+    <string name="aaps_tile_pump_battery">Pump battery</string>
+    <string name="aaps_tile_phone_battery">Phone battery</string>
+    <string name="aaps_tab_doses">Doses and meals</string>
+    <string name="aaps_tab_doses_desc">Boluses, temporary basals, profiles and the loop are handled in AndroidAPS.</string>
+    <string name="aaps_tab_open">Open AndroidAPS</string>
+    <string name="aaps_tab_log">Log a meal or insulin</string>
+    <string name="aaps_tab_log_paired">Paired as %1$s: when you save carbs or rapid insulin in the diary, GluView asks whether to send them to AAPS and you confirm what it will log. AAPS only logs them: the pump does not deliver anything.</string>
+    <string name="aaps_tab_log_unpaired">GluView is not paired with AAPS yet: what you log in the diary stays in GluView only. Log the dose in AAPS or pair them (see \"How to set up\").</string>
+    <string name="aaps_tab_care">Pump changes</string>
+    <string name="aaps_tab_settings">Open AndroidAPS settings</string>
+    <string name="aaps_tab_safety_title">AAPS controls the pump</string>
+    <string name="aaps_tab_safety">GluView shows and logs, but never delivers insulin or changes the basal. Always check AAPS before deciding on a dose and follow your care team\'s advice.</string>
+    <string name="aaps_guide_setup">How to set up</string>
+    <string name="aaps_guide_use">How to use</string>
+    <string name="aaps_guide_open">expanded</string>
+    <string name="aaps_guide_closed">collapsed</string>
+    <string name="aaps_guide_phone">In GluView</string>
+    <string name="aaps_guide_install">1. Install the official AndroidAPS, built by you following the AAPS guide, and complete its Objectives. GluView does not replace any AAPS step.</string>
+    <string name="aaps_guide_switch">2. The integration is already on (Settings › AndroidAPS): every sensor reading goes to AAPS on the phone itself, with no internet. Turning it off hides this tab.</string>
+    <string name="aaps_guide_pair_title">Diary meals and insulin in AAPS (optional)</string>
+    <string name="aaps_guide_pair_1">1. In GluView, under Settings › Integrations › API keys, turn on \"Use API keys\" and create a key with \"Read glucose\" and \"Upload glucose\". Copy the key right away: it is not shown again.</string>
+    <string name="aaps_guide_pair_2">2. In AAPS, set up NSClient v3 with the GluSync address (the same one GluView signs in to) and that key, with WebSocket on.</string>
+    <string name="aaps_guide_pair_3">3. In AAPS, under Authorized clients, add a client with the \"Meal assistant\" role. AAPS shows an 8-digit PIN.</string>
+    <string name="aaps_guide_pair_4">4. In GluView, under Settings › AndroidAPS › AndroidAPS client, enter the PIN and tap \"Pair with AndroidAPS\".</string>
+    <string name="aaps_guide_check">To check</string>
+    <string name="aaps_guide_check_body">GluView\'s AndroidAPS settings show \"AAPS is receiving GluView readings\". If they say AAPS is using an older reading, check that the AAPS BG source is xDrip+.</string>
+    <string name="aaps_use_home">• Home: AAPS IOB, COB and basal appear in a row below the glucose (tap it to open this tab), and the chart shows the AAPS predictions after \"now\".</string>
+    <string name="aaps_use_tab">• This tab: pump and loop status, reservoir, batteries and how long ago you changed the cannula, insulin and pump battery. Tap \"Changed now\" when you change them.</string>
+    <string name="aaps_use_dose">• Boluses, temporary basals, profiles and the loop: always in AAPS (\"Open AndroidAPS\" button). GluView never sends commands to the pump.</string>
+    <string name="aaps_use_calc">• Calculator: with the integration on, the GluView bolus calculator does not suggest doses, because it does not know everything the pump has delivered. Use the AAPS one.</string>
+    <string name="aaps_use_diary">• Meals and pen insulin: log them in the GluView diary (when paired, it asks whether to send them to AAPS and you confirm) or directly in AAPS.</string>
+    <string name="aaps_use_from_aaps">• Boluses and carbs entered in AAPS appear in the diary with the AndroidAPS label, view only. To change or delete them, do it in AAPS.</string>
+    <string name="aaps_use_old">• Status in red (no news for more than 15 min): open AAPS and check that \"External Companion Apps\" is still on and that battery saving is not closing AAPS.</string>
+    <string name="aaps_setting_tab_hint">When on, the AAPS tab appears in the bottom bar: pump and loop status, pump changes and the step-by-step setup and usage guide.</string>
+    <string name="ns_pump_moved">Pump and loop status and cannula, insulin and battery changes are in the AAPS tab. It appears in the bottom bar when you turn on the integration under Settings › AndroidAPS.</string>
+    <string name="wf_pump_aaps">From AndroidAPS</string>
+    <string name="settings_aaps_subtitle">Pump and loop through AndroidAPS on this phone; turns on the AAPS tab</string>
+    <string name="aaps_setting_connect">On this phone</string>
     <string name="alerthistory_type_dnd_total_silence">Total silence: did not sound (only tried to vibrate)</string>
     <string name="settings_home_title">Home</string>
     <string name="settings_home_subtitle">What shows on the home screen</string>
@@ -1921,20 +1958,12 @@
     <string name="ns_changed_now">Changed now</string>
     <string name="ns_change_note">Change recorded in GluView</string>
     <string name="ns_pump">Pump and loop</string>
-    <string name="ns_pump_desc">What AndroidAPS sent to GluSync. GluView only shows it; it does not control the pump.</string>
     <string name="ns_loading">Loading…</string>
-    <string name="ns_pump_none">No pump status on GluSync. AndroidAPS users can point their NSClient to GluSync.</string>
     <string name="ns_status_age">Received %1$d min ago · %2$s</string>
     <string name="ns_status_old">Old status: AndroidAPS has sent nothing for more than 15 min.</string>
     <string name="ns_loop_enacted">Loop acted %1$d min ago</string>
     <string name="ns_loop_suggested">Last suggestion %1$d min ago (not enacted)</string>
     <string name="ns_suspended">Pump suspended</string>
-    <string name="ns_iob">IOB %1$s U</string>
-    <string name="ns_cob">COB %1$s g</string>
-    <string name="ns_temp_basal">Temp basal %1$s U/h for %2$d min</string>
-    <string name="ns_reservoir">Reservoir %1$s U</string>
-    <string name="ns_pump_battery">Pump battery %1$d%%</string>
-    <string name="ns_phone_battery">Phone %1$d%%</string>
     <string name="ns_eventual">Glucose predicted by AAPS: %1$s mg/dL</string>
     <string name="ns_reports">Reports</string>
     <string name="ns_days">%1$d days</string>

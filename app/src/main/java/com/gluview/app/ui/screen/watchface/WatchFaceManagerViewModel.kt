@@ -29,7 +29,8 @@ class WatchFaceManagerViewModel @Inject constructor(
     statusHolder: SibionicsStatusHolder,
     preferences: com.gluview.app.data.datastore.AppPreferences,
     private val applierRegistry: WatchFaceApplierRegistry,
-    private val wearBridge: com.gluview.app.wear.WearBridge
+    private val wearBridge: com.gluview.app.wear.WearBridge,
+    aaps: com.gluview.app.data.aaps.AapsIntegration
 ) : ViewModel() {
 
     /** Fase 8 (plano 14): situação do relógio Wear OS no card da tela; null = ainda verificando. */
@@ -66,7 +67,7 @@ class WatchFaceManagerViewModel @Inject constructor(
         .stateIn<List<WatchFaceEntity>?>(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val runtime: StateFlow<WatchFaceRuntimeData> =
-        watchFaceRuntimeFlow(viewModelScope, context, glucoseRepository, statusHolder, preferences)
+        watchFaceRuntimeFlow(viewModelScope, context, glucoseRepository, statusHolder, preferences, aaps)
 
     init {
         // Best-effort — pura leitura, nunca bloqueia a tela se o GluSync estiver fora do ar

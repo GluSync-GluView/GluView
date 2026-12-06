@@ -262,7 +262,7 @@ interface GluSyncApi {
     @POST("alerts/preferences/test-pushover")
     suspend fun testPushover(@Body request: TestPushoverRequestDto): TestPushoverResponseDto
 
-    // ADR-0029 — cadastro por convite em camadas + beta da bomba de insulina/sensores.
+    // ADR-0029/0030 — cadastro por convite em camadas e pedidos de liberação da nuvem.
     // F7 / LGPD — registro do aceite dos termos (versão + hash do texto + idioma)
     @POST("terms/accept")
     suspend fun acceptTerms(@Body request: AcceptTermsDto): Response<Unit>

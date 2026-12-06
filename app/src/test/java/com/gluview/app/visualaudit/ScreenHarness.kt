@@ -231,7 +231,7 @@ private fun HarnessChrome(profile: Profile, chrome: Chrome, content: @Composable
                 MainBottomBar(
                     currentRoute          = chrome.route,
                     isFollowerOnly        = chrome.followerOnly,
-                    insulinPumpTabEnabled = !chrome.followerOnly,
+                    aapsTabEnabled = !chrome.followerOnly,
                     onNavigate            = {}
                 )
             }

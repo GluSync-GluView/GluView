@@ -13,7 +13,7 @@ import javax.inject.Singleton
 
 /** ADR-0029 — candidatura/interesse. Cobre tanto o pedido de acesso ao app inteiro (público,
  *  usado quando registrationMode=approval no lugar de AuthRepository.register) quanto a
- *  candidatura a uma funcionalidade em beta (autenticado — aba Bomba; a beta de sensor saiu no PT-1, ficam só as candidaturas antigas no histórico). */
+ *  pedido de liberação de recurso (autenticado — hoje só a nuvem, ADR-0030; as betas de bomba e de sensor saíram, ficam só no histórico). */
 @Singleton
 class AccessRequestRepository @Inject constructor(
     private val api: GluSyncApi,
@@ -34,11 +34,11 @@ class AccessRequestRepository @Inject constructor(
         Unit
     }
 
-    // Autenticado — candidatura a bomba de insulina (sensor_beta só no histórico).
+    // Autenticado — pedido de liberação de recurso (nuvem, ADR-0030).
     suspend fun createFeatureAccessRequest(featureKey: String, note: String? = null): Result<AccessRequestDto> =
         runCatching { api.createFeatureAccessRequest(CreateFeatureAccessRequestDto(featureKey, note)) }
 
-    // Estado consolidado em lote (aba Bomba + candidaturas antigas de sensor numa chamada só).
+    // Estado consolidado em lote (todos os pedidos numa chamada só).
     // Map<featureKey, state> — chave ausente = "none" (nunca candidatou).
     suspend fun getStatus(): Result<Map<String, String>> = runCatching {
         api.getAccessRequestStatus().associate { it.featureKey to it.state }

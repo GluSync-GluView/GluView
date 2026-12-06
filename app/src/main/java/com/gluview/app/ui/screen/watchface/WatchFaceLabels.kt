@@ -21,6 +21,7 @@ fun android.content.Context.watchFaceWords(): com.gluview.app.watchface.WatchFac
         high = getString(R.string.wf_word_high),
         placeholderText = getString(R.string.wf_word_placeholder_text),
         pumpOff = getString(R.string.wf_word_pump_off),
+        pumpOn = getString(R.string.wf_word_pump_on),
         shortLabels = SHORT_LABELS.mapValues { (id, res) -> res?.let(::getString) ?: UNIVERSAL_SHORT_LABELS.getValue(id) }
     )
 

@@ -96,3 +96,6 @@ search_kw_xiaomi_band_section
 search_kw_settings_api_keys_switch_title
 search_kw_settings_view_export_logs
 search_kw_sensorscan_connect_section
+nav_aaps
+aaps_tab_title
+aaps_tile_basal

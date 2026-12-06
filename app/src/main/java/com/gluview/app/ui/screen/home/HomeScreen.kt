@@ -83,6 +83,7 @@ fun HomeScreen(
     onNavigateToDiaryCatalog:  () -> Unit = {},
     onNavigateToProfile:       () -> Unit = {},
     onNavigateToSummary:       () -> Unit = {},
+    onNavigateToAaps:          () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val isFollowerOnly by viewModel.isFollowerOnly.collectAsState()
@@ -98,6 +99,7 @@ fun HomeScreen(
             onNavigateToDiaryCatalog = onNavigateToDiaryCatalog,
             onNavigateToProfile      = onNavigateToProfile,
             onNavigateToSummary      = onNavigateToSummary,
+            onNavigateToAaps         = onNavigateToAaps,
             viewModel                = viewModel
         )
     }
@@ -112,6 +114,7 @@ private fun PatientHomeScreen(
     onNavigateToDiaryCatalog:  () -> Unit,
     onNavigateToProfile:       () -> Unit = {},
     onNavigateToSummary:       () -> Unit = {},
+    onNavigateToAaps:          () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val diaryToday   by viewModel.diaryToday.collectAsState()
@@ -199,6 +202,7 @@ private fun PatientHomeScreen(
         onNavigateToAlertHistory = onNavigateToAlertHistory,
         onOpenDiary              = onNavigateToDiary,
         onQuickAdd               = { quickAdd = true },
+        onOpenAaps               = onNavigateToAaps,
         insightsRows             = {
             com.gluview.app.ui.screen.summary.HomeInsightsRows(
                 onOpenProfile = onNavigateToProfile,
@@ -254,6 +258,8 @@ internal fun PatientHomeContent(
     onHideStats:              () -> Unit = {},
     onHideDiary:              () -> Unit = {},
     onOpenNotificationAccess: () -> Unit = {},
+    // Toque na linha do AndroidAPS: abre a aba AAPS.
+    onOpenAaps:               () -> Unit = {},
     // Plano 24 — "Complete seu perfil" e "Seus últimos 7 dias" (vazio no harness visual).
     insightsRows:             @Composable () -> Unit = {}
 ) {
@@ -419,7 +425,7 @@ internal fun PatientHomeContent(
 
                         if (state.showDiary) state.diaryToday?.let { d -> DiaryTodayRow(d, onOpenDiary) { hideAsk = HomeRow.DIARY } }
 
-                        state.aapsStatus?.let { AapsHomeRow(it, nowMs) }
+                        state.aapsStatus?.let { AapsHomeRow(it, nowMs, onOpenAaps) }
 
                         insightsRows()
 
@@ -821,7 +827,7 @@ private fun DiaryTodayRow(d: com.gluview.app.data.diary.DaySummary, onOpen: (Str
  * basal (a temporária, quando houver) e a idade. Só para ver: nada daqui entra em cálculo.
  */
 @Composable
-internal fun AapsHomeRow(s: com.gluview.app.nightscout.AapsStatus, nowMs: Long) {
+internal fun AapsHomeRow(s: com.gluview.app.nightscout.AapsStatus, nowMs: Long, onClick: () -> Unit = {}) {
     val ageMin = ((nowMs - s.atMs) / 60_000L).toInt().coerceAtLeast(0)
     val old = ageMin > 15
     val nf = { v: Double, d: Int -> String.format(java.util.Locale.getDefault(), "%.${d}f", v) }
@@ -834,6 +840,7 @@ internal fun AapsHomeRow(s: com.gluview.app.nightscout.AapsStatus, nowMs: Long) 
     )
     val desc = stringResource(R.string.aaps_home_desc)
     Surface(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = desc + ": " + parts.joinToString(", ") },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,

@@ -23,9 +23,6 @@ import com.gluview.app.ui.screen.alertsettings.PushoverContent
 import com.gluview.app.ui.screen.alertsettings.TestResult
 import com.gluview.app.ui.screen.apikeys.ApiKeysContent
 import com.gluview.app.ui.screen.apikeys.ApiKeysUiState
-import com.gluview.app.ui.screen.insulinpump.BetaState
-import com.gluview.app.ui.screen.insulinpump.InsulinPumpContent
-import com.gluview.app.ui.screen.insulinpump.InsulinPumpUiState
 import com.gluview.app.ui.screen.integrations.ExternalIntegrationUiState
 import com.gluview.app.ui.screen.integrations.IntegrationsContent
 import com.gluview.app.ui.screen.passkeys.PasskeysContent
@@ -196,10 +193,8 @@ class SettingsCaptureTest {
         shoot("chaves-api-vazio") { ApiKeysContent(ApiKeysUiState(loading = false), {}, {}, {}, {}, nowMs = now) }
         val passkeys = listOf(PasskeyInfoDto("a", "Celular da Maria", iso(60 * 24 * 10), iso(120)), PasskeyInfoDto("b", "Tablet", iso(60 * 24 * 90)))
         shoot("passkeys") { PasskeysContent(PasskeysUiState(passkeys = passkeys, loading = false), {}, {}, {}, {}, nowMs = now) }
-        shoot("bomba") { InsulinPumpContent(InsulinPumpUiState(betaState = BetaState.NONE), onApply = {}) }
-        shoot("bomba-pendente") { InsulinPumpContent(InsulinPumpUiState(betaState = BetaState.PENDING), onApply = {}) }
         val requests = listOf(
-            MyAccessRequestDto("1", "insulin_pump_beta", "pending", "Uso bomba há 5 anos", null, iso(60 * 24 * 2), null),
+            MyAccessRequestDto("1", "cloud_sync", "pending", "Quero acompanhar pela nuvem", null, iso(60 * 24 * 2), null),
             MyAccessRequestDto("2", "sensor_beta:LIBRE2_PLUS", "rejected", null, "Ainda não temos vagas para este sensor na sua região.", iso(60 * 24 * 30), iso(60 * 24 * 20)),
             MyAccessRequestDto("3", "APP", "approved", null, null, iso(60 * 24 * 300), iso(60 * 24 * 299))
         )

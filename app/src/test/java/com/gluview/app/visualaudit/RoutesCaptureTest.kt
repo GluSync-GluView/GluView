@@ -20,7 +20,6 @@ import com.gluview.app.mirror.FollowedView
 import com.gluview.app.mirror.MirrorServerStatus
 import com.gluview.app.mirror.MirrorSettings
 import com.gluview.app.mirror.SharedFollower
-import com.gluview.app.nightscout.AapsStatus
 import com.gluview.app.nightscout.CareAges
 import com.gluview.app.overlay.FloatingConfig
 import com.gluview.app.therapy.CalAddResult
@@ -293,15 +292,10 @@ class RoutesCaptureTest {
     // ── Nightscout: cuidados e relatórios ──
     @Test fun nightscoutCuidados() {
         val ages = CareAges(sensorSince = now - 10 * day, cannulaSince = now - 80 * hour, insulinSince = now - 50 * hour, batterySince = null)
-        val aaps = AapsStatus(
-            atMs = now - 4 * min, device = "openaps://samsung SM-S711B", reservoirU = 112.0, pumpBatteryPct = 64, pumpStatus = "normal",
-            suspended = false, iob = 2.35, basalIob = 0.4, cob = 18.0, tempBasalRate = 1.15, tempBasalMin = 30, eventualBg = 138.0,
-            loopAtMs = now - 4 * min, enacted = true, reason = "COB: 18, Dev: 12, BGI: -2.1, ISF: 45, CR: 10, Target: 100",
-            uploaderBatteryPct = 81
-        )
-        shootTall("cuidados") { NightscoutHubContent(ages, aaps, false, now, {}, {}, { _, _ -> }) }
-        shoot("cuidados-sem-bomba") { NightscoutHubContent(CareAges(null, null, null, null), null, false, now, {}, {}, { _, _ -> }) }
-        shoot("cuidados-carregando") { NightscoutHubContent(null, null, true, now, {}, {}, { _, _ -> }) }
+        // Bomba, alça e trocas da bomba foram para a aba AAPS (AapsCaptureTest).
+        shoot("cuidados") { NightscoutHubContent(ages, now, {}, {}) }
+        shoot("cuidados-sem-sensor") { NightscoutHubContent(CareAges(null, null, null, null), now, {}, {}) }
+        shoot("cuidados-carregando") { NightscoutHubContent(null, now, {}, {}) }
     }
 
     @Test fun nightscoutRelatorios() {

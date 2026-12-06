@@ -78,8 +78,11 @@ sealed class Screen(val route: String) {
     // F1/T08 — Logs do app
     data object AppLogs       : Screen("app_logs")
     data object WatchFaces    : Screen("watch_faces")
-    // ADR-0029 — aba "Bomba" na barra inferior, no lugar de Wearables (que migrou pra Ajustes).
-    data object InsulinPump   : Screen("insulin_pump")
+    // Aba "AAPS" na barra inferior: só existe com a integração com o AndroidAPS ligada em Ajustes.
+    // Substitui a antiga aba "Bomba" (candidatura ao beta, ADR-0029), que saiu do app.
+    data object Aaps          : Screen("aaps")
+    // Ajustes › AndroidAPS: ligar a integração (faz a aba aparecer) e parear como cliente.
+    data object AapsSettings  : Screen("aaps_settings")
     // F8 — Mi Band (pareamento + teste de conexão/autenticação Huami)
     data object MiBand        : Screen("miband")
     // Plano 21, F7.1 — alertas no pulso/relógio com a vibração de cada alerta configurável

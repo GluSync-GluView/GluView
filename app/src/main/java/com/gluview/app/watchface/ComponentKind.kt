@@ -64,6 +64,7 @@ data class WatchFaceWords(
     /** Texto fixo ainda sem texto escolhido. */
     val placeholderText: String = "Texto",
     val pumpOff: String = "Bomba OFF",
+    val pumpOn: String = "Bomba ON",
     /**
      * Rótulo curto de cada componente (typeId → "Glicemia") para o estilo "labelled". Vazio = a
      * primeira palavra do rótulo gravado no visor, como era antes (compiler-cli).
@@ -276,55 +277,71 @@ object SensorConnectedKind : StatusComponentKind {
         if (runtime.sensorStatus.connected) component.color else 0xFFFF5252L
 }
 
-// ── Bomba de insulina (beta) ────────────────────────────────────────────────────────────────────
-// A "bomba de insulina" hoje é só uma LISTA DE ESPERA de beta (feature_key=insulin_pump_beta, ver
-// InsulinPumpViewModel.kt) — não existe NENHUM dado real de bomba em lugar nenhum do sistema ainda
-// (sem IOB, taxa basal, bolus, reservatório). Estes tipos existem pro CATÁLOGO/DESIGN já ficar
-// pronto pra receber esse dado quando o pipeline de verdade existir (GluSync + sync pro relógio,
-// iniciativa separada e maior); até lá, sempre "--"/desconectado, igual GlucoseCurrentKind sem
-// leitura ou SensorConnectedKind sem sensor — nunca um placeholder "fake" com número inventado.
+// ── Bomba de insulina (pelo AndroidAPS) ──────────────────────────────────────────────────────────
+// O GluView não fala com bomba: estes componentes mostram o que o AndroidAPS mandou ao celular
+// (estado em [WatchFaceRuntimeData.aaps], a aba AAPS) e o último bolus do diário. Sem a integração,
+// sem estado ou com estado de mais de 15 min, mostram "--"/desligado — nunca um número inventado
+// nem um número velho como se fosse de agora. O visor Wear OS compilado (WFF) não recebe esse dado
+// e continua com "--" (ver WffCompiler).
+
+/** Estado do AAPS ainda valendo (até 15 min, o mesmo limite do aviso vermelho da Home e da aba). */
+internal fun freshAaps(runtime: WatchFaceRuntimeData): com.gluview.app.nightscout.AapsStatus? =
+    runtime.aaps?.takeIf { runtime.nowMs - it.atMs <= AAPS_FRESH_MS }
+
+private const val AAPS_FRESH_MS = 15 * 60_000L
+
+private fun units(v: Double, decimals: Int, unit: String) = String.format(locale(), "%.${decimals}f $unit", v)
 
 object InsulinIobKind : TextComponentKind {
     override val id = "insulin_iob"
     override val label = "Insulina ativa (IOB)"
     override fun baseSize(variation: Int) = SizeF(120f + variation * 3f, 40f)
-    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String = "--"
+    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
+        freshAaps(runtime)?.iob?.let { units(it, 2, "U") } ?: "--"
 }
 
 object InsulinBasalRateKind : TextComponentKind {
     override val id = "insulin_basal_rate"
     override val label = "Taxa basal atual"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
-    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String = "--"
+    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
+        freshAaps(runtime)?.let { it.tempBasalRate ?: it.baseBasal }?.let { units(it, 2, "U/h") } ?: "--"
 }
 
 object InsulinLastBolusKind : TextComponentKind {
     override val id = "insulin_last_bolus"
     override val label = "Último bolus"
     override fun baseSize(variation: Int) = SizeF(120f + variation * 3f, 34f)
-    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String = "--"
+    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
+        runtime.lastBolusU?.let { units(it, 1, "U") } ?: "--"
 }
 
 object InsulinReservoirKind : TextComponentKind {
     override val id = "insulin_reservoir"
     override val label = "Reservatório restante"
     override fun baseSize(variation: Int) = SizeF(140f + variation * 3f, 34f)
-    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String = "--"
+    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
+        freshAaps(runtime)?.reservoirU?.let { units(it, 0, "U") } ?: "--"
 }
 
 object InsulinPumpBatteryKind : TextComponentKind {
     override val id = "insulin_pump_battery"
     override val label = "Bateria da bomba"
     override fun baseSize(variation: Int) = SizeF(120f + variation * 3f, 34f)
-    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String = "--"
+    override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
+        freshAaps(runtime)?.pumpBatteryPct?.let { "$it%" } ?: "--"
 }
 
+/** "Bomba ON" = o AAPS mandou estado há até 15 min e a bomba não está suspensa. */
 object InsulinPumpConnectedKind : StatusComponentKind {
     override val id = "insulin_pump_connected"
     override val label = "Bomba conectada"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 42f)
-    override fun statusText(runtime: WatchFaceRuntimeData): String = runtime.words.pumpOff
-    override fun statusColor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): Long = 0xFFFF5252L
+    private fun on(runtime: WatchFaceRuntimeData) = freshAaps(runtime)?.let { !it.suspended } ?: false
+    override fun statusText(runtime: WatchFaceRuntimeData): String =
+        if (on(runtime)) runtime.words.pumpOn else runtime.words.pumpOff
+    override fun statusColor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): Long =
+        if (on(runtime)) component.color else 0xFFFF5252L
 }
 
 /** "+3 · 14:32" — usado só por [GlucoseDeltaKind]; antes duplicado em WatchFaceRenderer.kt e WatchFaceDesignGenerator.kt. */
@@ -344,7 +361,7 @@ object ComponentRegistry {
         FixedTextKind, SensorLifeKind, PhoneBatteryKind,
         GlucoseChartKind,
         SensorConnectedKind,
-        // Beta — ver comentário acima de InsulinIobKind.
+        // Bomba pelo AndroidAPS — ver comentário acima de freshAaps.
         InsulinIobKind, InsulinBasalRateKind, InsulinLastBolusKind,
         InsulinReservoirKind, InsulinPumpBatteryKind, InsulinPumpConnectedKind
     )

@@ -94,7 +94,8 @@ fun ExternalIntegrationScreen(
         onApiKeys = onApiKeys,
         onBack = onBack,
         snackbarHostState = snackbar,
-        extra = { OwnNightscoutEntry(onOwnNightscout); AapsSetting(); AapsPairingSection(); LocalBroadcastSetting(); DexcomUploadSection() }
+        // AndroidAPS saiu daqui para Ajustes › AndroidAPS (existe também no modo só local).
+        extra = { OwnNightscoutEntry(onOwnNightscout); LocalBroadcastSetting(); DexcomUploadSection() }
     )
 
     connectingProvider?.let { provider ->

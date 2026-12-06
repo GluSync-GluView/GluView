@@ -47,7 +47,8 @@ fun watchFaceRuntimeFlow(
     context: Context,
     glucoseRepository: GlucoseRepository,
     statusHolder: SibionicsStatusHolder,
-    preferences: AppPreferences
+    preferences: AppPreferences,
+    aaps: com.gluview.app.data.aaps.AapsIntegration? = null
 ): StateFlow<WatchFaceRuntimeData> {
     val clock = flow {
         while (true) {
@@ -75,6 +76,10 @@ fun watchFaceRuntimeFlow(
             TimeFormat.fromString(extras.timeFormat), PhoneBattery.currentPercent(context),
             GlucoseUnit.fromString(extras.unit), extras.words
         )
+    }.let { base ->
+        // Componentes de bomba: o estado do AndroidAPS e o último bolus do diário (plano da aba AAPS).
+        if (aaps == null) base
+        else combine(base, aaps.status, aaps.lastBolusU()) { rt, status, bolus -> rt.copy(aaps = status, lastBolusU = bolus) }
     }.stateIn(
         scope,
         SharingStarted.WhileSubscribed(5_000),

@@ -8,7 +8,10 @@ import com.google.gson.annotations.SerializedName
 /** Espelha Models/AccessRequestModels.cs (AccessRequestFeatures) do GluSync. */
 object AccessRequestFeatures {
     const val APP = "APP"
-    const val INSULIN_PUMP_BETA = "insulin_pump_beta"
+
+    /** Antiga candidatura ao beta da aba Bomba: o recurso saiu (agora é a aba AAPS, sem pedido).
+     *  Só para esconder os pedidos antigos do histórico. */
+    const val LEGACY_INSULIN_PUMP_BETA = "insulin_pump_beta"
 
     /** ADR-0030 — pedido único "glicemia na nuvem e acompanhamento" (o servidor expande em
      *  [CLOUD_UPLOAD_GLUCOSE] + `cloud_follow` ao aprovar). */
@@ -21,7 +24,6 @@ object AccessRequestFeatures {
 /** GET /config/features — flags de exposição de UI, independentes entre si. */
 data class FeatureFlagsDto(
     @SerializedName("registrationMode")      val registrationMode: String = "open",
-    @SerializedName("insulinPumpTabEnabled") val insulinPumpTabEnabled: Boolean = false,
     @SerializedName("sensorBetaEnabled")     val sensorBetaEnabled: Boolean = false,
     @SerializedName("supportLogEnabled")     val supportLogEnabled: Boolean = false
 )
@@ -45,8 +47,8 @@ data class VerifyAccessRequestDto(
     @SerializedName("code")            val code: String
 )
 
-/** POST /access-requests/feature (autenticado) — candidatura a uma feature em beta (bomba,
- *  sensor — histórico, a beta de sensor saiu no PT-1). featureKey: "insulin_pump_beta" ou "sensor_beta:<DataSourceType.id>". */
+/** POST /access-requests/feature (autenticado) — pedido de liberação de um recurso (hoje só a
+ *  nuvem, ADR-0030; as betas de bomba e de sensor saíram). featureKey: "cloud_sync" etc. */
 data class CreateFeatureAccessRequestDto(
     @SerializedName("featureKey") val featureKey: String,
     @SerializedName("note")       val note: String? = null

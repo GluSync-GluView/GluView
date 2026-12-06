@@ -30,15 +30,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
-import com.gluview.app.data.diary.CareEvent
-import com.gluview.app.nightscout.AapsStatus
 import com.gluview.app.nightscout.CareAges
 import com.gluview.app.nightscout.NightscoutRepository
 import com.gluview.app.ui.components.kit.GluCallout
@@ -69,16 +66,10 @@ import javax.inject.Inject
 @HiltViewModel
 class NightscoutViewModel @Inject constructor(private val repo: NightscoutRepository) : ViewModel() {
     private val _ages = MutableStateFlow<CareAges?>(null); val ages: StateFlow<CareAges?> = _ages
-    private val _aaps = MutableStateFlow<AapsStatus?>(null); val aaps: StateFlow<AapsStatus?> = _aaps
-    private val _loadingAaps = MutableStateFlow(true); val loadingAaps: StateFlow<Boolean> = _loadingAaps
     private val _points = MutableStateFlow<List<RPoint>?>(null); val points: StateFlow<List<RPoint>?> = _points
     private val _limits = MutableStateFlow(RLimits()); val limits: StateFlow<RLimits> = _limits
 
-    fun loadHub() = viewModelScope.launch {
-        _ages.value = repo.ages()
-        _loadingAaps.value = true; _aaps.value = repo.aapsStatus(); _loadingAaps.value = false
-    }
-    fun record(e: CareEvent, note: String) = viewModelScope.launch { repo.recordChange(e, note); _ages.value = repo.ages() }
+    fun loadHub() = viewModelScope.launch { _ages.value = repo.ages() }
     fun loadReports(days: Int) = viewModelScope.launch {
         val now = System.currentTimeMillis()
         _limits.value = repo.limits()
@@ -87,53 +78,39 @@ class NightscoutViewModel @Inject constructor(private val repo: NightscoutReposi
 }
 
 // Limites das idades (horas): aviso / urgente — os padrões do Nightscout (CAGE/IAGE 48/72,
-// BAGE 336/360) e, para o sensor, 13 e 14 dias.
-private const val CANNULA_WARN = 48; private const val CANNULA_URGENT = 72
-private const val INSULIN_WARN = 48; private const val INSULIN_URGENT = 72
-private const val BATTERY_WARN = 336; private const val BATTERY_URGENT = 360
+// BAGE 336/360) e, para o sensor, 13 e 14 dias. Cânula, insulina e bateria ficam na aba AAPS.
+internal const val CANNULA_WARN = 48; internal const val CANNULA_URGENT = 72
+internal const val INSULIN_WARN = 48; internal const val INSULIN_URGENT = 72
+internal const val BATTERY_WARN = 336; internal const val BATTERY_URGENT = 360
 private const val SENSOR_WARN = 312; private const val SENSOR_URGENT = 336
 
-/** Plano 21, F5.1/F5.2 — idades (sensor, cânula, insulina, bateria) e status da bomba/alça. */
+/**
+ * Plano 21, F5.1 — idade do sensor e relatórios. O estado da bomba/alça e as trocas de cânula,
+ * insulina e bateria da bomba (F5.2) moraram aqui até irem para a aba AAPS, que aparece quando a
+ * integração com o AndroidAPS está ligada.
+ */
 @Composable
 fun NightscoutHubScreen(onBack: () -> Unit, onReports: () -> Unit, vm: NightscoutViewModel = hiltViewModel()) {
     val ages by vm.ages.collectAsState()
-    val aaps by vm.aaps.collectAsState()
-    val loading by vm.loadingAaps.collectAsState()
     LaunchedEffect(Unit) { vm.loadHub() }
-    NightscoutHubContent(ages, aaps, loading, now = System.currentTimeMillis(), onBack = onBack, onReports = onReports,
-        onRecord = { e, note -> vm.record(e, note) })
+    NightscoutHubContent(ages, now = System.currentTimeMillis(), onBack = onBack, onReports = onReports)
 }
 
-/** Sem ViewModel: o harness visual (auditoria 28, A7) passa as idades e o status fixos. */
+/** Sem ViewModel: o harness visual (auditoria 28, A7) passa as idades fixas. */
 @Composable
 internal fun NightscoutHubContent(
     ages: CareAges?,
-    aaps: AapsStatus?,
-    loading: Boolean,
     now: Long,
     onBack: () -> Unit,
-    onReports: () -> Unit,
-    onRecord: (CareEvent, String) -> Unit
+    onReports: () -> Unit
 ) {
-    val noteText = stringResource(R.string.ns_change_note)
-
     Page(title = stringResource(R.string.ns_title), onBack = onBack) {
-        GluSection(stringResource(R.string.ns_ages), description = stringResource(R.string.ns_ages_desc)) {
+        GluSection(stringResource(R.string.ns_ages)) {
             ages?.let { a ->
                 AgeCard(stringResource(R.string.ns_age_sensor), a.sensorSince, now, SENSOR_WARN, SENSOR_URGENT, null)
-                AgeCard(stringResource(R.string.ns_age_cannula), a.cannulaSince, now, CANNULA_WARN, CANNULA_URGENT) { onRecord(CareEvent.SITE_CHANGE, noteText) }
-                AgeCard(stringResource(R.string.ns_age_insulin), a.insulinSince, now, INSULIN_WARN, INSULIN_URGENT) { onRecord(CareEvent.INSULIN_CHANGE, noteText) }
-                AgeCard(stringResource(R.string.ns_age_battery), a.batterySince, now, BATTERY_WARN, BATTERY_URGENT) { onRecord(CareEvent.PUMP_BATTERY, noteText) }
             }
         }
-        GluSection(stringResource(R.string.ns_pump), description = stringResource(R.string.ns_pump_desc)) {
-            val s = aaps
-            when {
-                loading -> Text(stringResource(R.string.ns_loading), style = MaterialTheme.typography.bodyMedium)
-                s == null -> GluCallout(stringResource(R.string.ns_pump_none), tone = Tone.Info)
-                else -> AapsCard(s, now)
-            }
-        }
+        GluCallout(stringResource(R.string.ns_pump_moved), tone = Tone.Info, title = stringResource(R.string.ns_pump))
         Button(onClick = onReports, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ns_reports)) }
     }
 }
@@ -145,7 +122,7 @@ private fun hoursText(ms: Long): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AgeCard(title: String, since: Long?, now: Long, warn: Int, urgent: Int, onChanged: (() -> Unit)?) {
+internal fun AgeCard(title: String, since: Long?, now: Long, warn: Int, urgent: Int, onChanged: (() -> Unit)?) {
     val level = Ages.level(since, now, warn, urgent)
     GluCard {
         // O botão "Troquei agora" desce para baixo quando não cabe ao lado: espremido, ele quebrava "Cánula" e
@@ -162,32 +139,6 @@ private fun AgeCard(title: String, since: Long?, now: Long, warn: Int, urgent: I
                     })
             }
             onChanged?.let { TextButton(onClick = it, modifier = Modifier.align(Alignment.CenterVertically)) { Text(stringResource(R.string.ns_changed_now)) } }
-        }
-    }
-}
-
-@Composable
-private fun AapsCard(s: AapsStatus, now: Long) {
-    GluCard {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val ageMin = ((now - s.atMs) / 60_000L).toInt()
-            Text(stringResource(R.string.ns_status_age, ageMin, s.device ?: "AAPS"), style = MaterialTheme.typography.bodySmall)
-            if (ageMin > 15) Text(stringResource(R.string.ns_status_old), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            s.loopAtMs?.let { Text(stringResource(if (s.enacted) R.string.ns_loop_enacted else R.string.ns_loop_suggested, ((now - it) / 60_000L).toInt()),
-                style = MaterialTheme.typography.titleMedium) }
-            if (s.suspended) Text(stringResource(R.string.ns_suspended), color = MaterialTheme.colorScheme.error)
-            Text(listOfNotNull(
-                s.iob?.let { stringResource(R.string.ns_iob, fmt(it, 2)) },
-                s.cob?.let { stringResource(R.string.ns_cob, fmt(it, 0)) },
-                s.tempBasalRate?.let { stringResource(R.string.ns_temp_basal, fmt(it, 2), s.tempBasalMin ?: 0) }
-            ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-            Text(listOfNotNull(
-                s.reservoirU?.let { stringResource(R.string.ns_reservoir, fmt(it, 0)) },
-                s.pumpBatteryPct?.let { stringResource(R.string.ns_pump_battery, it) },
-                s.uploaderBatteryPct?.let { stringResource(R.string.ns_phone_battery, it) }
-            ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-            s.eventualBg?.let { Text(stringResource(R.string.ns_eventual, fmt(it, 0)), style = MaterialTheme.typography.bodyMedium) }
-            s.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
         }
     }
 }

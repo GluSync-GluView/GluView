@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 import com.gluview.app.data.aaps.AapsLiveStatus
 import com.gluview.app.data.aaps.AapsTreatments
 import com.gluview.app.data.diary.DaySummary
+import com.gluview.app.nightscout.CareAges
+import com.gluview.app.ui.screen.aaps.AapsContent
+import com.gluview.app.ui.screen.aaps.AapsUiState
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.ui.screen.diary.DiaryContent
 import com.gluview.app.ui.screen.home.PatientHomeContent
@@ -79,6 +82,23 @@ class AapsCaptureTest {
         }
         shoot("home-aaps-antigo", Chrome.PATIENT_HOME, chart = true) { v ->
             PatientHomeContent(base(v.dark).copy(diaryToday = DaySummary(), aapsStatus = status.copy(atMs = now - 25 * 60_000L)), {}, {}, {}, {}, {})
+        }
+    }
+
+    // Aba AAPS: estado, doses, trocas da bomba e o passo a passo (aberto sem estado, fechado com estado).
+    @Test fun aba() {
+        val ages = CareAges(sensorSince = now - 10 * 86_400_000L, cannulaSince = now - 80 * 3_600_000L,
+            insulinSince = now - 50 * 3_600_000L, batterySince = null)
+        val ok = AapsUiState(loading = false, status = status, feed = AapsFeed.OK, ages = ages, aapsPackage = "info.nightscout.androidaps",
+            pairingAvailable = true, pairedRole = "MealAssistant", paired = true)
+        shoot("aba-ok") { _ -> AapsContent(ok, now, onOpenAaps = {}, onDiary = {}, onSettings = {}, onRecord = {}) }
+        shoot("aba-antigo-sem-pareamento") { _ ->
+            AapsContent(ok.copy(status = status.copy(atMs = now - 25 * 60_000L), paired = false, pairedRole = null), now,
+                onOpenAaps = {}, onDiary = {}, onSettings = {}, onRecord = {})
+        }
+        shoot("aba-sem-estado-sem-aaps") { _ ->
+            AapsContent(AapsUiState(loading = false, ages = CareAges(null, null, null, null), pairingAvailable = true), now,
+                onOpenAaps = null, onDiary = {}, onSettings = {}, onRecord = {})
         }
     }
 

@@ -3,6 +3,7 @@ package com.gluview.app.watchface
 import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.nightscout.AapsStatus
 import com.gluview.app.ui.screen.watchface.SHORT_LABELS
 import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
 import com.gluview.app.util.GlucoseUnit
@@ -10,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 /**
  * Regressão da troca do enum WatchFaceComponentType pelo registro ComponentKind/ComponentRegistry
@@ -26,7 +28,7 @@ class ComponentRegistryTest {
         "last_reading_time", "reading_age", "target_range", "hipo_alert", "hiper_alert",
         "fixed_text", "sensor_life", "phone_battery",
         "glucose_chart", "sensor_connected",
-        // Beta (bomba de insulina) — ver comentário em ComponentKind.kt acima de InsulinIobKind.
+        // Bomba pelo AndroidAPS — ver comentário em ComponentKind.kt acima de freshAaps.
         "insulin_iob", "insulin_basal_rate", "insulin_last_bolus",
         "insulin_reservoir", "insulin_pump_battery", "insulin_pump_connected"
     )
@@ -167,12 +169,9 @@ class ComponentRegistryTest {
         assertEquals("--", LastReadingTimeKind.textFor(component(LastReadingTimeKind), runtimeWith(reading = null)))
     }
 
-    // Bomba de insulina (beta) — sem pipeline de dado real ainda (só lista de espera, ver
-    // InsulinPumpViewModel.kt), então o "--"/"Bomba OFF" AQUI é o comportamento real de hoje, não
-    // um placeholder temporário de teste. Quando o dado de verdade existir, estes testes precisam
-    // mudar junto com o ComponentKind correspondente.
+    // Bomba pelo AndroidAPS: sem estado (integração desligada), "--" e "Bomba OFF".
     @Test
-    fun `componentes de bomba de insulina sempre mostram fallback, sem pipeline de dado real ainda`() {
+    fun `componentes de bomba sem estado do AAPS mostram fallback`() {
         val runtime = runtimeWith()
         assertEquals("--", InsulinIobKind.textFor(component(InsulinIobKind), runtime))
         assertEquals("--", InsulinBasalRateKind.textFor(component(InsulinBasalRateKind), runtime))
@@ -181,5 +180,40 @@ class ComponentRegistryTest {
         assertEquals("--", InsulinPumpBatteryKind.textFor(component(InsulinPumpBatteryKind), runtime))
         assertEquals("Bomba OFF", InsulinPumpConnectedKind.statusText(runtime))
         assertEquals(0xFFFF5252L, InsulinPumpConnectedKind.statusColor(component(InsulinPumpConnectedKind), runtime))
+    }
+
+    private fun aaps(atMs: Long, suspended: Boolean = false, temp: Double? = null) = AapsStatus(
+        atMs = atMs, device = "AndroidAPS", reservoirU = 112.4, pumpBatteryPct = 64, pumpStatus = "Normal",
+        suspended = suspended, iob = 1.234, basalIob = null, cob = 20.0, tempBasalRate = temp, tempBasalMin = null,
+        eventualBg = null, loopAtMs = null, enacted = false, reason = null, uploaderBatteryPct = null, baseBasal = 0.85
+    )
+
+    private fun f(pattern: String, v: Double) = String.format(Locale.getDefault(), pattern, v)
+
+    @Test
+    fun `componentes de bomba mostram o estado recente do AAPS e o ultimo bolus`() {
+        val now = 10_000_000L
+        val runtime = runtimeWith(nowMs = now).copy(aaps = aaps(now - 5 * 60_000L, temp = 1.5), lastBolusU = 2.0)
+        assertEquals(f("%.2f U", 1.234), InsulinIobKind.textFor(component(InsulinIobKind), runtime))
+        // A basal temporária, quando houver, vale mais que a do perfil.
+        assertEquals(f("%.2f U/h", 1.5), InsulinBasalRateKind.textFor(component(InsulinBasalRateKind), runtime))
+        assertEquals(f("%.2f U/h", 0.85), InsulinBasalRateKind.textFor(component(InsulinBasalRateKind),
+            runtime.copy(aaps = aaps(now, temp = null))))
+        assertEquals(f("%.1f U", 2.0), InsulinLastBolusKind.textFor(component(InsulinLastBolusKind), runtime))
+        assertEquals(f("%.0f U", 112.4), InsulinReservoirKind.textFor(component(InsulinReservoirKind), runtime))
+        assertEquals("64%", InsulinPumpBatteryKind.textFor(component(InsulinPumpBatteryKind), runtime))
+        assertEquals("Bomba ON", InsulinPumpConnectedKind.statusText(runtime))
+        assertEquals(0xFFFFFFFFL, InsulinPumpConnectedKind.statusColor(component(InsulinPumpConnectedKind), runtime))
+    }
+
+    @Test
+    fun `estado do AAPS velho ou bomba suspensa nao aparecem como se fossem de agora`() {
+        val now = 10_000_000L
+        val old = runtimeWith(nowMs = now).copy(aaps = aaps(now - 16 * 60_000L))
+        assertEquals("--", InsulinIobKind.textFor(component(InsulinIobKind), old))
+        assertEquals("--", InsulinReservoirKind.textFor(component(InsulinReservoirKind), old))
+        assertEquals("Bomba OFF", InsulinPumpConnectedKind.statusText(old))
+        val suspended = runtimeWith(nowMs = now).copy(aaps = aaps(now, suspended = true))
+        assertEquals("Bomba OFF", InsulinPumpConnectedKind.statusText(suspended))
     }
 }

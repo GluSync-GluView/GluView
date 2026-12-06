@@ -593,7 +593,7 @@ private fun AddComponentSheet(runtime: WatchFaceRuntimeData, wearOs: Boolean = f
                     ) {
                         Text(stringResource(componentNameRes(k.id)), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         if (!available) StatusBadge(stringResource(R.string.wear_component_unavailable), tone = Tone.Neutral)
-                        else if (isPumpComponent(k.id)) StatusBadge(stringResource(R.string.wf_pump_beta), tone = Tone.Neutral)
+                        else if (isPumpComponent(k.id)) StatusBadge(stringResource(R.string.wf_pump_aaps), tone = Tone.Neutral)
                     }
                 }
             }

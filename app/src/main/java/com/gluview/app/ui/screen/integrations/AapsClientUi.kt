@@ -55,6 +55,8 @@ class AapsPairingViewModel @Inject constructor(
     preferences: AppPreferences
 ) : ViewModel() {
     val integration: StateFlow<Boolean> = preferences.aapsIntegration.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    /** Sem nuvem não há pareamento: ele passa pelo GluSync. */
+    val localOnly: StateFlow<Boolean> = preferences.localOnlyMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private val _pairing = MutableStateFlow(service.pairing())
     val pairing = _pairing.asStateFlow()
     private val _busy = MutableStateFlow(false)
@@ -92,7 +94,8 @@ internal fun AapsPairingSection(vm: AapsPairingViewModel = hiltViewModel()) {
     val pairing by vm.pairing.collectAsState()
     val busy by vm.busy.collectAsState()
     val result by vm.result.collectAsState()
-    if (!integration || !AapsClientControl.available) return
+    val localOnly by vm.localOnly.collectAsState()
+    if (!integration || localOnly || !AapsClientControl.available) return
     var pin by remember { mutableStateOf("") }
     GluSection(stringResource(R.string.aaps_pair_title), description = stringResource(R.string.aaps_pair_desc)) {
         GluCard {
