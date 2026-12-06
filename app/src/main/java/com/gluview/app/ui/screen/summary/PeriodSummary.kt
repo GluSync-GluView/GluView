@@ -306,6 +306,14 @@ private fun InsightCallout(insight: Insight, period: SummaryPeriod, unit: Glucos
 fun HomeInsightsRows(onOpenProfile: () -> Unit, onOpenSummary: () -> Unit, vm: PeriodSummaryViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsState()
     val prompt by vm.showProfilePrompt.collectAsState()
+    HomeInsightsContent(ui, prompt, onOpenProfile, onOpenSummary, vm::dismissProfilePrompt)
+}
+
+/** Sem ViewModel: o harness visual (auditoria 28, A8) passa o estado fixo. */
+@Composable
+internal fun HomeInsightsContent(
+    ui: SummaryUiState, prompt: Boolean, onOpenProfile: () -> Unit, onOpenSummary: () -> Unit, onDismissPrompt: () -> Unit
+) {
     if (prompt) {
         GluCard(onClick = onOpenProfile) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -315,7 +323,7 @@ fun HomeInsightsRows(onOpenProfile: () -> Unit, onOpenSummary: () -> Unit, vm: P
                     Text(stringResource(R.string.home_profile_prompt_body), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                IconButton(onClick = vm::dismissProfilePrompt) {
+                IconButton(onClick = onDismissPrompt) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.home_profile_prompt_dismiss))
                 }
             }
@@ -336,7 +344,9 @@ fun HomeInsightsRows(onOpenProfile: () -> Unit, onOpenSummary: () -> Unit, vm: P
         val hypos = s.hypoEvents!!.current.roundToInt()
         Text(
             pluralStringResource(R.plurals.home_last7_values, hypos, with(unit) { s.mean!!.current.toDisplay() }, pct0(tir.current), hypos),
-            style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1
+            // Quebra linha: com uma linha só e a fonte grande, o fim ("· 2 bajas", as hipos da semana) sumia
+            // sem reticências (emulador, espanhol, fonte 2,0; auditoria 28, A8).
+            style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f)
         )
         tir.delta?.takeIf { abs(it) >= 0.5 }?.let {
             Text(signedPts(it, 0), style = MaterialTheme.typography.labelLarge, color = when (tir.verdict) {

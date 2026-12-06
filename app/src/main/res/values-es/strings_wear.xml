@@ -23,7 +23,7 @@
     <string name="wear_send_to_one">La carátula va a %1$s a través de la app GluView del reloj.</string>
     <string name="wf_manager_intro_any">Diseña carátulas de glucosa para tu pulsera o reloj, a partir de una plantilla lista o desde cero, y envíalas directamente desde el teléfono.</string>
     <!-- Plano 17, Fase 4 — avisos do dia no relógio -->
-    <string name="wear_notice_glucose">Alerta: %1$s %2$s</string>
+    <string name="wear_notice_glucose">Alerta: %1$s %2$s</string>
     <string name="wear_notice_predictive">Baja prevista</string>
     <string name="wear_notice_generic">Aviso de GluView</string>
     <string name="wear_from_watch">Desde el reloj</string>

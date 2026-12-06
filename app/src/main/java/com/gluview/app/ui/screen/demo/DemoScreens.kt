@@ -2,6 +2,9 @@ package com.gluview.app.ui.screen.demo
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,10 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.gluview.app.R
 import com.gluview.app.demo.DemoMode
@@ -50,17 +55,36 @@ fun DemoBlockedScreen(onBack: (() -> Unit)?) {
 @Composable
 fun DemoBanner() {
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Spacing.md, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(stringResource(R.string.demo_banner), style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).semantics { heading() })
-            ExitDemoButton(compact = true)
+        BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Spacing.md, vertical = 2.dp)) {
+            // Palavra que não cabe ao lado do "Sair" (espanhol com a fonte 2,0: "DEMOSTRACIÓN" partia letra a
+            // letra; auditoria 28, A8): aí o botão desce para baixo do texto, alinhado à direita.
+            val measurer = rememberTextMeasurer()
+            val bannerStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            val banner = stringResource(R.string.demo_banner)
+            val buttonPx = measurer.measure(stringResource(R.string.demo_exit), MaterialTheme.typography.labelLarge,
+                maxLines = 1, softWrap = false).size.width + with(LocalDensity.current) { TEXT_BUTTON_PADDING.roundToPx() }
+            val widestWord = banner.split(' ').filter { it.isNotEmpty() }
+                .maxOfOrNull { measurer.measure(it, bannerStyle, maxLines = 1, softWrap = false).size.width } ?: 0
+            val stacked = constraints.hasBoundedWidth && widestWord > constraints.maxWidth - buttonPx
+            val title: @Composable (Modifier) -> Unit = { m -> Text(banner, style = bannerStyle, modifier = m.semantics { heading() }) }
+            if (stacked) {
+                Column(Modifier.fillMaxWidth()) {
+                    title(Modifier.fillMaxWidth())
+                    Box(Modifier.align(Alignment.End)) { ExitDemoButton(compact = true) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    title(Modifier.weight(1f))
+                    ExitDemoButton(compact = true)
+                }
+            }
         }
     }
 }
+
+/** Padding horizontal do TextButton do M3 (12 dp de cada lado). */
+private val TEXT_BUTTON_PADDING = 24.dp
 
 /** Sair da demonstração (confirma; o app reinicia com os dados de verdade). */
 @Composable

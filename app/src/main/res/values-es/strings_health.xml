@@ -67,7 +67,7 @@
     <string name="patterns_empty">Sin datos en este período. Activa la lectura en Health Connect para ver este patrón.</string>
     <string name="patterns_exercise">Ejercicio</string>
     <string name="patterns_sessions">Sesiones</string>
-    <string name="patterns_sessions_value">%1$d (%2$d min)</string>
+    <string name="patterns_sessions_value">%1$d (%2$d min)</string>
     <string name="patterns_avg_during">Media durante</string>
     <string name="patterns_avg_after">Media en las 24 h siguientes</string>
     <string name="patterns_min_after">Menor valor en las 24 h siguientes</string>

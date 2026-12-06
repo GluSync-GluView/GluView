@@ -40,11 +40,11 @@
     <string name="diary_exercise_moderate">Moderate</string>
     <string name="diary_exercise_intense">Intense</string>
 
-    <string name="diary_value_carbs">%1$s g carbs</string>
-    <string name="diary_value_grams">%1$s g</string>
-    <string name="diary_value_kcal">%1$s kcal</string>
-    <string name="diary_value_units">%1$s U</string>
-    <string name="diary_value_minutes">%1$s min</string>
+    <string name="diary_value_carbs">%1$s g carbs</string>
+    <string name="diary_value_grams">%1$s g</string>
+    <string name="diary_value_kcal">%1$s kcal</string>
+    <string name="diary_value_units">%1$s U</string>
+    <string name="diary_value_minutes">%1$s min</string>
     <string name="diary_value_mmol">%1$s mmol/L</string>
 
     <string name="diary_field_units">Units (U)</string>
@@ -93,7 +93,7 @@
     <!-- Meal and foods -->
     <string name="diary_meal_new">New meal</string>
     <string name="diary_meal_edit">Edit meal</string>
-    <string name="diary_meal_total">Total: %1$s g carbs · %2$s kcal</string>
+    <string name="diary_meal_total">Total: %1$s g carbs · %2$s kcal</string>
     <string name="diary_meal_favorites">Favorites</string>
     <string name="diary_meal_favorite_delete">Remove the favorite %1$s</string>
     <string name="diary_meal_favorite_delete_body">The favorite leaves the list. Meals already logged don\'t change.</string>
@@ -108,11 +108,11 @@
     <string name="diary_meal_not_found">Nothing found for “%1$s”. Add the food below.</string>
     <string name="diary_meal_save_favorite">Also save as a favorite</string>
     <string name="diary_meal_favorite_name">Favorite name (e.g. breakfast)</string>
-    <string name="diary_food_per100">%1$s g carbs · %2$s kcal per 100 g</string>
+    <string name="diary_food_per100">%1$s g carbs · %2$s kcal per 100 g</string>
     <string name="diary_food_mine">mine</string>
     <string name="diary_food_grams">Grams</string>
     <string name="diary_food_quantity">Amount</string>
-    <string name="diary_food_preview">%1$s g → %2$s g carbs · %3$s kcal</string>
+    <string name="diary_food_preview">%1$s g → %2$s g carbs · %3$s kcal</string>
     <string name="diary_food_add">Add</string>
     <string name="diary_food_new">Add food</string>
     <string name="diary_food_edit">Edit food</string>
@@ -131,8 +131,8 @@
     <string name="diary_pdf_title">GluView — Diary</string>
     <string name="diary_pdf_section">Diary for the period</string>
     <string name="diary_pdf_period">Period: %1$s to %2$s</string>
-    <string name="diary_pdf_totals">Period total: %1$s g carbs · rapid insulin %2$s U · basal %3$s U</string>
-    <string name="diary_pdf_day">%1$s g carbs · rapid %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_totals">Period total: %1$s g carbs · rapid insulin %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_day">%1$s g carbs · rapid %2$s U · basal %3$s U</string>
     <string name="diary_pdf_disclaimer">Personal log made in GluView. Not a substitute for your care team\'s advice.</string>
     <string name="diary_pdf_file">gluview_diary</string>
 
@@ -194,7 +194,7 @@
 
     <string name="reminder_notif_measure">Time to check your glucose.</string>
     <string name="reminder_notif_insulin">Time for your insulin.</string>
-    <string name="reminder_notif_insulin_dose">Time for your insulin: %1$s, %2$s U.</string>
+    <string name="reminder_notif_insulin_dose">Time for your insulin: %1$s, %2$s U.</string>
     <string name="reminder_notif_medication">Time for your medication.</string>
     <string name="reminder_notif_medication_named">Time for your medication: %1$s.</string>
     <string name="reminder_notif_basal_check">Today\'s basal insulin hasn\'t been logged in the diary yet.</string>
@@ -226,15 +226,15 @@
     <string name="widget_quickadd_desc">A button that opens the diary quick log without opening the app.</string>
     <string name="widget_quickadd_button">Log to diary</string>
     <string name="widget_quickadd_short">Diary</string>
-    <string name="home_chart_last_hours">Last %1$d h · drag to see earlier</string>
-    <string name="home_chart_last_hours_short">Last %1$d h</string>
+    <string name="home_chart_last_hours">Last %1$d h · drag to see earlier</string>
+    <string name="home_chart_last_hours_short">Last %1$d h</string>
     <string name="home_chart_now">Now</string>
-    <string name="home_diary_compact">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
+    <string name="home_diary_compact">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
     <string name="home_stats_24h">24 h</string>
     <plurals name="home_activity_steps">
         <item quantity="one">%1$s step</item>
         <item quantity="other">%1$s steps</item>
     </plurals>
-    <string name="home_activity_kcal">%1$s kcal</string>
+    <string name="home_activity_kcal">%1$s kcal</string>
     <string name="home_activity_today">Today\'s activity</string>
 </resources>

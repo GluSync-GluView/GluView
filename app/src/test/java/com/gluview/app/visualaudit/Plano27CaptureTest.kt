@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ import com.gluview.app.ui.screen.sensorsetup.buildSensorOptions
 import com.gluview.app.ui.screen.settings.SensorActions
 import com.gluview.app.ui.screen.settings.SensorContent
 import com.gluview.app.ui.screen.settings.SensorUi
+import com.gluview.app.ui.screen.demo.DemoBanner
+import com.gluview.app.ui.screen.summary.HomeInsightsContent
 import com.gluview.app.ui.screen.summary.PeriodSummaryContent
 import com.gluview.app.ui.screen.summary.SummaryUiState
 import com.gluview.app.ui.screen.summary.VariabilityInfoSheet
@@ -141,6 +145,21 @@ class Plano27CaptureTest {
             }
         }
         shoot("folha-o-que-e") { _ -> VariabilityInfoSheet() }
+    }
+
+    /** Linhas da Home (perfil + 7 dias) e a faixa da demonstração: escaparam do harness até a A8 (auditoria 28). */
+    @Test fun inicioEDemonstracao() {
+        val s7 = PeriodComparison.compare(SummaryPeriod.D7, points, 70.0, 180.0, now, zone)
+        shoot("inicio-7-dias") { v ->
+            // Surface como o da Home: a linha dos 7 dias herda dele a cor do texto (sem ele sai preta no tema escuro).
+            Surface(color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.padding(16.dp)) {
+                    HomeInsightsContent(SummaryUiState(SummaryPeriod.D7, s7, loading = false, unit = unit(v), visible = true),
+                        prompt = true, onOpenProfile = {}, onOpenSummary = {}, onDismissPrompt = {})
+                }
+            }
+        }
+        shoot("faixa-demonstracao") { _ -> DemoBanner() }
     }
 
     @Test fun semana() {

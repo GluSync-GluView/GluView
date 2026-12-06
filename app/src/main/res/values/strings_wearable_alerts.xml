@@ -6,7 +6,7 @@
     <string name="wearable_alerts_intro">Os alertas do GluView também podem vibrar na pulseira ou no relógio, cada um com o padrão que você escolher. É sempre um aviso a mais: o alerta do celular continua igual.</string>
     <string name="wearable_alerts_snooze_section">Soneca pelo pulso</string>
     <string name="wearable_alerts_snooze_desc">Na Mi Band e na Amazfit, o alerta \"Chamada\" toca até você recusar. Recusar silencia os alertas (no celular também) por este tempo.</string>
-    <string name="wearable_alerts_minutes">%1$d min</string>
+    <string name="wearable_alerts_minutes">%1$d min</string>
     <string name="wearable_alerts_ready">Pareado</string>
     <string name="wearable_alerts_not_paired">Não pareado</string>
     <string name="wearable_alerts_enabled">Levar os alertas a este aparelho</string>

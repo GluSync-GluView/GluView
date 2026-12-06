@@ -66,7 +66,7 @@
     <string name="patterns_empty">No data in this period. Turn on reading in Health Connect to see this pattern.</string>
     <string name="patterns_exercise">Exercise</string>
     <string name="patterns_sessions">Sessions</string>
-    <string name="patterns_sessions_value">%1$d (%2$d min)</string>
+    <string name="patterns_sessions_value">%1$d (%2$d min)</string>
     <string name="patterns_avg_during">Average during</string>
     <string name="patterns_avg_after">Average over the next 24 h</string>
     <string name="patterns_min_after">Lowest over the next 24 h</string>

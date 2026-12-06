@@ -41,11 +41,11 @@
     <string name="diary_exercise_moderate">Moderado</string>
     <string name="diary_exercise_intense">Forte</string>
 
-    <string name="diary_value_carbs">%1$s g de carboidrato</string>
-    <string name="diary_value_grams">%1$s g</string>
-    <string name="diary_value_kcal">%1$s kcal</string>
-    <string name="diary_value_units">%1$s U</string>
-    <string name="diary_value_minutes">%1$s min</string>
+    <string name="diary_value_carbs">%1$s g de carboidrato</string>
+    <string name="diary_value_grams">%1$s g</string>
+    <string name="diary_value_kcal">%1$s kcal</string>
+    <string name="diary_value_units">%1$s U</string>
+    <string name="diary_value_minutes">%1$s min</string>
     <string name="diary_value_mmol">%1$s mmol/L</string>
 
     <string name="diary_field_units">Unidades (U)</string>
@@ -94,7 +94,7 @@
     <!-- Refeição e alimentos -->
     <string name="diary_meal_new">Nova refeição</string>
     <string name="diary_meal_edit">Editar refeição</string>
-    <string name="diary_meal_total">Total: %1$s g de carboidrato · %2$s kcal</string>
+    <string name="diary_meal_total">Total: %1$s g de carboidrato · %2$s kcal</string>
     <string name="diary_meal_favorites">Favoritas</string>
     <string name="diary_meal_favorite_delete">Remover a favorita %1$s</string>
     <string name="diary_meal_favorite_delete_body">A favorita some da lista. As refeições já registradas não mudam.</string>
@@ -109,11 +109,11 @@
     <string name="diary_meal_not_found">Nada encontrado para “%1$s”. Cadastre o alimento abaixo.</string>
     <string name="diary_meal_save_favorite">Salvar também como favorita</string>
     <string name="diary_meal_favorite_name">Nome da favorita (ex.: café da manhã)</string>
-    <string name="diary_food_per100">%1$s g carb · %2$s kcal por 100 g</string>
+    <string name="diary_food_per100">%1$s g carb · %2$s kcal por 100 g</string>
     <string name="diary_food_mine">meu</string>
     <string name="diary_food_grams">Gramas</string>
     <string name="diary_food_quantity">Quantidade</string>
-    <string name="diary_food_preview">%1$s g → %2$s g de carboidrato · %3$s kcal</string>
+    <string name="diary_food_preview">%1$s g → %2$s g de carboidrato · %3$s kcal</string>
     <string name="diary_food_add">Adicionar</string>
     <string name="diary_food_new">Cadastrar alimento</string>
     <string name="diary_food_edit">Editar alimento</string>
@@ -132,8 +132,8 @@
     <string name="diary_pdf_title">GluView — Diário</string>
     <string name="diary_pdf_section">Diário do período</string>
     <string name="diary_pdf_period">Período: %1$s a %2$s</string>
-    <string name="diary_pdf_totals">Total do período: %1$s g de carboidrato · insulina rápida %2$s U · basal %3$s U</string>
-    <string name="diary_pdf_day">%1$s g carb · rápida %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_totals">Total do período: %1$s g de carboidrato · insulina rápida %2$s U · basal %3$s U</string>
+    <string name="diary_pdf_day">%1$s g carb · rápida %2$s U · basal %3$s U</string>
     <string name="diary_pdf_disclaimer">Registro pessoal feito no GluView. Não substitui a orientação da equipe de saúde.</string>
     <string name="diary_pdf_file">gluview_diario</string>
 
@@ -195,7 +195,7 @@
 
     <string name="reminder_notif_measure">Hora de medir a glicemia.</string>
     <string name="reminder_notif_insulin">Hora da insulina.</string>
-    <string name="reminder_notif_insulin_dose">Hora da insulina: %1$s, %2$s U.</string>
+    <string name="reminder_notif_insulin_dose">Hora da insulina: %1$s, %2$s U.</string>
     <string name="reminder_notif_medication">Hora do remédio.</string>
     <string name="reminder_notif_medication_named">Hora do remédio: %1$s.</string>
     <string name="reminder_notif_basal_check">A insulina basal de hoje ainda não foi registrada no diário.</string>
@@ -227,15 +227,15 @@
     <string name="widget_quickadd_desc">Botão que abre o registro rápido do diário sem abrir o app.</string>
     <string name="widget_quickadd_button">Registrar no diário</string>
     <string name="widget_quickadd_short">Diário</string>
-    <string name="home_chart_last_hours">Últimas %1$d h · arraste para ver antes</string>
-    <string name="home_chart_last_hours_short">Últimas %1$d h</string>
+    <string name="home_chart_last_hours">Últimas %1$d h · arraste para ver antes</string>
+    <string name="home_chart_last_hours_short">Últimas %1$d h</string>
     <string name="home_chart_now">Agora</string>
-    <string name="home_diary_compact">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="home_diary_compact">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
     <string name="home_stats_24h">24 h</string>
     <plurals name="home_activity_steps">
         <item quantity="one">%1$s passo</item>
         <item quantity="other">%1$s passos</item>
     </plurals>
-    <string name="home_activity_kcal">%1$s kcal</string>
+    <string name="home_activity_kcal">%1$s kcal</string>
     <string name="home_activity_today">Atividade de hoje</string>
 </resources>
