@@ -40,7 +40,9 @@ sourceSets {
                 "com/gluview/app/util/TimeFormat.kt",
                 "com/gluview/app/domain/model/GlucoseReading.kt",
                 "com/gluview/app/domain/model/GlucoseZone.kt",
-                "com/gluview/app/data/sibionics/SibionicsSensorStatus.kt"
+                "com/gluview/app/data/sibionics/SibionicsSensorStatus.kt",
+                // Tipo do estado do AndroidAPS lido pelos componentes de bomba (puro, org.json).
+                "com/gluview/app/nightscout/AapsDeviceStatus.kt"
             )
         }
         java {

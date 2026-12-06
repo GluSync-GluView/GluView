@@ -28,5 +28,9 @@ data class WatchFaceRuntimeData(
     val timeFormat: TimeFormat = TimeFormat.H24,
     val batteryPercent: Int = 0,
     val unit: GlucoseUnit = GlucoseUnit.MG_DL,
-    val words: WatchFaceWords = WatchFaceWords()
+    val words: WatchFaceWords = WatchFaceWords(),
+    /** Estado do AndroidAPS (componentes de bomba). O servidor não tem esse dado: fica null e os
+     *  componentes desenham "--", como no app sem a integração. */
+    val aaps: com.gluview.app.nightscout.AapsStatus? = null,
+    val lastBolusU: Double? = null
 )
