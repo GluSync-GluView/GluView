@@ -36,7 +36,7 @@
   - -DryRun nao publica nada; com autenticacao ele tambem consulta as releases ja publicadas.
 
   Notas da versao: release-notes/<versao>.pt.txt e .en.txt (texto puro, sem links), ou os
-  parametros -NotesPt/-NotesEn. Duplo clique em tools\publicar.cmd roda tudo sem a trava de
+  parametros -NotesPt/-NotesEn. Opcional: <versao>.es.txt, que vai so para a pagina da release. Duplo clique em tools\publicar.cmd roda tudo sem a trava de
   scripts do Windows.
 
 .EXAMPLE
@@ -143,11 +143,16 @@ foreach ($lang in "pt", "en") {
         if ($lang -eq "pt") { $NotesPt = $text } else { $NotesEn = $text }
     }
 }
+# Espanhol (desde a 1.8.1, auditoria 28): opcional, so na pagina da release. O manifesto que o GluSync
+# serve continua com pt e en, que e o que ele conhece.
+$NotesEs = ""
+$esFile = Join-Path $notesDir "$versionName.es.txt"
+if (Test-Path $esFile) { $NotesEs = ([System.IO.File]::ReadAllText($esFile, [System.Text.Encoding]::UTF8)).Trim() }
 if ([string]::IsNullOrWhiteSpace($NotesPt) -or [string]::IsNullOrWhiteSpace($NotesEn)) {
     if (-not $DryRun) { Fail "faltam as notas: crie release-notes/$versionName.pt.txt e .en.txt (ou use -NotesPt/-NotesEn)" }
     Write-Host "    aviso: sem notas da versao (so permitido em -DryRun)" -ForegroundColor Yellow
 } else {
-    Ok "notas da versao em pt e en"
+    Ok ("notas da versao em pt e en" + $(if ($NotesEs) { " (e es na pagina da release)" } else { "" }))
 }
 
 $lastCode = 0; $lastName = [version]"0.0.0"
@@ -427,7 +432,8 @@ if ($DryRun) {
 # ---------------------------------------------------------------------------------------------- 7
 Step "7. Publicando a release $tag em $Repo"
 $notesFile = Join-Path $out "release-notes.md"
-[System.IO.File]::WriteAllText($notesFile, "$NotesPt`n`n---`n`n$NotesEn`n`nversionCode $versionCode | sha256 $sha`n", $utf8)
+$notesEsBlock = if ($NotesEs) { "`n`n---`n`n$NotesEs" } else { "" }
+[System.IO.File]::WriteAllText($notesFile, "$NotesPt`n`n---`n`n$NotesEn$notesEsBlock`n`nversionCode $versionCode | sha256 $sha`n", $utf8)
 $ghArgs = @("release", "create", $tag, $apkOut, (Join-Path $out "$apkName.sha256"), (Join-Path $out "manifest.json"),
     "--repo", $Repo, "--target", $head, "--title", "GluView $versionName", "--notes-file", $notesFile)
 $ghArgs = @($ghArgs[0..5]) + $extraAssets + @($ghArgs[6..($ghArgs.Count - 1)])
