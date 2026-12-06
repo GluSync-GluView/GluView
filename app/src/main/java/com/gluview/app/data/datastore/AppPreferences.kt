@@ -426,6 +426,8 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         val KEY_PROFILE_OPENED            = booleanPreferencesKey("profile_opened")
         val KEY_PROFILE_WIZARD_DONE       = booleanPreferencesKey("profile_wizard_done")
         val KEY_CALENDAR_COLOR_BY_MEAN    = booleanPreferencesKey("calendar_color_by_mean")
+        // 1.8.3 — nome que sai no cabeçalho do PDF "Glicemias por horário" (vazio = usa o do perfil)
+        val KEY_REPORT_PATIENT_NAME       = stringPreferencesKey("report_patient_name")
     }
 
     private fun <T> Flow<Preferences>.safeMap(default: T, block: (Preferences) -> T): Flow<T> =
@@ -518,6 +520,10 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
     suspend fun markProfileOpened() = dataStore.edit { it[KEY_PROFILE_OPENED] = true }
     suspend fun markProfileWizardDone() = dataStore.edit { it[KEY_PROFILE_WIZARD_DONE] = true }
     suspend fun saveCalendarColorByMean(byMean: Boolean) = dataStore.edit { it[KEY_CALENDAR_COLOR_BY_MEAN] = byMean }
+
+    /** 1.8.3 — nome do paciente no PDF "Glicemias por horário" ("" = ainda não digitado). */
+    val reportPatientName: Flow<String> = dataStore.data.safeMap("") { it[KEY_REPORT_PATIENT_NAME] ?: "" }
+    suspend fun saveReportPatientName(name: String) = dataStore.edit { it[KEY_REPORT_PATIENT_NAME] = name.trim() }
 
     // access_token agora mora no securePrefs cifrado (achado #3) — combina com o resto,
     // que continua no DataStore normal.
@@ -1620,6 +1626,7 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         o.put("profile_target_low", p[KEY_TARGET_LOW] ?: 70f)
         o.put("profile_target_high", p[KEY_TARGET_HIGH] ?: 180f)
         p[KEY_PROFILE_DISPLAY_NAME]?.let { o.put("profile_display_name", it) }
+        p[KEY_REPORT_PATIENT_NAME]?.let { o.put("report_patient_name", it) }
         p[KEY_PROFILE_DIABETES_TYPE]?.let { o.put("profile_diabetes_type", it) }
         p[KEY_PROFILE_DIAGNOSIS_YEAR]?.let { o.put("profile_diagnosis_year", it) }
         o.put("profile_wake_min", p[KEY_PROFILE_WAKE_MIN] ?: 390)
@@ -1703,6 +1710,7 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
             if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
             if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()
             if (o.has("profile_display_name")) p[KEY_PROFILE_DISPLAY_NAME] = o.getString("profile_display_name")
+            if (o.has("report_patient_name")) p[KEY_REPORT_PATIENT_NAME] = o.getString("report_patient_name")
             if (o.has("profile_diabetes_type")) p[KEY_PROFILE_DIABETES_TYPE] = o.getString("profile_diabetes_type")
             if (o.has("profile_diagnosis_year")) p[KEY_PROFILE_DIAGNOSIS_YEAR] = o.getInt("profile_diagnosis_year")
             if (o.has("profile_wake_min")) p[KEY_PROFILE_WAKE_MIN] = o.getInt("profile_wake_min")

@@ -75,6 +75,17 @@ class ExportHelper @Inject constructor(
         share(file, "application/pdf", localized.getString(com.gluview.app.R.string.export_chooser))
     }
 
+    /** 1.8.3 — PDF "Glicemias por horário": uma folha A4 por mês. Funciona sem conta e sem internet. */
+    suspend fun exportHourlyGridPdf(months: List<com.gluview.app.domain.monthly.HourlyGrid.MonthGrid>,
+                                    patientName: String) = withContext(Dispatchers.IO) {
+        val lang = preferences.appLanguage.first()
+        val localized = context.withAppLanguage(lang)
+        val unit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
+        val file = File(exportDir, localized.getString(com.gluview.app.R.string.hourly_pdf_file) + ".pdf")
+        HourlyGridPdf.write(months, patientName, localized, Locale.forLanguageTag(lang), unit, java.time.LocalDate.now(), file)
+        share(file, "application/pdf", localized.getString(com.gluview.app.R.string.export_chooser))
+    }
+
     /** PDF só do diário (plano 17, F1.7) — funciona sem conta e sem internet. */
     suspend fun exportDiaryPdf(entries: List<com.gluview.app.data.local.entity.EventLogEntity>,
                                first: java.time.LocalDate, last: java.time.LocalDate,

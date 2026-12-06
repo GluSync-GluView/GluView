@@ -63,6 +63,8 @@ sealed class Screen(val route: String) {
     data object NightscoutReports : Screen("nightscout_reports")
     // PT-4 — Perfil Ambulatorial de Glicose (AGP)
     data object Agp           : Screen("agp")
+    // 1.8.3 — Glicemias por horário (tabela mensal em PDF para o médico)
+    data object HourlyGrid    : Screen("hourly_grid")
     // Sprint 6
     data object Onboarding    : Screen("onboarding")
     // Fluxo guiado de configuração/troca de sensor (caminho principal)

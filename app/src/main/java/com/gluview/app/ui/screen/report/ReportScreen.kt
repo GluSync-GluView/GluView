@@ -70,6 +70,7 @@ import java.util.Locale
 fun ReportScreen(
     onBack: () -> Unit,
     onAgp: () -> Unit = {},
+    onHourly: () -> Unit = {},
     vm: ReportViewModel = hiltViewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -100,7 +101,8 @@ fun ReportScreen(
                 onRetry = vm::retry,
                 onExportPdf = { pdfOptions = true },
                 onExportCsv = vm::exportCsv,
-                onAgp = onAgp
+                onAgp = onAgp,
+                onHourly = onHourly
             )
         }
     }
@@ -144,7 +146,9 @@ internal fun ReportContent(
     onExportPdf: () -> Unit,
     onExportCsv: () -> Unit,
     /** PT-4: abre o AGP (dados do aparelho; não no modo seguidor). */
-    onAgp: (() -> Unit)? = null
+    onAgp: (() -> Unit)? = null,
+    /** 1.8.3: abre "Glicemias por horário" (dados do aparelho; não no modo seguidor). */
+    onHourly: (() -> Unit)? = null
 ) {
     Column(Modifier.fillMaxSize()) {
         subjectName?.let { FollowedSubjectBanner(it) }
@@ -182,11 +186,23 @@ internal fun ReportContent(
                 }
             }
 
-            if (onAgp != null && subjectName == null) {
-                GluCard(onClick = onAgp) {
-                    Text(stringResource(R.string.agp_title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.agp_entry_desc), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 1.8.3: os PDFs para o médico calculados no aparelho — escolhe AGP ou glicemias por horário.
+            if ((onAgp != null || onHourly != null) && subjectName == null) {
+                Text(stringResource(R.string.report_doctor_pdfs_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() })
+                onAgp?.let {
+                    GluCard(onClick = it) {
+                        Text(stringResource(R.string.agp_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.agp_entry_desc), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                onHourly?.let {
+                    GluCard(onClick = it) {
+                        Text(stringResource(R.string.hourly_title), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.hourly_entry_desc), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 

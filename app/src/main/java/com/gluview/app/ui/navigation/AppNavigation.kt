@@ -530,7 +530,11 @@ fun AppNavigation(
             DiagnosticScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Report.route) {
-            ReportScreen(onBack = { nav.popBackStack() }, onAgp = { nav.navigate(Screen.Agp.route) })
+            ReportScreen(onBack = { nav.popBackStack() }, onAgp = { nav.navigate(Screen.Agp.route) },
+                onHourly = { nav.navigate(Screen.HourlyGrid.route) })
+        }
+        composable(Screen.HourlyGrid.route) {
+            com.gluview.app.ui.screen.hourly.HourlyGridScreen(onBack = { nav.popBackStack() })
         }
         composable(Screen.Agp.route) {
             com.gluview.app.ui.screen.agp.AgpScreen(onBack = { nav.popBackStack() })

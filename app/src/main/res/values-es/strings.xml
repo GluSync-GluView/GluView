@@ -1583,6 +1583,28 @@
     <string name="agp_pdf_file">GluView-AGP</string>
     <string name="agp_pdf_period">Período: del %1$s al %2$s (%3$d días)</string>
     <string name="agp_pdf_footer">Generado por GluView, un proyecto independiente y sin fines de lucro.</string>
+    <!-- 1.8.3 — Glucemias por horario (tabla mensual para el médico) -->
+    <string name="report_doctor_pdfs_title">Informes en PDF para el médico</string>
+    <string name="hourly_title">Glucemias por horario</string>
+    <string name="hourly_entry_desc">Tabla del mes en una hoja A4: un día por fila y el promedio de glucosa a las 00:00, 03:00, 06:00… hasta las 21:00.</string>
+    <string name="hourly_intro">Elige de 1 a 12 meses. Cada mes sale en una hoja A4 con todos los días. Cada horario muestra el promedio de las lecturas de 1 hora antes a 1 hora después (12:00 = promedio de 11:00 a 13:00). Sin lectura, la celda queda en blanco.</string>
+    <string name="hourly_follower_note">La tabla usa las lecturas de este dispositivo (las tuyas), no las de la persona que acompañas.</string>
+    <string name="hourly_from">Desde</string>
+    <string name="hourly_to">Hasta</string>
+    <plurals name="hourly_months_pages">
+        <item quantity="one">%1$d mes · %1$d hoja A4</item>
+        <item quantity="other">%1$d meses · %1$d hojas A4</item>
+    </plurals>
+    <string name="hourly_patient_name">Nombre del paciente</string>
+    <string name="hourly_max_note">Como máximo 12 meses por informe: se ajustó el otro mes.</string>
+    <string name="hourly_export_pdf">Exportar PDF</string>
+    <string name="hourly_pdf_file" tools:ignore="Typos">GluView-Glucemias-por-horario</string>
+    <string name="hourly_pdf_brand">GluView · Glucemias por horario</string>
+    <string name="hourly_pdf_patient">Paciente: %1$s</string>
+    <string name="hourly_pdf_note">Promedio de glucosa (%1$s) de las lecturas de 1 h antes a 1 h después de cada horario. En blanco: sin lectura.</string>
+    <string name="hourly_pdf_days">Días</string>
+    <string name="hourly_pdf_footer">Generado por GluView el %1$s · Hoja %2$d de %3$d · No sustituye la evaluación médica.</string>
+    <string name="hourly_disclaimer">No es un diagnóstico ni una recomendación de tratamiento. Usa la app y el medidor oficiales como referencia.</string>
     <string name="agp_disclaimer">No es un diagnóstico ni una recomendación de tratamiento. Lleva el AGP a tu médico y usa la app y el glucómetro oficiales como referencia.</string>
     <string name="settings_live_update_section">Notificación en vivo (Android 16)</string>
     <string name="settings_live_update">Glucosa en la barra de estado</string>

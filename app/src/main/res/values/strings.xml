@@ -1585,6 +1585,28 @@
     <string name="agp_pdf_file">GluView-AGP</string>
     <string name="agp_pdf_period">Período: %1$s a %2$s (%3$d dias)</string>
     <string name="agp_pdf_footer">Gerado pelo GluView, projeto independente e sem fins lucrativos.</string>
+    <!-- 1.8.3 — Glicemias por horário (tabela mensal para o médico) -->
+    <string name="report_doctor_pdfs_title">Relatórios em PDF para o médico</string>
+    <string name="hourly_title">Glicemias por horário</string>
+    <string name="hourly_entry_desc">Tabela do mês em uma folha A4: um dia por linha e a média da glicemia às 00:00, 03:00, 06:00… até 21:00.</string>
+    <string name="hourly_intro">Escolha de 1 a 12 meses. Cada mês sai em uma folha A4 com todos os dias. Cada horário mostra a média das leituras de 1 hora antes até 1 hora depois (12:00 = média das 11:00 às 13:00). Sem leitura, a célula fica em branco.</string>
+    <string name="hourly_follower_note">A tabela usa as leituras deste aparelho (as suas), não as da pessoa que você acompanha.</string>
+    <string name="hourly_from">De</string>
+    <string name="hourly_to">Até</string>
+    <plurals name="hourly_months_pages">
+        <item quantity="one">%1$d mês · %1$d folha A4</item>
+        <item quantity="other">%1$d meses · %1$d folhas A4</item>
+    </plurals>
+    <string name="hourly_patient_name">Nome do paciente</string>
+    <string name="hourly_max_note">No máximo 12 meses por relatório: o outro mês foi ajustado.</string>
+    <string name="hourly_export_pdf">Exportar PDF</string>
+    <string name="hourly_pdf_file" tools:ignore="Typos">GluView-Glicemias-por-horario</string>
+    <string name="hourly_pdf_brand">GluView · Glicemias por horário</string>
+    <string name="hourly_pdf_patient">Paciente: %1$s</string>
+    <string name="hourly_pdf_note">Média da glicemia (%1$s) das leituras de 1 h antes até 1 h depois de cada horário. Em branco: sem leitura.</string>
+    <string name="hourly_pdf_days">Dias</string>
+    <string name="hourly_pdf_footer">Gerado pelo GluView em %1$s · Folha %2$d de %3$d · Não substitui a avaliação médica.</string>
+    <string name="hourly_disclaimer">Não é diagnóstico nem recomendação de tratamento. Use o app e o medidor oficiais como referência.</string>
     <string name="agp_disclaimer">Não é diagnóstico nem recomendação de tratamento. Leve o AGP ao seu médico e use o app e o medidor oficiais como referência.</string>
     <string name="settings_live_update_section">Notificação ao vivo (Android 16)</string>
     <string name="settings_live_update">Glicemia na barra de status</string>
