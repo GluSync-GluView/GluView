@@ -59,9 +59,10 @@ param(
     [switch]$NoWear,
     # Chave que assina. A = debug.keystore deste PC (senha publica "android"; a protecao e o arquivo).
     # B = chave de release com o lineage A->B (signing/lineage.bin), senha via tools\chave-b.ps1.
-    # Trocar para B so na publicacao que FAZ a rotacao (plano OTA secao 6): antes dela, toda versao
-    # publicada precisa ja confiar em B (UpdateTrust) e ter minSdk 28. Depois dela, nunca mais A.
-    [ValidateSet("A", "B")][string]$Signer = "A",
+    # A rotacao A->B ja aconteceu (toda release desde a 1.8.0 sai com B), entao B e o padrao. Uma
+    # versao assinada com A NAO instala por cima de uma com B ("conflito com a versao atual": foi o
+    # que aconteceu com a 1.8.4). O passo 2 recusa A se alguma release publicada ja usa B.
+    [ValidateSet("A", "B")][string]$Signer = "B",
     [string]$SigningKeystore = (Join-Path $env:USERPROFILE ".android\debug.keystore"),
     [string]$Repo = "GluSync-GluView/GluView",
     # Certificados aceitos: A (debug do PC de publicacao) e B (release, lineage A->B).
@@ -155,7 +156,7 @@ if ([string]::IsNullOrWhiteSpace($NotesPt) -or [string]::IsNullOrWhiteSpace($Not
     Ok ("notas da versao em pt e en" + $(if ($NotesEs) { " (e es na pagina da release)" } else { "" }))
 }
 
-$lastCode = 0; $lastName = [version]"0.0.0"
+$lastCode = 0; $lastName = [version]"0.0.0"; $publishedWithB = @()
 if ($HasGhAuth) {
     $ghErr = [System.IO.Path]::GetTempFileName()
     $relJson = (& $Gh release list --repo $Repo --limit 100 --json tagName,isDraft 2>$ghErr) -join "`n"
@@ -173,7 +174,12 @@ if ($HasGhAuth) {
             $m = Get-Content $mf -Raw | ConvertFrom-Json
             if ($m.versionCode -gt $lastCode) { $lastCode = [int]$m.versionCode }
             if ([version]$m.versionName -gt $lastName) { $lastName = [version]$m.versionName }
+            if (@($m.certSha256) -contains $AllowedCertSha256[1]) { $publishedWithB += $r.tagName }
         }
+    }
+    # Depois da rotacao, nunca mais A: quem tem uma versao com B nao consegue instalar uma com A.
+    if ($Signer -eq "A" -and $publishedWithB.Count -gt 0) {
+        Fail "chave A recusada: releases ja publicadas com a chave B ($($publishedWithB -join ', ')). Use -Signer B."
     }
     Ok "ultima publicada: versionName $lastName, versionCode $lastCode (releases sem manifest.json sao ignoradas)"
     if ([version]$versionName -le $lastName) { Fail "versionName $versionName nao e maior que o ultimo publicado ($lastName)" }
