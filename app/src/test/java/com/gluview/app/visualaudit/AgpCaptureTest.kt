@@ -65,15 +65,21 @@ class AgpCaptureTest {
                 AgpCalculator.Sample(t, 140 + 45 * sin((hour - 4) / 24 * 2 * PI) + noise + (i / 288 % 3) * 12)
             }, to - days * day, to + 1, GlucoseFixtures.ZONE)
         shoot("agp-14d") { v ->
-            AgpContent(AgpUiState(AgpPeriod.D14, report(14, 14), isLoading = false),
+            AgpContent(AgpUiState(AgpPeriod.D14, report = report(14, 14), isLoading = false),
                 if (v.lang == "en") GlucoseUnit.MMOL_L else GlucoseUnit.MG_DL, {}, {}, {}, {})
         }
         shoot("agp-grafico") { v ->
             AgpChart(report(14, 14), if (v.lang == "en") GlucoseUnit.MMOL_L else GlucoseUnit.MG_DL,
                 Modifier.fillMaxWidth().padding(16.dp).height(240.dp))
         }
+        shoot("agp-periodo-escolhido") { v ->
+            val end = java.time.Instant.ofEpochMilli(to).atZone(GlucoseFixtures.ZONE).toLocalDate()
+            AgpContent(AgpUiState(AgpPeriod.CUSTOM, report = report(21, 21), isLoading = false,
+                customRange = com.gluview.app.ui.screen.agp.AgpDateRange(end.minusDays(20), end)),
+                if (v.lang == "en") GlucoseUnit.MMOL_L else GlucoseUnit.MG_DL, {}, {}, {}, {})
+        }
         shoot("agp-7d-pouco-sensor") { _ ->
-            AgpContent(AgpUiState(AgpPeriod.D7, report(7, 4), isLoading = false), GlucoseUnit.MG_DL, {}, {}, {}, {})
+            AgpContent(AgpUiState(AgpPeriod.D7, report = report(7, 4), isLoading = false), GlucoseUnit.MG_DL, {}, {}, {}, {})
         }
     }
 }

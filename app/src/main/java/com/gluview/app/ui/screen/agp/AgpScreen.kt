@@ -10,19 +10,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -33,6 +43,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -60,6 +71,11 @@ import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.formatGlucose
 import com.gluview.app.util.formatGlucoseWithUnit
 import com.gluview.app.util.graph.AgpPalette
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
@@ -70,12 +86,14 @@ fun AgpScreen(onBack: () -> Unit, vm: AgpViewModel = hiltViewModel()) {
     LaunchedEffect(state.exportMsg) {
         state.exportMsg?.let { snackbar.showSnackbar(context.getString(it)); vm.clearExportMsg() }
     }
-    AgpContent(state, rememberChartAppearance().unit, vm::onPeriod, vm::retry, vm::exportPdf, onBack, snackbar)
+    AgpContent(state, rememberChartAppearance().unit, vm::onPeriod, vm::retry, vm::exportPdf, onBack, snackbar,
+        onCustomRange = vm::onCustomRange)
 }
 
 /**
- * PT-4 — Perfil Ambulatorial de Glicose. Período 7/14/30 dias; com menos de 14 dias ou menos de
- * 70% de sensor ativo o AGP aparece com o aviso, nunca escondido. Não é diagnóstico.
+ * PT-4 — Perfil Ambulatorial de Glicose. Período 7/14/30 dias ou um intervalo de datas escolhido no
+ * calendário; com menos de 14 dias ou menos de 70% de sensor ativo o AGP aparece com o aviso, nunca
+ * escondido. Não é diagnóstico.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,16 +104,35 @@ internal fun AgpContent(
     onRetry: () -> Unit,
     onExportPdf: () -> Unit,
     onBack: () -> Unit,
-    snackbarHostState: SnackbarHostState? = null
+    snackbarHostState: SnackbarHostState? = null,
+    onCustomRange: (AgpDateRange) -> Unit = {}
 ) {
+    var showRangePicker by rememberSaveable { mutableStateOf(false) }
+    if (showRangePicker) {
+        AgpRangePickerDialog(
+            initial = state.customRange,
+            onConfirm = { showRangePicker = false; onCustomRange(it) },
+            onDismiss = { showRangePicker = false }
+        )
+    }
     Page(title = stringResource(R.string.agp_title), onBack = onBack, snackbarHostState = snackbarHostState) {
         Text(stringResource(R.string.agp_intro), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            AgpPeriod.entries.forEach { p ->
+            AgpPeriod.entries.filter { it != AgpPeriod.CUSTOM }.forEach { p ->
                 FilterChip(selected = state.period == p, onClick = { onPeriod(p) },
                     label = { Text(stringResource(R.string.agp_period_days, p.days)) })
             }
+            FilterChip(selected = state.period == AgpPeriod.CUSTOM, onClick = { showRangePicker = true },
+                label = { Text(stringResource(R.string.agp_period_custom)) })
+        }
+        val custom = state.customRange
+        if (state.period == AgpPeriod.CUSTOM && custom != null) {
+            val fmt = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT) }
+            val days = custom.days.toInt()
+            Text(stringResource(R.string.agp_period_range, fmt.format(custom.start), fmt.format(custom.end)) +
+                " · " + pluralStringResource(R.plurals.agp_period_range_days, days, days),
+                style = MaterialTheme.typography.bodyMedium)
         }
         if (state.followerOnly) GluCallout(stringResource(R.string.agp_follower_note), tone = Tone.Info)
 
@@ -107,6 +144,51 @@ internal fun AgpContent(
             else -> AgpBody(report, unit, state.exporting, onExportPdf)
         }
         GluCallout(stringResource(R.string.agp_disclaimer), tone = Tone.Neutral)
+    }
+}
+
+/**
+ * Calendário de intervalo (início e fim) para o AGP. Só dias até hoje. Confirmar com só o início
+ * marcado vale um dia. O DateRangePicker trabalha em meia-noite UTC de cada dia.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgpRangePickerDialog(initial: AgpDateRange?, onConfirm: (AgpDateRange) -> Unit, onDismiss: () -> Unit) {
+    val today = LocalDate.now()
+    val start = initial?.start ?: today.minusDays(13)
+    val end = initial?.end ?: today
+    fun LocalDate.utcMs() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    fun Long.toDate() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = start.utcMs(),
+        initialSelectedEndDateMillis = end.utcMs(),
+        initialDisplayedMonthMillis = end.withDayOfMonth(1).utcMs(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = !utcTimeMillis.toDate().isAfter(today)
+            override fun isSelectableYear(year: Int): Boolean = year <= today.year
+        }
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = state.selectedStartDateMillis != null,
+                onClick = {
+                    val s = state.selectedStartDateMillis?.toDate() ?: return@TextButton
+                    val e = state.selectedEndDateMillis?.toDate() ?: s
+                    onConfirm(if (e.isBefore(s)) AgpDateRange(e, s) else AgpDateRange(s, e))
+                }
+            ) { Text(stringResource(R.string.chart_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) } }
+    ) {
+        DateRangePicker(
+            state = state,
+            title = { Text(stringResource(R.string.agp_period_pick_title),
+                modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            showModeToggle = true,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

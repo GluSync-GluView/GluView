@@ -1559,6 +1559,13 @@
     <string name="agp_entry_desc">Perfil Ambulatorial de Glicose: o relatório padrão internacional de CGM, com percentis por hora, GMI, variabilidade e tempo nas faixas.</string>
     <string name="agp_intro">Relatório padrão internacional de monitorização contínua, calculado com as leituras guardadas neste aparelho.</string>
     <string name="agp_period_days">%d dias</string>
+    <string name="agp_period_custom">Escolher datas</string>
+    <string name="agp_period_pick_title">Período do AGP</string>
+    <string name="agp_period_range">De %1$s a %2$s</string>
+    <plurals name="agp_period_range_days">
+        <item quantity="one">%d dia</item>
+        <item quantity="other">%d dias</item>
+    </plurals>
     <string name="agp_follower_note">O AGP usa as leituras deste aparelho (as suas), não as da pessoa que você acompanha.</string>
     <string name="agp_no_data">Sem leituras neste período.</string>
     <string name="agp_warn_short_period">Período menor que 14 dias: o AGP é mais confiável com pelo menos 14 dias de dados.</string>

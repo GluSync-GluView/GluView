@@ -1550,6 +1550,13 @@
     <string name="agp_entry_desc">Ambulatory Glucose Profile: the international standard CGM report, with hourly percentiles, GMI, variability and time in ranges.</string>
     <string name="agp_intro">International standard continuous monitoring report, calculated from the readings stored on this device.</string>
     <string name="agp_period_days">%d days</string>
+    <string name="agp_period_custom">Pick dates</string>
+    <string name="agp_period_pick_title">AGP period</string>
+    <string name="agp_period_range">%1$s to %2$s</string>
+    <plurals name="agp_period_range_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="agp_follower_note">The AGP uses the readings on this device (yours), not those of the person you follow.</string>
     <string name="agp_no_data">No readings in this period.</string>
     <string name="agp_warn_short_period">Period shorter than 14 days: the AGP is more reliable with at least 14 days of data.</string>

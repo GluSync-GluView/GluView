@@ -1557,6 +1557,13 @@
     <string name="agp_entry_desc">Perfil Ambulatorio de Glucosa: el informe estándar internacional de MCG, con percentiles por hora, GMI, variabilidad y tiempo en rangos.</string>
     <string name="agp_intro">Informe estándar internacional de monitoreo continuo, calculado con las lecturas guardadas en este dispositivo.</string>
     <string name="agp_period_days">%d días</string>
+    <string name="agp_period_custom">Elegir fechas</string>
+    <string name="agp_period_pick_title">Período del AGP</string>
+    <string name="agp_period_range">Del %1$s al %2$s</string>
+    <plurals name="agp_period_range_days">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
     <string name="agp_follower_note">El AGP usa las lecturas de este dispositivo (las tuyas), no las de la persona a la que sigues.</string>
     <string name="agp_no_data">Sin lecturas en este período.</string>
     <string name="agp_warn_short_period">Período de menos de 14 días: el AGP es más confiable con al menos 14 días de datos.</string>
