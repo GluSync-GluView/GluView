@@ -892,6 +892,7 @@
     <string name="trend_double_down">falling very fast</string>
     <string name="glucose_hero_a11y">Glucose %1$s %2$s, %3$s, %4$s. Measured at %5$s.</string>
     <string name="glucose_hero_a11y_no_time">Glucose %1$s %2$s, %3$s, %4$s.</string>
+    <string name="glucose_hero_a11y_no_signal">No sensor signal. Last glucose %1$s %2$s, measured at %3$s.</string>
     <!-- Visual redesign, Phase 4 — Daily pattern -->
     <string name="pattern_bubble_mean">Average</string>
     <string name="pattern_slot_range">%1$s–%2$s</string>

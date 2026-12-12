@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gluview.app.R
@@ -82,12 +83,21 @@ fun GlucoseHeroCard(
     /** Linha centralizada logo acima da linha de status (passos e calorias na Home). */
     activity: (@Composable () -> Unit)? = null,
     /** Home (pedido do Felipe, 14/11/2026): um pouco mais baixo, para sobrar altura ao gráfico. */
-    compact: Boolean = false
+    compact: Boolean = false,
+    /**
+     * Sensor sem comunicar (pedido do Felipe, 12/12/2026): o último valor não é mais a glicemia
+     * atual. Mostra o número riscado, em cinza, sem seta (a tendência já não vale) e com o cartão
+     * cinza, para ninguém tomar o valor velho pelo atual.
+     */
+    noSignal: Boolean = false
 ) {
-    val color = glucoseZoneTextColor(zone)
-    val zoneName = stringResource(zoneLabelRes(zone))
+    val shownZone = if (noSignal) GlucoseZone.STALE else zone
+    val color = glucoseZoneTextColor(shownZone)
+    val zoneName = stringResource(zoneLabelRes(shownZone))
     // Sem a hora (seguidor e acompanhado), não fala "Medida às —": fala a linha de baixo ("+5 · agora").
-    val a11y = if (timeText != null) {
+    val a11y = if (noSignal) {
+        stringResource(R.string.glucose_hero_a11y_no_signal, valueText, unitLabel, timeText ?: subtitle ?: "")
+    } else if (timeText != null) {
         stringResource(R.string.glucose_hero_a11y, valueText, unitLabel, trendDescription ?: arrow, zoneName, timeText)
     } else {
         listOfNotNull(
@@ -98,7 +108,8 @@ fun GlucoseHeroCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = zone.graphicColor().copy(alpha = 0.12f)
+        // Sem sinal: cinza bem visível (os 12% das zonas ficariam quase brancos).
+        color = if (noSignal) MaterialTheme.colorScheme.surfaceVariant else zone.graphicColor().copy(alpha = 0.12f)
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = if (compact) Spacing.xs else Spacing.sm),
@@ -114,9 +125,10 @@ fun GlucoseHeroCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.width(ArrowSlotWidth))
                         Text(valueText, style = if (compact) GluType.GlucoseValueCompact else GluType.GlucoseValue,
-                            color = color, maxLines = 1, softWrap = false)
+                            color = color, maxLines = 1, softWrap = false,
+                            textDecoration = if (noSignal) TextDecoration.LineThrough else null)
                         Box(Modifier.width(ArrowSlotWidth), contentAlignment = Alignment.CenterStart) {
-                            Text(arrow, style = if (compact) GluType.GlucoseArrowCompact else GluType.GlucoseArrow,
+                            if (!noSignal) Text(arrow, style = if (compact) GluType.GlucoseArrowCompact else GluType.GlucoseArrow,
                                 color = color, maxLines = 1, softWrap = false,
                                 modifier = Modifier.padding(start = Spacing.xs))
                         }

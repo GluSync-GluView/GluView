@@ -694,6 +694,9 @@ private fun GlucoseCard(
     val measuredAtMs = if (reading.epochMs > 0L) reading.epochMs else nowMs - reading.minutesAgo * 60_000L
     val connected = sensorStatus.connected
     val sensorDays = sensorStatus.ageDays(nowMs)
+    // Sem sinal: a fonte marcou a leitura como velha OU nenhuma leitura nova chegou há
+    // NO_SIGNAL_MIN minutos (o relógio da tela anda, o valor não: não pode parecer atual).
+    val noSignal = reading.isStale || ageSec >= NO_SIGNAL_MIN * 60
 
     GlucoseHeroCard(
         valueText = with(unit) { reading.sgvMgDl.toDisplay() },
@@ -704,6 +707,7 @@ private fun GlucoseCard(
         timeText = epochMsToTimeOfDay(measuredAtMs, timeFormat),
         timeIsOld = ageSec >= 12 * 60,
         compact = true,
+        noSignal = noSignal,
         // Pedido do Felipe (14/11/2026): passos e calorias acima do "Conectado"; sem dado, nada.
         activity = if (activity.isEmpty) null else { { ActivityTodayLine(activity) } },
         statusStart = if (!isSensorSource) null else {
@@ -764,7 +768,7 @@ private fun GlucoseCard(
                 }
             }
         },
-        below = if (!(reading.isStale && !sensorWarmup.active)) null else {
+        below = if (!(noSignal && !sensorWarmup.active)) null else {
             {
                 // S32 — aviso pulsante de sensor sem sinal (nunca no aquecimento: o banner de
                 // aquecimento já explica). O pulso fica só no fundo; o texto mantém o contraste.
@@ -786,6 +790,9 @@ private fun GlucoseCard(
     )
 }
 
+
+/** Minutos sem leitura nova para a Home tratar o valor como "sem sinal" (o mesmo do aviso do sensor). */
+private const val NO_SIGNAL_MIN = 15
 
 /**
  * Diário de hoje na Home (plano 17, F1.6): carboidrato e insulina do dia numa linha só e os atalhos

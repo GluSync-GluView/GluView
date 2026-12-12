@@ -899,6 +899,7 @@
     <string name="trend_double_down">bajando muy rápido</string>
     <string name="glucose_hero_a11y">Glucosa %1$s %2$s, %3$s, %4$s. Medida a las %5$s.</string>
     <string name="glucose_hero_a11y_no_time">Glucosa %1$s %2$s, %3$s, %4$s.</string>
+    <string name="glucose_hero_a11y_no_signal">Sin señal del sensor. Última glucosa %1$s %2$s, medida a las %3$s.</string>
     <!-- Redesign visual, Fase 4 — Padrão diário -->
     <string name="pattern_bubble_mean">Media</string>
     <string name="pattern_slot_range">%1$s–%2$s</string>
