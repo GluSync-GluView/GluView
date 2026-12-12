@@ -1,6 +1,7 @@
 package com.gluview.app.data.libre2
 
 import com.gluview.app.util.AppLogger
+import java.io.File
 
 /**
  * Ponte nativa para a lib de processamento da Abbott (`libDataProcessing.so`), na forma FIEL ao
@@ -174,6 +175,62 @@ object Libre2Native {
     fun euStreamingUnlockPayload(uid: ByteArray, patchInfo: ByteArray, blueStartEpochSec: Long, unlockCount: Int): ByteArray? =
         if (available) nativeEuStreamingUnlockPayload(uid, patchInfo, blueStartEpochSec, unlockCount) else null
 
+    // ── Libre 2 europeu: scan NFC e streaming com o fluxo do Juggluco (12/12/2026) ─────────────
+    // Sessão e estado do algoritmo próprios no nativo (g_eu_*), gravados por sensor em
+    // filesDir/[EU_STATE_DIR]. Só o caminho europeu ([Libre2EuScanner], [Libre2EuSource]) chama estas
+    // funções; o Gen2 (EUA/Brasil) segue com usEnabledStreaming/processScan/processTooth acima.
+
+    /** Pasta (em filesDir) do estado do algoritmo de cada sensor europeu. */
+    const val EU_STATE_DIR = "libre2"
+
+    /** Onde o nativo grava o estado de cada sensor europeu. Chamar depois de [init]. */
+    fun euSetStateDir(dir: File) {
+        if (available) nativeEuSetStateDir(dir.path) else pending("euSetStateDir")
+    }
+
+    /** Sessão do streaming europeu (Juggluco getdataptr): trocar de sensor grava o estado do anterior. */
+    fun euSetSession(uid: ByteArray, patchInfo: ByteArray): Boolean =
+        if (available) { nativeEuSetSession(uid, patchInfo); true } else { pending("euSetSession"); false }
+
+    /** Início do sensor europeu (epoch em segundos); 0 não muda nada. */
+    fun euSetSensorStart(epochSec: Long) {
+        if (available) nativeEuSetSensorStart(epochSec) else pending("euSetSensorStart")
+    }
+
+    /** UID da sessão europeia (o Bluetooth confere que o pacote é do sensor com que a conexão abriu). */
+    fun euSensorIdent(): ByteArray? = if (available) nativeEuSensorIdent() else null
+
+    /** A sessão europeia tem estado do algoritmo (em memória ou gravado)? Sem ele, só um NFC o recria. */
+    fun euHasState(): Boolean = available && nativeEuHasState()
+
+    /** Grava agora o estado da sessão europeia (ao parar o streaming). */
+    fun euSaveState(): Boolean = available && nativeEuSaveState()
+
+    /**
+     * Scan NFC do europeu → o código do `nfcdata` do Juggluco ([Libre2EuScanResult]). [bluetoothOn] é o
+     * `streamingIsEnabled` do sensor (0 = ligar, 1 = ligado, 2 = sem streaming) e [finished] diz se ele
+     * tinha sido dado como terminado. O estado novo do algoritmo é gravado para o sensor.
+     */
+    fun euProcessScan(
+        uid: ByteArray,
+        patchInfo: ByteArray,
+        fram: ByteArray,
+        scanEpochSec: Long,
+        bluetoothOn: Int,
+        finished: Boolean
+    ): Libre2EuScanResult? =
+        if (available) nativeEuProcessScan(uid, patchInfo, fram, scanEpochSec, bluetoothOn, finished)
+            ?.let { Libre2EuScanResult.fromNative(it) }
+        else { pending("euProcessScan"); null }
+
+    /**
+     * Pacote de 46 bytes do europeu (cru, sem decifrar). Retorna 0 (sem glicemia), 1 (duplicado),
+     * 2 (sem estado do algoritmo: precisa de NFC) ou a glicemia empacotada ([decodeLibre2EuReading]).
+     * Os pontos de histórico do pacote ficam para [consumeHistory].
+     */
+    fun euProcessTooth(packet: ByteArray): Long =
+        if (available) nativeEuProcessTooth(packet) else { pending("euProcessTooth"); 0L }
+
     private fun pending(op: String) {
         if (!warned) {
             warned = true
@@ -202,6 +259,15 @@ object Libre2Native {
     private external fun nativeEuActivationPayload(uid: ByteArray, patchInfo: ByteArray, person: Int): ByteArray?
     private external fun nativeEuEnableStreamingPayload(uid: ByteArray, patchInfo: ByteArray, epochSec: Long): ByteArray?
     private external fun nativeEuStreamingUnlockPayload(uid: ByteArray, patchInfo: ByteArray, blueStartEpochSec: Long, unlockCount: Int): ByteArray?
+    private external fun nativeEuSetStateDir(dir: String)
+    private external fun nativeEuSetSession(uid: ByteArray, patchInfo: ByteArray)
+    private external fun nativeEuSetSensorStart(epochSec: Long)
+    private external fun nativeEuSensorIdent(): ByteArray?
+    private external fun nativeEuHasState(): Boolean
+    private external fun nativeEuSaveState(): Boolean
+    private external fun nativeEuProcessScan(uid: ByteArray, patchInfo: ByteArray, fram: ByteArray, scanEpochSec: Long,
+                                             bluetoothOn: Int, finished: Boolean): LongArray?
+    private external fun nativeEuProcessTooth(packet: ByteArray): Long
 }
 
 data class Libre2ScanResult(

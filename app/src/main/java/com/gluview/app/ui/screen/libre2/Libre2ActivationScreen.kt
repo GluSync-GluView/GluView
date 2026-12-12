@@ -35,10 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
+import com.gluview.app.data.libre2.Libre2EuCaliPara
+import com.gluview.app.data.libre2.Libre2EuCalibrationEntry
+import com.gluview.app.data.libre2.Libre2EuScanOutcome
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.ui.components.glucose.CalibrationCard
 import com.gluview.app.ui.components.kit.ConfirmDialog
@@ -48,9 +52,14 @@ import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.Page
+import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.screen.sensorscan.ForgetButton
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.formatDateTime
+import com.gluview.app.util.formatGlucoseWithUnit
+import java.util.Locale
 
 /** Estado do NFC do aparelho — a ativação do Libre 2 depende dele. */
 internal enum class NfcAvailability { ON, OFF, MISSING }
@@ -113,7 +122,10 @@ fun Libre2ActivationScreen(
         onStopNfc = viewModel::stopNfc,
         onCalibrate = viewModel::calibrate,
         onResetCalibration = viewModel::resetCalibration,
-        onForget = { confirmForget = true }
+        onForget = { confirmForget = true },
+        onEuCalibrationActive = viewModel::setEuCalibrationActive,
+        onEuCalibrationSlope = viewModel::setEuCalibrationSlope,
+        onEuCalibrationExclude = viewModel::setEuCalibrationExcluded
     )
 }
 
@@ -137,7 +149,10 @@ internal fun Libre2ActivationContent(
     onForget: () -> Unit,
     snackbarHostState: SnackbarHostState? = null,
     nfc: NfcAvailability = NfcAvailability.ON,
-    onOpenNfcSettings: () -> Unit = {}
+    onOpenNfcSettings: () -> Unit = {},
+    onEuCalibrationActive: (Boolean) -> Unit = {},
+    onEuCalibrationSlope: (Boolean) -> Unit = {},
+    onEuCalibrationExclude: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     Page(title = stringResource(DataSourceType.LIBRE2_PLUS.labelRes), onBack = onBack, snackbarHostState = snackbarHostState) {
         GluSection(stringResource(R.string.libre2_activate_sensor), description = stringResource(R.string.libre2_activate_desc)) {
@@ -170,13 +185,19 @@ internal fun Libre2ActivationContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        // Libre 2 europeu: o resultado do encostar, com as mensagens do Juggluco.
+                        if (state.readFailure == null) state.euScan?.let { EuScanResult(it) }
                         if (state.activated) {
                             GluCallout(stringResource(R.string.libre2_activated_body), tone = Tone.Success, announce = true,
                                 title = stringResource(R.string.libre2_activated_title))
                         }
                         Button(onClick = onStartNfc, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Icon(Icons.Default.Nfc, null, modifier = Modifier.size(18.dp))
-                            Text(stringResource(if (state.readFailure != null) R.string.setup_try_again else R.string.libre2_tap_sensor_nfc),
+                            Text(stringResource(when {
+                                    state.readFailure != null -> R.string.setup_try_again
+                                    state.euScan?.kind in EU_TAP_AGAIN -> R.string.libre2_tap_again
+                                    else -> R.string.libre2_tap_sensor_nfc
+                                }),
                                 modifier = Modifier.padding(start = Spacing.xs))
                         }
                     }
@@ -189,7 +210,12 @@ internal fun Libre2ActivationContent(
             }
         }
 
-        if (state.savedSerial.isNotBlank()) {
+        if (state.savedSerial.isNotBlank() && state.isEuSensor) {
+            // Libre 2 europeu: a calibração do Juggluco no lugar do fator.
+            EuCalibrationCard(state.euCalibration, onEuCalibrationActive, onEuCalibrationSlope, onEuCalibrationExclude)
+            ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
+        }
+        if (state.savedSerial.isNotBlank() && !state.isEuSensor) {
             CalibrationCard(
                 title = stringResource(R.string.libre2_calibration_optional),
                 description = stringResource(R.string.libre2_calibration_desc),
@@ -201,6 +227,145 @@ internal fun Libre2ActivationContent(
             ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
         }
     }
+}
+
+/** Libre 2 europeu: respostas em que o Juggluco pede para encostar de novo. */
+private val EU_TAP_AGAIN = setOf(
+    Libre2EuScanOutcome.Kind.ACTIVATED, Libre2EuScanOutcome.Kind.ACTIVATION_FAILED,
+    Libre2EuScanOutcome.Kind.INITIALIZED, Libre2EuScanOutcome.Kind.PROCESSING_ERROR
+)
+
+/** O resultado do encostar num Libre 2 europeu, com as mensagens do `ScanNfcV` do Juggluco. */
+@Composable
+private fun EuScanResult(scan: Libre2EuScanUi) {
+    val tone: Tone
+    val title: String
+    val body: String
+    when (scan.kind) {
+        Libre2EuScanOutcome.Kind.GLUCOSE -> {
+            tone = Tone.Success
+            title = stringResource(R.string.libre2_scan_glucose_title)
+            body = if (scan.uncalibratedText.isBlank()) scan.glucoseText
+                else scan.glucoseText + "\n" + stringResource(R.string.libre2_eu_cal_uncalibrated, scan.uncalibratedText)
+        }
+        Libre2EuScanOutcome.Kind.ACTIVATED -> {
+            tone = Tone.Success
+            title = stringResource(R.string.libre2_activated_title)
+            body = stringResource(R.string.libre2_scan_activated_body)
+        }
+        Libre2EuScanOutcome.Kind.ACTIVATION_FAILED -> {
+            tone = Tone.Danger
+            title = stringResource(R.string.libre2_scan_activation_failed_title)
+            body = stringResource(R.string.libre2_read_failed_body)
+        }
+        Libre2EuScanOutcome.Kind.WARMUP -> {
+            tone = Tone.Info
+            title = stringResource(R.string.libre2_scan_warmup_title)
+            body = pluralStringResource(R.plurals.libre2_scan_warmup_body, scan.warmupMinutes, scan.warmupMinutes)
+        }
+        Libre2EuScanOutcome.Kind.INITIALIZED -> {
+            tone = Tone.Success
+            title = stringResource(R.string.libre2_scan_initialized_title)
+            body = stringResource(R.string.libre2_scan_initialized_body)
+        }
+        Libre2EuScanOutcome.Kind.ENDED -> {
+            tone = Tone.Warning
+            title = stringResource(R.string.libre2_scan_ended_title)
+            body = stringResource(R.string.libre2_scan_ended_body)
+        }
+        Libre2EuScanOutcome.Kind.SENSOR_ERROR -> {
+            tone = Tone.Warning
+            title = stringResource(R.string.libre2_scan_sensor_error_title)
+            body = stringResource(R.string.libre2_scan_sensor_error_body)
+        }
+        Libre2EuScanOutcome.Kind.REPLACE_SENSOR -> {
+            tone = Tone.Danger
+            title = stringResource(R.string.libre2_scan_replace_title, scan.replaceCode)
+            body = stringResource(R.string.libre2_scan_replace_body)
+        }
+        Libre2EuScanOutcome.Kind.PROCESSING_ERROR -> {
+            tone = Tone.Danger
+            title = stringResource(R.string.libre2_scan_processing_error_title)
+            body = stringResource(R.string.libre2_read_failed_body)
+        }
+    }
+    GluCallout(body, tone = tone, announce = true, title = title)
+    when {
+        scan.streamingEnabled -> GluCallout(stringResource(R.string.libre2_scan_streaming_on), tone = Tone.Info)
+        scan.streamingFailed -> GluCallout(stringResource(R.string.libre2_scan_streaming_failed), tone = Tone.Warning)
+        scan.noStreaming -> GluCallout(stringResource(R.string.libre2_streaming_not_enabled), tone = Tone.Warning)
+    }
+}
+
+/** No máximo estas pontas de dedo na tela (as mais novas). */
+private const val EU_CAL_MAX_SHOWN = 20
+
+/**
+ * Libre 2 europeu: a calibração opcional do Juggluco. As pontas de dedo vêm do Diário; cada uma mostra a
+ * calibração que gerou (a e b) ou por que não gerou, e pode sair da calibração ("Exclude" do Juggluco).
+ */
+@Composable
+private fun EuCalibrationCard(
+    cal: Libre2EuCalibrationUi,
+    onActive: (Boolean) -> Unit,
+    onSlope: (Boolean) -> Unit,
+    onExclude: (String, Boolean) -> Unit
+) {
+    GluSection(stringResource(R.string.libre2_eu_cal_title), description = stringResource(R.string.libre2_eu_cal_desc)) {
+        GluCard {
+            SwitchRow(stringResource(R.string.libre2_eu_cal_active), cal.active, onActive,
+                description = stringResource(R.string.libre2_eu_cal_active_desc))
+            SwitchRow(stringResource(R.string.libre2_eu_cal_slope), cal.slope, onSlope,
+                description = stringResource(R.string.libre2_eu_cal_slope_desc))
+        }
+        if (cal.entries.isEmpty()) GluCallout(stringResource(R.string.libre2_eu_cal_empty), tone = Tone.Info)
+        cal.entries.take(EU_CAL_MAX_SHOWN).forEach { EuCalibrationEntryCard(it, cal, onExclude) }
+    }
+}
+
+/** Uma ponta de dedo do Diário na calibração do Juggluco. */
+@Composable
+private fun EuCalibrationEntryCard(
+    entry: Libre2EuCalibrationEntry,
+    cal: Libre2EuCalibrationUi,
+    onExclude: (String, Boolean) -> Unit
+) {
+    val stick = entry.fingerstick
+    val excluded = entry.status == Libre2EuCalibrationEntry.Status.EXCLUDED
+    GluCard {
+        Text(formatDateTime(stick.timeSec * 1000L, cal.timeFormat), style = MaterialTheme.typography.titleSmall)
+        FactList(buildList {
+            add(Fact(stringResource(R.string.libre2_eu_cal_fingerstick), formatGlucoseWithUnit(stick.mgdl, cal.unit)))
+            entry.sensorMgdl?.let { add(Fact(stringResource(R.string.libre2_eu_cal_sensor), formatGlucoseWithUnit(it, cal.unit))) }
+            entry.calibration?.let { add(Fact(stringResource(R.string.libre2_eu_cal_line), euCalibrationLine(it, cal.unit))) }
+        })
+        if (entry.calibration == null) {
+            Text(stringResource(euCalibrationStatusText(entry.status)), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        OutlinedButton(onClick = { onExclude(stick.id, !excluded) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (excluded) R.string.libre2_eu_cal_include else R.string.libre2_eu_cal_exclude))
+        }
+    }
+}
+
+/** "a = 1,02 · b = −3 mg/dL", com b na unidade do usuário (como o Juggluco mostra a lista). */
+@Composable
+private fun euCalibrationLine(c: Libre2EuCaliPara, unit: GlucoseUnit): String {
+    val locale = Locale.getDefault()
+    val b = if (unit == GlucoseUnit.MMOL_L) String.format(locale, "%+.1f", c.b / 18.0182)
+        else String.format(locale, "%+.0f", c.b)
+    return stringResource(R.string.libre2_eu_cal_line_value, String.format(locale, "%.2f", c.a), b + "\u00A0" + unit.label)
+}
+
+/** Por que a ponta de dedo não gerou calibração. */
+private fun euCalibrationStatusText(status: Libre2EuCalibrationEntry.Status): Int = when (status) {
+    Libre2EuCalibrationEntry.Status.USED -> R.string.libre2_eu_cal_status_used
+    Libre2EuCalibrationEntry.Status.EXCLUDED -> R.string.libre2_eu_cal_status_excluded
+    Libre2EuCalibrationEntry.Status.BEFORE_SENSOR -> R.string.libre2_eu_cal_status_before_sensor
+    Libre2EuCalibrationEntry.Status.NO_SENSOR -> R.string.libre2_eu_cal_status_no_sensor
+    Libre2EuCalibrationEntry.Status.UNSTEADY -> R.string.libre2_eu_cal_status_unsteady
+    Libre2EuCalibrationEntry.Status.OUT_OF_RANGE -> R.string.libre2_eu_cal_status_out_of_range
 }
 
 @Composable

@@ -14,6 +14,14 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+// Libre 2 europeu (estado gravado por sensor, no fim do arquivo):
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <algorithm>
+#include <cmath>
+#include <string>
 #include "sub_base.hpp"
 
 #define LOG_TAG "LIBRE2_CPP"
@@ -755,5 +763,544 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeEuStreamingUnlockPayload(JNI
     delete st;
     data_t::deleteex(ident);
     data_t::deleteex(pinfo);
+    return out;
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════
+// Libre 2 / 2 Plus EUROPEU — scan NFC e streaming com o fluxo do Juggluco (12/12/2026).
+// Só o caminho europeu (Libre2EuScanner / Libre2EuSource) chama as funções abaixo. O Gen2 (EUA e
+// Brasil) continua nas funções de cima (nativeUsEnabledStreaming / nativeProcessScan /
+// nativeProcessTooth), sem mudança. O europeu tem sessão e estado do algoritmo próprios (g_eu_*) e
+// grava o estado por sensor num arquivo, como o Juggluco: depois de cada scan, de hora em hora no
+// streaming e ao parar.
+// ════════════════════════════════════════════════════════════════════════════════════════════
+static const int EU_SAS_SENSOR_TERMINATED = 13;   // Juggluco error_codes.h
+static const int EU_SAS_SENSOR_REMOVED    = 14;
+
+static bool        g_eu_has_session = false;
+static uint8_t     g_eu_uid[16];   static jsize g_eu_uid_len = 0;
+static uint8_t     g_eu_info[16];  static jsize g_eu_info_len = 0;
+static jint        g_eu_start_since_base = 0;    // início do sensor (s desde 2010)
+static scanstate*  g_eu_state = nullptr;         // estado do algoritmo do sensor da sessão
+static int         g_eu_last_id = -1;            // id da última glicemia do streaming
+static uint32_t    g_eu_next_state_save = 0;     // streaming: grava o estado de hora em hora
+static std::string g_eu_state_dir;               // filesDir/libre2
+
+// Glicemia → o empacotamento do Juggluco (g.cpp glucoselong): bits 0-31 = mg/dL×10, bits 32-47 =
+// taxa×1000 (int16). Taxa não finita (o algoritmo ainda não tem tendência) vai como -32768, o
+// marcador do Juggluco para "sem taxa"; o Kotlin devolve NaN (sem seta).
+static jlong euPackGlucose(int gluc, float rate) {
+    if (gluc <= 0) return 0;
+    const uint32_t mgL = (uint32_t)(gluc * 10);
+    const int16_t rate16 = std::isfinite(rate)
+        ? (int16_t)std::max(-32767.0f, std::min(32767.0f, roundf(rate * 1000.0f)))
+        : (int16_t)-32768;
+    return ((jlong)((uint16_t)rate16) << 32) | mgL;
+}
+
+// Arquivo do estado de um sensor: cabeçalho + o mapa do scanstate. O mapa só guarda offsets
+// relativos, então volta byte a byte.
+struct EuStateFileHeader {
+    char     magic[4];
+    uint32_t version;
+    int32_t  startsincebase;   // início do sensor usado com este estado
+    uint32_t savedat;          // epoch (s) da gravação
+    uint32_t mapsize;
+};
+static const char     EU_STATE_MAGIC[4] = {'G', 'V', 'L', '2'};
+static const uint32_t EU_STATE_VERSION  = 1;
+static const size_t   EU_STATE_MAP_SIZE = (size_t)defaultscanstate * 4096;
+
+static std::string euStateFilePath(const uint8_t* uid, jsize len) {
+    if (g_eu_state_dir.empty() || len <= 0) return std::string();
+    static const char* H = "0123456789abcdef";
+    std::string path = g_eu_state_dir;
+    path += "/libre2_";
+    for (jsize i = 0; i < len; i++) { path += H[uid[i] >> 4]; path += H[uid[i] & 0xF]; }
+    path += ".state";
+    return path;
+}
+
+static bool euWriteAll(int fd, const void* buf, size_t len) {
+    const char* p = static_cast<const char*>(buf);
+    while (len > 0) {
+        const ssize_t n = write(fd, p, len);
+        if (n < 0) { if (errno == EINTR) continue; return false; }
+        p += n; len -= (size_t)n;
+    }
+    return true;
+}
+
+static bool euReadAll(int fd, void* buf, size_t len) {
+    char* p = static_cast<char*>(buf);
+    while (len > 0) {
+        const ssize_t n = read(fd, p, len);
+        if (n < 0) { if (errno == EINTR) continue; return false; }
+        if (n == 0) return false;
+        p += n; len -= (size_t)n;
+    }
+    return true;
+}
+
+// Um blob do mapa (MESS/COMP/ATTE) tem de caber inteiro no mapa — protege contra arquivo corrompido.
+static bool euBlobFits(scanstate* st, int datnr) {
+    const int pos = st->datpos(datnr);
+    if (pos == 0) return true;
+    const size_t size = st->map.size();
+    if (pos < st->datastart() || (size_t)pos + sizeof(data_t) > size) return false;
+    const data_t* d = reinterpret_cast<const data_t*>(st->map.data() + pos);
+    return d->len >= 0 && (size_t)pos + sizeof(data_t) + (size_t)d->len <= size;
+}
+
+static bool euSaveStateFile(const uint8_t* uid, jsize uidLen, scanstate* st, jint startsincebase, uint32_t now) {
+    if (!st || !st->map.data() || st->map.size() != EU_STATE_MAP_SIZE || !st->good()) return false;
+    const std::string path = euStateFilePath(uid, uidLen);
+    if (path.empty()) return false;
+    const std::string tmp = path + ".tmp";
+    EuStateFileHeader h{};
+    memcpy(h.magic, EU_STATE_MAGIC, sizeof h.magic);
+    h.version = EU_STATE_VERSION;
+    h.startsincebase = startsincebase;
+    h.savedat = now;
+    h.mapsize = (uint32_t)EU_STATE_MAP_SIZE;
+    const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    if (fd < 0) { LOGE("EU estado: não abriu %s (errno=%d)", tmp.c_str(), errno); return false; }
+    bool ok = euWriteAll(fd, &h, sizeof h) && euWriteAll(fd, st->map.data(), EU_STATE_MAP_SIZE);
+    if (ok) ok = fsync(fd) == 0;
+    close(fd);
+    if (!ok || rename(tmp.c_str(), path.c_str()) != 0) {
+        LOGE("EU estado: falha ao gravar %s (errno=%d)", path.c_str(), errno);
+        unlink(tmp.c_str());
+        return false;
+    }
+    LOGI("EU estado gravado: %s startSB=%d", path.c_str(), (int)startsincebase);
+    return true;
+}
+
+static scanstate* euLoadStateFile(const uint8_t* uid, jsize uidLen, jint* startsincebase) {
+    const std::string path = euStateFilePath(uid, uidLen);
+    if (path.empty()) return nullptr;
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return nullptr;
+    EuStateFileHeader h{};
+    scanstate* st = new scanstate(defaultscanstate);
+    bool ok = st->map.data() && st->map.size() == EU_STATE_MAP_SIZE &&
+        euReadAll(fd, &h, sizeof h) && memcmp(h.magic, EU_STATE_MAGIC, sizeof h.magic) == 0 &&
+        h.version == EU_STATE_VERSION && h.mapsize == EU_STATE_MAP_SIZE &&
+        euReadAll(fd, st->map.data(), EU_STATE_MAP_SIZE);
+    close(fd);
+    if (ok) ok = euBlobFits(st, MESS) && euBlobFits(st, COMP) && euBlobFits(st, ATTE) && st->good();
+    if (!ok) {
+        LOGE("EU estado em %s inválido — ignorado", path.c_str());
+        delete st;
+        return nullptr;
+    }
+    if (startsincebase) *startsincebase = h.startsincebase;
+    LOGI("EU estado carregado: %s startSB=%d gravado=%u", path.c_str(), (int)h.startsincebase, h.savedat);
+    return st;
+}
+
+static void euRemoveStateFile(const uint8_t* uid, jsize uidLen) {
+    const std::string path = euStateFilePath(uid, uidLen);
+    if (!path.empty() && unlink(path.c_str()) == 0) LOGI("EU estado apagado: %s", path.c_str());
+}
+
+// Sessão sem estado em memória → abre o gravado para o sensor (Juggluco: o streaming e o scan abrem
+// o estado do diretório do sensor). O início gravado só vale se o Kotlin ainda não deu um.
+static void euEnsureStateLoaded() {
+    if (g_eu_state || !g_eu_has_session || g_eu_uid_len <= 0) return;
+    jint start = 0;
+    if (scanstate* st = euLoadStateFile(g_eu_uid, g_eu_uid_len, &start)) {
+        g_eu_state = st;
+        if (!g_eu_start_since_base && start) g_eu_start_since_base = start;
+    }
+}
+
+// Juggluco libre2.cpp initnewsensor: primeiro processScan com estado vazio + activationComplete.
+// Devolve o estado novo (ou nullptr) e o início do sensor em [startminbaseOut].
+static scanstate* euInitializeScanState(data_t* ident, data_t* info, data_t* scan, uint32_t nutime,
+        int warmup, int wear, jint* startminbaseOut) {
+    scanstate empty;
+    scanstate firstState(defaultscanstate);
+    outobj person, starttime, endtime;
+    AlgorithmResults* alg = callProcessScan(
+        ident, info, scan, &empty, &firstState, 0, nutime, warmup, wear, &starttime, &endtime, &person);
+    if (!alg) return nullptr;
+    delete alg;
+
+    const jint startminbase = starttime.toint();
+    scanstate* activated = new scanstate(defaultscanstate);
+    jnidata_t sub = {&envbuf, activated};
+    JNIEnv* subenvp = (JNIEnv*)&sub;
+    constexpr int THREE_YEAR_SECS = 94694400;
+    constexpr int SEC_PER_DAY = 60 * 60 * 24;
+    data_t* messout = p_activationComplete
+        ? reinterpret_cast<data_t*>(p_activationComplete(
+            subenvp, nullptr, (jbyteArray)ident,
+            (startminbase > THREE_YEAR_SECS ? startminbase - THREE_YEAR_SECS : 0) / SEC_PER_DAY,
+            startminbase, (jbyteArray)firstState.get(MESS), (jbyteArray)g_token))
+        : nullptr;
+
+    if (messout && messout->length() > 0) {
+        activated->makenull(COMP);
+        activated->makenull(ATTE);
+        activated->setpos(MESS, messout);
+    } else {
+        activated->reset();
+        data_t* messwas = firstState.get(MESS);
+        if (!messwas) {
+            delete activated;
+            return nullptr;
+        }
+        data_t* copy = activated->alloc(messwas->length());
+        memcpy(copy->data(), messwas->data(), messwas->length());
+        activated->setpos(MESS, copy);
+    }
+    *startminbaseOut = startminbase;
+    LOGI("EU initnewsensor: estado inicializado startSinceBase=%d", (int)startminbase);
+    return activated;
+}
+
+// Pasta dos estados gravados (filesDir/libre2). Idempotente.
+extern "C" JNIEXPORT void JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuSetStateDir(JNIEnv* env, jobject, jstring dir) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    if (!dir) return;
+    const char* s = env->GetStringUTFChars(dir, nullptr);
+    if (!s) return;
+    g_eu_state_dir = s;
+    env->ReleaseStringUTFChars(dir, s);
+    if (mkdir(g_eu_state_dir.c_str(), S_IRWXU) != 0 && errno != EEXIST)
+        LOGE("EU estado: mkdir %s falhou (errno=%d)", g_eu_state_dir.c_str(), errno);
+}
+
+// Sessão do streaming europeu (uid + patchInfo). Troca de sensor: grava o estado do anterior e abre o
+// gravado para o novo (Juggluco: um estado por sensor).
+extern "C" JNIEXPORT void JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuSetSession(JNIEnv* env, jobject, jbyteArray uid, jbyteArray info) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    const jsize uidLen = uid ? env->GetArrayLength(uid) : 0;
+    jsize infoLen = info ? env->GetArrayLength(info) : 0;
+    if (uidLen <= 0 || uidLen > (jsize)sizeof(g_eu_uid)) { LOGE("EU sessão: uid inválido (%d B)", (int)uidLen); return; }
+    if (infoLen > (jsize)sizeof(g_eu_info)) infoLen = sizeof(g_eu_info);
+    uint8_t incoming[sizeof(g_eu_uid)]{};
+    env->GetByteArrayRegion(uid, 0, uidLen, reinterpret_cast<jbyte*>(incoming));
+    const bool same = g_eu_has_session && g_eu_uid_len == uidLen && memcmp(g_eu_uid, incoming, uidLen) == 0;
+    if (!same) {
+        if (g_eu_has_session && g_eu_state)
+            euSaveStateFile(g_eu_uid, g_eu_uid_len, g_eu_state, g_eu_start_since_base, (uint32_t)time(NULL));
+        delete g_eu_state; g_eu_state = nullptr;
+        g_eu_start_since_base = 0;
+        g_eu_last_id = -1;
+        g_eu_next_state_save = 0;
+        memcpy(g_eu_uid, incoming, uidLen);
+        g_eu_uid_len = uidLen;
+    }
+    g_eu_info_len = infoLen;
+    if (infoLen > 0) env->GetByteArrayRegion(info, 0, infoLen, reinterpret_cast<jbyte*>(g_eu_info));
+    g_eu_has_session = true;
+    euEnsureStateLoaded();
+    LOGI("EU sessão: uid=%dB info=%dB mesmo=%d estado=%s", (int)uidLen, (int)infoLen, same ? 1 : 0,
+         (g_eu_state && g_eu_state->good()) ? "ok" : "ausente");
+}
+
+// Início do sensor (epoch s) → startsincebase do streaming europeu. 0 ou negativo não muda nada.
+extern "C" JNIEXPORT void JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuSetSensorStart(JNIEnv*, jobject, jlong epochSec) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    if (epochSec <= 0) return;
+    g_eu_start_since_base = (jint)(epochSec - BASESECS);
+    LOGI("EU setSensorStart: startSinceBase=%d", g_eu_start_since_base);
+}
+
+// UID da sessão europeia (o Bluetooth confere que o pacote é do sensor com que a conexão abriu).
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuSensorIdent(JNIEnv* env, jobject) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    if (!g_eu_has_session || g_eu_uid_len <= 0) return nullptr;
+    jbyteArray r = env->NewByteArray(g_eu_uid_len);
+    env->SetByteArrayRegion(r, 0, g_eu_uid_len, reinterpret_cast<const jbyte*>(g_eu_uid));
+    return r;
+}
+
+// A sessão europeia tem estado do algoritmo utilizável (em memória ou gravado)?
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuHasState(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    euEnsureStateLoaded();
+    return (g_eu_state && g_eu_state->good()) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Grava agora o estado da sessão europeia (ao parar o streaming).
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuSaveState(JNIEnv*, jobject) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    if (!g_eu_has_session || !g_eu_state) return JNI_FALSE;
+    return euSaveStateFile(g_eu_uid, g_eu_uid_len, g_eu_state, g_eu_start_since_base, (uint32_t)time(NULL))
+        ? JNI_TRUE : JNI_FALSE;
+}
+
+// Scan NFC do europeu (FRAM de 344 B) → o código de resultado do `nfcdata` do Juggluco (g.cpp), com
+// Abbott::ProcessOne/callAbbottAlg/initnewsensor (libre2.cpp):
+//   3<<16               sensor ainda não iniciado: precisa ser ativado (algoritmo recusou, idade 0)
+//   5<<16|(60-min)<<24  aquecendo; |0x80<<16 = o streaming ainda tem de ser ligado
+//   7<<16               estado do algoritmo inicializado agora (já aquecido); |0x80<<16 idem
+//   8<<16|mg/dL         glicemia, e o streaming tem de ser (re)ligado
+//   mg/dL               glicemia; streaming já ligado
+//   4<<16               sensor terminou (fim calculado pela Abbott < agora - 3 min)
+//   6<<16               sem glicemia ("Sensor Error (373)")
+//   13<<16 / 14<<16     trocar o sensor (LSA detectado) / sensor removido
+//   2<<16               erro de processamento
+// bluetoothOn = streamingIsEnabled do sensor (0 = ligar, 1 = ligado, 2 = não tentar de novo);
+// finished = o sensor tinha sido dado como terminado (Juggluco sensor->finished).
+// Retorna long[3] = {código, glicemia empacotada ou 0, início do sensor (epoch s) ou 0}.
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuProcessScan(
+        JNIEnv* env, jobject, jbyteArray uid, jbyteArray patchInfo, jbyteArray fram, jlong scanEpochSec,
+        jint bluetoothOn, jboolean finished) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    if (!ensureResolved() || !p_processScan || !p_activationComplete) {
+        LOGE("EU processScan: simbolos ausentes processScan=%p activationComplete=%p",
+             (void*)p_processScan, (void*)p_activationComplete);
+        return nullptr;
+    }
+
+    data_t* ident = jToData(env, uid);
+    data_t* info = jToData(env, patchInfo);
+    data_t* scan = jToData(env, fram);
+    if (!ident || !info || !scan || scan->size() < 344 || ident->size() <= 0 ||
+            ident->size() > (int)sizeof(g_eu_uid)) {
+        LOGE("EU processScan: buffers invalidos uid=%p info=%p scan=%p scanLen=%d",
+             ident, info, scan, scan ? scan->size() : -1);
+        data_t::deleteex(ident);
+        data_t::deleteex(info);
+        data_t::deleteex(scan);
+        return nullptr;
+    }
+    const uint8_t* uidb = reinterpret_cast<const uint8_t*>(ident->data());
+    const jsize uidLen = (jsize)ident->size();
+    const bool session = g_eu_has_session && g_eu_uid_len == uidLen && memcmp(g_eu_uid, uidb, uidLen) == 0;
+
+    // Estado do sensor: o da sessão (em memória ou gravado) ou o gravado para este outro UID.
+    scanstate* state = nullptr;
+    jint startsincebase = 0;
+    if (session) {
+        euEnsureStateLoaded();
+        state = g_eu_state;
+        startsincebase = g_eu_start_since_base;
+    } else {
+        state = euLoadStateFile(uidb, uidLen, &startsincebase);
+    }
+
+    int warmup, wear;
+    patchTimeValues(info, &warmup, &wear);
+    const uint32_t nutime = (uint32_t)(scanEpochSec > 0 ? scanEpochSec : time(NULL));
+    const int age = framAgeMinutes(scan);               // scandata::getSensorAgeInMinutes
+    bool setbluetoothon = false;                        // Juggluco g.cpp `setbluetoothon`
+    jint ret = 2 << 16;
+    jlong packed = 0;
+    jlong startEpoch = 0;
+    scanstate* keep = nullptr;                          // estado novo a guardar
+    bool removeState = false;
+
+    if (!state || !state->good()) {
+        jint startminbase = 0;
+        keep = euInitializeScanState(ident, info, scan, nutime, warmup, wear, &startminbase);
+        if (keep) {
+            startsincebase = startminbase;
+            startEpoch = (jlong)BASESECS + startsincebase;
+            // initnewsensor: só o 2 (europeu sem payload de streaming) não tenta ligar o Bluetooth.
+            const bool enablestreaming = setbluetoothon || bluetoothOn != 2;
+            ret = age < 60 ? ((5 << 16) | ((60 - age) << 24)) : (7 << 16);
+            if (enablestreaming) ret |= 0x80 << 16;
+        } else {
+            ret = age == 0 ? (3 << 16) : (2 << 16);
+        }
+    } else {
+        if (!startsincebase) {
+            // Sem início gravado: a idade da FRAM dá o início (scandata::getStartDate).
+            startsincebase = (jint)(nutime - (uint32_t)(age * 60) - BASESECS);
+        }
+        startEpoch = (jlong)BASESECS + startsincebase;
+        scanstate* newstate = new scanstate(defaultscanstate);
+        outobj person, starttime, endtime;
+        AlgorithmResults* alg = callProcessScan(
+            ident, info, scan, state, newstate, startsincebase, nutime, warmup, wear,
+            &starttime, &endtime, &person);
+        if (!alg) {
+            delete newstate;
+            ret = age == 0 ? (3 << 16) : (2 << 16);
+        } else {
+            const uint32_t newnu = (uint32_t)(BASESECS + endtime.toint());
+            if (newnu < nutime - 60 * 3) {
+                delete newstate;                        // terminou: o estado não é trocado
+                ret = 4 << 16;
+            } else {
+                keep = newstate;
+                const GlucoseNow& gl = alg->currentglucose();
+                const int gluval = gl.getValue();
+                if (gluval) {
+                    packed = euPackGlucose(gluval, gl.rate());
+                    ret = (setbluetoothon || bluetoothOn == 0 || finished) ? ((8 << 16) | gluval) : gluval;
+                } else if (age < 60) {
+                    if (finished) setbluetoothon = true;
+                    const bool enablestreaming = setbluetoothon || bluetoothOn == 0;
+                    ret = (5 << 16) | ((60 - age) << 24);
+                    if (enablestreaming) ret |= 0x80 << 16;
+                } else if (alg->removed) {
+                    if (alg->getlsaDetected()) {
+                        ret = EU_SAS_SENSOR_TERMINATED << 16;
+                    } else {
+                        ret = EU_SAS_SENSOR_REMOVED << 16;
+                        removeState = true;
+                    }
+                } else {
+                    ret = 6 << 16;
+                }
+            }
+            delete alg;
+        }
+    }
+
+    if (removeState) {
+        // nfcdata 14: ab.removestate() — o próximo scan começa do zero.
+        delete keep; keep = nullptr;
+        euRemoveStateFile(uidb, uidLen);
+        if (session) { delete g_eu_state; g_eu_state = nullptr; }
+        else { delete state; }
+        state = nullptr;
+    } else if (keep) {
+        euSaveStateFile(uidb, uidLen, keep, startsincebase, nutime);
+        if (session) {
+            delete g_eu_state;
+            g_eu_state = keep;
+            g_eu_start_since_base = startsincebase;
+        } else {
+            delete keep;
+        }
+        keep = nullptr;
+    }
+    if (!session) delete state;                         // estado só deste scan
+
+    jlong out[3] = { (jlong)ret, packed, startEpoch };
+    jlongArray arr = env->NewLongArray(3);
+    env->SetLongArrayRegion(arr, 0, 3, out);
+    data_t::deleteex(ident);
+    data_t::deleteex(info);
+    data_t::deleteex(scan);
+    LOGI("EU processScan: sessao=%d idade=%d bluetoothOn=%d terminado=%d -> codigo=0x%08x start=%lld",
+         session ? 1 : 0, age, (int)bluetoothOn, finished ? 1 : 0, (unsigned)ret, (long long)startEpoch);
+    return arr;
+}
+
+// Pacote de 46 B do europeu (vai cru, sem decifrar) → glicemia empacotada. Juggluco g.cpp
+// processTooth + libre2stream::processTooth: o estado novo só vale quando a leitura é boa e nova; um
+// id repetido ou anterior é duplicado; grava o estado de hora em hora.
+// Retorno: 0 = sem glicemia válida / falha; 1 = duplicado; 2 = sem estado do algoritmo (precisa de
+// NFC, Juggluco getdataptr); senão bits 0-31 = mg/dL×10, bits 32-47 = taxa×1000 (int16).
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_gluview_app_data_libre2_Libre2Native_nativeEuProcessTooth(JNIEnv* env, jobject, jbyteArray packet) {
+    std::lock_guard<std::mutex> lock(g_mtx);
+    g_history_buf.clear();
+    if (!g_eu_has_session) { LOGE("EU processTooth: sem sessão"); return 0; }
+    if (!ensureResolved()) return 0;
+    euEnsureStateLoaded();
+    if (!g_eu_state || !g_eu_state->good()) {
+        LOGE("EU processTooth: sem estado do algoritmo — é preciso escanear o sensor por NFC");
+        return 2;
+    }
+
+    data_t* bluedata = jToData(env, packet);
+    data_t* ident = rawToData(g_eu_uid, g_eu_uid_len);
+    data_t* info  = rawToData(g_eu_info, g_eu_info_len);
+    if (!bluedata || !ident || !info) {
+        data_t::deleteex(bluedata); data_t::deleteex(ident); data_t::deleteex(info);
+        LOGE("EU processTooth: buffers de sessão ausentes"); return 0;
+    }
+
+    int warmup, wear;
+    patchTimeValues(info, &warmup, &wear);
+
+    const uint32_t nutime = (uint32_t)time(NULL);
+    const jint nusincebase = (jint)(nutime - BASESECS);
+    jint startsincebase = g_eu_start_since_base;
+    if (!startsincebase) {
+        LOGE("EU processTooth: início do sensor desconhecido — usando agora");
+        startsincebase = nusincebase;
+    }
+
+    {
+        char hex[3 * 32 + 1]; int n = bluedata->size() < 32 ? bluedata->size() : 32; char* p = hex;
+        hex[0] = '\0';
+        for (int i = 0; i < n; i++) p += sprintf(p, "%02X ", bluedata->buf[i]);
+        LOGI("EU processTooth in: blue=%dB [%s] warmup=%d wear=%d startSB=%d nuSB=%d ageMin=%d",
+             bluedata->size(), hex, warmup, wear, startsincebase, nusincebase, (nusincebase - startsincebase) / 60);
+    }
+
+    scanstate* newstate = new scanstate(defaultscanstate);
+    jnidata_t sub = {&envbuf, newstate};
+    JNIEnv* subenvp = (JNIEnv*)&sub;
+
+    algobj alarm{&AlarmC}, nonAction{&NonActiona}, range{&GluRange}, attenconf{&attconf};
+    outobj outstart, endtime, confinsert, removed, compo, attenu, messstate, outalgres;
+
+    intptr_t res = reinterpret_cast<intptr_t>(p_processStream(
+        subenvp, nullptr, PARSERTYPE,
+        (jobject)alarm, (jobject)nonAction, (jobject)range, (jobject)attenconf,
+        (jbyteArray)ident, (jbyteArray)info, (jbyte)0, (jbyteArray)bluedata,
+        startsincebase, nusincebase, warmup, wear,
+        (jbyteArray)g_eu_state->get(COMP), (jbyteArray)g_eu_state->get(ATTE), (jbyteArray)g_eu_state->get(MESS),
+        (jobject)outstart, (jobject)endtime, (jobject)confinsert, (jobject)removed,
+        (jobject)compo, (jobject)attenu, (jobject)messstate, (jobject)outalgres,
+        (jbyteArray)g_token));
+
+    AlgorithmResults* alg = (AlgorithmResults*)outalgres.ptr;
+    jlong out = 0;
+
+    LOGI("EU processStream res=%ld compo=%p atte=%p mess=%p alg=%p",
+         (long)res, compo.ptr, attenu.ptr, messstate.ptr, outalgres.ptr);
+
+    if (res) {
+        LOGE("EU processTooth: processStream falhou (res=%ld)", (long)res);
+    } else if (alg) {
+        const GlucoseNow& gl = alg->currentglucose();
+        const int gluc = gl.getValue();      // mg/dL
+        const int qual = gl.getQuality();    // 0 = boa
+        const int gid  = gl.getId();
+        const float drate = gl.rate();
+        LOGI("EU processStream id=%d qual=%d mgdl=%d rate=%.2f", gid, qual, gluc, drate);
+        if (!qual && gluc) {
+            if (gid <= g_eu_last_id) {
+                LOGI("EU processTooth: id duplicado (anterior=%d atual=%d)", g_eu_last_id, gid);
+                out = 1;
+            } else {
+                g_eu_last_id = gid;
+                // O estado novo vira o atual. Saída null → makenull (datpos=0 → get()==null), em vez
+                // de gravar um offset lixo que o próximo get() leria fora do mapa.
+                newstate->datpos(FAKE) = g_eu_state->datpos(FAKE);
+                if (compo.ptr)     newstate->setpos(COMP, static_cast<data_t*>(compo.ptr));     else newstate->makenull(COMP);
+                if (attenu.ptr)    newstate->setpos(ATTE, static_cast<data_t*>(attenu.ptr));    else newstate->makenull(ATTE);
+                if (messstate.ptr) newstate->setpos(MESS, static_cast<data_t*>(messstate.ptr)); else newstate->makenull(MESS);
+                delete g_eu_state; g_eu_state = newstate; newstate = nullptr;
+                packHistory(alg, nutime, gid);
+                out = euPackGlucose(gluc, drate);
+                constexpr uint32_t SAVE_EVERY = 60 * 60;
+                if (!g_eu_next_state_save) {
+                    g_eu_next_state_save = nutime + SAVE_EVERY;
+                } else if (nutime > g_eu_next_state_save) {
+                    euSaveStateFile(g_eu_uid, g_eu_uid_len, g_eu_state, g_eu_start_since_base, nutime);
+                    g_eu_next_state_save = nutime + SAVE_EVERY;
+                }
+            }
+        } else {
+            LOGI("EU processTooth: qualidade ruim ou glicemia 0 — estado mantido");
+        }
+    }
+
+    if (alg) delete alg;
+    delete newstate;   // nullptr se virou g_eu_state
+    data_t::deleteex(bluedata);
+    data_t::deleteex(ident);
+    data_t::deleteex(info);
     return out;
 }

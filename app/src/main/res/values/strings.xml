@@ -1135,6 +1135,48 @@
     <string name="libre2_where_to_tap">Encoste a parte de trás do celular, perto do topo, no sensor e segure por 2 a 3 segundos.</string>
     <string name="libre2_read_failed_title">Não foi possível ler o sensor</string>
     <string name="libre2_read_failed_body">Mantenha o celular bem encostado no sensor por 2 a 3 segundos e tente de novo.</string>
+    <!-- Libre 2 europeu: resultado do encostar (fluxo do Juggluco) -->
+    <string name="libre2_tap_again">Encostar de novo</string>
+    <string name="libre2_scan_glucose_title">Glicemia lida</string>
+    <string name="libre2_scan_activated_body">Encoste o celular no sensor mais uma vez para iniciá-lo.</string>
+    <string name="libre2_scan_activation_failed_title">O sensor não foi ativado</string>
+    <string name="libre2_scan_warmup_title">Sensor aquecendo</string>
+    <plurals name="libre2_scan_warmup_body">
+        <item quantity="one">A primeira glicemia sai em %1$d minuto.</item>
+        <item quantity="other">A primeira glicemia sai em %1$d minutos.</item>
+    </plurals>
+    <string name="libre2_scan_initialized_title">Sensor iniciado</string>
+    <string name="libre2_scan_initialized_body">Encoste o celular no sensor de novo para ler a glicemia.</string>
+    <string name="libre2_scan_ended_title">Sensor terminou</string>
+    <string name="libre2_scan_ended_body">Este sensor chegou ao fim do uso. Troque por um novo.</string>
+    <string name="libre2_scan_sensor_error_title">Erro do sensor (373)</string>
+    <string name="libre2_scan_sensor_error_body">O sensor não deu uma glicemia agora. Tente de novo mais tarde.</string>
+    <string name="libre2_scan_replace_title">Troque o sensor (%1$d)</string>
+    <string name="libre2_scan_replace_body">O sensor apresentou um problema e não volta a medir. Coloque um novo.</string>
+    <string name="libre2_scan_processing_error_title">Erro ao processar os dados do sensor</string>
+    <string name="libre2_scan_streaming_on">Bluetooth do sensor ligado: as próximas glicemias chegam sozinhas. Pode fechar esta tela.</string>
+    <string name="libre2_scan_streaming_failed">O Bluetooth do sensor não foi ligado. Encoste o celular no sensor de novo.</string>
+    <!-- Libre 2 europeu: calibração do Juggluco -->
+    <string name="libre2_eu_cal_title">Calibração (como no Juggluco)</string>
+    <string name="libre2_eu_cal_desc">Opcional. Cada glicemia de ponta de dedo registrada no Diário vira uma calibração deste sensor; o efeito diminui com os dias. Ligada, substitui neste sensor a calibração da tela Calibração.</string>
+    <string name="libre2_eu_cal_active">Ativa</string>
+    <string name="libre2_eu_cal_active_desc">As glicemias novas deste sensor são gravadas calibradas; o valor da Abbott fica guardado.</string>
+    <string name="libre2_eu_cal_slope">Mudar a inclinação</string>
+    <string name="libre2_eu_cal_slope_desc">Desligado: só soma ou subtrai um valor (evite calibrar com glicemia alta). Ligado: também muda a inclinação; precisa de pontas de dedo em glicemias variadas.</string>
+    <string name="libre2_eu_cal_empty">Nenhuma ponta de dedo no Diário desde o início deste sensor.</string>
+    <string name="libre2_eu_cal_fingerstick">Ponta de dedo</string>
+    <string name="libre2_eu_cal_sensor">Sensor no mesmo momento</string>
+    <string name="libre2_eu_cal_line">Calibração</string>
+    <string name="libre2_eu_cal_line_value">a = %1$s · b = %2$s</string>
+    <string name="libre2_eu_cal_exclude">Excluir da calibração</string>
+    <string name="libre2_eu_cal_include">Usar na calibração</string>
+    <string name="libre2_eu_cal_status_used">Usada na calibração.</string>
+    <string name="libre2_eu_cal_status_excluded">Excluída da calibração.</string>
+    <string name="libre2_eu_cal_status_before_sensor">Antes da primeira leitura deste sensor.</string>
+    <string name="libre2_eu_cal_status_no_sensor">Sem leitura do sensor nesse horário.</string>
+    <string name="libre2_eu_cal_status_unsteady">Glicemia variando demais nesse horário.</string>
+    <string name="libre2_eu_cal_status_out_of_range">Sensor fora da faixa de calibração (40 a 500 mg/dL).</string>
+    <string name="libre2_eu_cal_uncalibrated">Sem calibração: %1$s</string>
     <string name="libre2_activated_title">Sensor ativado</string>
     <string name="libre2_activated_body">As leituras por Bluetooth começam em alguns minutos. Pode fechar esta tela.</string>
     <string name="miband_pairing_section">Pareamento</string>
@@ -1539,6 +1581,8 @@
     <string name="libre3_warn_no_link_body">O GluView não fala com o sensor há mais de 30 minutos. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
     <string name="sensor_warn_disconnected_title">Sensor desconectado</string>
     <string name="libre2_warn_disconnected_body">Não foi possível reconectar ao Libre 2 após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
+    <string name="libre2_warn_scan_title">Encoste o celular no Libre 2</string>
+    <string name="libre2_warn_scan_body">O GluView precisa ler o Libre 2 por NFC para voltar a receber as glicemias pelo Bluetooth.</string>
     <string name="sibionics_warn_disconnected_body">Não foi possível reconectar ao sensor Sibionics após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
     <string name="sensor_warn_no_signal_body">Sem leitura nova há %1$d min. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
     <string name="sensor_warn_expired_title">Sensor expirado</string>

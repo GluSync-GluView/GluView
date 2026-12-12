@@ -42,7 +42,8 @@ class Libre2Source @Inject constructor(
     private val preferences: AppPreferences,
     private val notificationHelper: NotificationHelper,
     private val appLogger: AppLogger,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val euSource: Libre2EuSource
 ) : Libre2BleManager.Listener, GlucoseSource {
 
     private companion object {
@@ -84,6 +85,12 @@ class Libre2Source @Inject constructor(
         appLogger.usage(LOG, "Ponte nativa Libre2", mapOf("disponivel" to nativeOk))
 
         s.launch {
+            // Libre 2 / 2 Plus europeu: o fluxo do Juggluco, todo em Libre2EuSource. Daqui para baixo, só o Gen2.
+            if (preferences.libre2Gen.first() == 1) {
+                euSource.start()
+                if (stopped) euSource.stop()
+                return@launch
+            }
             val uidHex   = preferences.libre2Uid.first()
             val piHex    = preferences.libre2PatchInfo.first()
             val calJson  = preferences.libre2Calibration.first()
@@ -118,27 +125,7 @@ class Libre2Source @Inject constructor(
             // prefs, então reinjetamos aqui para o handshake BLE (sensorIdent/streamingAuthData) funcionar
             // SEM re-encostar o sensor. O `address` não é necessário para o handshake (o MAC vem das prefs).
             val gen = preferences.libre2Gen.first()
-            val blueStartSec = preferences.libre2BlueStartSec.first()
-            if (nativeOk && uid.isNotEmpty() && gen == 1) {
-                // Libre 2 EU (F6.2): sem streamingAuthenticationData; a sessão nativa só precisa do
-                // uid/patchInfo/MAC para o processTooth, e o desbloqueio de cada conexão sai da
-                // biblioteca com a hora do enable + contador (Juggluco unlockKeySensor).
-                val fram = runCatching { hexToBytes(preferences.libre2Fram.first()) }.getOrDefault(ByteArray(0))
-                Libre2Native.usEnabledStreaming(uid, patchInfo, ByteArray(0), macToBytes(savedMac))
-                if (fram.size >= 344) {
-                    Libre2Native.processScan(uid, patchInfo, fram,
-                        if (persistedStartMs > 0L) persistedStartMs / 1000 else System.currentTimeMillis() / 1000)
-                }
-                if (persistedStartMs > 0L) Libre2Native.setSensorStart(persistedStartMs / 1000)
-                ble.euUnlock = if (blueStartSec > 0L) { {
-                    val n = unlockCount++
-                    s.launch { preferences.saveLibre2UnlockCount(unlockCount) }
-                    Libre2Native.euStreamingUnlockPayload(uid, patchInfo, blueStartSec, n)
-                } } else null
-                appLogger.usage(LOG, "Sessão EU restaurada", mapOf("blueStart" to blueStartSec, "contador" to unlockCount))
-            } else {
-                ble.euUnlock = null
-            }
+            ble.euUnlock = null   // o europeu não passa por aqui (Libre2EuSource)
             if (nativeOk && uid.isNotEmpty() && gen != 1) {
                 val authHex = preferences.libre2SessionKey.first()
                 val auth = runCatching { hexToBytes(authHex) }.getOrDefault(ByteArray(0))
@@ -205,6 +192,7 @@ class Libre2Source @Inject constructor(
     override fun stop() {
         appLogger.usage(LOG, "Parando Libre 2 Plus")
         stopped = true
+        euSource.stop()
         reconnectJob?.cancel(); reconnectJob = null
         ble.setListener(null)
         ble.stopScan()

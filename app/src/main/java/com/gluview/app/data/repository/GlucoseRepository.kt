@@ -181,11 +181,14 @@ class GlucoseRepository @Inject constructor(
         // Modos de leitura Sibionics — sempre gravado quando disponível, independente do modo
         // escolhido pelo usuário. `makeCurrent` já vem com o gate do modo aplicado pelo chamador
         // (ver SibionicsBleSource.persist()) — esta função é agnóstica ao modo.
-        confirmed: Boolean? = null
+        confirmed: Boolean? = null,
+        // Libre 2 europeu com a calibração do Juggluco ligada: o valor já vem calibrado e este é o sem
+        // calibração; a calibração do usuário (abaixo) não entra por cima. Null nos outros casos.
+        uncalibratedMgDl: Double? = null
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
-        val model = runCatching { calibration.modelFor(sensorMac) }.getOrNull()
-        val uncalibrated = sgvMgDl
+        val model = if (uncalibratedMgDl != null) null else runCatching { calibration.modelFor(sensorMac) }.getOrNull()
+        val uncalibrated = uncalibratedMgDl ?: sgvMgDl
         @Suppress("NAME_SHADOWING")
         val sgvMgDl = model?.apply(sgvMgDl) ?: sgvMgDl
         // A variação veio do valor original: escala pela inclinação da calibração.
@@ -210,7 +213,7 @@ class GlucoseRepository @Inject constructor(
                 sensorAgeMin = sensorAgeMin,
                 confirmed    = confirmed,
                 ownerEmail   = preferences.userEmail.first(),
-                uncalibratedMgDl = if (model != null) uncalibrated else null
+                uncalibratedMgDl = if (model != null || uncalibratedMgDl != null) uncalibrated else null
             )
         )
         val reading = GlucoseReading(

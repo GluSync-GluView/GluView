@@ -293,6 +293,14 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         val KEY_OWN_NS_LAST_ERROR_MS  = longPreferencesKey("own_ns_last_error_ms")
         private const val SECURE_KEY_OWN_NS_CREDENTIAL = "own_ns_credential"
         val KEY_LIBRE2_BLUE_START     = longPreferencesKey("libre2_blue_start_s")     // EU: hora do enable streaming (s)
+        // Libre 2 europeu, fluxo do Juggluco (só o caminho europeu usa; o Gen2 não lê nem grava):
+        val KEY_LIBRE2_EU_BLUETOOTH_ON = intPreferencesKey("libre2_eu_bluetooth_on")  // streamingIsEnabled 0/1/2
+        val KEY_LIBRE2_EU_FINISHED    = booleanPreferencesKey("libre2_eu_finished")   // sensor dado como terminado
+        val KEY_LIBRE2_EU_FRAM_TIME   = longPreferencesKey("libre2_eu_fram_time_s")   // hora (s) da FRAM salva
+        // Libre 2 europeu: calibração do Juggluco (opções globais, como no Juggluco).
+        val KEY_LIBRE2_EU_CAL_ACTIVE   = booleanPreferencesKey("libre2_eu_cal_active")   // "Active" (DoCalibrate)
+        val KEY_LIBRE2_EU_CAL_SLOPE    = booleanPreferencesKey("libre2_eu_cal_slope")    // "Change slope"
+        val KEY_LIBRE2_EU_CAL_EXCLUDED = stringPreferencesKey("libre2_eu_cal_excluded")  // uuids do Diário, por vírgula
 
         // F6.1 — FreeStyle Libre 3 / Lingo (porte fiel Juggluco GPLv3)
         // whitebox crypto, fresh/saved auth, kAuth 149B, NFC activation, BLE streaming
@@ -889,6 +897,17 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         }
     }
     val libre2BlueStartSec: Flow<Long>      = dataStore.data.safeMap(0L)  { it[KEY_LIBRE2_BLUE_START]  ?: 0L }
+    val libre2EuBluetoothOn: Flow<Int>      = dataStore.data.safeMap(0)   { it[KEY_LIBRE2_EU_BLUETOOTH_ON] ?: 0 }
+    val libre2EuFinished: Flow<Boolean>     = dataStore.data.safeMap(false) { it[KEY_LIBRE2_EU_FINISHED] ?: false }
+    val libre2EuFramTimeSec: Flow<Long>     = dataStore.data.safeMap(0L)  { it[KEY_LIBRE2_EU_FRAM_TIME] ?: 0L }
+    /** Libre 2 europeu: calibração do Juggluco ligada ("Active"); desligada por padrão. */
+    val libre2EuCalActive: Flow<Boolean>    = dataStore.data.safeMap(false) { it[KEY_LIBRE2_EU_CAL_ACTIVE] ?: false }
+    /** "Change slope" do Juggluco (ligado por padrão): desligado, a calibração só soma ou subtrai. */
+    val libre2EuCalSlope: Flow<Boolean>     = dataStore.data.safeMap(true) { it[KEY_LIBRE2_EU_CAL_SLOPE] ?: true }
+    /** Pontas de dedo do Diário (uuid) fora da calibração ("Exclude" do Juggluco). */
+    val libre2EuCalExcluded: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) { prefs ->
+        prefs[KEY_LIBRE2_EU_CAL_EXCLUDED].orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+    }
 
     // F6.1 — FreeStyle Libre 3 / Lingo
     val libre3Serial: Flow<String>             = dataStore.data.safeMap("") { it[KEY_LIBRE3_SERIAL]          ?: "" }
@@ -1302,6 +1321,52 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         it[KEY_LIBRE2_BLUE_START] = blueStartSec
     }
 
+    /**
+     * Libre 2 europeu (fluxo do Juggluco): o Bluetooth foi ligado agora por NFC. Grava a geração, a hora
+     * do enable (base do desbloqueio), `bluetoothOn` = 1, sensor não terminado e a hora da FRAM salva.
+     * Chamar depois de [saveLibre2Session], que zera o contador de desbloqueio quando o sensor é novo.
+     */
+    suspend fun saveLibre2EuStreaming(blueStartSec: Long, framTimeSec: Long) = dataStore.edit {
+        it[KEY_LIBRE2_GEN] = 1
+        it[KEY_LIBRE2_BLUE_START] = blueStartSec
+        it[KEY_LIBRE2_EU_BLUETOOTH_ON] = 1
+        it[KEY_LIBRE2_EU_FINISHED] = false
+        it[KEY_LIBRE2_EU_FRAM_TIME] = framTimeSec
+    }
+
+    /** Libre 2 europeu: a última FRAM lida por NFC do sensor salvo, com a hora da leitura. */
+    suspend fun saveLibre2EuFram(framHex: String, framTimeSec: Long, sensorStartMs: Long) = dataStore.edit {
+        it[KEY_LIBRE2_FRAM] = framHex
+        it[KEY_LIBRE2_EU_FRAM_TIME] = framTimeSec
+        if (sensorStartMs > 0L) it[KEY_LIBRE2_SENSOR_START] = sensorStartMs
+    }
+
+    /** Libre 2 europeu: `streamingIsEnabled` do Juggluco (0 = o NFC religa, 1 = ligado, 2 = sem streaming). */
+    suspend fun saveLibre2EuBluetoothOn(value: Int) =
+        dataStore.edit { it[KEY_LIBRE2_EU_BLUETOOTH_ON] = value }
+
+    /** Libre 2 europeu: o sensor foi dado como terminado (o Bluetooth deixa de procurá-lo). */
+    suspend fun saveLibre2EuFinished(value: Boolean) =
+        dataStore.edit { it[KEY_LIBRE2_EU_FINISHED] = value }
+
+    /** Libre 2 europeu: liga ou desliga a calibração do Juggluco. */
+    suspend fun saveLibre2EuCalActive(value: Boolean) =
+        dataStore.edit { it[KEY_LIBRE2_EU_CAL_ACTIVE] = value }
+
+    /** Libre 2 europeu: "Change slope" da calibração do Juggluco. */
+    suspend fun saveLibre2EuCalSlope(value: Boolean) =
+        dataStore.edit { it[KEY_LIBRE2_EU_CAL_SLOPE] = value }
+
+    /** Libre 2 europeu: tira ([excluded]) ou devolve uma ponta de dedo do Diário à calibração. */
+    suspend fun setLibre2EuCalExcluded(uuid: String, excluded: Boolean) = dataStore.edit { prefs ->
+        val ids = prefs[KEY_LIBRE2_EU_CAL_EXCLUDED].orEmpty().split(',').filter { it.isNotBlank() && it != uuid }
+        prefs[KEY_LIBRE2_EU_CAL_EXCLUDED] = (if (excluded) ids + uuid else ids).takeLast(200).joinToString(",")
+    }
+
+    /** MAC do sensor achado pelo scan de Bluetooth (o resto da sessão não muda). */
+    suspend fun saveLibre2Mac(mac: String) =
+        dataStore.edit { it[KEY_LIBRE2_MAC] = mac }
+
     /** Atualiza a validade observada da sessão GATT persistida. */
     suspend fun saveLibre2StreamingValid(valid: Boolean) =
         dataStore.edit { it[KEY_LIBRE2_STREAMING_VALID] = valid }
@@ -1325,6 +1390,9 @@ val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      //
         it.remove(KEY_LIBRE2_CAL_FACTOR)
         it.remove(KEY_LIBRE2_GEN)
         it.remove(KEY_LIBRE2_BLUE_START)
+        it.remove(KEY_LIBRE2_EU_BLUETOOTH_ON)
+        it.remove(KEY_LIBRE2_EU_FINISHED)
+        it.remove(KEY_LIBRE2_EU_FRAM_TIME)
     }
 
     // F6.1 — FreeStyle Libre 3 / Lingo
