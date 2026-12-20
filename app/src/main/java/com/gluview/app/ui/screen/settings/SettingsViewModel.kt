@@ -64,7 +64,8 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     // Plano 17 (F1.7/F2.5) — o backup leva diário, cadastros e lembretes.
     private val diaryBackup: com.gluview.app.data.diary.DiaryBackup,
-    private val diarySync: com.gluview.app.data.diary.DiarySyncScheduler
+    private val diarySync: com.gluview.app.data.diary.DiarySyncScheduler,
+    private val sensorHistoryRepository: com.gluview.app.data.repository.SensorHistoryRepository
 ) : ViewModel() {
 
     /** Serial do Accu-Chek SmartGuide configurado ("" = nenhum) — seção "Sensor atual". */
@@ -106,12 +107,9 @@ class SettingsViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
 
-    val sibionicsReuseTransmitter: StateFlow<Boolean> = preferences.sibionicsReuseTransmitter
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    fun onSibionicsReuseTransmitterChange(reuse: Boolean) {
-        viewModelScope.launch { preferences.saveSibionicsReuseTransmitter(reuse) }
-    }
+    /** Histórico de sensores (3 meses) na aba Sensor — veio dos ajustes avançados na 1.8.9. */
+    val sensorHistory: StateFlow<List<com.gluview.app.data.local.entity.SensorHistoryEntity>> = sensorHistoryRepository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val sibionicsGs3AccountId: StateFlow<String> = preferences.sibionicsGs3AccountId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
@@ -213,8 +211,6 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 14)
     val sensorNoSignalMin: StateFlow<Int> = preferences.sensorNoSignalMin
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 20)
-    val glucoseDisplayMode: StateFlow<String> = preferences.glucoseDisplayMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "ALL")
 
     // ── Envio ao GluSync — política de rede (poupar dados móveis) ─────────────
     val uploadOverMobileData: StateFlow<Boolean> = preferences.uploadOverMobileData
@@ -266,10 +262,6 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.saveSensorWarn(sensorWarnEnabled.value, days, sensorNoSignalMin.value)
         }
-    }
-
-    fun onGlucoseDisplayModeChange(id: String) {
-        viewModelScope.launch { preferences.saveGlucoseDisplayMode(id) }
     }
 
     fun onSensorNoSignalMinChange(min: Int) {

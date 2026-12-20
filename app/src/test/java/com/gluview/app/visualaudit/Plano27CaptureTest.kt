@@ -218,12 +218,12 @@ class Plano27CaptureTest {
         shoot("app-pronto", setup(SetupState.Ready(DataSourceType.NOTIFICATION_APP, 0)))
         shootTall("app-ajustes-sem-acesso") { _ ->
             SensorContent(
-                SensorUi("NOTIFICATION_APP", true, 14, 20, "ALL", appBridgeLabel = "Dexcom G7", appBridgeAccessMissing = true),
-                SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null
+                SensorUi("NOTIFICATION_APP", true, 14, 20, appBridgeLabel = "Dexcom G7", appBridgeAccessMissing = true),
+                SensorActions({}, {}, {}, {}, {}, {}), onBack = null
             )
         }
         shootTall("app-ajustes-broadcast") { _ ->
-            SensorContent(SensorUi("XDRIP_BROADCAST_IN", true, 14, 20, "ALL"), SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+            SensorContent(SensorUi("XDRIP_BROADCAST_IN", true, 14, 20), SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         // Fonte por notificação não usa Bluetooth: Home sem ícone BT nem "Conectado" (isSensorSource = usesBluetooth).
         val home = Scenarios.homeScenarios.getValue("fonte_glusync")

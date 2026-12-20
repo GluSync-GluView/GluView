@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -40,7 +39,7 @@ import com.gluview.app.data.source.SensorVariantCatalog
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.Page
-import com.gluview.app.ui.components.kit.RadioRow
+import com.gluview.app.ui.components.kit.RowGroup
 import com.gluview.app.ui.components.kit.SliderRow
 import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.SwitchRow
@@ -54,28 +53,27 @@ internal data class SensorUi(
     val warnEnabled: Boolean,
     val agingDays: Int,
     val noSignalMin: Int,
-    val displayMode: String,
     /** Variante escolhida/detectada (modelo + região); "" = padrão da fonte. */
     val sensorVariantId: String = "",
     /** Serial do Accu-Chek SmartGuide configurado ("" = nenhum). */
     val smartGuideSerial: String = "",
     /** Serial do Smart 2.0 configurado ("" = nenhum). */
     val medLevSerial: String = "",
-    val sibionicsReuseTransmitter: Boolean = false,
     val sibionicsGs3AccountId: String = "",
     /** Serial do sensor em uso, qualquer fonte ("" = sem serial ainda → o card mostra a região). */
     val currentSerial: String = "",
     /** Plano 27, A4: nome do app oficial lido pela notificação ("" = nenhum). */
     val appBridgeLabel: String = "",
     /** Fonte pela notificação sem o "Acesso a notificações" liberado: nada chega. */
-    val appBridgeAccessMissing: Boolean = false
+    val appBridgeAccessMissing: Boolean = false,
+    /** Sensores usados neste aparelho (3 meses), o atual primeiro; veio dos ajustes avançados na 1.8.9. */
+    val sensorHistory: List<com.gluview.app.data.local.entity.SensorHistoryEntity> = emptyList()
 )
 
 internal data class SensorActions(
     val onWarnEnabled: (Boolean) -> Unit,
     val onAgingDays: (Int) -> Unit,
     val onNoSignalMin: (Int) -> Unit,
-    val onDisplayMode: (String) -> Unit,
     /** Abre o assistente — o único lugar onde se escolhe o sensor (plano 15). */
     val onSensorSetup: () -> Unit,
     val onSensorScanner: () -> Unit,
@@ -90,7 +88,6 @@ internal data class SensorActions(
     val onSmartGuideCalibrate: () -> Unit = {},
     /** Smart 2.0: desparear (libera o sensor para outro celular). */
     val onMedLevUnpair: () -> Unit = {},
-    val onSibionicsReuseTransmitterChange: (Boolean) -> Unit = {},
     val onSibionicsGs3AccountIdChange: (String) -> Unit = {},
     /** Libre 3: ativar/assumir por NFC. */
     val onLibre3Activation: () -> Unit = {},
@@ -119,10 +116,9 @@ fun SensorSettingsScreen(
     val sensorWarnEnabled  by viewModel.sensorWarnEnabled.collectAsState()
     val sensorAgingDays    by viewModel.sensorAgingDays.collectAsState()
     val sensorNoSignalMin  by viewModel.sensorNoSignalMin.collectAsState()
-    val glucoseDisplayMode by viewModel.glucoseDisplayMode.collectAsState()
     val smartGuideSerial by viewModel.smartGuideSerial.collectAsState()
     val medLevSerial by viewModel.medLevSerial.collectAsState()
-    val sibionicsReuseTransmitter by viewModel.sibionicsReuseTransmitter.collectAsState()
+    val sensorHistory by viewModel.sensorHistory.collectAsState()
     val sibionicsGs3AccountId by viewModel.sibionicsGs3AccountId.collectAsState()
     val currentSerial by viewModel.currentSensorSerial.collectAsState()
     val notificationAppLabel by viewModel.notificationAppLabel.collectAsState()
@@ -130,7 +126,6 @@ fun SensorSettingsScreen(
     var confirmForgetSmartGuide by remember { mutableStateOf(false) }
     var calibrateSmartGuide by remember { mutableStateOf(false) }
     var confirmStopSensor by remember { mutableStateOf(false) }
-    var confirmReuseTransmitter by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // O acesso a notificações muda fora do app (Ajustes do Android): confere de novo ao voltar.
     var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
@@ -140,12 +135,13 @@ fun SensorSettingsScreen(
     }
 
     SensorContent(
-        ui = SensorUi(dataSource, sensorWarnEnabled, sensorAgingDays, sensorNoSignalMin, glucoseDisplayMode,
-            sensorVariantId, smartGuideSerial, medLevSerial, sibionicsReuseTransmitter, sibionicsGs3AccountId, currentSerial,
+        ui = SensorUi(dataSource, sensorWarnEnabled, sensorAgingDays, sensorNoSignalMin,
+            sensorVariantId, smartGuideSerial, medLevSerial, sibionicsGs3AccountId, currentSerial,
             appBridgeLabel = notificationAppLabel,
+            sensorHistory = sensorHistory,
             appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
-            viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange, viewModel::onGlucoseDisplayModeChange,
+            viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange,
             onSensorSetup, onSensorScanner, onLibre2Activation,
             onLibre3Activation = onLibre3Activation,
             onNotificationAccess = {
@@ -162,30 +158,9 @@ fun SensorSettingsScreen(
             onSmartGuideForget = { confirmForgetSmartGuide = true },
             onSmartGuideCalibrate = { calibrateSmartGuide = true },
             onMedLevUnpair = { confirmMedLevUnpair = true },
-            onSibionicsReuseTransmitterChange = { enable ->
-                if (enable) confirmReuseTransmitter = true
-                else viewModel.onSibionicsReuseTransmitterChange(false)
-            },
             onSibionicsGs3AccountIdChange = viewModel::onSibionicsGs3AccountIdChange),
         onBack = onBack
     )
-
-    if (confirmReuseTransmitter) {
-        AlertDialog(
-            onDismissRequest = { confirmReuseTransmitter = false },
-            title = { Text(stringResource(R.string.settings_sibionics_reuse_transmitter_title)) },
-            text = { Text(stringResource(R.string.settings_sibionics_reuse_transmitter_warning)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmReuseTransmitter = false
-                    viewModel.onSibionicsReuseTransmitterChange(true)
-                }) { Text(stringResource(R.string.setup_continue)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmReuseTransmitter = false }) { Text(stringResource(R.string.setup_cancel)) }
-            }
-        )
-    }
 
     if (confirmStopSensor) {
         AlertDialog(
@@ -242,7 +217,7 @@ fun SensorSettingsScreen(
 
 /** Rótulo traduzido do modo de leitura (o enum guarda só o id e um rótulo em pt). */
 @Composable
-private fun displayModeLabel(mode: GlucoseDisplayMode): String = stringResource(when (mode) {
+internal fun displayModeLabel(mode: GlucoseDisplayMode): String = stringResource(when (mode) {
     GlucoseDisplayMode.ALL              -> R.string.settings_display_mode_all
     GlucoseDisplayMode.CONFIRMED_ONLY   -> R.string.settings_display_mode_confirmed
     GlucoseDisplayMode.ALL_WITH_MARKERS -> R.string.settings_display_mode_markers
@@ -253,7 +228,7 @@ private fun displayModeLabel(mode: GlucoseDisplayMode): String = stringResource(
  * sem parear nada, e repetia a lista do assistente. Agora a aba só MOSTRA o sensor atual (um card
  * com nome + região e as ações próprias de cada sensor) e "Trocar de sensor" / "Configurar sensor"
  * abre o assistente, único lugar de escolha (inclusive candidatura de beta dos "Em breve").
- * Seguem Aviso de saúde (Sibionics) e Modo de leitura (Sibionics China).
+ * Seguem Aviso de saúde (Sibionics) e o Histórico de sensores (Modo de leitura e GS2 ficam nos avançados, 1.8.9).
  */
 @Composable
 internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> Unit)?, snackbarHostState: SnackbarHostState? = null) {
@@ -292,31 +267,15 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
             }
         }
 
-        // O sensor transmite a cada 1min, mas a .so tem uma janela de confirmação interna antes de
-        // "assumir" um novo valor (~5min, batendo com o app oficial SugarJoy). Só aplica ao
-        // Sibionics Chinês (v1.1.2) — o Nacional não tem esse conceito exposto.
-        if (currentSource == DataSourceType.SIBIONICS_CHINES && currentSource.isUsableOnThisDevice) {
-            GluSection(stringResource(R.string.settings_glucose_display_mode),
-                description = stringResource(R.string.settings_glucose_display_mode_desc)) {
+        // 1.8.9 (pedido do Felipe): "Modo de leitura" e "Transmissor reaproveitado (GS2)" foram
+        // para os ajustes avançados do sensor; o histórico de sensores veio de lá para cá — é de
+        // qualquer sensor (Sibionics, Libre, Accu-Chek, Smart 2.0), não só do Sibionics.
+        if (ui.sensorHistory.isNotEmpty()) {
+            GluSection(stringResource(R.string.sensorscan_history_title)) {
                 GluCard {
-                    Column(Modifier.fillMaxWidth().selectableGroup()) {
-                        GlucoseDisplayMode.entries.forEach { mode ->
-                            RadioRow(displayModeLabel(mode), ui.displayMode == mode.id, { actions.onDisplayMode(mode.id) })
-                        }
-                    }
-                }
-            }
-        }
-
-        if (currentSource == DataSourceType.SIBIONICS_CHINES) {
-            GluSection(stringResource(R.string.settings_sibionics_reuse_transmitter_title),
-                description = stringResource(R.string.settings_sibionics_reuse_transmitter_desc)) {
-                GluCard {
-                    SwitchRow(
-                        title = stringResource(R.string.settings_sibionics_reuse_transmitter_title),
-                        checked = ui.sibionicsReuseTransmitter,
-                        onCheckedChange = actions.onSibionicsReuseTransmitterChange
-                    )
+                    RowGroup(ui.sensorHistory.take(20).map { entry ->
+                        { com.gluview.app.ui.screen.sensorscan.SensorHistoryRow(entry) }
+                    })
                 }
             }
         }

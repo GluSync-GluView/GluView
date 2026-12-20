@@ -3,7 +3,6 @@ package com.gluview.app.visualaudit
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.sensor.FailureReason
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SetupState
@@ -65,7 +64,6 @@ class SensorFlowCaptureTest {
     }
 
     private val now = GlucoseFixtures.FIXED_NOW
-    private val day = 86_400_000L
 
     @Test fun sensor() {
         // PT-1: lista sem beta, com o rótulo de validação de cada variante.
@@ -102,16 +100,14 @@ class SensorFlowCaptureTest {
         shoot("ml-pronto", setup(SetupState.Ready(ml, 0, connectedOnly = true)))
         shoot("ml-pronto-ja-medindo", setup(SetupState.Ready(ml, 0)))
 
-        val history = listOf(
-            SensorHistoryEntity(1, "C8:2A:7F:10:44:9B", "2509461A2B3C4DEF12", "1A2B3C4D", "SIBIONICS_CHINES", now - 9 * day),
-            SensorHistoryEntity(2, "C8:2A:7F:10:12:01", "2508212P3R6S9TVA34", "P3R6S9TV", "SIBIONICS_CHINES", now - 24 * day, now - 9 * day)
-        )
         val configured = SensorScanUiState(
             scanning = true,
             devices = listOf(FoundDevice("LT2509461A2B3C4D", "C8:2A:7F:10:44:9B", -58), FoundDevice("LT2508212P3R6S9T", "C8:2A:7F:10:12:01", -84)),
             serial = "2509461A2B3C4DEF12", customerId = "1A2B3C4D",
             savedMac = "C8:2A:7F:10:44:9B", savedSerial = "2509461A2B3C4DEF12", savedCustomerId = "1A2B3C4D",
-            lastRawMmol = 7.4, calFactor = 1.042, history = history
+            lastRawMmol = 7.4, calFactor = 1.042,
+            // 1.8.9: Modo de leitura e GS2 vieram da aba Sensor (só Sibionics chinês).
+            dataSource = "SIBIONICS_CHINES", displayMode = "ALL_WITH_MARKERS"
         )
         shoot("avancado") { SensorScannerContent(configured, SensorScanActions()) }
         shoot("avancado-novo") { SensorScannerContent(SensorScanUiState(), SensorScanActions()) }

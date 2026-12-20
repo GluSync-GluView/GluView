@@ -59,7 +59,12 @@ import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.Page
-import com.gluview.app.ui.components.kit.RowGroup
+import com.gluview.app.ui.components.kit.RadioRow
+import com.gluview.app.ui.components.kit.SwitchRow
+import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.ui.screen.settings.displayModeLabel
+import androidx.compose.foundation.selection.selectableGroup
 import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
@@ -82,7 +87,10 @@ internal class SensorScanActions(
     val onToggleSearch: () -> Unit = {},
     val onSelectDevice: (String) -> Unit = {},
     val onCalibrate: (Int) -> Unit = {},
-    val onResetCalibration: () -> Unit = {}
+    val onResetCalibration: () -> Unit = {},
+    val onDisplayMode: (String) -> Unit = {},
+    /** Ligar pede confirmação antes (o reset apaga a sessão no transmissor); desligar é direto. */
+    val onReuseTransmitter: (Boolean) -> Unit = {}
 )
 
 @Composable
@@ -94,6 +102,7 @@ fun SensorScannerScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmForget by remember { mutableStateOf(false) }
+    var confirmReuseTransmitter by remember { mutableStateOf(false) }
 
     // Google Code Scanner (ML Kit) — rápido e robusto para DataMatrix; UI do sistema.
     val codeScanner = remember {
@@ -172,6 +181,15 @@ fun SensorScannerScreen(
             onDismiss = { confirmForget = false }
         )
     }
+    if (confirmReuseTransmitter) {
+        ConfirmDialog(
+            title = stringResource(R.string.settings_sibionics_reuse_transmitter_title),
+            message = stringResource(R.string.settings_sibionics_reuse_transmitter_warning),
+            confirmLabel = stringResource(R.string.setup_continue),
+            onConfirm = { confirmReuseTransmitter = false; viewModel.onReuseTransmitterChange(true) },
+            onDismiss = { confirmReuseTransmitter = false }
+        )
+    }
 
     SensorScannerContent(
         state = state,
@@ -193,7 +211,11 @@ fun SensorScannerScreen(
             onToggleSearch = { if (state.scanning) viewModel.stopScan() else checkAndScan() },
             onSelectDevice = viewModel::saveSensor,
             onCalibrate = viewModel::calibrate,
-            onResetCalibration = viewModel::resetCalibration
+            onResetCalibration = viewModel::resetCalibration,
+            onDisplayMode = viewModel::onDisplayModeChange,
+            onReuseTransmitter = { enable ->
+                if (enable) confirmReuseTransmitter = true else viewModel.onReuseTransmitterChange(false)
+            }
         )
     )
 }
@@ -205,7 +227,8 @@ private const val EMPTY_SEARCH_HINT_MS = 15_000L
  * Ajustes avançados do sensor Sibionics (redesign visual, Fase 8): título igual ao da entrada
  * ("Ajustes avançados do sensor", antes "Selecionar sensor BLE"); seções na ordem de uso —
  * Sensor atual (rótulo → valor, reconectar e esquecer com confirmação) → Conectar um sensor
- * (passo 1 caixa, passo 2 Bluetooth) → Ajuste fino → Histórico — com um só estilo de card (eram
+ * (passo 1 caixa, passo 2 Bluetooth) → Ajuste fino → Modo de leitura e GS2 (Sibionics chinês; o
+ * Histórico foi para a aba Sensor na 1.8.9) — com um só estilo de card (eram
  * 5, um deles rosa fora da marca); ajuste fino no card de calibração comum ao Libre (título
  * legível no claro, teclado numérico, botões empilhados); busca com barra e dica quando nada
  * aparece; dispositivos em linhas neutras com "Selecionado"; datas no idioma.
@@ -299,10 +322,29 @@ internal fun SensorScannerContent(
             )
         }
 
-        // Histórico local de sensores (3 meses) — mesmo modelo do histórico de glicemia
-        if (state.history.isNotEmpty()) {
-            GluSection(stringResource(R.string.sensorscan_history_title)) {
-                GluCard { RowGroup(state.history.take(20).map { entry -> { HistoryRow(entry) } }) }
+        // 1.8.9 (pedido do Felipe): vieram da aba Sensor, onde ficavam no meio do uso diário; o
+        // histórico de sensores fez o caminho contrário. Só o Sibionics chinês (v1.1.2) tem a
+        // janela de confirmação (~5 min) e o reset do GS2 — o Nacional não expõe nenhum dos dois.
+        if (state.dataSource == DataSourceType.SIBIONICS_CHINES.id) {
+            GluSection(stringResource(R.string.settings_glucose_display_mode),
+                description = stringResource(R.string.settings_glucose_display_mode_desc)) {
+                GluCard {
+                    Column(Modifier.fillMaxWidth().selectableGroup()) {
+                        GlucoseDisplayMode.entries.forEach { mode ->
+                            RadioRow(displayModeLabel(mode), state.displayMode == mode.id, { actions.onDisplayMode(mode.id) })
+                        }
+                    }
+                }
+            }
+            GluSection(stringResource(R.string.settings_sibionics_reuse_transmitter_title),
+                description = stringResource(R.string.settings_sibionics_reuse_transmitter_desc)) {
+                GluCard {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_sibionics_reuse_transmitter_title),
+                        checked = state.reuseTransmitter,
+                        onCheckedChange = actions.onReuseTransmitter
+                    )
+                }
             }
         }
     }
@@ -370,8 +412,9 @@ private fun HelpDialog(onDismiss: () -> Unit) {
     )
 }
 
+/** Uma linha do histórico de sensores — usada na aba Sensor (SensorSettingsScreen). */
 @Composable
-private fun HistoryRow(entry: SensorHistoryEntity) {
+internal fun SensorHistoryRow(entry: SensorHistoryEntity) {
     val isActive = entry.endedAt == null
     Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xxs), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {

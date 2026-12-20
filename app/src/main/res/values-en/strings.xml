@@ -230,8 +230,8 @@
     <string name="data_source_sibionics_china">Sibionics China</string>
     <string name="data_source_sibionics_gs3">Sibionics GS3</string>
     <string name="settings_sibionics_reuse_transmitter_title">Reused transmitter (GS2)</string>
-    <string name="settings_sibionics_reuse_transmitter_desc">Sends a reset to the sensor when reusing the physical transmitter. Off by default.</string>
-    <string name="settings_sibionics_reuse_transmitter_warning">Warning: resetting the transmitter clears the previous session on the sensor. Only turn this on if you are installing a new physical sensor and keeping the same transmitter.</string>
+    <string name="settings_sibionics_reuse_transmitter_desc">Only for the Sibionics GS2, where the transmitter is a separate part that can be moved to a new sensor. When it is put on a new sensor, the transmitter asks for a reset; with this on, GluView answers that request and the transmitter starts a new session. With a one-piece sensor, or if readings arrive normally, leave it off (the default).</string>
+    <string name="settings_sibionics_reuse_transmitter_warning">The reset erases the previous session stored in the transmitter, and the old sensor can no longer be read. Turn this on only when putting the same transmitter on a new sensor, and turn it off again once readings from the new sensor start arriving.</string>
     <string name="settings_sibionics_gs3_account_title">GS3 account identifier (V3)</string>
     <string name="settings_sibionics_gs3_account_desc">12-byte account identifier for Sibionics GS3 V3 (optional).</string>
     <string name="settings_sibionics_gs3_account_hint">E.g. 123456789</string>
@@ -2227,7 +2227,7 @@
     <string name="search_kw_settings_current_sensor_section">serial, change sensor, pair</string>
     <string name="search_kw_settings_no_signal_after">no signal</string>
     <string name="search_kw_settings_glucose_display_mode">reading mode</string>
-    <string name="search_kw_settings_sibionics_reuse_transmitter_title">transmitter</string>
+    <string name="search_kw_settings_sibionics_reuse_transmitter_title">transmitter, gs2, reset, reuse</string>
     <string name="search_kw_sensorscan_connect_section">bluetooth, ble</string>
     <!-- Plan 24 — Profile, sensor moments, calendar and period comparison -->
     <string name="profile_title">Profile</string>

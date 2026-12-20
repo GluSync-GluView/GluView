@@ -273,12 +273,12 @@ internal object SettingsSearchIndex {
         i(R.string.settings_sensor_health_warning_toggle, SearchScreen.SENSOR, SearchGate.SIBIONICS),
         i(R.string.settings_sensor_aging_after, SearchScreen.SENSOR, SearchGate.SIBIONICS),
         i(R.string.settings_no_signal_after, SearchScreen.SENSOR, SearchGate.SIBIONICS, R.string.search_kw_settings_no_signal_after),
-        i(R.string.settings_glucose_display_mode, SearchScreen.SENSOR, SearchGate.SIBIONICS_CN, R.string.search_kw_settings_glucose_display_mode),
-        i(R.string.settings_sibionics_reuse_transmitter_title, SearchScreen.SENSOR, SearchGate.SIBIONICS_CN, R.string.search_kw_settings_sibionics_reuse_transmitter_title),
+        i(R.string.sensorscan_history_title, SearchScreen.SENSOR, SearchGate.PATIENT),
         i(R.string.settings_sibionics_gs3_account_title, SearchScreen.SENSOR, SearchGate.SIBIONICS_GS3),
         i(R.string.sensorscan_current_section, SearchScreen.SENSOR_ADVANCED, SearchGate.SIBIONICS),
         i(R.string.sensorscan_connect_section, SearchScreen.SENSOR_ADVANCED, SearchGate.SIBIONICS, R.string.search_kw_sensorscan_connect_section),
-        i(R.string.sensorscan_history_title, SearchScreen.SENSOR_ADVANCED, SearchGate.SIBIONICS),
+        i(R.string.settings_glucose_display_mode, SearchScreen.SENSOR_ADVANCED, SearchGate.SIBIONICS_CN, R.string.search_kw_settings_glucose_display_mode),
+        i(R.string.settings_sibionics_reuse_transmitter_title, SearchScreen.SENSOR_ADVANCED, SearchGate.SIBIONICS_CN, R.string.search_kw_settings_sibionics_reuse_transmitter_title),
     )
 
     /** Texto sem acento e em minúsculas — "Calibração" casa com "calibracao". */

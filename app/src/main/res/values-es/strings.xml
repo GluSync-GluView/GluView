@@ -236,8 +236,8 @@
     <string name="data_source_sibionics_china">Sibionics China</string>
     <string name="data_source_sibionics_gs3">Sibionics GS3</string>
     <string name="settings_sibionics_reuse_transmitter_title">Transmisor reutilizado (GS2)</string>
-    <string name="settings_sibionics_reuse_transmitter_desc">Envía un reinicio al sensor al reutilizar el transmisor físico. Desactivado por defecto.</string>
-    <string name="settings_sibionics_reuse_transmitter_warning">Atención: reiniciar el transmisor borra la sesión anterior en el sensor. Actívalo solo si estás instalando un sensor físico nuevo y conservas el mismo transmisor.</string>
+    <string name="settings_sibionics_reuse_transmitter_desc">Solo para el Sibionics GS2, en el que el transmisor es una pieza aparte que se puede colocar en un sensor nuevo. Al colocarlo en un sensor nuevo, el transmisor pide un reinicio; activado, GluView responde a ese pedido y el transmisor empieza una sesión nueva. Con un sensor de una sola pieza, o si las lecturas llegan con normalidad, déjalo desactivado (el valor por defecto).</string>
+    <string name="settings_sibionics_reuse_transmitter_warning">El reinicio borra la sesión anterior guardada en el transmisor, y el sensor antiguo ya no se puede leer. Actívalo solo al colocar el mismo transmisor en un sensor nuevo, y desactívalo de nuevo cuando empiecen a llegar las lecturas del sensor nuevo.</string>
     <string name="settings_sibionics_gs3_account_title">Identificador de cuenta GS3 (V3)</string>
     <string name="settings_sibionics_gs3_account_desc">Identificador de cuenta de 12 bytes del Sibionics GS3 V3 (opcional).</string>
     <string name="settings_sibionics_gs3_account_hint">Ej.: 123456789</string>
@@ -2235,7 +2235,7 @@
     <string name="search_kw_settings_current_sensor_section">serie, cambiar sensor, vincular</string>
     <string name="search_kw_settings_no_signal_after">sin señal</string>
     <string name="search_kw_settings_glucose_display_mode">modo de lectura</string>
-    <string name="search_kw_settings_sibionics_reuse_transmitter_title">transmisor</string>
+    <string name="search_kw_settings_sibionics_reuse_transmitter_title">transmisor, gs2, reinicio, reset, reutilizar</string>
     <string name="search_kw_sensorscan_connect_section">bluetooth, ble</string>
     <!-- Plano 24 — Perfil, momentos do sensor, calendário e resumo comparado -->
     <string name="profile_title">Perfil</string>

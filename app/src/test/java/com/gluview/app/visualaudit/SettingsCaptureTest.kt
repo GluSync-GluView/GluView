@@ -104,25 +104,28 @@ class SettingsCaptureTest {
             GeneralContent(general, GeneralActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}), onBack = {})
         }
         shoot("sensor") {
-            SensorContent(SensorUi("SIBIONICS_CHINES", true, 14, 20, "ALL"),
-                SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+            // 1.8.9: o histórico de sensores veio dos ajustes avançados para a aba Sensor.
+            SensorContent(SensorUi("SIBIONICS_CHINES", true, 14, 20, sensorHistory = listOf(
+                    com.gluview.app.data.local.entity.SensorHistoryEntity(1, "C8:2A:7F:10:44:9B", "2509461A2B3C4DEF12", "1A2B3C4D", "SIBIONICS_CHINES", now - 9 * 86_400_000L),
+                    com.gluview.app.data.local.entity.SensorHistoryEntity(2, "C8:2A:7F:10:12:01", "2508212P3R6S9TVA34", "P3R6S9TV", "SIBIONICS_CHINES", now - 24 * 86_400_000L, now - 9 * 86_400_000L))),
+                SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("sensor-nenhum") {
-            SensorContent(SensorUi("GLUSYNC", true, 14, 20, "ALL"), SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+            SensorContent(SensorUi("GLUSYNC", true, 14, 20), SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("sensor-libre") {
-            SensorContent(SensorUi("LIBRE2_PLUS", true, 14, 20, "ALL", sensorVariantId = "LIBRE2PLUS_SA"),
-                SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+            SensorContent(SensorUi("LIBRE2_PLUS", true, 14, 20, sensorVariantId = "LIBRE2PLUS_SA"),
+                SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("sensor-medlev") {
-            SensorContent(SensorUi("MEDLEVENSOHN_SMART2", true, 14, 20, "ALL",
+            SensorContent(SensorUi("MEDLEVENSOHN_SMART2", true, 14, 20,
                 medLevSerial = "22222A2WC8"),
-                SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+                SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("sensor-smartguide") {
-            SensorContent(SensorUi("ACCU_CHEK_SMARTGUIDE", true, 14, 20, "ALL",
+            SensorContent(SensorUi("ACCU_CHEK_SMARTGUIDE", true, 14, 20,
                 smartGuideSerial = "1R009999990"),
-                SensorActions({}, {}, {}, {}, {}, {}, {}), onBack = null)
+                SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("sincronizacao") {
             SyncContent(SyncUi(false, "SIBIONICS_CHINES", true, 15, 3, 365, 60, now - 2 * 86_400_000L),

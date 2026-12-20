@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
-import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.sibionics.SibionicsBleManager
 import com.gluview.app.data.sibionics.SibionicsQrParser
@@ -45,9 +44,12 @@ data class SensorScanUiState(
     val lastRawMmol: Double        = 0.0,   // glicemia bruta do algoritmo (sem calibração)
     val calFactor: Double          = 0.0,   // fator atual (0 = não calibrado)
     val calibrated: Boolean        = false, // pulso de UI após calibrar
-    // Histórico local (3 meses) — mesmo modelo do histórico de glicemia
-    val history: List<SensorHistoryEntity> = emptyList(),
-    val showHelp: Boolean          = false
+    val showHelp: Boolean          = false,
+    // Vieram da aba Sensor na 1.8.9 (o histórico de sensores fez o caminho contrário): só
+    // aparecem com o Sibionics chinês (v1.1.2), o único que tem leitura confirmada e o GS2.
+    val dataSource: String         = "",
+    val displayMode: String        = "",
+    val reuseTransmitter: Boolean  = false
 )
 
 @HiltViewModel
@@ -92,8 +94,13 @@ class SensorScanViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            sensorHistory.observeAll().collect { list ->
-                _state.update { it.copy(history = list) }
+            combine(
+                preferences.dataSource,
+                preferences.glucoseDisplayMode,
+                preferences.sibionicsReuseTransmitter
+            ) { src, mode, reuse -> Triple(src, mode, reuse) }
+            .collect { (src, mode, reuse) ->
+                _state.update { it.copy(dataSource = src, displayMode = mode, reuseTransmitter = reuse) }
             }
         }
         viewModelScope.launch { sensorHistory.flushPending() }
@@ -102,6 +109,9 @@ class SensorScanViewModel @Inject constructor(
         viewModelScope.launch { sensorHistory.reconcileWithServer() }
         viewModelScope.launch { sensorHistory.pruneOld() }
     }
+
+    fun onDisplayModeChange(id: String) { viewModelScope.launch { preferences.saveGlucoseDisplayMode(id) } }
+    fun onReuseTransmitterChange(reuse: Boolean) { viewModelScope.launch { preferences.saveSibionicsReuseTransmitter(reuse) } }
 
     fun onShowHelp() { _state.update { it.copy(showHelp = true) } }
     fun onDismissHelp() { _state.update { it.copy(showHelp = false) } }
