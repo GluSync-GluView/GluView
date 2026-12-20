@@ -43,7 +43,8 @@ data class HomeUiState(
     // Epoch ms do último recebimento bem-sucedido — usado para exibir "X min sem sinal"
     val lastSyncMs: Long            = 0L,
     // Hora da medição mais nova recebida, mesmo a provisória que o gráfico esconde no modo
-    // "Precisas a cada 5min": glicemia estável não é sensor sem sinal. 0 = só [reading].
+    // "Precisas a cada 5min" (e o ponto translúcido do modo com marcações): glicemia estável não
+    // é sensor sem sinal. 0 = só [reading].
     val lastSignalMs: Long          = 0L,
     val timeFormat: TimeFormat      = TimeFormat.H24
 )
@@ -296,11 +297,16 @@ class HomeViewModel @Inject constructor(
     // mais nova do banco mesmo assim: mostrava "70 às 11:04" com o último ponto do gráfico em
     // 10:58 — o mesmo valor, com a hora de uma medição que não aparece. Agora o card segue o
     // mesmo filtro do gráfico.
-    private val confirmedOnly: Flow<Boolean> = preferences.glucoseDisplayMode
-        .map { GlucoseDisplayMode.fromId(it) == GlucoseDisplayMode.CONFIRMED_ONLY }
+    //
+    // GluView 1.8.9: o mesmo no "Todas, com as confirmadas marcadas" — ali as provisórias
+    // aparecem só como pontinhos translúcidos, e o card mostrava a hora delas ("70 às 11:04" com o
+    // último ponto cheio em 10:58). O card segue os pontos cheios; só no "Todas as medições" ele
+    // acompanha cada minuto.
+    private val followsConfirmed: Flow<Boolean> = preferences.glucoseDisplayMode
+        .map { GlucoseDisplayMode.fromId(it) != GlucoseDisplayMode.ALL }
         .distinctUntilChanged()
 
-    private val latestDbReading: StateFlow<GlucoseReading?> = confirmedOnly
+    private val latestDbReading: StateFlow<GlucoseReading?> = followsConfirmed
         .flatMapLatest { only -> if (only) repository.latestConfirmedFromDb else repository.latestFromDb }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -312,9 +318,12 @@ class HomeViewModel @Inject constructor(
         combine(
             repository.currentReading,
             latestDbReading,
-            repository.latestFromDb.map { it.epochMs }.onStart { emit(0L) }   // banco vazio não emite
-        ) { reading, latestDb, anyDbMs ->
-            val shown = pickFreshestReading(reading, latestDb)
+            repository.latestFromDb.map { it.epochMs }.onStart { emit(0L) },   // banco vazio não emite
+            followsConfirmed
+        ) { reading, latestDb, anyDbMs, only ->
+            // No modo com marcações a fonte promove também a provisória a leitura atual (o resto
+            // do app — notificação, relógio — segue igual); o card a ignora.
+            val shown = pickFreshestReading(reading?.takeUnless { only && it.confirmed == false }, latestDb)
             shown to maxOf(shown?.epochMs ?: 0L, anyDbMs)
         }
 
@@ -351,8 +360,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             if (repository.currentReading.value == null) {
                 // Consulta única: latestFromDb nunca emite com o banco vazio (firstOrNull esperava para sempre).
-                // Mesmo filtro do gráfico (1.8.8): no "Precisas a cada 5min", a última confirmada.
-                val seed = if (confirmedOnly.first()) repository.getLatestConfirmedOnce() else repository.getLatestOnce()
+                // Mesmo filtro do card (1.8.8/1.8.9): fora do "Todas as medições", a última confirmada.
+                val seed = if (followsConfirmed.first()) repository.getLatestConfirmedOnce() else repository.getLatestOnce()
                 seed?.let { repository.updateReading(it) }
             }
             dbChecked.value = true

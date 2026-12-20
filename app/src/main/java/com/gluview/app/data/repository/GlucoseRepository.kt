@@ -236,7 +236,8 @@ class GlucoseRepository @Inject constructor(
             delta      = delta,
             isStale    = false,
             minutesAgo = 0,
-            epochMs    = dateMs
+            epochMs    = dateMs,
+            confirmed  = confirmed
         )
         if (makeCurrent) _currentReading.value = reading
         return reading
@@ -381,6 +382,7 @@ class GlucoseRepository @Inject constructor(
         delta      = delta,
         isStale    = isStale,
         minutesAgo = minutesAgo,
-        epochMs    = dateMs
+        epochMs    = dateMs,
+        confirmed  = confirmed
     )
 }

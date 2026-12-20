@@ -10,5 +10,8 @@ data class GlucoseReading(
     val isStale: Boolean,
     val minutesAgo: Int = 0,
     /** Epoch ms do instante da MEDIÇÃO. Base do "há X min" dinâmico (home + widgets). 0 = n/d. */
-    val epochMs: Long = 0L
+    val epochMs: Long = 0L,
+    /** Sibionics chinês: false = provisória (só repete o valor anterior; ver
+     *  SibionicsProtocol.Reading.confirmed). Null = fonte sem esse conceito. */
+    val confirmed: Boolean? = null
 )
