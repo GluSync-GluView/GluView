@@ -389,6 +389,7 @@ internal fun PatientHomeContent(
                         uiState.reading?.let { reading ->
                             GlucoseCard(
                                 reading            = reading,
+                                lastSignalMs       = uiState.lastSignalMs,
                                 unit               = uiState.unit,
                                 nowMs              = nowMs,
                                 timeFormat         = uiState.timeFormat,
@@ -678,6 +679,8 @@ private fun GlucoseCard(
     reading: com.gluview.app.domain.model.GlucoseReading,
     unit: GlucoseUnit,
     nowMs: Long,
+    /** Medição mais nova recebida, mesmo a provisória escondida do gráfico (0 = a do [reading]). */
+    lastSignalMs: Long = 0L,
     timeFormat: TimeFormat,
     isSensorSource: Boolean,
     sensorStatus: SibionicsSensorStatus,
@@ -692,11 +695,15 @@ private fun GlucoseCard(
     val ageSec = if (reading.epochMs > 0L) ((nowMs - reading.epochMs) / 1_000L).toInt().coerceAtLeast(0)
                  else reading.minutesAgo * 60
     val measuredAtMs = if (reading.epochMs > 0L) reading.epochMs else nowMs - reading.minutesAgo * 60_000L
+    // A hora mostrada é a da medição exibida (a mesma do último ponto do gráfico); o "sem sinal"
+    // olha a medição mais nova recebida — no "Precisas a cada 5min" a glicemia estável não gera
+    // leitura confirmada, mas o sensor segue mandando (1.8.8).
+    val signalAgeSec = if (lastSignalMs > measuredAtMs) ((nowMs - lastSignalMs) / 1_000L).toInt().coerceAtLeast(0) else ageSec
     val connected = sensorStatus.connected
     val sensorDays = sensorStatus.ageDays(nowMs)
     // Sem sinal: a fonte marcou a leitura como velha OU nenhuma leitura nova chegou há
     // NO_SIGNAL_MIN minutos (o relógio da tela anda, o valor não: não pode parecer atual).
-    val noSignal = reading.isStale || ageSec >= NO_SIGNAL_MIN * 60
+    val noSignal = reading.isStale || signalAgeSec >= NO_SIGNAL_MIN * 60
 
     GlucoseHeroCard(
         valueText = with(unit) { reading.sgvMgDl.toDisplay() },
@@ -705,7 +712,7 @@ private fun GlucoseCard(
         zone = reading.zone,
         trendDescription = trendLabel(reading.direction) ?: trendLabel(reading.arrow),
         timeText = epochMsToTimeOfDay(measuredAtMs, timeFormat),
-        timeIsOld = ageSec >= 12 * 60,
+        timeIsOld = signalAgeSec >= 12 * 60,
         compact = true,
         noSignal = noSignal,
         // Pedido do Felipe (14/11/2026): passos e calorias acima do "Conectado"; sem dado, nada.

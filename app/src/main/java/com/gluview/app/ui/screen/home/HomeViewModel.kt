@@ -42,6 +42,9 @@ data class HomeUiState(
     val error:      String?         = null,
     // Epoch ms do último recebimento bem-sucedido — usado para exibir "X min sem sinal"
     val lastSyncMs: Long            = 0L,
+    // Hora da medição mais nova recebida, mesmo a provisória que o gráfico esconde no modo
+    // "Precisas a cada 5min": glicemia estável não é sensor sem sinal. 0 = só [reading].
+    val lastSignalMs: Long          = 0L,
     val timeFormat: TimeFormat      = TimeFormat.H24
 )
 
@@ -287,15 +290,32 @@ class HomeViewModel @Inject constructor(
     // um ciclo atrasada, o histórico (e o gráfico) já avança na frente do valor exibido no
     // card. Comparando os dois por epochMs, o card do topo nunca mostra algo mais velho do
     // que o próprio gráfico já tem.
-    private val latestDbReading: StateFlow<GlucoseReading?> = repository.latestFromDb
+    //
+    // GluView 1.8.8: no modo "Precisas a cada 5min" (o padrão) o gráfico esconde as provisórias
+    // do Sibionics, que só repetem o valor anterior a cada minuto. Antes o card pegava a linha
+    // mais nova do banco mesmo assim: mostrava "70 às 11:04" com o último ponto do gráfico em
+    // 10:58 — o mesmo valor, com a hora de uma medição que não aparece. Agora o card segue o
+    // mesmo filtro do gráfico.
+    private val confirmedOnly: Flow<Boolean> = preferences.glucoseDisplayMode
+        .map { GlucoseDisplayMode.fromId(it) == GlucoseDisplayMode.CONFIRMED_ONLY }
+        .distinctUntilChanged()
+
+    private val latestDbReading: StateFlow<GlucoseReading?> = confirmedOnly
+        .flatMapLatest { only -> if (only) repository.latestConfirmedFromDb else repository.latestFromDb }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // currentReading, mas nunca mais velha do que o histórico local (mesma fonte do gráfico)
-    // já tem — ver [latestDbReading] e [pickFreshestReading]. Pré-combinada aqui pra manter o
-    // combine de uiState dentro do overload de 5 flows do kotlinx.coroutines.
-    private val freshestReading: Flow<GlucoseReading?> =
-        combine(repository.currentReading, latestDbReading) { reading, latestDb ->
-            pickFreshestReading(reading, latestDb)
+    // já tem — ver [latestDbReading] e [pickFreshestReading]. Junto vai a hora da medição mais
+    // nova de qualquer tipo (sinal do sensor). Pré-combinada aqui pra manter o combine de
+    // uiState dentro do overload de 5 flows do kotlinx.coroutines.
+    private val freshestReading: Flow<Pair<GlucoseReading?, Long>> =
+        combine(
+            repository.currentReading,
+            latestDbReading,
+            repository.latestFromDb.map { it.epochMs }.onStart { emit(0L) }   // banco vazio não emite
+        ) { reading, latestDb, anyDbMs ->
+            val shown = pickFreshestReading(reading, latestDb)
+            shown to maxOf(shown?.epochMs ?: 0L, anyDbMs)
         }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -304,9 +324,11 @@ class HomeViewModel @Inject constructor(
         repository.observeDayStats(statsWindowStartMs),
         _lastSyncMs,
         preferences.timeFormat
-    ) { (freshest, checked, err), unitStr, stats, lastSyncMs, timeFormatStr ->
+    ) { (freshestPair, checked, err), unitStr, stats, lastSyncMs, timeFormatStr ->
+        val (freshest, lastSignalMs) = freshestPair
         HomeUiState(
             reading    = freshest,
+            lastSignalMs = lastSignalMs,
             unit       = GlucoseUnit.fromString(unitStr),
             dayStats   = if (stats.count > 0) stats else null,
             // L5: carregando só até o banco responder (antes, sem leitura nenhuma, era eterno).
@@ -329,7 +351,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             if (repository.currentReading.value == null) {
                 // Consulta única: latestFromDb nunca emite com o banco vazio (firstOrNull esperava para sempre).
-                repository.getLatestOnce()?.let { repository.updateReading(it) }
+                // Mesmo filtro do gráfico (1.8.8): no "Precisas a cada 5min", a última confirmada.
+                val seed = if (confirmedOnly.first()) repository.getLatestConfirmedOnce() else repository.getLatestOnce()
+                seed?.let { repository.updateReading(it) }
             }
             dbChecked.value = true
         }

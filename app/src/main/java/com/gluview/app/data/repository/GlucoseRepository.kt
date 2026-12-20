@@ -50,6 +50,17 @@ class GlucoseRepository @Inject constructor(
             e?.toDomain(t)
         }.mapNotNull { it }
 
+    /** Como [latestFromDb], mas sem as provisórias do Sibionics — a última que o gráfico mostra
+     *  no modo "Precisas a cada 5min". */
+    val latestConfirmedFromDb: Flow<GlucoseReading> =
+        combine(preferences.userEmail.flatMapLatest { owner -> dao.observeLatestConfirmed(owner) }, preferences.glucoseThresholds) { e, t ->
+            e?.toDomain(t)
+        }.mapNotNull { it }
+
+    /** Consulta única de [latestConfirmedFromDb] (null com o banco vazio). */
+    suspend fun getLatestConfirmedOnce(): GlucoseReading? =
+        dao.getLatestConfirmed(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+
     // S27 — estatísticas do dia para o HomeScreen
     fun observeDayStats(startMs: Long): Flow<DayStats> =
         preferences.userEmail.flatMapLatest { owner -> dao.observeDayStats(owner, startMs) }

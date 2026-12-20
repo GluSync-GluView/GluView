@@ -24,6 +24,17 @@ interface GlucoseDao {
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner ORDER BY dateMs DESC LIMIT 1")
     suspend fun getLatest(owner: String): GlucoseEntity?
 
+    /**
+     * A mais nova que o gráfico mostra no modo "Precisas a cada 5min" (CONFIRMED_ONLY): sem as
+     * provisórias do Sibionics (confirmed = 0, que só repetem o valor anterior). Null = fonte
+     * sem esse conceito, sempre aparece. Ver GraphReadingMapper.applyDisplayMode.
+     */
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND (confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
+    fun observeLatestConfirmed(owner: String): Flow<GlucoseEntity?>
+
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND (confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
+    suspend fun getLatestConfirmed(owner: String): GlucoseEntity?
+
     /** A mais nova até [atOrBeforeMs] — ignora linha "no futuro" deixada por relógio adiantado. */
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs ORDER BY dateMs DESC LIMIT 1")
     suspend fun getLatestAtOrBefore(owner: String, atOrBeforeMs: Long): GlucoseEntity?
