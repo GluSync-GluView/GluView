@@ -6,7 +6,8 @@
 .DESCRIPTION
   Roda no PC de publicação. A assinatura acontece aqui, offline: nenhuma chave vai para o CI.
   Passos, e o script para no primeiro que falhar:
-    1. Arvore limpa, branch main e HEAD igual a origin/main (o que sai e o que esta no GitHub).
+    1. Arvore limpa, branch main e HEAD igual a origin/main (o que sai e o que esta no GitHub), e o
+       CI desse commit verde (tools/ci-check.ps1). Se ele ainda esta rodando, espera terminar.
     2. Le o versionName do app/build.gradle.kts (fonte unica; subir a versao = commit nesse arquivo)
        e recusa se a tag v<versionName> ja existe ou se nao e maior que a ultima publicada.
     3. Build da variante release (R8, padrao desde a etapa E8) e assinatura OFFLINE com a chave A
@@ -55,6 +56,8 @@ param(
     [string]$NotesEn = "",
     [ValidateSet("stable", "beta")][string]$Channel = "stable",
     [ValidateSet("release", "debug")][string]$Variant = "release",
+    # Quanto esperar o CI do commit terminar, se ele ainda estiver rodando (passo 1).
+    [ValidateRange(0, 180)][int]$CiTimeoutMinutes = 40,
     # Nao gera nem anexa o APK do relogio Wear OS.
     [switch]$NoWear,
     # Chave que assina. A = debug.keystore deste PC (senha publica "android"; a protecao e o arquivo).
@@ -96,6 +99,7 @@ function Fail($msg) { Write-Host "ERRO: $msg" -ForegroundColor Red; exit 1 }
 function Ok($msg) { Write-Host "    ok: $msg" -ForegroundColor Green }
 function RunGit { $out = & git.exe -C $Root @args 2>&1 | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { Fail "git $args : $out" }; return $out }
 function MinutesSince2026 { [int][Math]::Floor(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - 1767225600000) / 60000) }
+. (Join-Path $PSScriptRoot "ci-check.ps1")
 function Sha256File($path) { (Get-FileHash -Algorithm SHA256 $path).Hash.ToLowerInvariant() }
 
 # GH_TOKEN da sessao OU o login guardado pelo `gh auth login` (Gerenciador de Credenciais do Windows).
@@ -125,6 +129,13 @@ if ($SkipRepoCheck) {
     if ($head -ne $remote) { Fail "HEAD ($head) difere de origin/main ($remote): faca push/pull antes" }
     Ok "main limpa e igual a origin/main ($($head.Substring(0,7)))"
 }
+
+# CI verde antes do build (~10 min): as versoes 1.8.6 a 1.8.8 sairam com o CI vermelho. Nao existe opcao
+# para pular ao publicar; teste que falha sem motivo se corrige ou se roda de novo (gh run rerun).
+$ci = Wait-CiVerdict { Get-CiRuns $Gh $Repo $head } $(if ($DryRun) { 0 } else { $CiTimeoutMinutes })
+if ($ci.Verdict -eq "ok") { Ok $ci.Message }
+elseif ($DryRun) { Write-Host "    aviso: $($ci.Message) (so permitido em -DryRun)" -ForegroundColor Yellow }
+else { Fail $ci.Message }
 
 # ---------------------------------------------------------------------------------------------- 2
 Step "2. Versao e releases ja publicadas"
