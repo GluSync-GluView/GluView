@@ -39,8 +39,8 @@ DiaBLE (identificação de sensores Libre).
 ## Bibliotecas proprietárias e marcas
 
 As bibliotecas nativas da Abbott e da Sibionics **não fazem parte deste repositório nem desta
-licença**: pertencem aos respectivos fabricantes. Quem compila as extrai dos aplicativos oficiais
-(ver `docs/build-native-libs.md`). Os pacotes `com.abbottdiabetescare…`, `com.algorithm…` e
+licença**: pertencem aos respectivos fabricantes. O APK publicado nas Releases as inclui; quem compila
+por conta própria as extrai dos aplicativos oficiais (ver `docs/build-native-libs.md`). Os pacotes `com.abbottdiabetescare…`, `com.algorithm…` e
 `com.no.sisense…` existem só porque a interface JNI dessas bibliotecas exige esses nomes.
 
 FreeStyle Libre e LibreLink são marcas da Abbott. SIBIONICS é marca da Sibionics. Dexcom, Accu-Chek,

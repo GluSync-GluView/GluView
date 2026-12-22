@@ -1,75 +1,114 @@
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="88" alt="">
+
 # GluView
 
-App Android de monitoramento de glicemia para quem tem diabetes (paciente) e para quem acompanha
-alguém com diabetes (seguidor). Projeto **sem fins lucrativos**, feito para a comunidade.
+**Free, open-source Android app that reads glucose sensors directly over Bluetooth and NFC.**
 
-- Leitura direta de sensores via Bluetooth/NFC: FreeStyle Libre 2 Plus, Sibionics e Accu-Chek
-  SmartGuide (funcionam), Smart 2.0 Medlevensohn (sem teste com sensor real) — todos livres, sem
-  pedido de liberação; veja [docs/sensor.md](docs/sensor.md)
-- Funciona **no aparelho**: alertas, gráficos, tempo no alvo, relatório, widgets, notificação
-  persistente, Android Auto e visor para Mi Band 6 — sem enviar nada para a internet
-- Nuvem e acompanhamento (seguidor vendo a glicemia em tempo real) pelo servidor GluSync, liberados
-  por pedido dentro do app
+[![CI](https://github.com/GluSync-GluView/GluView/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GluSync-GluView/GluView/actions/workflows/ci.yml)
+[![Latest version](https://img.shields.io/github/v/release/GluSync-GluView/GluView?label=version)](https://github.com/GluSync-GluView/GluView/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-## ⚠️ Aviso médico e de boa-fé
+English · [Português](README.pt-BR.md)
 
-- O GluView **não é um dispositivo médico** e **não substitui o aplicativo oficial do fabricante
-  do seu sensor**, o leitor oficial, o medidor de ponta de dedo nem orientação profissional. Use o
-  app oficial como referência; o GluView é um complemento.
-- É um projeto **independente e sem fins lucrativos**, sem afiliação, patrocínio ou aprovação de
-  Abbott, Sibionics, Dexcom, Roche, Xiaomi ou qualquer fabricante. As marcas pertencem aos donos e
-  aparecem só para indicar compatibilidade.
-- As bibliotecas dos fabricantes usadas na leitura direta **não fazem parte deste repositório**;
-  servem só para que cada pessoa acesse os dados do próprio sensor.
-- Fabricantes ou titulares de direitos com qualquer objeção: `glusync.gluview@gmail.com`. Toda
-  manifestação será tratada de boa-fé e com prioridade.
+### [⬇ Download for Android](https://github.com/GluSync-GluView/GluView/releases/latest)
 
-Leia [`docs/aviso-medico.md`](docs/aviso-medico.md) e a
-[política de privacidade](docs/privacidade.md) antes de usar.
+Android 9 or newer · in English, Portuguese and Spanish
 
-## Conta gratuita, sem exploração de dados
+<img src="docs/images/en/demo.gif" width="270" alt="GluView in demo mode: home screen, calendar and summary">
 
-O app pede uma conta. A conta é **gratuita**, não tem anúncios e os seus dados **não são vendidos,
-compartilhados nem usados para marketing**. Sem pedir a nuvem, as leituras ficam só no seu aparelho.
+</div>
 
-## Documentação
+> [!WARNING]
+> GluView is **not a medical device** and does **not replace the official app of your sensor**, your
+> meter or medical advice. Keep the official app as your reference.
+> Read the [medical notice](docs/aviso-medico.md) (in Portuguese) before using it.
 
-Guia de uso em [`docs/`](docs/index.md): instalação, primeiros passos, sensor, acompanhamento,
-wearables e perguntas frequentes.
+## What it does
 
-## Compilar
+- **Reads the sensor on your phone** and keeps the readings there, without needing the internet.
+- **Alerts** for lows, highs, predicted lows and lost signal, with an option to break through Do Not
+  Disturb.
+- **Reports for your doctor**: AGP profile and glucose by time of day, both as PDF.
+- **Calendar, diary and reminders** for meals, insulin, fingersticks and medication.
+- **Glucose at a glance**: widgets, persistent notification, bedside mode, Android Auto and watches.
+- **Connects to** Nightscout, AndroidAPS and Health Connect, if you turn them on.
+- **Followers**: family and caregivers can see the readings live, if you invite them.
 
-Requisitos: Android Studio (JDK 17), Android SDK 35, NDK 27.0.12077973 e CMake 3.22.1.
+| Calendar | One day | Summary | AGP report |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/images/en/calendar.png" width="190" alt="Month calendar colored by time in range"> | <img src="docs/images/en/day.png" width="190" alt="One day with its chart and the glucose at each moment"> | <img src="docs/images/en/summary.png" width="190" alt="Seven-day summary compared with the previous period"> | <img src="docs/images/en/agp.png" width="190" alt="AGP report with percentiles by time of day"> |
+
+All images show made-up data.
+
+## Try it without an account or a sensor
+
+Install the app and, on the sign-in screen, tap **Try it with sample data**. It opens 45 days of
+made-up glucose, sends nothing, and erases everything when you leave.
+
+To use it for real, the app asks for a **free account**. There are no ads and your data is not sold or
+shared. Your readings stay on your phone unless you request the cloud and it is approved.
+
+## Sensors
+
+The region is where the sensor was **sold**. The app shows the same status when you pick a sensor.
+
+| Status | Sensors |
+|---|---|
+| ✅ **Works**: tested with a real sensor | FreeStyle Libre 2 Plus (South America) · Sibionics GS1 (China) · Accu-Chek SmartGuide |
+| 🧪 **In testing** | Sibionics GS1 (South America) · reading from the notification of the sensor's official app |
+| ⚠️ **Not tested with a real sensor** | FreeStyle Libre 2 and 2 Plus (Europe and North America) · FreeStyle Libre 3, 3 Plus and Lingo · Sibionics GS3 · Dexcom G6 and G7 · Smart 2.0 Medlevensohn · MiaoMiao, Bubble and Atom readers · readings sent by Juggluco or xDrip+ |
+
+Do you have one from the last two rows? [Tell us how it went](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml),
+even if it just worked. More details in the [sensor guide](docs/sensor.md) (in Portuguese).
+
+## Watches and bands
+
+| Status | Devices |
+|---|---|
+| ✅ **Works**: tested with a real device | Mi Band 6 |
+| 🧪 **Beta**: tested only on an emulator | Wear OS 3 or newer (Galaxy Watch 4 and later, Pixel Watch) |
+| ⚠️ **Not tested with a real device** | Mi Band 4, 5, 8, 9 and 9 Active · several Amazfit models |
+| 🛠 **For developers**: you build it yourself | [Garmin](garmin/README.md) · [Zepp OS](zeppos/README.md) · [Mi Band 7 and Amazfit Band 7](zeppos-band7/README.md) |
+
+Setup steps in the [wearables guide](docs/wearables.md) (in Portuguese).
+
+## Documentation
+
+The user guide is in Portuguese for now: [installation](docs/instalacao.md),
+[first steps](docs/primeiros-passos.md), [sensors](docs/sensor.md), [wearables](docs/wearables.md),
+[FAQ](docs/faq.md) and [privacy policy](docs/privacidade.md). Version history is in the
+[changelog](CHANGELOG.md).
+
+## Build
 
 ```bash
 ./gradlew :app:assembleDebug        # Windows: gradlew.bat :app:assembleDebug
-./gradlew :app:testDebugUnitTest
 ```
 
-**Sensores nativos.** A leitura do FreeStyle Libre 2 Plus e do Sibionics usa bibliotecas
-proprietárias da Abbott e da Sibionics, que **não podem ser redistribuídas** e por isso **não estão
-neste repositório**. Sem elas o app compila e funciona normalmente, só esses sensores ficam
-indisponíveis. Para incluí-las, extraia dos APKs oficiais que você mesmo baixou — veja
-[`docs/build-native-libs.md`](docs/build-native-libs.md).
+Requirements, tests and the optional sensor libraries are in [Building GluView](docs/compilar.md), and
+the code layout is in [Architecture](docs/dev/arquitetura.md) (both in Portuguese).
 
-**Servidor.** O build usa o servidor oficial por padrão. Para outro servidor GluSync:
-`./gradlew :app:assembleDebug -Pgluview.serverUrl=https://seu-servidor`.
+## Contributing
 
-**Modo demonstração.** `./gradlew :app:assembleDemo` gera o "GluView Demo" (pacote
-`com.gluview.app.demo`, instala ao lado do app real): glicemia sintética servida por um servidor falso
-embutido, sem sensor, sem rede e sem dados reais — para gravar telas e vídeos de divulgação. Entra com
-qualquer e-mail e senha; a conta demo também acompanha a paciente fictícia "Ana". Não é publicado nas
-Releases.
+Code, translations and reports from real devices are all welcome, in Portuguese, English or Spanish.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[good first issues](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue).
 
-Stack: Kotlin, Jetpack Compose, Hilt, Room, Retrofit, SignalR, C++ (NDK).
+- Questions and ideas: [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions)
+- Security problems: **never in a public issue**, see [SECURITY.md](SECURITY.md)
 
-## Licença
+If GluView helps you, a ⭐ helps other people find it.
 
-[GNU General Public License v3.0 ou posterior](LICENSE). Você pode usar, estudar, modificar e
-redistribuir; quem distribuir uma versão modificada precisa publicar o código-fonte dela sob a
-mesma licença. Créditos de terceiros e regras de uso do nome em [`NOTICE.md`](NOTICE.md).
+## License and trademarks
 
-## Segurança e contribuição
+Licensed under [GPL-3.0-or-later](LICENSE), except the `wearables-xiaomi` module, which is AGPL-3.0.
+Third-party credits and the rules for using the name are in [NOTICE.md](NOTICE.md).
 
-- Vulnerabilidade: **não abra issue pública** — veja [`SECURITY.md`](SECURITY.md).
-- Como contribuir: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+GluView is independent and non-profit. It is not affiliated with, sponsored by or approved by Abbott,
+Sibionics, Dexcom, Roche, Xiaomi or any other manufacturer. Brand names only indicate compatibility.
+
+Reading the Libre 2 Plus and the Sibionics GS1 depends on libraries that belong to their manufacturers.
+They are not in this repository and are not covered by its license; the APK in Releases includes them.
+Rights holders can write to `glusync.gluview@gmail.com`, and every message is handled with priority.

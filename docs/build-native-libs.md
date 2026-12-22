@@ -1,8 +1,11 @@
 # Bibliotecas nativas dos sensores
 
+> Página para quem compila o app. Para só usar o GluView, veja [Instalação](instalacao.md).
+
 O FreeStyle Libre 2 Plus e o Sibionics só funcionam com bibliotecas proprietárias dos fabricantes.
-Elas **não estão no repositório** (não podem ser redistribuídas). Sem elas o GluView compila e
-funciona, mas esses dois sensores aparecem como indisponíveis.
+Elas pertencem à Abbott e à Sibionics, **não estão neste repositório** e não são cobertas pela licença
+dele. Sem elas o GluView compila e funciona, mas esses dois sensores aparecem como indisponíveis. O APK
+publicado nas Releases já as inclui.
 
 Para incluí-las no seu build, baixe você mesmo os APKs oficiais abaixo (versão exata, arquitetura
 arm64-v8a) e rode o script de extração.

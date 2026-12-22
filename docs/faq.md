@@ -31,9 +31,19 @@ sozinho na ativação.
 É o relatório padrão internacional de monitorização contínua (Ambulatory Glucose Profile): percentis
 da glicose por hora do dia, glicose média, GMI, variabilidade (CV), tempo com sensor ativo e tempo
 em cada faixa (muito baixa < 54, baixa 54–69, alvo 70–180, alta 181–250, muito alta > 250 mg/dL).
-Fica em **Relatório › Perfil AGP**, para 7, 14 ou 30 dias, e exporta em PDF para levar ao médico.
+Fica em **Ajustes › Diagnóstico e Suporte › Relatório médico › Perfil AGP**, para 7, 14 ou 30 dias ou para
+as datas que você escolher, e exporta em PDF para levar ao médico.
 O consenso pede pelo menos 14 dias e 70% de sensor ativo; com menos, o app mostra o AGP com um
 aviso. É calculado no aparelho, sem nuvem, e **não é diagnóstico**.
+
+**Dá para levar ao médico a glicemia dia a dia?**
+Sim. Em **Ajustes › Diagnóstico e Suporte › Relatório médico › Glicemias por horário**, escolha de 1 a 12
+meses. O PDF sai com uma folha por mês, os dias nas linhas e 8 horários nas colunas; cada valor é a
+média de 1 hora antes até 1 hora depois. Funciona sem conta e sem internet.
+
+**Dá para conhecer o app sem criar conta?**
+Sim. Na tela de login, toque em **Conhecer com dados fictícios**: o app abre com 45 dias de glicemia
+inventada, sem sensor e sem enviar nada, e apaga tudo quando você sai.
 
 **Os alarmes tocam com o Não Perturbe ligado?**
 Depende do que você escolher em **Configurar alertas**, faixa por faixa:

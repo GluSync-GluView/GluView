@@ -8,7 +8,7 @@ import com.gluview.app.R
  * quando há diferença técnica ou de mercado comprovada — ver docs de pesquisa em NOTICE/README:
  *
  * - Libre 2 / 2 Plus: o protocolo é decidido pela geração no patchInfo (Juggluco). Europa usa Gen1
- *   (caminho ainda não implementado); EUA e Brasil usam Gen2 (o mesmo código). O byte 3 do
+ *   (implementado, sem teste com sensor real); EUA e Brasil usam Gen2 (o mesmo código). O byte 3 do
  *   patchInfo traz a região (DiaBLE: 1 Europa, 2 EUA, 8 resto do mundo — o sensor brasileiro
  *   testado vem com 8).
  * - Libre 3 / Lingo: protocolo único global (whitebox crypto), sem variantes regionais conhecidas.

@@ -4,8 +4,8 @@ O GluView é gratuito, de código aberto e não está na Google Play Store. O ap
 nas [Releases do GitHub](https://github.com/GluSync-GluView/GluView/releases/latest); depois de
 instalado, ele mesmo se atualiza, sem cabo e sem baixar nada à mão.
 
-Requer Android 9 (API 28) ou mais recente. A leitura direta de sensores (FreeStyle Libre 2 Plus e
-Sibionics) exige aparelho de 64 bits; em aparelhos de 32 bits o app funciona como seguidor e com a
+Requer Android 9 (API 28) ou mais recente. A leitura direta do FreeStyle Libre 2 Plus e do Sibionics GS1
+exige aparelho de 64 bits; em aparelhos de 32 bits o app funciona como seguidor e com a
 nuvem.
 
 ## 1. Baixe o app oficial

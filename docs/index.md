@@ -17,6 +17,14 @@ diabetes (seguidor). Ele **não substitui o aplicativo oficial do fabricante do 
 8. [Aviso médico e de boa-fé](aviso-medico.md) — leia antes de usar
 9. [Política de privacidade](privacidade.md)
 
+## Para quem programa
+
+- [Compilar o GluView](compilar.md) — requisitos, opções e testes
+- [Arquitetura](dev/arquitetura.md) — o que há em cada pasta e o caminho de uma leitura
+- [Planos e decisões citados no código](dev/planos-e-decisoes.md)
+- [Bibliotecas nativas dos sensores](build-native-libs.md)
+- [Como contribuir](../CONTRIBUTING.md)
+
 ## Está com problema?
 
 A maioria das dúvidas está no [FAQ](faq.md). Se for um bug, descreva o que aconteceu e,

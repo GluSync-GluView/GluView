@@ -25,23 +25,26 @@ Cada sensor aparece na lista com um rótulo honesto:
 |---|---|
 | FreeStyle Libre 2 Plus **SA** (América do Sul) | Funciona — testado com sensor vendido no Brasil |
 | FreeStyle Libre 2 Plus **NA** / Libre 2 **NA** (América do Norte) | Sem teste com sensor real — mesmo protocolo do brasileiro, ainda sem teste com sensor dos EUA |
-| FreeStyle Libre 2 / 2 Plus **EU** (Europa) | Em breve — protocolo europeu ainda não implementado |
+| FreeStyle Libre 2 / 2 Plus **EU** (Europa) | Sem teste com sensor real — lido do jeito do Juggluco; veja [abaixo](#freestyle-libre-europeu) |
+| FreeStyle Libre 3 / 3 Plus e Lingo | Sem teste com sensor real |
 | Sibionics GS1 **CN** (China) | Funciona — caixa chinesa 硅基动感 |
 | Sibionics GS1 **SA** (América do Sul) | Em teste |
+| Sibionics GS3 | Sem teste com sensor real |
 | Accu-Chek SmartGuide | Funciona — testado com sensor real |
 | Smart 2.0 Medlevensohn | Sem teste com sensor real |
 | Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
 | Dexcom G7 | Sem teste com sensor real — exige o G7 já pareado pelo app oficial da Dexcom no mesmo celular e o código de pareamento de 4 dígitos |
+| Leitores MiaoMiao, Bubble e Atom (com sensor Libre) | Sem teste com sensor real |
 | App oficial do sensor (notificação) | Em teste — lê o número que o app do fabricante mostra; veja [abaixo](#pelo-app-oficial-do-sensor) |
 | Juggluco / xDrip+ (broadcast) | Sem teste com sensor real — recebe a leitura que esses apps transmitem no celular |
 
 Na ativação do FreeStyle Libre por NFC o app lê a região gravada no sensor e corrige a escolha
-sozinho. Se o sensor for europeu, o app avisa que essa versão ainda não é suportada.
+sozinho.
 
 A leitura direta do FreeStyle Libre e do Sibionics exige aparelho de 64 bits. Ela usa bibliotecas
 dos próprios fabricantes, que não fazem parte do código-fonte do GluView, só para que você acesse
-os dados do **seu** sensor. Sem essas bibliotecas no aparelho, o sensor aparece como
-"indisponível neste aparelho".
+os dados do **seu** sensor. O APK das Releases já as traz. Num app compilado sem elas, o sensor aparece
+como "indisponível neste aparelho".
 
 ## Pareamento
 
@@ -52,6 +55,19 @@ os dados do **seu** sensor. Sem essas bibliotecas no aparelho, o sensor aparece 
    do transmissor e Dexcom G7 pede o código de pareamento de 4 dígitos do aplicador.
 3. Depois de pareado, a Home mostra a glicemia ao vivo e o status do sensor (conectado, dias de
    uso, bateria).
+
+## FreeStyle Libre europeu
+
+Desde a versão 1.8.7 o GluView lê o Libre 2 e o Libre 2 Plus vendidos na Europa, do jeito que o
+Juggluco faz. **Ainda não foi testado com sensor real**: confira as leituras com o glicosímetro.
+
+1. Encoste o celular no sensor. O GluView ativa o sensor novo, mostra o aquecimento ou a glicemia e liga
+   o Bluetooth dele.
+2. Depois disso, as glicemias chegam a cada minuto pelo Bluetooth.
+
+Há uma **calibração opcional**, desligada de fábrica, na tela do Libre 2: cada glicemia de ponta de dedo
+registrada no Diário vira uma calibração, e o efeito diminui com os dias. Ela só existe para os sensores
+europeus.
 
 ## Pelo app oficial do sensor
 
@@ -118,5 +134,5 @@ prazo indicado pelo fabricante é contra a orientação dele e fica por sua cont
 
 ## Histórico de sensores
 
-A tela de pareamento mostra os últimos sensores usados (até 3 meses), útil pra saber quando
+A aba **Sensor** mostra os últimos sensores usados (até 3 meses), útil pra saber quando
 trocar o próximo.

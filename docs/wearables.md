@@ -12,6 +12,16 @@ Zepp/Mi Fitness aberto) — mostra a glicemia, seta de tendência e um mini-grá
 4. Ative **Atualização automática** pra manter o visor sempre atualizado — configure o
    intervalo (ex.: a cada 5 min de dia, a cada 30 min à noite).
 
+### Outros modelos Mi Band e Amazfit
+
+> **Sem teste com pulseira real.** Só a Mi Band 6 foi testada de verdade; os outros modelos rodaram numa
+> pulseira virtual. Se você tem um deles,
+> [conte como foi](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml).
+
+- **Visor com glicemia:** Mi Band 4 e 5; Amazfit Band 5, Bip, Bip Lite, Bip S, GTR, GTR 2, GTS 2, GTS 2
+  mini e T-Rex Pro. Escolha o modelo na mesma tela da Mi Band.
+- **Visor e alertas:** Mi Band 8, 9 e 9 Active.
+
 ## Construtor de visor
 
 Em **Wearables → Editar visor**, dá pra personalizar posição, tamanho, cor e fonte de cada
@@ -87,5 +97,18 @@ enquanto, para esses relógios, use o visor direto da Mi Band 6 ou a nuvem (Nigh
 
 ## Outros wearables
 
-Garmin, Huawei e Mi Bands/Amazfit mais novos ainda não têm envio automático. Apps compatíveis com
-Nightscout apontados para o GluSync podem mostrar a glicemia neles.
+**Garmin e Zepp OS.** Existem apps do GluView para esses relógios, mas **não estão em nenhuma loja nem
+nas Releases**: por enquanto, só quem compila o próprio app consegue instalar, e nenhum foi testado num
+relógio de verdade.
+
+| Relógio | Código e instruções |
+|---|---|
+| Garmin (Venu 3, vívoactive 5, fēnix 7, Forerunner 965) | [`garmin/`](../garmin/README.md) |
+| Amazfit com Zepp OS 3 (Balance, Active e outros) | [`zeppos/`](../zeppos/README.md) e o mostrador [`zeppos-face/`](../zeppos-face/README.md) |
+| Mi Band 7 e Amazfit Band 7 | [`zeppos-band7/`](../zeppos-band7/README.md) |
+
+Eles buscam a glicemia no próprio celular, sem nuvem. Para isso, ligue **Ajustes › App ›
+Espelhamento › Servidor web local**. O alerta no pulso só vibra com o app do GluView aberto no relógio.
+
+**Huawei** não tem suporte direto. Se o app do relógio espelha notificações, ele pode mostrar a
+notificação fixa do GluView. Apps compatíveis com Nightscout apontados para o GluSync também servem.
