@@ -67,6 +67,10 @@ jobs:
         shell: pwsh
         run: ./tools/tests/ci-check.tests.ps1
 
+      # Cada página da documentação existe em inglês e em português, com os links certos.
+      - name: Documentação nos dois idiomas
+        run: python3 tools/check-docs-languages.py
+
   secrets-scan:
     runs-on: ubuntu-latest
     steps:
