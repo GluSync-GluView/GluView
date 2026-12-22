@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.remote.dto.TirReportDto
 import com.gluview.app.data.repository.StatsRepository
+import com.gluview.app.util.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +58,7 @@ class TirViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-            runCatching { repository.getTirReport(p.days, activePatientId()) }
+            runCatchingCancellable { repository.getTirReport(p.days, activePatientId()) }
                 .onSuccess { report -> _uiState.value = _uiState.value.copy(report = report, isLoading = false) }
                 // error = detalhe técnico (a tela mostra a mensagem traduzida e isto como "Detalhe técnico").
                 .onFailure { _uiState.value = _uiState.value.copy(error = it.message ?: it.javaClass.simpleName, isLoading = false) }

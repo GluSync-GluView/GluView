@@ -8,6 +8,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.remote.dto.SummaryReportDto
 import com.gluview.app.data.repository.StatsRepository
 import com.gluview.app.util.ExportHelper
+import com.gluview.app.util.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,7 +105,7 @@ class ReportViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-            runCatching { repository.getSummaryReport(mes = s.mes, ano = s.ano, patientId = activePatientId()) }
+            runCatchingCancellable { repository.getSummaryReport(mes = s.mes, ano = s.ano, patientId = activePatientId()) }
                 .onSuccess { r -> _uiState.value = _uiState.value.copy(report = r, isLoading = false) }
                 .onFailure { _uiState.value = _uiState.value.copy(error = it.message ?: it.javaClass.simpleName, isLoading = false) }
         }

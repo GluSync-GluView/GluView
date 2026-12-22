@@ -10,6 +10,7 @@ import com.gluview.app.domain.agp.AgpCalculator
 import com.gluview.app.domain.agp.AgpRanges
 import com.gluview.app.domain.agp.AgpReport
 import com.gluview.app.util.ExportHelper
+import com.gluview.app.util.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,7 +91,7 @@ class AgpViewModel @Inject constructor(
         val custom = _ui.value.customRange
         loadJob = viewModelScope.launch {
             _ui.value = _ui.value.copy(isLoading = true, error = null)
-            runCatching {
+            runCatchingCancellable {
                 val follower = preferences.isFollowerOnly.first()
                 val ranges = AgpRanges.withTarget(
                     preferences.lowThreshold.first().toDouble(),

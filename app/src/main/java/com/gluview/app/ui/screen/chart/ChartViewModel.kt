@@ -10,6 +10,7 @@ import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.GraphReading
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.applyDisplayMode
+import com.gluview.app.util.runCatchingCancellable
 import com.gluview.app.util.toGraphReading
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -172,7 +173,7 @@ class ChartViewModel @Inject constructor(
                 _error.value = null
                 _isEmpty.value = false
             }
-            val result = runCatching { readingsFor(startMs, endMs) }
+            val result = runCatchingCancellable { readingsFor(startMs, endMs) }
             // Atualização silenciosa que falha mantém o gráfico que já está na tela.
             if (silent && result.isFailure) return@launch
             _window.value = ChartWindow(startMs, endMs)

@@ -7,6 +7,7 @@ import com.gluview.app.data.repository.DailyPatternPoint
 import com.gluview.app.data.repository.StatsRepository
 import com.gluview.app.domain.insights.WeekOverlay
 import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,7 +123,7 @@ class DailyPatternViewModel @Inject constructor(
         loadJob = viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
-            val result = runCatching { repository.getDailyPattern(p.days, activePatientId()) }
+            val result = runCatchingCancellable { repository.getDailyPattern(p.days, activePatientId()) }
             result.onFailure { _error.value = it.message ?: it.javaClass.simpleName } // detalhe técnico
             result.getOrNull()?.let { _points.value = it }
             _isLoading.value = false
@@ -138,7 +139,7 @@ class DailyPatternViewModel @Inject constructor(
             val profile = preferences.patientProfile.first()
             val unit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
             val (from, to) = WeekOverlay.bounds(weekStart, zone)
-            val result = runCatching {
+            val result = runCatchingCancellable {
                 val pts = repository.getWeekPoints(from, to, activePatientId())
                 withContext(Dispatchers.Default) { WeekOverlay.build(pts, weekStart, zone, profile.targetHighMgDl.toDouble()) }
             }

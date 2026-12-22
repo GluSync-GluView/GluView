@@ -8,6 +8,7 @@ import com.gluview.app.data.repository.GlycemicInsightsRepository
 import com.gluview.app.domain.insights.CalendarMonth
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.TimeFormat
+import com.gluview.app.util.runCatchingCancellable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,7 +98,7 @@ class CalendarViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _ui.value = _ui.value.copy(loading = true, error = false)
-            runCatching { repository.month(month) }
+            runCatchingCancellable { repository.month(month) }
                 .onSuccess { cache[month] = it; if (_ui.value.month == month) _ui.value = _ui.value.copy(data = it, loading = false) }
                 .onFailure { if (_ui.value.month == month) _ui.value = _ui.value.copy(loading = false, error = true) }
         }
