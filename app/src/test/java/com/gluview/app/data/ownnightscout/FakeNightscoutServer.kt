@@ -31,16 +31,22 @@ class FakeNightscoutServer(private val secret: String, private val token: String
 
     val url: String get() = "http://127.0.0.1:${server.localPort}"
 
-    init {
-        Thread({
-            while (!server.isClosed) {
-                val s = runCatching { server.accept() }.getOrNull() ?: break
-                Thread({ serve(s) }, "fake-ns-conn").apply { isDaemon = true }.start()
-            }
-        }, "fake-ns").apply { isDaemon = true }.start()
-    }
+    private val acceptor = Thread({
+        while (!server.isClosed) {
+            val s = runCatching { server.accept() }.getOrNull() ?: break
+            Thread({ serve(s) }, "fake-ns-conn").apply { isDaemon = true }.start()
+        }
+    }, "fake-ns").apply { isDaemon = true; start() }
 
-    override fun close() { runCatching { server.close() } }
+    /**
+     * Espera a thread do accept sair. No Linux, enquanto ela não sai, o accept em andamento ainda
+     * segura a porta: a conexão feita logo depois do close() podia ser aceita, e o teste "sem rede"
+     * falhava de vez em quando no CI (1.8.6 e 1.8.7).
+     */
+    override fun close() {
+        runCatching { server.close() }
+        acceptor.join(5_000)
+    }
 
     private class Req(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String)
 

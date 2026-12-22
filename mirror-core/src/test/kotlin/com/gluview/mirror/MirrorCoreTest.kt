@@ -209,6 +209,9 @@ class LocalHttpServerTest {
             val conn = java.net.URL("http://127.0.0.1:${s.boundPort}/sgv.json?count=1").openConnection() as java.net.HttpURLConnection
             assertEquals(200, conn.responseCode)
             assertTrue(conn.inputStream.bufferedReader().readText().contains("\"sgv\":100"))
+            // O servidor registra o pedido depois de mandar a resposta: o cliente pode chegar aqui antes.
+            val limite = System.nanoTime() + 5_000_000_000L
+            while (s.recentRequests().isEmpty() && System.nanoTime() < limite) Thread.sleep(5)
             assertFalse(s.recentRequests().isEmpty())
         } finally { s.stop() }
     }
