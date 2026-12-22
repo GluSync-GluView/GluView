@@ -1,18 +1,20 @@
-<!-- Pode escrever em português, inglês ou espanhol. / Portuguese, English or Spanish are fine. -->
+<!-- You can write in English, Portuguese or Spanish. / Pode escrever em português, inglês ou espanhol. -->
 
-## O que muda e por quê
+## What changes and why
 
-<!-- Se resolve uma issue: "Fecha #123". -->
+<!-- If it solves an issue: "Closes #123". -->
 
-## Como foi testado
+## How it was tested
 
-<!-- Testes automáticos, emulador ou aparelho real (qual?). Diga também o que NÃO foi testado. -->
+<!-- Automated tests, emulator or real device (which one?). Also say what was NOT tested. -->
 
-## Conferência
+## Checklist
 
-- [ ] `./gradlew :app:testDebugUnitTest` passa.
-- [ ] Texto novo está em português, inglês e espanhol.
-- [ ] Não há biblioteca proprietária (`.so`), chave, APK nem dado real de saúde.
-- [ ] Se mexe em sensor, cálculo de glicemia, alerta ou tendência: tem teste, e expliquei acima o que
-      acontece quando a leitura é velha, falta ou parece errada.
-- [ ] Se copiei ou adaptei código de outro projeto: a licença é compatível e o `NOTICE.md` foi atualizado.
+- [ ] `./gradlew :app:testDebugUnitTest` passes.
+- [ ] New app text is in Portuguese, English and Spanish.
+- [ ] Changed documentation is updated in English and in Portuguese (`.pt-BR.md`).
+- [ ] There is no proprietary library (`.so`), key, APK or real health data.
+- [ ] If it touches a sensor, glucose calculation, alert or trend: it has a test, and I explained above
+      what happens when the reading is old, missing or looks wrong.
+- [ ] If I copied or adapted code from another project: the license is compatible and `NOTICE.md` was
+      updated.

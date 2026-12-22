@@ -1,32 +1,31 @@
 name: 🐛 Bug
-description: Algo não funciona como deveria. / Something is not working.
+description: Something is not working as it should.
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        **Não coloque dados reais:** glicemia, nome, e-mail, número de série do sensor, senha, token ou
-        captura de tela com dado de saúde. Use valores inventados (ex.: glicemia 120).
+        🌐 **English** · [Português](https://github.com/GluSync-GluView/GluView/issues/new?template=pt-BR-bug.yml)
 
-        *Do not include real data: glucose, names, e-mail, sensor serial numbers, passwords or tokens.
-        You can write in Portuguese, English or Spanish.*
+        **Do not include real data:** glucose, name, email, sensor serial number, password, token or a
+        screenshot with health data. Use made-up values (e.g., glucose 120).
 
   - type: checkboxes
     id: checks
     attributes:
-      label: Antes de enviar / Before you submit
+      label: Before you submit
       options:
-        - label: Procurei e não achei uma issue igual. / I searched and found no duplicate.
+        - label: I searched and found no duplicate issue.
           required: true
-        - label: Não há dado real de saúde nem senha neste texto. / There is no real health data or password here.
+        - label: There is no real health data or password in this text.
           required: true
 
   - type: input
     id: version
     attributes:
-      label: Versão do GluView / GluView version
-      description: Ajustes › Atualizações. / Settings › Updates.
+      label: GluView version
+      description: Settings › Updates.
       placeholder: "1.8.9"
     validations:
       required: true
@@ -34,7 +33,7 @@ body:
   - type: input
     id: device
     attributes:
-      label: Celular e Android / Phone and Android version
+      label: Phone and Android version
       placeholder: "Galaxy S23, Android 16"
     validations:
       required: true
@@ -42,32 +41,30 @@ body:
   - type: input
     id: source
     attributes:
-      label: Sensor ou fonte de dados / Sensor or data source
-      placeholder: "FreeStyle Libre 2 Plus (Brasil)"
+      label: Sensor or data source
+      placeholder: "FreeStyle Libre 2 Plus (Brazil)"
 
   - type: textarea
     id: steps
     attributes:
-      label: Como reproduzir / Steps to reproduce
+      label: Steps to reproduce
       placeholder: |
-        1. Abra a tela X
-        2. Toque em Y
-        3. Veja Z
+        1. Open screen X
+        2. Tap Y
+        3. See Z
     validations:
       required: true
 
   - type: textarea
     id: result
     attributes:
-      label: O que você esperava e o que aconteceu / Expected and actual result
+      label: What you expected and what happened
     validations:
       required: true
 
   - type: textarea
     id: logs
     attributes:
-      label: Trecho do log, se houver / Log excerpt, if any
-      description: >
-        Ajustes › Diagnóstico › Ver e exportar logs. Cole só o trecho do problema, depois de tirar
-        e-mail, token e glicemia.
+      label: Log excerpt, if any
+      description: Settings › Diagnostics & Support › View and export logs. Paste only the part about the problem, after removing email, token and glucose.
       render: text

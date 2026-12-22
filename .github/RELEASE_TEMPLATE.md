@@ -1,13 +1,13 @@
 <!--
-Modelo das notas de uma versão. O texto da Release e o que o app mostra na atualização saem dos arquivos
-release-notes/<versão>.pt.txt, .en.txt e .es.txt, lidos por tools/publish-release.ps1.
+Template for the notes of a version. The text of the Release and what the app shows on update come from the
+files release-notes/<version>.pt.txt, .en.txt and .es.txt, read by tools/publish-release.ps1.
 
-- Texto puro, sem links nem negrito: o app mostra do jeito que está no arquivo.
-- Uma mudança por linha, na língua de quem usa. Apague o título que ficar vazio.
-- Em "Atenção": o que a pessoa precisa fazer, o que deixou de existir e o que não foi testado em
-  aparelho real.
-- Falha de segurança só entra depois de corrigida e combinada com quem avisou.
-- Repita o resumo no CHANGELOG.md, no mesmo commit.
+- Plain text, no links or bold: the app shows it exactly as it is in the file.
+- One change per line, in the words of the people who use it. Delete any heading left empty.
+- Under "Heads-up": what the person needs to do, what no longer exists and what was not tested on a real
+  device.
+- A security flaw is only mentioned after it is fixed and agreed with whoever reported it.
+- Repeat the summary in CHANGELOG.md and CHANGELOG.pt-BR.md, in the same commit.
 -->
 
 Português (`<versão>.pt.txt`):

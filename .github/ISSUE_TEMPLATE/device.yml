@@ -1,0 +1,77 @@
+name: 📡 Sensor, watch or band test
+description: Tell us whether a device worked or not.
+title: "[Device]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        🌐 **English** · [Português](https://github.com/GluSync-GluView/GluView/issues/new?template=pt-BR-device.yml)
+
+        Several devices were implemented and **never tested for real**. Saying that it worked helps as much
+        as saying that it failed.
+
+        **Do not include real data:** glucose, serial number, PIN, pairing key or code from the box.
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - FreeStyle Libre 2 Plus / Libre 2 (South America)
+        - FreeStyle Libre 2 Plus / Libre 2 (North America)
+        - FreeStyle Libre 2 Plus / Libre 2 (Europe)
+        - FreeStyle Libre 3 / 3 Plus
+        - Sibionics GS1
+        - Accu-Chek SmartGuide
+        - Smart 2.0 Medlevensohn
+        - Dexcom G6
+        - Dexcom G7
+        - Wear OS watch
+        - Mi Band / Amazfit
+        - Garmin
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Exact model and country of purchase
+      placeholder: "Libre 2 Plus bought in Portugal"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Outcome
+      options:
+        - Worked
+        - Partly worked
+        - Did not work
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: GluView version, phone and Android version
+      placeholder: "1.8.9, Pixel 8, Android 16"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened at each step
+      description: Pairing, warm-up, first reading, signal drops. Say how long you used it.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: There is no real health data, serial number or key in this text.
+          required: true

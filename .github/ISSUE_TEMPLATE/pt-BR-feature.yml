@@ -1,0 +1,40 @@
+name: ✨ Sugestão (português)
+description: Algo novo ou uma melhoria.
+title: "[Sugestão]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        🌐 [English](https://github.com/GluSync-GluView/GluView/issues/new?template=feature.yml) · **Português**
+
+        O GluView é informativo: não indica dose nem decide tratamento, e pedidos nessa direção não
+        entram.
+
+  - type: checkboxes
+    id: duplicate
+    attributes:
+      label: Antes de enviar
+      options:
+        - label: Procurei e não achei um pedido igual.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Que problema isso resolve?
+      description: Conte a situação do dia a dia, sem dado real de saúde.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como você imagina que funcione?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Como você resolve isso hoje?
