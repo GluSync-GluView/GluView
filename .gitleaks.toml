@@ -1,0 +1,26 @@
+# Busca de segredos (job secrets-scan do CI). Vale a configuração padrão do gitleaks; aqui ficam só os
+# valores PÚBLICOS que ela confunde com chave. Cada item é um valor exato: nada é liberado por pasta.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Impressões digitais (SHA-256) dos certificados do app: públicas, vão em todo APK e no manifest.json"
+regexTarget = "secret"
+regexes = [
+  '''^e678b39d85151bd06f3206b6bffa7f2b1bdbd65f2cb4e2c8dbe8a5584bd8c796$''',
+  '''^eceb6c6bd9128959483cdf9dcb5628efc3513bea73db8613024769bb01b5e034$''',
+]
+
+[[allowlists]]
+description = "SHA-256 de biblioteca conferido por tools/extract_native_libs.py"
+regexTarget = "secret"
+regexes = ['''^2c34a4b0a30fdf3b19224b71036025b1dfafeac6808df2454d2b699b79380aeb$''']
+
+[[allowlists]]
+description = "Chaves inventadas nas telas de teste; a do Pushover é o exemplo da documentação dele"
+regexTarget = "secret"
+regexes = [
+  '''^00112233445566778899aabbccddeeff$''',
+  '''^0a1b2c3d4e5f60718293a4b5c6d7e8f9$''',
+  '''^uQiRzpo4DXghDmr9QzzfQu27cmVRsG$''',
+]
