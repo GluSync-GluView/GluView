@@ -1,48 +1,50 @@
-# Código de conduta
+🌐 **English** · [Português](CODE_OF_CONDUCT.pt-BR.md)
 
-## Nosso compromisso
+# Code of conduct
 
-Este projeto lida com dados de saúde de pessoas com Diabetes Mellitus Tipo 1 e de quem cuida
-delas. Esperamos que qualquer interação em issues, discussions ou qualquer outro canal deste
-projeto seja respeitosa, construtiva e livre de assédio, independentemente de idade, deficiência,
-etnia, identidade e expressão de gênero, nível de experiência, nacionalidade, aparência pessoal,
-raça, religião ou orientação sexual.
+## Our commitment
 
-## Comportamento esperado
+This project handles health data of people with type 1 diabetes and of those who care for them. We
+expect every interaction in issues, discussions or any other channel of this project to be respectful,
+constructive and free of harassment, regardless of age, disability, ethnicity, gender identity and
+expression, level of experience, nationality, personal appearance, race, religion or sexual
+orientation.
 
-- Use linguagem acolhedora e respeitosa.
-- Aceite críticas construtivas com boa vontade.
-- Foque no que é melhor para a comunidade e para quem usa o projeto.
-- Demonstre empatia com outros membros da comunidade — muitas pessoas aqui lidam com uma condição
-  de saúde crônica, própria ou de alguém que cuidam.
+## Expected behavior
 
-## Comportamento inaceitável
+- Use welcoming and respectful language.
+- Accept constructive criticism gracefully.
+- Focus on what is best for the community and for the people who use the project.
+- Show empathy towards other community members. Many people here live with a chronic health
+  condition, their own or that of someone they care for.
 
-- Linguagem ou imagens sexualizadas, e atenção ou avanços sexuais indesejados.
-- Comentários depreciativos (trolling), ataques pessoais ou políticos.
-- Assédio público ou privado.
-- Publicar informação privada de terceiros (endereço, e-mail, dado de saúde) sem permissão
-  explícita.
-- Publicar dado de saúde próprio ou de terceiros (glicemia real, identificação de paciente) em
-  qualquer canal público deste repositório — não é uma questão de conduta pessoal, é proteção de
-  privacidade; se isso acontecer por engano, peça a remoção imediatamente (veja abaixo).
-- Qualquer conduta que razoavelmente seria considerada inadequada em um ambiente profissional.
+## Unacceptable behavior
 
-## Aplicação
+- Sexualized language or images, and unwelcome sexual attention or advances.
+- Trolling, derogatory comments, and personal or political attacks.
+- Public or private harassment.
+- Publishing other people's private information (address, email, health data) without their explicit
+  permission.
+- Publishing health data, your own or someone else's (real glucose values, patient identification), in
+  any public channel of this repository. This is not about personal conduct, it is about protecting
+  privacy. If it happens by mistake, ask for it to be removed right away (see below).
+- Any other conduct that would reasonably be considered inappropriate in a professional setting.
 
-Casos de comportamento abusivo, de assédio, ou de outra forma inaceitável podem ser reportados
-para `glusync.gluview@gmail.com`. Todas as reclamações serão revisadas e investigadas, e
-resultarão em uma resposta considerada necessária e apropriada às circunstâncias.
+## Enforcement
 
-Se você publicar dado sensível (seu ou de terceiros) por engano em uma issue ou discussion
-pública, o mantenedor pode editar ou ocultar o conteúdo imediatamente, sem aviso prévio, para
-conter a exposição — isso não é uma penalidade, é resposta a incidente de privacidade.
+Abusive, harassing or otherwise unacceptable behavior can be reported to `glusync.gluview@gmail.com`.
+All complaints will be reviewed and investigated, and will result in a response deemed necessary and
+appropriate to the circumstances.
 
-## Escopo
+If you publish sensitive data (yours or someone else's) by mistake in a public issue or discussion, the
+maintainer may edit or hide the content immediately, without prior notice, to contain the exposure.
+This is not a penalty, it is a response to a privacy incident.
 
-Este código de conduta se aplica a todos os espaços do projeto (issues, discussions, e qualquer
-canal futuro), e também representa o projeto em espaços públicos externos.
+## Scope
+
+This code of conduct applies to all project spaces (issues, discussions and any future channel), and
+also when someone represents the project in external public spaces.
 
 ---
 
-Adaptado do [Contributor Covenant](https://www.contributor-covenant.org/), versão 2.1.
+Adapted from the [Contributor Covenant](https://www.contributor-covenant.org/), version 2.1.

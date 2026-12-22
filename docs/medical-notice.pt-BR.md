@@ -1,3 +1,5 @@
+🌐 [English](medical-notice.md) · **Português**
+
 # Aviso médico e de boa-fé
 
 ## Não é um dispositivo médico
@@ -33,4 +35,4 @@ real.
   `glusync.gluview@gmail.com`. Toda manifestação será tratada de boa-fé e com prioridade.
 
 Ao usar o GluView, você reconhece e aceita essas condições (ver também os Termos de Uso dentro do
-app e a [política de privacidade](privacidade.md)).
+app e a [política de privacidade](privacy.pt-BR.md)).

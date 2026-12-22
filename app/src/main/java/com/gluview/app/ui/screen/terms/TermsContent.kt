@@ -12,7 +12,7 @@ package com.gluview.app.ui.screen.terms
  * app oficial do fabricante, a independência do projeto (sem afiliação, sem fins lucrativos), o
  * uso de boa-fé das bibliotecas dos fabricantes e o tratamento de dado de saúde pela LGPD
  * (dado sensível, art. 11 — o aceite desta tela é o consentimento específico e destacado, e fica
- * registrado também no servidor quando há conta). O mesmo texto está em docs/privacidade.md.
+ * registrado também no servidor quando há conta). O mesmo texto está em docs/privacy.pt-BR.md.
  *
  * Versão 4 (plano 17, aprovada pelo Felipe em 14/11/2026): diário, lembretes, Health Connect e
  * Padrões — o que é guardado, onde fica, que padrões e lembretes não são recomendação de dose.

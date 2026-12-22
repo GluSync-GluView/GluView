@@ -1,58 +1,59 @@
-# F7.5 — Garmin Connect IQ (app + mostrador)
+🌐 **English** · [Português](README.pt-BR.md)
 
-**21/11/2026 (pedido do Felipe): gráfico igual ao da Mi Band e 3 estilos desenhados no código.**
-- `common/GluDraw.mc` — desenho compartilhado: gráfico do visor da Mi Band (fundo preto, faixa de
-  urgência, limiares baixo/alto tracejados com o valor, faixa 100/150, linha cinza, pontos pela faixa,
-  40–300 mg/dL, últimas 3 h) e 3 estilos: **Clássico** (gráfico grande), **Glicemia em destaque** e
-  **Completo** (dia/data, hora, glicemia, gráfico, variação/idade, passos e bateria). Posições pela
-  altura das fontes e pela largura útil da tela redonda.
-- App (esta pasta): busca a cada 60 s; tocar na tela troca o estilo (fica salvo).
-- **Mostrador** (`face/`, tipo watchface, id próprio): busca em segundo plano a cada 5 min (mínimo do
-  Garmin para mostradores); estilo escolhido nos ajustes do app no Garmin Connect (`FaceStyle`).
-- Dados: `/watch.json` do GluView (rota nova do `LocalHttpServer`): última leitura formatada na
-  unidade, limites do paciente e pontos de 3 h com idades pela hora do celular.
+# F7.5 — Garmin Connect IQ (app + watch face)
 
-- **Objetivo:** app no relógio Garmin lendo a glicemia do servidor web local do GluView (F2), sem nuvem.
-- **Endpoint:** `http://127.0.0.1:17580/watch.json` (`LocalHttpServer`, porta 17580). Raiz = objeto, que é
-  o que o `makeWebRequest` do Connect IQ aceita (o `/sgv.json` tem raiz lista e nunca chegava ao app).
-  Idades pela hora do CELULAR, então hora errada no relógio não engana.
-- **Projeto:** `manifest.xml` (formato `iq:manifest`), `monkey.jungle`, `source/GluViewView.mc`, `resources/`.
-  Produtos: venu3, venu3s, vivoactive5, fenix7, fr965. Permissão `Communications`.
-- **Comportamento:** valor + seta desenhada (as fontes do relógio não têm →↗↘) + idade; busca a cada 60 s;
-  leitura com 20 min ou mais, ou falha na busca → "Sem sinal" (valor some).
-- **Não publicar em loja** sem decisão do Felipe (cadastro de desenvolvedor Garmin pendente).
+**2026-11-21 (requested by Felipe): chart identical to the Mi Band's and 3 styles drawn in code.**
+- `common/GluDraw.mc` — shared drawing: the chart from the Mi Band watch face (black background, urgent range, dashed low/high
+  thresholds with their value, 100/150 band, gray line, points colored by range, 40–300 mg/dL, last 3 h) and 3 styles: **Classic**
+  (large chart), **Glucose in focus** and **Complete** (day/date, time, glucose, chart, change/age, steps and battery). Positions
+  follow the font heights and the usable width of the round screen.
+- App (this folder): fetches every 60 s; tapping the screen changes the style (it is saved).
+- **Watch face** (`face/`, watchface type, its own id): fetches in the background every 5 min (Garmin's minimum for watch faces);
+  style chosen in the app settings in Garmin Connect (`FaceStyle`).
+- Data: GluView's `/watch.json` (new route in `LocalHttpServer`): last reading formatted in the chosen unit, the patient's limits and
+  3 h of points with ages based on the phone's clock.
 
-## Como compilar e testar (SDK 9.3.0, 21/11/2026)
+- **Goal:** an app on the Garmin watch that reads glucose from GluView's local web server (F2), without the cloud.
+- **Endpoint:** `http://127.0.0.1:17580/watch.json` (`LocalHttpServer`, port 17580). The root is an object, which is what Connect IQ's
+  `makeWebRequest` accepts (`/sgv.json` has a list as its root and never reached the app). Ages are based on the PHONE's clock, so a wrong
+  time on the watch does not mislead.
+- **Project:** `manifest.xml` (`iq:manifest` format), `monkey.jungle`, `source/GluViewView.mc`, `resources/`. Products: venu3, venu3s,
+  vivoactive5, fenix7, fr965. `Communications` permission.
+- **Behavior:** value + drawn arrow (the watch fonts have no →↗↘) + age; fetches every 60 s; a reading 20 min old or more, or a failed
+  fetch → "No signal" (the value disappears).
+- **Do not publish in a store** without Felipe's decision (Garmin developer registration pending).
+
+## How to build and test (SDK 9.3.0, 2026-11-21)
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $sdk = "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.3.0-2026-10-20-95888f262"
 & "$sdk\bin\monkeyc.bat" -f monkey.jungle -o bin\GluView-fenix7.prg -d fenix7 -y C:\claude\_tools\garmin\developer_key.der
-& "$sdk\bin\connectiq.bat"      # abre o simulador
+& "$sdk\bin\connectiq.bat"      # opens the simulator
 & "$sdk\bin\monkeydo.bat" bin\GluView-fenix7.prg fenix7
 ```
 
-- No simulador, desmarcar **Settings → Use Device HTTPS Requirements** (senão a busca em `http://` dá -1001;
-  no celular Android o Garmin Connect libera o 127.0.0.1).
-- Dados reais: `adb -s emulator-5554 forward tcp:17580 tcp:17580` com o GluView rodando no emulador.
-- A chave de desenvolvedor (`developer_key.der`) fica FORA do Git, em `C:\claude\_tools\garmin\`.
+- In the simulator, uncheck **Settings → Use Device HTTPS Requirements** (otherwise fetching over `http://` returns -1001; on an Android
+  phone, Garmin Connect allows 127.0.0.1).
+- Real data: `adb -s emulator-5554 forward tcp:17580 tcp:17580` with GluView running in the emulator.
+- The developer key (`developer_key.der`) stays OUTSIDE Git, in `C:\claude\_tools\garmin\`.
 
-Mostrador: `cd face` e o mesmo `monkeyc` com `-o bin\GluFace-fenix7.prg`.
+Watch face: `cd face` and the same `monkeyc` with `-o bin\GluFace-fenix7.prg`.
 
-## Testes dos 3 estilos (21/11/2026, Claude)
-- Servidor de teste `/watch.json` com curva sintética de 3 h (baixa, alta, buraco de 20 min): app nos
-  3 estilos no fēnix 7 e no Venu 3; mostrador no fēnix 7 com a busca em segundo plano trazendo os dados
-  na hora e os estilos 1 e 2 pelo `FaceStyle`; idade andando com os dados salvos (3 → 5 min).
-- Defeitos achados e corrigidos: no "Destaque" a variação ficava atrás do gráfico e no "Completo" a
-  última linha saía da tela redonda.
-- O editor de ajustes do simulador ("App Settings Editor") disse não achar o arquivo de ajustes, embora
-  o `GluFace-*-settings.json` seja gerado e o simulador crie o `.SET`; o estilo foi testado mudando o
-  padrão. No celular quem mostra os ajustes é o Garmin Connect (não testado).
+## Tests of the 3 styles (2026-11-21, Claude)
+- `/watch.json` test server with a synthetic 3 h curve (low, high, 20 min gap): app in all 3 styles on the fēnix 7 and the Venu 3; watch
+  face on the fēnix 7 with the background fetch bringing the data right away and styles 1 and 2 through `FaceStyle`; age advancing with
+  the saved data (3 → 5 min).
+- Defects found and fixed: in "Glucose in focus" the change was hidden behind the chart, and in "Complete" the last line went off the round
+  screen.
+- The simulator's settings editor ("App Settings Editor") said it could not find the settings file, although `GluFace-*-settings.json` is
+  generated and the simulator creates the `.SET`; the style was tested by changing the default. On the phone, Garmin Connect is what shows
+  the settings (not tested).
 
-## Testes no simulador (21/11/2026, Claude, antes dos estilos)
-- fēnix 7 com o GluView do emulador: `115 →`, idade correndo (resposta 200).
-- Servidor de teste no formato `/pebble`: `210 ↑↑` (3 min), `72 ↘` (1 min), leitura de 25 min → "Sem sinal".
-- Venu 3, Forerunner 965 e fēnix 7 com `48 ↓↓`: layout certo nos três.
-- Defeitos achados e corrigidos no teste: seta em texto saía "◆?" (agora desenhada); no Venu 3 as linhas se
-  sobrepunham (agora posicionadas pela altura das fontes).
-- Falta: relógio Garmin de verdade pareado com o Garmin Connect do celular.
+## Tests in the simulator (2026-11-21, Claude, before the styles)
+- fēnix 7 with GluView from the emulator: `115 →`, age running (response 200).
+- Test server in the `/pebble` format: `210 ↑↑` (3 min), `72 ↘` (1 min), reading 25 min old → "No signal".
+- Venu 3, Forerunner 965 and fēnix 7 with `48 ↓↓`: correct layout on all three.
+- Defects found and fixed in the test: the text arrow came out as "◆?" (now drawn); on the Venu 3 the lines overlapped (now positioned by
+  the font heights).
+- Missing: a real Garmin watch paired with Garmin Connect on the phone.

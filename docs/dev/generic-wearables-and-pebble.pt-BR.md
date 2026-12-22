@@ -1,3 +1,5 @@
+🌐 [English](generic-wearables-and-pebble.md) · **Português**
+
 # F7.8 — Wearables genéricos, espelhamento de notificações e Pebble
 
 ## Qualquer pulseira pelo espelhamento de notificações do Android

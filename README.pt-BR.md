@@ -10,7 +10,7 @@
 [![Última versão](https://img.shields.io/github/v/release/GluSync-GluView/GluView?label=vers%C3%A3o)](https://github.com/GluSync-GluView/GluView/releases/latest)
 [![Licença: GPL-3.0-or-later](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0--or--later-blue)](LICENSE)
 
-[English](README.md) · Português
+🌐 [English](README.md) · **Português**
 
 ### [⬇ Baixar para Android](https://github.com/GluSync-GluView/GluView/releases/latest)
 
@@ -23,7 +23,7 @@ Android 9 ou mais novo · em português, inglês e espanhol
 > [!WARNING]
 > O GluView **não é um dispositivo médico** e **não substitui o aplicativo oficial do seu sensor**, o
 > medidor de ponta de dedo nem orientação profissional. Use o app oficial como referência.
-> Leia o [aviso médico](docs/aviso-medico.md) antes de usar.
+> Leia o [aviso médico](docs/medical-notice.pt-BR.md) antes de usar.
 
 ## O que ele faz
 
@@ -61,8 +61,8 @@ A região é a de **venda** do sensor. O app mostra a mesma situação na hora d
 | 🧪 **Em teste** | Sibionics GS1 (América do Sul) · leitura pela notificação do app oficial do sensor |
 | ⚠️ **Sem teste com sensor real** | FreeStyle Libre 2 e 2 Plus (Europa e América do Norte) · FreeStyle Libre 3, 3 Plus e Lingo · Sibionics GS3 · Dexcom G6 e G7 · Smart 2.0 Medlevensohn · leitores MiaoMiao, Bubble e Atom · leituras enviadas pelo Juggluco ou xDrip+ |
 
-Tem algum das duas últimas linhas? [Conte como foi](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml),
-mesmo que tenha simplesmente funcionado. Mais detalhes no [guia do sensor](docs/sensor.md).
+Tem algum das duas últimas linhas? [Conte como foi](https://github.com/GluSync-GluView/GluView/issues/new?template=pt-BR-device.yml),
+mesmo que tenha simplesmente funcionado. Mais detalhes no [guia do sensor](docs/sensor.pt-BR.md).
 
 ## Relógios e pulseiras
 
@@ -71,17 +71,19 @@ mesmo que tenha simplesmente funcionado. Mais detalhes no [guia do sensor](docs/
 | ✅ **Funciona**: testado com aparelho real | Mi Band 6 |
 | 🧪 **Beta**: testado só em emulador | Wear OS 3 ou mais novo (Galaxy Watch 4 em diante, Pixel Watch) |
 | ⚠️ **Sem teste com aparelho real** | Mi Band 4, 5, 8, 9 e 9 Active · vários modelos Amazfit |
-| 🛠 **Para desenvolvedores**: você mesmo compila | [Garmin](garmin/README.md) · [Zepp OS](zeppos/README.md) · [Mi Band 7 e Amazfit Band 7](zeppos-band7/README.md) |
+| 🛠 **Para desenvolvedores**: você mesmo compila | [Garmin](garmin/README.pt-BR.md) · [Zepp OS](zeppos/README.pt-BR.md) · [Mi Band 7 e Amazfit Band 7](zeppos-band7/README.pt-BR.md) |
 
-O passo a passo está no [guia de wearables](docs/wearables.md).
+O passo a passo está no [guia de wearables](docs/wearables.pt-BR.md).
 
 ## Documentação
 
-- **Para usar:** [instalação](docs/instalacao.md), [primeiros passos](docs/primeiros-passos.md),
-  [sensor](docs/sensor.md), [acompanhamento](docs/acompanhamento.md), [wearables](docs/wearables.md),
-  [modo cabeceira](docs/cabeceira.md) e [perguntas frequentes](docs/faq.md)
-- **Seus dados:** [política de privacidade](docs/privacidade.md)
-- **O que mudou em cada versão:** [histórico de versões](CHANGELOG.md)
+- **Para usar:** [instalação](docs/installation.pt-BR.md), [primeiros passos](docs/getting-started.pt-BR.md),
+  [sensor](docs/sensor.pt-BR.md), [acompanhamento](docs/following.pt-BR.md), [wearables](docs/wearables.pt-BR.md),
+  [modo cabeceira](docs/bedside-mode.pt-BR.md) e [perguntas frequentes](docs/faq.pt-BR.md)
+- **Seus dados:** [política de privacidade](docs/privacy.pt-BR.md)
+- **O que mudou em cada versão:** [histórico de versões](CHANGELOG.pt-BR.md)
+
+Toda página tem no topo o link para ler em inglês.
 
 ## Compilar
 
@@ -90,24 +92,24 @@ O passo a passo está no [guia de wearables](docs/wearables.md).
 ```
 
 Requisitos, testes e as bibliotecas opcionais dos sensores estão em
-[Compilar o GluView](docs/compilar.md). A organização do código está em
-[Arquitetura](docs/dev/arquitetura.md).
+[Compilar o GluView](docs/building.pt-BR.md). A organização do código está em
+[Arquitetura](docs/dev/architecture.pt-BR.md).
 
 ## Contribuir
 
 Código, traduções e relatos de aparelhos reais são bem-vindos, em português, inglês ou espanhol. Comece
-pelo [CONTRIBUTING.md](CONTRIBUTING.md) e pelas
+pelo [CONTRIBUTING.md](CONTRIBUTING.pt-BR.md) e pelas
 [issues para iniciantes](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue).
 
 - Dúvidas e ideias: [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions)
-- Problema de segurança: **nunca em issue pública**, veja o [SECURITY.md](SECURITY.md)
+- Problema de segurança: **nunca em issue pública**, veja o [SECURITY.md](SECURITY.pt-BR.md)
 
 Se o GluView te ajuda, uma ⭐ ajuda outras pessoas a encontrá-lo.
 
 ## Licença e marcas
 
 Licença [GPL-3.0 ou posterior](LICENSE), exceto o módulo `wearables-xiaomi`, que é AGPL-3.0. Os créditos
-de terceiros e as regras de uso do nome estão no [NOTICE.md](NOTICE.md).
+de terceiros e as regras de uso do nome estão no [NOTICE.md](NOTICE.pt-BR.md).
 
 O GluView é independente e sem fins lucrativos. Não tem afiliação, patrocínio nem aprovação de Abbott,
 Sibionics, Dexcom, Roche, Xiaomi ou qualquer outro fabricante. As marcas aparecem só para indicar

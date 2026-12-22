@@ -1,3 +1,5 @@
+🌐 [English](bedside-mode.md) · **Português**
+
 # Modo cabeceira
 
 Deixe um celular no carregador ao lado da cama (pode ser um celular antigo, parado na gaveta). A
@@ -5,7 +7,7 @@ glicemia aparece em letras grandes, dá para ler de longe, e um alarme acorda qu
 tanto para quem usa o sensor quanto para quem acompanha alguém (pai, mãe, cuidador).
 
 O modo cabeceira **não substitui** os alertas do aplicativo oficial do sensor nem os alertas normais
-do GluView, que continuam ligados. Leia o [aviso médico e de boa-fé](aviso-medico.md).
+do GluView, que continuam ligados. Leia o [aviso médico e de boa-fé](medical-notice.pt-BR.md).
 
 ## Como abrir
 

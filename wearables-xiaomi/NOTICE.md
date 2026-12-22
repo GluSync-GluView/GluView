@@ -1,3 +1,5 @@
+🌐 **English** · [Português](NOTICE.pt-BR.md)
+
 # NOTICE - :wearables-xiaomi module
 
 This module includes code derived from **Gadgetbridge** (https://codeberg.org/Freeyourgadget/Gadgetbridge),
@@ -35,18 +37,19 @@ Original code in this module (not derived from Gadgetbridge):
 - `proto/xiaomi.proto` — Protobuf message definitions
 
 These additions are licensed under the same AGPLv3 as the module.
-## Código derivado compilado (plano 21, F7.4, 22/11/2026)
 
-Arquivos em `src/main/java/com/gluview/wearables/xiaomi/protocol/`, adaptados do Gadgetbridge com o cabeçalho
-AGPL original (Copyright (C) 2023-2024 José Rebelo, Yoran Vulker e colaboradores):
+## Compiled derived code (plan 21, F7.4, 2026-11-22)
 
-| Arquivo | Origem no Gadgetbridge |
+Files in `src/main/java/com/gluview/wearables/xiaomi/protocol/`, adapted from Gadgetbridge with the original AGPL header
+(Copyright (C) 2023-2024 José Rebelo, Yoran Vulker and contributors):
+
+| File | Origin in Gadgetbridge |
 |---|---|
-| `XiaomiCrypto.kt` | `service/devices/xiaomi/XiaomiAuthService.java` (derivação "miwear-auth", AES-CCM de 32 bits; AES-CTR do V2) |
-| `XiaomiMessages.kt` | `GBProtobufGenerator/src/main/proto/xiaomi.proto`, `xiaomi/wear_account.proto`, `xiaomi/wear_notification.proto`, `xiaomi/wear_system.proto` (teste de vibração), `XiaomiAuthService.java`, `services/XiaomiNotificationService.java` |
+| `XiaomiCrypto.kt` | `service/devices/xiaomi/XiaomiAuthService.java` ("miwear-auth" derivation, 32-bit AES-CCM; AES-CTR from V2) |
+| `XiaomiMessages.kt` | `GBProtobufGenerator/src/main/proto/xiaomi.proto`, `xiaomi/wear_account.proto`, `xiaomi/wear_notification.proto`, `xiaomi/wear_system.proto` (vibration test), `XiaomiAuthService.java`, `services/XiaomiNotificationService.java` |
 | `XiaomiV1Frames.kt` | `service/devices/xiaomi/XiaomiCharacteristicV1.java`, `XiaomiUuids.java` |
 | `XiaomiBandSession.kt` | `XiaomiBleProtocolV1.java`, `XiaomiCharacteristicV1.java`, `XiaomiBleProtocolV2.java`, `XiaomiAuthService.java` |
 | `XiaomiV2Frames.kt` | `service/devices/xiaomi/XiaomiSppPacketV2.java`, `XiaomiBleProtocolV2.java`, `XiaomiUuids.java` (Mi Band 9 Active, BLE V2) |
 
-Os testes (`src/test/.../protocol/XiaomiProtocolTest.kt`) usam vetores gerados de forma independente em
-Python; a pulseira virtual (`tools/virtual-sensors/xiaomi.py`, GPLv3) implementa o lado da pulseira.
+The tests (`src/test/.../protocol/XiaomiProtocolTest.kt`) use vectors generated independently in Python; the virtual band
+(`tools/virtual-sensors/xiaomi.py`, GPLv3) implements the band's side.

@@ -1,3 +1,5 @@
+🌐 [English](README.md) · **Português**
+
 # shared/
 
 Troca de mensagens relógio ↔ celular do Zepp OS 1.0, copiada sem mudanças do modelo oficial `fetch-api`

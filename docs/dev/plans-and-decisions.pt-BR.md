@@ -1,8 +1,11 @@
+🌐 [English](plans-and-decisions.md) · **Português**
+
 # Planos e decisões citados no código
 
 Os comentários do código citam documentos internos de planejamento, como "Plano 21, F7.4" ou "ADR-0030".
 Eles não são públicos e **você não precisa deles para contribuir**: esta página resume o que cada um
-trata. O comentário ao lado do código e os testes valem mais que o número.
+trata. O comentário ao lado do código e os testes valem mais que o número. A maior parte dos comentários está
+em português.
 
 Em código novo, explique o motivo no próprio comentário em vez de citar um número.
 

@@ -10,7 +10,7 @@
 [![Latest version](https://img.shields.io/github/v/release/GluSync-GluView/GluView?label=version)](https://github.com/GluSync-GluView/GluView/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
-English · [Português](README.pt-BR.md)
+🌐 **English** · [Português](README.pt-BR.md)
 
 ### [⬇ Download for Android](https://github.com/GluSync-GluView/GluView/releases/latest)
 
@@ -23,7 +23,7 @@ Android 9 or newer · in English, Portuguese and Spanish
 > [!WARNING]
 > GluView is **not a medical device** and does **not replace the official app of your sensor**, your
 > meter or medical advice. Keep the official app as your reference.
-> Read the [medical notice](docs/aviso-medico.md) (in Portuguese) before using it.
+> Read the [medical notice](docs/medical-notice.md) before using it.
 
 ## What it does
 
@@ -60,8 +60,8 @@ The region is where the sensor was **sold**. The app shows the same status when 
 | 🧪 **In testing** | Sibionics GS1 (South America) · reading from the notification of the sensor's official app |
 | ⚠️ **Not tested with a real sensor** | FreeStyle Libre 2 and 2 Plus (Europe and North America) · FreeStyle Libre 3, 3 Plus and Lingo · Sibionics GS3 · Dexcom G6 and G7 · Smart 2.0 Medlevensohn · MiaoMiao, Bubble and Atom readers · readings sent by Juggluco or xDrip+ |
 
-Do you have one from the last two rows? [Tell us how it went](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml),
-even if it just worked. More details in the [sensor guide](docs/sensor.md) (in Portuguese).
+Do you have one from the last two rows? [Tell us how it went](https://github.com/GluSync-GluView/GluView/issues/new?template=device.yml),
+even if it just worked. More details in the [sensor guide](docs/sensor.md).
 
 ## Watches and bands
 
@@ -72,14 +72,17 @@ even if it just worked. More details in the [sensor guide](docs/sensor.md) (in P
 | ⚠️ **Not tested with a real device** | Mi Band 4, 5, 8, 9 and 9 Active · several Amazfit models |
 | 🛠 **For developers**: you build it yourself | [Garmin](garmin/README.md) · [Zepp OS](zeppos/README.md) · [Mi Band 7 and Amazfit Band 7](zeppos-band7/README.md) |
 
-Setup steps in the [wearables guide](docs/wearables.md) (in Portuguese).
+Setup steps are in the [wearables guide](docs/wearables.md).
 
 ## Documentation
 
-The user guide is in Portuguese for now: [installation](docs/instalacao.md),
-[first steps](docs/primeiros-passos.md), [sensors](docs/sensor.md), [wearables](docs/wearables.md),
-[FAQ](docs/faq.md) and [privacy policy](docs/privacidade.md). Version history is in the
-[changelog](CHANGELOG.md).
+- **Using it:** [installation](docs/installation.md), [getting started](docs/getting-started.md),
+  [sensor](docs/sensor.md), [following](docs/following.md), [wearables](docs/wearables.md),
+  [bedside mode](docs/bedside-mode.md) and [FAQ](docs/faq.md)
+- **Your data:** [privacy policy](docs/privacy.md)
+- **What changed in each version:** [changelog](CHANGELOG.md)
+
+Every page has a link at the top to read it in Portuguese.
 
 ## Build
 
@@ -87,8 +90,8 @@ The user guide is in Portuguese for now: [installation](docs/instalacao.md),
 ./gradlew :app:assembleDebug        # Windows: gradlew.bat :app:assembleDebug
 ```
 
-Requirements, tests and the optional sensor libraries are in [Building GluView](docs/compilar.md), and
-the code layout is in [Architecture](docs/dev/arquitetura.md) (both in Portuguese).
+Requirements, tests and the optional sensor libraries are in
+[Building GluView](docs/building.md). The code layout is in [Architecture](docs/dev/architecture.md).
 
 ## Contributing
 

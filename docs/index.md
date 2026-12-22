@@ -1,31 +1,33 @@
-# GluView — Documentação
+🌐 **English** · [Português](index.pt-BR.md)
 
-Bem-vindo(a)! O GluView é um app gratuito, de código aberto e sem fins lucrativos de
-monitoramento de glicemia, para quem tem diabetes (paciente) e para quem acompanha alguém com
-diabetes (seguidor). Ele **não substitui o aplicativo oficial do fabricante do sensor** — leia o
-[aviso médico e de boa-fé](aviso-medico.md) antes de usar.
+# GluView — Documentation
 
-## Comece por aqui
+Welcome! GluView is a free, open-source, non-profit glucose monitoring app for people with diabetes
+(patients) and for those who follow someone with diabetes (followers). It **does not replace the official
+app from the sensor's manufacturer**. Read the [medical and good-faith notice](medical-notice.md) before
+using it.
 
-1. [Instalação](instalacao.md) — como baixar e instalar o app
-2. [Primeiros passos](primeiros-passos.md) — conta grátis, nuvem e acompanhamento
-3. [Configurar o sensor](sensor.md) — modelos e regiões suportados, pareamento
-4. [Acompanhamento (seguidor)](acompanhamento.md) — convidar/ser convidado, múltiplos pacientes
-5. [Wearables](wearables.md) — Mi Band e outros
-6. [Modo cabeceira](cabeceira.md) — celular ao lado da cama, glicemia grande e alarme
-7. [Perguntas frequentes](faq.md)
-8. [Aviso médico e de boa-fé](aviso-medico.md) — leia antes de usar
-9. [Política de privacidade](privacidade.md)
+## Start here
 
-## Para quem programa
+1. [Installation](installation.md): how to download and install the app
+2. [Getting started](getting-started.md): free account, cloud and following
+3. [Set up the sensor](sensor.md): supported models and regions, pairing
+4. [Following (follower)](following.md): inviting and being invited, several patients
+5. [Wearables](wearables.md): Mi Band and others
+6. [Bedside mode](bedside-mode.md): phone by the bed, large glucose value and alarm
+7. [Frequently asked questions](faq.md)
+8. [Medical and good-faith notice](medical-notice.md): read before using
+9. [Privacy policy](privacy.md)
 
-- [Compilar o GluView](compilar.md) — requisitos, opções e testes
-- [Arquitetura](dev/arquitetura.md) — o que há em cada pasta e o caminho de uma leitura
-- [Planos e decisões citados no código](dev/planos-e-decisoes.md)
-- [Bibliotecas nativas dos sensores](build-native-libs.md)
-- [Como contribuir](../CONTRIBUTING.md)
+## For developers
 
-## Está com problema?
+- [Building GluView](building.md): requirements, options and tests
+- [Architecture](dev/architecture.md): what is in each folder and the path of a reading
+- [Plans and decisions mentioned in the code](dev/plans-and-decisions.md)
+- [Native sensor libraries](build-native-libs.md)
+- [Contributing](../CONTRIBUTING.md)
 
-A maioria das dúvidas está no [FAQ](faq.md). Se for um bug, descreva o que aconteceu e,
-se possível, exporte os logs em **Ajustes → Diagnóstico → Ver e exportar logs**.
+## Having a problem?
+
+Most questions are answered in the [FAQ](faq.md). If it is a bug, describe what happened and, if you can,
+export the logs in **Settings › Diagnostics & Support › View and export logs**.

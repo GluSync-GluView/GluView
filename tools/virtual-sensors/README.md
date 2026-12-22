@@ -1,10 +1,11 @@
-# Sensores virtuais (plano 14_simulacao_sensores_virtuais.md)
+🌐 **English** · [Português](README.pt-BR.md)
 
-Periférico Bluetooth LE feito com o [Bumble](https://github.com/google/bumble), ligado ao Bluetooth
-virtual (netsim) do emulador do Android Studio. O GluView no emulador conversa com ele como se fosse o
-sensor de verdade. Só dados sintéticos.
+# Virtual sensors (plan 14_simulacao_sensores_virtuais.md)
 
-## Preparar (uma vez)
+Bluetooth LE peripheral made with [Bumble](https://github.com/google/bumble), connected to the virtual Bluetooth (netsim) of the Android Studio
+emulator. GluView in the emulator talks to it as if it were the real sensor. Synthetic data only.
+
+## Setup (once)
 
 ```bash
 cd tools/virtual-sensors
@@ -12,8 +13,7 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -m pip install bumble grpcio protobuf
 ```
 
-Emulador com Google APIs (x86_64) aberto antes. Build `debug` do GluView: os sensores "Em breve" ficam
-liberados (`DEV_SENSOR_UNLOCK`), sem beta.
+Emulator with Google APIs (x86_64) already open. GluView `debug` build: the "Coming soon" sensors are unlocked (`DEV_SENSOR_UNLOCK`), without beta.
 
 ## Accu-Chek SmartGuide
 
@@ -21,89 +21,81 @@ liberados (`DEV_SENSOR_UNLOCK`), sem beta.
 ./.venv/Scripts/python.exe -u smartguide.py --live-every 60
 ```
 
-Nome `AC-1R009999990`, PIN `123456`. No app: Sensor → Accu-Chek SmartGuide → serial `1R009999990` →
-PIN `123456`. Uma leitura por minuto (`--live-every`). O início do sensor fica em
-`smartguide-<serial>-inicio.txt` (o relógio não volta atrás); `--novo` começa um sensor novo. O
-pareamento fica em `AC-<serial>-pareamentos.json`.
+Name `AC-1R009999990`, PIN `123456`. In the app: Sensor → Accu-Chek SmartGuide → serial number `1R009999990` → PIN `123456`. One reading per minute
+(`--live-every`). The sensor start is saved in `smartguide-<serial>-inicio.txt` (the clock does not go back); `--novo` starts a new sensor. The pairing
+is saved in `AC-<serial>-pareamentos.json`.
 
-Cenários: escreva um comando por linha em `control.txt` (com o simulador rodando):
+Scenarios: write one command per line in `control.txt` (with the simulator running):
 
-| Comando | Efeito |
+| Command | Effect |
 |---|---|
-| `val 100 95` | as próximas leituras ao vivo valem 100 e depois 95 mg/dL |
-| `lo` / `hi` | próxima leitura "abaixo"/"acima da faixa" (com bit de defeito, como o real). O app só grava 39/401 se a leitura anterior veio de 5 a 29 min antes: use `--live-every 300` (ritmo real) com `val 100` antes do `lo` ou `val 300` antes do `hi` |
-| `error N` | N leituras seguidas com defeito (NaN) |
-| `temp` / `battery` / `calib` | próxima leitura com aviso de temperatura / bateria fraca / calibração |
-| `crcbad` | próxima leitura com CRC errado |
-| `multi` | histórico com 2 registros por notificação (só se o MTU couber; com MTU 23 é ignorado) |
-| `end` | sessão encerrada |
-| `away N` | some por N minutos (para de anunciar); ao voltar, o app deve pedir o histórico |
-| `drop` | derruba a conexão |
-| `forget` | o sensor esquece o pareamento (e pede outro) |
-| `refuse` / `accept` | o sensor esquece e passa a recusar / volta a aceitar pareamento |
-| `restart` | sensor trocado: a contagem recomeça do minuto 0 |
-| `normal` | volta tudo ao normal |
+| `val 100 95` | the next live readings are 100 and then 95 mg/dL |
+| `lo` / `hi` | next reading "below"/"above range" (with the fault bit, like the real one). The app only saves 39/401 if the previous reading came 5 to 29 min before: use `--live-every 300` (real pace) with `val 100` before `lo` or `val 300` before `hi` |
+| `error N` | N readings in a row with a fault (NaN) |
+| `temp` / `battery` / `calib` | next reading with a temperature / low battery / calibration warning |
+| `crcbad` | next reading with a wrong CRC |
+| `multi` | history with 2 records per notification (only if the MTU allows; ignored with MTU 23) |
+| `end` | session ended |
+| `away N` | disappears for N minutes (stops advertising); when it returns, the app must request the history |
+| `drop` | drops the connection |
+| `forget` | the sensor forgets the pairing (and asks for another) |
+| `refuse` / `accept` | the sensor forgets and starts refusing / accepts pairing again |
+| `restart` | sensor replaced: the count restarts from minute 0 |
+| `normal` | everything back to normal |
 
-## Dexcom G6 (plano 14_, Fase V3b)
+## Dexcom G6 (plan 14_, Phase V3b)
 
 ```
 ./.venv/Scripts/python.exe -u dexcomg6.py --novo --cycle 60 --window 20
 ```
 
-Transmissor `8G1A2B` (anuncia como `Dexcom2B`, serviço 0xFEBC). No app: Sensor → Dexcom G6 → Transmitter
-ID `8G1A2B` (com outro ID que termine em `2B` o transmissor recusa: cenário do ID errado). O G6 real anuncia a
-cada 5 min (`--cycle 300`); `--cycle 60` só acelera o teste — as leituras continuam de 5 em 5 min. Sessão
-começa 72 h antes (`--session-hours`); relógio do transmissor, sessão e "pareado" ficam em
-`dexcom-<ID>-estado.json`. Outro transmissor ao mesmo tempo: `--id 8H3C4D --address F0:A1:B2:C3:D4:A7
---control control-dexcom2.txt`.
+Transmitter `8G1A2B` (advertises as `Dexcom2B`, service 0xFEBC). In the app: Sensor → Dexcom G6 → Transmitter ID `8G1A2B` (with another ID ending in `2B`
+the transmitter refuses: wrong ID scenario). The real G6 advertises every 5 min (`--cycle 300`); `--cycle 60` only speeds up the test, and readings are
+still 5 min apart. The session starts 72 h earlier (`--session-hours`); the transmitter clock, session and "paired" state are saved in
+`dexcom-<ID>-estado.json`. Another transmitter at the same time: `--id 8H3C4D --address F0:A1:B2:C3:D4:A7 --control control-dexcom2.txt`.
 
-Limitação: o SMP do Bumble não funciona no netsim, então o pareamento do Android não termina. O
-`BondRequest` (0x07) faz o transmissor virtual se considerar pareado, e o app segue pelo status que ele
-informa — o mesmo que o xDrip faz. Um G6 real exige o pareamento de verdade para abrir a Control.
+Limitation: Bumble's SMP does not work on netsim, so Android's pairing does not finish. The `BondRequest` (0x07) makes the virtual transmitter consider
+itself paired, and the app goes by the status it reports, the same way xDrip does. A real G6 requires actual pairing to open Control.
 
-Cenários em `control-dexcom.txt`:
+Scenarios in `control-dexcom.txt`:
 
-| Comando | Efeito |
+| Command | Effect |
 |---|---|
-| `away N` | some por N minutos; na volta o app tem furo e pede backfill |
-| `newsession` | sessão nova agora: 2 h de aquecimento (estado 0x02) |
-| `end` / `fail` | sessão encerrada (0x0F) / sensor com falha (0x0B) |
-| `nosession` | sem sessão (estado 0x01) |
-| `badcrc` | próxima glicemia com CRC errado |
-| `unbond` | o transmissor esquece o pareamento (o app refaz KeepAlive + BondRequest) |
-| `normal` | sessão em andamento de novo (3 dias) |
+| `away N` | disappears for N minutes; on return the app has a gap and requests a backfill |
+| `newsession` | new session now: 2 h of warm-up (state 0x02) |
+| `end` / `fail` | session ended (0x0F) / sensor failed (0x0B) |
+| `nosession` | no session (state 0x01) |
+| `badcrc` | next glucose with a wrong CRC |
+| `unbond` | the transmitter forgets the pairing (the app redoes KeepAlive + BondRequest) |
+| `normal` | session in progress again (3 days) |
 
-## Pulseira Huami virtual (Mi Band 6 e família) — `huami.py` (plano 21, F7.1/F7.2, 21/11/2026)
+## Virtual Huami band (Mi Band 6 and family) — `huami.py` (plan 21, F7.1/F7.2, 2026-11-21)
 
-Lado da pulseira do caminho que o GluView usa com a Mi Band 6 real (`MiBandUploader`, porte do
-WatchDrip): autenticação Huami com chave (flags da Mi Band 6) e envio de visor em pedaços (d0/d2/d3,
-acks d4, d5 com CRC32, d6). MTU 247 como a pulseira real. O visor recebido vai para
-`huami-recebido-<n>.bin` (cabeçalho `UIHH` = Mi Band 4/5/6). Chave de TESTE, nunca a de uma pulseira real.
+The band's side of the path GluView uses with the real Mi Band 6 (`MiBandUploader`, ported from WatchDrip): Huami authentication with a key (Mi Band 6
+flags) and sending of the watch face in chunks (d0/d2/d3, d4 acks, d5 with CRC32, d6). MTU 247 like the real band. The received watch face goes to
+`huami-recebido-<n>.bin` (`UIHH` header = Mi Band 4/5/6). TEST key, never that of a real band.
 
 ```
-./.venv/Scripts/python.exe -u huami.py            # anuncia "Mi Smart Band 6" em F3:22:33:44:66:06
+./.venv/Scripts/python.exe -u huami.py            # advertises "Mi Smart Band 6" at F3:22:33:44:66:06
 adb -s emulator-5554 shell am broadcast -n com.gluview.app.l3test/com.gluview.app.debug.Libre3SelfTestReceiver \
   --es op miband --es mac F3:22:33:44:66:06 --es key 00112233445566778899aabbccddeeff --es synthetic 1
 ```
-(app de debug lado a lado: `assembleDebug -Pgluview.applicationIdSuffix=.l3test`; sem `synthetic` usa a
-leitura do banco pelo `MiBandWatchFacePusher`.) Cenários em `control-huami.txt`: `wrongkey`, `dropmid`, `slow`.
+(debug app side by side: `assembleDebug -Pgluview.applicationIdSuffix=.l3test`; without `synthetic` it uses the reading from the database through
+`MiBandWatchFacePusher`.) Scenarios in `control-huami.txt`: `wrongkey`, `dropmid`, `slow`.
 
-Resultado em 21/11: envio completo (92.584 bytes, CRC32 confere); chave errada recusada com mensagem
-clara; queda no meio falha e a nova tentativa instala. Achados e corrigidos no `MiBandUploader`: filas
-de resposta reaproveitadas entre envios (agora esvaziadas a cada envio) e espera de 15 s depois de a
-conexão cair (agora desiste na hora).
+Result on 11/21: complete transfer (92,584 bytes, CRC32 matches); wrong key refused with a clear message; a drop midway fails and the new attempt
+installs. Found and fixed in `MiBandUploader`: response queues reused between transfers (now emptied on each one) and a 15 s wait after the connection
+drops (now gives up right away).
 
-## Pulseira Xiaomi nova virtual (Mi Band 8, BLE V1 cifrado) — `xiaomi.py` (plano 21, F7.4, 22/11/2026)
+## Newer virtual Xiaomi band (Mi Band 8, encrypted BLE V1) — `xiaomi.py` (plan 21, F7.4, 2026-11-22)
 
-Lado da pulseira escrito aqui de forma independente do código do app (que vem do Gadgetbridge, módulo AGPL
-`:wearables-xiaomi`): serviço FE95, comandos do app em 0052 e da pulseira em 0051, aperto de mão com HMAC
-"miwear-auth", AES-CCM (tag 4) e notificação (Command tipo 7). Chave de TESTE.
+The band's side, written here independently of the app's code (which comes from Gadgetbridge, AGPL module `:wearables-xiaomi`): service FE95, commands from
+the app on 0052 and from the band on 0051, handshake with HMAC "miwear-auth", AES-CCM (tag 4) and notification (Command type 7). TEST key.
 
 ```
-./.venv/Scripts/python.exe -u xiaomi.py          # anuncia "Smart Band 8 S" em F3:22:33:44:77:08
+./.venv/Scripts/python.exe -u xiaomi.py          # advertises "Smart Band 8 S" at F3:22:33:44:77:08
 adb -s emulator-5554 shell "am broadcast -n com.gluview.app.l3test/com.gluview.app.debug.Libre3SelfTestReceiver \
   --es op xiaomi --es mac F3:22:33:44:77:08 --es key 00112233445566778899aabbccddeeff --es title 'Glicose baixa' --es body '62 mg/dL'"
 ```
-Cenários (`control-xiaomi.txt`): `wrongkey`, `refuse`, `drop`. Resultado em 22/11: aperto de mão aceito (a
-pulseira decifra os dados do celular), notificação decifrada e mostrada; chave errada e recusa dão mensagem clara.
-O nome anunciado é curto porque o anúncio tem de caber em 31 bytes.
+Scenarios (`control-xiaomi.txt`): `wrongkey`, `refuse`, `drop`. Result on 11/22: handshake accepted (the band decrypts the phone's data), notification
+decrypted and shown; wrong key and refusal give a clear message. The advertised name is short because the advertisement must fit in 31 bytes.

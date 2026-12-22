@@ -1,12 +1,14 @@
-# GluView Visor — mostrador Zepp OS 3+
+🌐 **English** · [Português](README.pt-BR.md)
 
-- Mostrador (watchface) com o MESMO desenho da página do app `../zeppos` (glicemia, seta e gráfico de 3 h, 3 estilos
-  ao tocar), com serviço lateral (ZML) lendo `/watch.json?app=zepp` do servidor local do celular.
-- appId 1100922 (o app é 1100921). Alvos redondo 480 e quadrado 390 (Balance, Active e outros Zepp OS 3+).
-- `zeus dev -t "Amazfit Balance"` (sem `-t` o Zeus montou para outro aparelho, fontes 414/415).
+# GluView Visor — Zepp OS 3+ watch face
 
-## Estado em 22/11/2026 (Claude)
-- `zeus build` monta; instalado no simulador na Amazfit Balance v2.0.0 (aparece na lista de apps com o ícone de
-  mostrador). NÃO verificado: no seletor de mostradores da Balance (toque longo) só apareceu o mostrador do sistema,
-  então não deu para ativar e ver se o serviço lateral entrega dados a um mostrador (a documentação da Zepp lista
-  `app-side` no app.json de mostrador, sem exemplo). Pendente com o simulador: achar o mostrador no seletor.
+- Watch face with the SAME drawing as the page of the `../zeppos` app (glucose, arrow and 3 h chart, 3 styles on tap), with a side service
+  (ZML) reading `/watch.json?app=zepp` from the phone's local server.
+- appId 1100922 (the app is 1100921). Targets round 480 and square 390 (Balance, Active and other Zepp OS 3+).
+- `zeus dev -t "Amazfit Balance"` (without `-t`, Zeus built for another device, sources 414/415).
+
+## Status on 2026-11-22 (Claude)
+- `zeus build` builds; installed in the simulator on the Amazfit Balance v2.0.0 (it appears in the app list with the watch face icon). NOT
+  verified: the Balance's watch face picker (long press) only showed the system watch face, so it was not possible to activate it and see
+  whether the side service delivers data to a watch face (Zepp's documentation lists `app-side` in a watch face's app.json, with no example).
+  Pending with the simulator: finding the watch face in the picker.

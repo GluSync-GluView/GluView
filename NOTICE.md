@@ -1,62 +1,69 @@
-# Avisos e créditos
+🌐 **English** · [Português](NOTICE.pt-BR.md)
 
-GluView — Copyright (C) 2026 os autores do GluView.
+# Notices and credits
 
-Este programa é software livre: você pode redistribuí-lo e/ou modificá-lo sob os termos da GNU
-General Public License, publicada pela Free Software Foundation, versão 3 da licença ou (a seu
-critério) qualquer versão posterior. Ele é distribuído na esperança de ser útil, mas **SEM
-NENHUMA GARANTIA**, nem mesmo a garantia implícita de COMERCIALIZAÇÃO ou ADEQUAÇÃO A UM
-PROPÓSITO ESPECÍFICO. Veja o arquivo [`LICENSE`](LICENSE).
+GluView — Copyright (C) 2026 the GluView authors.
 
-## Código derivado de outros projetos (GPLv3 ou compatível)
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. It is distributed in the hope that it will be useful, but **WITHOUT
+ANY WARRANTY**, without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See the [`LICENSE`](LICENSE) file.
 
-| Projeto | O que veio dele | Onde está no GluView |
+## Code derived from other projects (GPLv3 or compatible)
+
+| Project | What came from it | Where it is in GluView |
 |---|---|---|
-| [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes | Ponte nativa para a biblioteca da Abbott (Libre 2 Plus), subenv JNI, processamento do streaming, montagem da biblioteca assinada; protocolo Sibionics GS3 V2 (RC4) e V3 (AES-OFB) e reset GS2 (commit `Common/src/main/cpp/sibionics3/`, `handleData.cpp`); Libre 2 / 2 Plus europeu: ativação e leitura por NFC, desbloqueio e leitura do Bluetooth, estado do algoritmo e a calibração opcional por ponta de dedo (`Common/src/main/cpp/calibrate/`, versão 11.5.7) | `app/src/main/cpp/` (`jnisub.cpp`, `libre2_stream.cpp`, `libre2_bridge.cpp`, `libre2_hooks.cpp`), `tools/extract_native_libs.py`, `app/src/main/java/com/gluview/app/data/sibionics/` (`SibionicsGS3Protocol.kt`, `SibionicsV112Protocol.kt`), `app/src/main/java/com/gluview/app/data/libre2/` (`Libre2EuScanner.kt`, `Libre2EuBleManager.kt`, `Libre2EuSource.kt`, `Libre2EuCalibration.kt`, `Libre2EuCalibrator.kt`) |
-| [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation e colaboradores | Protocolo e handshake do Dexcom G6; fluxo do Dexcom G7 (autenticação, registro 0x4E, histórico 0x59, estados do sensor) portado de `g5model/Ob1G5StateMachine`, `EGlucoseRxMessage2`, `BackFillTxMessage2`, `BackFillStream`, `CalibrationState` (commit `7c14016d5f1c05e4b1687e955c644431a496e9a2`) | `app/src/main/java/com/gluview/app/data/dexcom/` |
-| [libkeks do xDrip+](https://github.com/NightscoutFoundation/xDrip/tree/master/libkeks) — JamOrHam | Autenticação EC-JPAKE do Dexcom G7 (cópia sem alterações de lógica; tirados só o `Umbilical` e o `@Keep`), mesmo commit acima; interface `IPluginDA` do módulo `ipluginda` | `keks/` |
-| [WatchDrip](https://github.com/bigdigital/watchdrip) — bigdigital | Gerador e codificador de visor da Mi Band 5/6 | `app/src/main/java/com/gluview/app/watchface/miband/`, `compiler-cli/` |
-| [iglu](https://github.com/irinagain/iglu) — Irina Gaynanova e colaboradores (GPL-2 ou posterior) | MAGE por médias móveis (`mage_ma_single.R`, Fernandes et al. 2022) e interpolação na grade de 5 min (`CGMS2DayByDay`), portados para Kotlin; fórmulas de LBGI/HBGI/ADRR; dados de exemplo `example_data_5_subject` e saídas de referência `mage_ground_truth.csv`, usados só nos testes | `therapy-core/src/main/kotlin/com/gluview/therapy/Variability.kt`, `therapy-core/src/test/resources/iglu/` |
-| [Strimma](https://github.com/psjostrom/strimma) — psjostrom (GPL-3) | Leitor de notificações: lista de pacotes `CGM_PACKAGES`/`ONGOING_NOT_REQUIRED`, ordem dos textos (TextViews do `contentView` → título → texto → ticker), hora da leitura (`when` → `postTime` → agora) e as regras de `GlucoseParser`; casos de `GlucoseParserTest`/`AttemptingNotificationTest` usados como fixtures. Reescrito em Kotlin, sem cópia literal | `app/src/main/java/com/gluview/app/data/notificationsource/` |
-| [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation e colaboradores | Leitor de notificações: lista `UiBasedCollector.coOptedPackages`/`coOptedPackagesAll`, a trava de valor repetido (`isJammed`: 6 iguais, Medtronic 9) e o formato do broadcast `BgEstimate` recebido do Juggluco/xDrip+. Reescrito em Kotlin | `data/notificationsource/`, `data/broadcast/XdripBroadcastIn.kt` |
-| [T1DMDROID](https://github.com/0xdeadf1sh/T1DMDROID) — 0xdeadf1sh (GPL-3) | Segunda opinião do protocolo AiDEX X/LinX (Smart 2.0): vetores de `aidex_session.rs`/`AidexSessionCodec` (IV, pedido de chave, chave de sessão, quadro cifrado, tabela de comandos, respostas 0x110–0x123), usados só nos testes, e a regra de nunca reativar um sensor em uso (0x31/0x20). Sem cópia de código | `app/src/test/java/com/gluview/app/data/medlevensohn/MedLevensohnCrossCheckTest.kt`, `app/src/main/java/com/gluview/app/data/medlevensohn/MedLevensohnSession.kt` |
+| [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes | Native bridge to the Abbott library (Libre 2 Plus), JNI subenv, stream processing, assembly of the signed library; Sibionics GS3 V2 (RC4) and V3 (AES-OFB) protocol and GS2 reset (commit `Common/src/main/cpp/sibionics3/`, `handleData.cpp`); European Libre 2 / 2 Plus: activation and reading over NFC, Bluetooth unlock and reading, algorithm state and the optional fingerstick calibration (`Common/src/main/cpp/calibrate/`, version 11.5.7) | `app/src/main/cpp/` (`jnisub.cpp`, `libre2_stream.cpp`, `libre2_bridge.cpp`, `libre2_hooks.cpp`), `tools/extract_native_libs.py`, `app/src/main/java/com/gluview/app/data/sibionics/` (`SibionicsGS3Protocol.kt`, `SibionicsV112Protocol.kt`), `app/src/main/java/com/gluview/app/data/libre2/` (`Libre2EuScanner.kt`, `Libre2EuBleManager.kt`, `Libre2EuSource.kt`, `Libre2EuCalibration.kt`, `Libre2EuCalibrator.kt`) |
+| [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation and contributors | Dexcom G6 protocol and handshake; Dexcom G7 flow (authentication, record 0x4E, history 0x59, sensor states) ported from `g5model/Ob1G5StateMachine`, `EGlucoseRxMessage2`, `BackFillTxMessage2`, `BackFillStream`, `CalibrationState` (commit `7c14016d5f1c05e4b1687e955c644431a496e9a2`) | `app/src/main/java/com/gluview/app/data/dexcom/` |
+| [libkeks from xDrip+](https://github.com/NightscoutFoundation/xDrip/tree/master/libkeks) — JamOrHam | EC-JPAKE authentication for the Dexcom G7 (copied without logic changes; only `Umbilical` and `@Keep` were removed), same commit as above; `IPluginDA` interface from the `ipluginda` module | `keks/` |
+| [WatchDrip](https://github.com/bigdigital/watchdrip) — bigdigital | Watch face generator and encoder for Mi Band 5/6 | `app/src/main/java/com/gluview/app/watchface/miband/`, `compiler-cli/` |
+| [iglu](https://github.com/irinagain/iglu) — Irina Gaynanova and contributors (GPL-2 or later) | MAGE by moving averages (`mage_ma_single.R`, Fernandes et al. 2022) and interpolation on the 5-min grid (`CGMS2DayByDay`), ported to Kotlin; LBGI/HBGI/ADRR formulas; sample data `example_data_5_subject` and reference outputs `mage_ground_truth.csv`, used only in tests | `therapy-core/src/main/kotlin/com/gluview/therapy/Variability.kt`, `therapy-core/src/test/resources/iglu/` |
+| [Strimma](https://github.com/psjostrom/strimma) — psjostrom (GPL-3) | Notification reader: package lists `CGM_PACKAGES`/`ONGOING_NOT_REQUIRED`, order of the texts (TextViews of the `contentView` → title → text → ticker), reading time (`when` → `postTime` → now) and the `GlucoseParser` rules; cases from `GlucoseParserTest`/`AttemptingNotificationTest` used as fixtures. Rewritten in Kotlin, no literal copy | `app/src/main/java/com/gluview/app/data/notificationsource/` |
+| [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation and contributors | Notification reader: list `UiBasedCollector.coOptedPackages`/`coOptedPackagesAll`, the repeated-value lock (`isJammed`: 6 identical, Medtronic 9) and the format of the `BgEstimate` broadcast received from Juggluco/xDrip+. Rewritten in Kotlin | `data/notificationsource/`, `data/broadcast/XdripBroadcastIn.kt` |
+| [T1DMDROID](https://github.com/0xdeadf1sh/T1DMDROID) — 0xdeadf1sh (GPL-3) | Second opinion on the AiDEX X/LinX protocol (Smart 2.0): vectors from `aidex_session.rs`/`AidexSessionCodec` (IV, key request, session key, encrypted frame, command table, responses 0x110–0x123), used only in tests, and the rule of never reactivating a sensor in use (0x31/0x20). No code copied | `app/src/test/java/com/gluview/app/data/medlevensohn/MedLevensohnCrossCheckTest.kt`, `app/src/main/java/com/gluview/app/data/medlevensohn/MedLevensohnSession.kt` |
 
-Também com base no [GlucoDataHandler](https://github.com/pachi81/GlucoDataHandler) — Michael Pach
-(MIT): lista de pacotes por prefixo de `PackageUtils.getReceiverFilter()`, intervalo de cada app,
-diferença mínima de 50 s entre leituras e a recusa de IOB/COB do `NotificationReceiver`, reescritos
-em Kotlin em `data/notificationsource/`. Aviso de copyright da licença MIT: "Copyright (c) 2023
-Michael Pach".
+Also based on [GlucoDataHandler](https://github.com/pachi81/GlucoDataHandler) — Michael Pach (MIT): the
+package list by prefix from `PackageUtils.getReceiverFilter()`, the interval of each app, the minimum
+50 s difference between readings and the IOB/COB rejection from `NotificationReceiver`, rewritten in
+Kotlin in `data/notificationsource/`. MIT license copyright notice: "Copyright (c) 2023 Michael Pach".
 
-Projetos usados como referência de protocolo, sem cópia de código: Gadgetbridge (Mi Band),
-DiaBLE (identificação de sensores Libre).
+Projects used as a protocol reference, with no code copied: Gadgetbridge (Mi Band), DiaBLE
+(identification of Libre sensors).
 
-## Outros componentes
+## Other components
 
-- Fontes Roboto (`app/src/main/assets/fonts/`): Apache License 2.0.
-- Bibliotecas de terceiros do build (AndroidX, Retrofit, OkHttp, SignalR, RxAndroidBle etc.): cada
-  uma sob a própria licença, listadas em `gradle/libs.versions.toml`.
+- Roboto fonts (`app/src/main/assets/fonts/`): Apache License 2.0.
+- Third-party build libraries (AndroidX, Retrofit, OkHttp, SignalR, RxAndroidBle etc.): each under its
+  own license, listed in `gradle/libs.versions.toml`.
 
-## Bibliotecas proprietárias e marcas
+## Proprietary libraries and trademarks
 
-As bibliotecas nativas da Abbott e da Sibionics **não fazem parte deste repositório nem desta
-licença**: pertencem aos respectivos fabricantes. O APK publicado nas Releases as inclui; quem compila
-por conta própria as extrai dos aplicativos oficiais (ver `docs/build-native-libs.md`). Os pacotes `com.abbottdiabetescare…`, `com.algorithm…` e
-`com.no.sisense…` existem só porque a interface JNI dessas bibliotecas exige esses nomes.
+The native libraries from Abbott and Sibionics **are not part of this repository nor of this license**:
+they belong to their manufacturers. The APK published in Releases includes them; anyone building it
+themselves extracts them from the official apps (see
+[Native sensor libraries](docs/build-native-libs.md)). The packages `com.abbottdiabetescare…`,
+`com.algorithm…` and `com.no.sisense…` exist only because the JNI interface of those libraries requires
+these names.
 
-FreeStyle Libre e LibreLink são marcas da Abbott. SIBIONICS é marca da Sibionics. Dexcom, Accu-Chek,
-Mi Band e demais nomes pertencem aos seus donos. O GluView não é afiliado, patrocinado nem aprovado
-por nenhum desses fabricantes.
+FreeStyle Libre and LibreLink are trademarks of Abbott. SIBIONICS is a trademark of Sibionics. Dexcom,
+Accu-Chek, Mi Band and other names belong to their owners. GluView is not affiliated with, sponsored by
+or approved by any of these manufacturers.
 
-## Uso do nome GluView
+## Using the GluView name
 
-A licença cobre o código, não o nome nem o ícone. Versões modificadas distribuídas por terceiros
-devem usar **outro nome, outro ícone e outro nome de pacote** (o `com.gluview.app` é do GluView
-oficial e está sendo registrado na verificação de desenvolvedor do Google; no build, por exemplo,
-`-Pgluview.applicationIdSuffix=.meufork`) e deixar claro que não são o GluView oficial. O GluView é um
-projeto sem fins lucrativos; o nome não pode ser usado para vender o app ou sugerir uma versão
-oficial paga.
+The license covers the code, not the name or the icon. Modified versions distributed by third parties
+must use **another name, another icon and another package name** (`com.gluview.app` belongs to the
+official GluView and is being registered in Google's developer verification; in the build, for example,
+`-Pgluview.applicationIdSuffix=.myfork`) and make it clear that they are not the official GluView.
+GluView is a non-profit project; the name may not be used to sell the app or to suggest a paid official
+version.
 
-## Módulo :wearables-xiaomi (AGPL-3.0, separado)
+## :wearables-xiaomi module (AGPL-3.0, separate)
 
-O módulo wearables-xiaomi/ (suporte a Mi Band 7/8/9 e dispositivos Xiaomi novos, plano 21 F7.4) é licenciado sob **GNU Affero General Public License v3.0 (AGPL-3.0)** para compatibilizar a inclusão de código derivado do [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0). Arquivos copiados/adaptados do Gadgetbridge preservam os cabeçalhos de copyright/licença originais e o módulo contém seu próprio arquivo LICENSE (AGPL-3.0). Nada de código AGPL é colocado fora desse módulo; o restante do GluView permanece GPLv3 conforme a licença principal.
-
+The `wearables-xiaomi/` module (support for Mi Band 7/8/9 and newer Xiaomi devices, plan 21 F7.4) is
+licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**, so that it can include code
+derived from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0). Files copied or
+adapted from Gadgetbridge keep their original copyright and license headers, and the module has its own
+LICENSE file (AGPL-3.0). No AGPL code is placed outside this module; the rest of GluView remains GPLv3
+under the main license.

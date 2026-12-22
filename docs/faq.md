@@ -1,96 +1,89 @@
-# Perguntas frequentes
+🌐 **English** · [Português](faq.pt-BR.md)
 
-**Preciso de conta pra usar o app?**
-Sim, mas ela é **grátis**, sem anúncios e sem exploração de dados. Com a conta, o app funciona
-inteiro no aparelho; suas leituras só vão para a nuvem se você pedir e a nuvem for liberada. Veja
-[Primeiros passos](primeiros-passos.md).
+# Frequently asked questions
 
-**Por que a nuvem e o acompanhamento precisam de liberação?**
-Porque têm custo de servidor e o projeto é gratuito e sem fins lucrativos. O pedido é feito em
-**Ajustes › Conta › Nuvem e acompanhamento**. Quem só acompanha outra pessoa não precisa pedir.
+**Do I need an account to use the app?**
+Yes, but it is **free**, with no ads and no exploitation of your data. With the account, the whole app works on the device;
+your readings only go to the cloud if you ask and the cloud is approved. See [Getting started](getting-started.md).
 
-**Preciso pedir liberação para usar um sensor?**
-**Não.** Todos os sensores da lista estão liberados para qualquer conta. O rótulo de cada um
-("Funciona", "Em teste", "Sem teste com sensor real") diz o quanto ele já foi validado. Só a nuvem
-e o acompanhamento são por pedido.
+**Why do the cloud and following need approval?**
+Because they have a server cost and the project is free and non-profit. The request is made in **Settings › Account › Cloud
+and follower access**. People who only follow someone else don't need to request it.
 
-**O GluView substitui o app oficial do sensor ou meu medidor de ponta de dedo?**
-**Não.** O GluView é um complemento independente. Use o app e os equipamentos oficiais como
-referência. Veja o [aviso médico](aviso-medico.md).
+**Do I need approval to use a sensor?**
+**No.** All sensors on the list are open to any account. The label of each one ("Works", "In testing", "Not tested with a real
+sensor") tells you how far it has been validated. Only the cloud and following are on request.
 
-**O GluView é do fabricante do meu sensor?**
-Não. É um projeto independente, de código aberto e sem fins lucrativos, sem afiliação com nenhum
-fabricante.
+**Does GluView replace the sensor's official app or my fingerstick meter?**
+**No.** GluView is an independent complement. Use the official app and equipment as your reference. See the
+[medical notice](medical-notice.md).
 
-**Qual opção escolho na lista de sensores?**
-O modelo e a **região onde o sensor foi vendido** (ex.: FreeStyle Libre 2 Plus SA para sensor
-comprado no Brasil). Veja [Configurar o sensor](sensor.md). O FreeStyle Libre corrige a região
-sozinho na ativação.
+**Is GluView made by my sensor's manufacturer?**
+No. It is an independent, open-source, non-profit project, not affiliated with any manufacturer.
 
-**O que é o Perfil AGP?**
-É o relatório padrão internacional de monitorização contínua (Ambulatory Glucose Profile): percentis
-da glicose por hora do dia, glicose média, GMI, variabilidade (CV), tempo com sensor ativo e tempo
-em cada faixa (muito baixa < 54, baixa 54–69, alvo 70–180, alta 181–250, muito alta > 250 mg/dL).
-Fica em **Ajustes › Diagnóstico e Suporte › Relatório médico › Perfil AGP**, para 7, 14 ou 30 dias ou para
-as datas que você escolher, e exporta em PDF para levar ao médico.
-O consenso pede pelo menos 14 dias e 70% de sensor ativo; com menos, o app mostra o AGP com um
-aviso. É calculado no aparelho, sem nuvem, e **não é diagnóstico**.
+**Which option do I choose on the sensor list?**
+The model and the **region where the sensor was sold** (e.g., FreeStyle Libre 2 Plus SA for a sensor bought in Brazil). See
+[Set up the sensor](sensor.md). The FreeStyle Libre corrects the region by itself on activation.
 
-**Dá para levar ao médico a glicemia dia a dia?**
-Sim. Em **Ajustes › Diagnóstico e Suporte › Relatório médico › Glicemias por horário**, escolha de 1 a 12
-meses. O PDF sai com uma folha por mês, os dias nas linhas e 8 horários nas colunas; cada valor é a
-média de 1 hora antes até 1 hora depois. Funciona sem conta e sem internet.
+**What is the AGP report?**
+It is the international standard report for continuous monitoring (Ambulatory Glucose Profile): glucose percentiles by time of
+day, mean glucose, GMI, variability (CV), time with the sensor active and time in each range (very low < 54, low 54–69, target
+70–180, high 181–250, very high > 250 mg/dL). It is in **Settings › Diagnostics & Support › Medical report › AGP report**, for 7,
+14 or 30 days or for the dates you choose, and exports to PDF to take to your doctor. The consensus asks for at least 14 days and
+70% of active sensor time; with less, the app shows the AGP with a warning. It is calculated on the device, without the cloud, and
+**is not a diagnosis**.
 
-**Dá para conhecer o app sem criar conta?**
-Sim. Na tela de login, toque em **Conhecer com dados fictícios**: o app abre com 45 dias de glicemia
-inventada, sem sensor e sem enviar nada, e apaga tudo quando você sai.
+**Can I take day-by-day glucose to my doctor?**
+Yes. In **Settings › Diagnostics & Support › Medical report › Glucose by time of day**, choose from 1 to 12 months. The PDF has
+one sheet per month, with days in rows and 8 times in columns; each value is the average from 1 hour before to 1 hour after. It
+works without an account and without internet.
 
-**Os alarmes tocam com o Não Perturbe ligado?**
-Depende do que você escolher em **Configurar alertas**, faixa por faixa:
-- **Ignora o Não perturbe**: o alerta toca mesmo assim, como um alarme. Com o **acesso ao Não
-  perturbe** dado ao GluView, ele passa sempre (menos no Silêncio total). Sem esse acesso, ele só
-  passa se o seu Não perturbe deixar alarmes passarem (o padrão do Android); o app avisa na tela e
-  tem um botão para permitir o acesso.
-- **Vibra no Não perturbe**: o alerta respeita o Não Perturbe, mas vibra em vez de ficar mudo.
-- Nenhum dos dois: o alerta respeita o Não Perturbe e fica em silêncio.
+**Can I try the app without creating an account?**
+Yes. On the sign-in screen, tap **Try it with sample data**: the app opens with 45 days of made-up glucose, without a sensor and
+without sending anything, and erases everything when you leave.
 
-A hipoglicemia urgente já vem marcada para ignorar o Não Perturbe; se você desmarcar, o app mostra
-um aviso permanente. No modo **Silêncio total** o Android não deixa nenhum app tocar. O histórico
-de alertas registra quando um alerta foi silenciado, só vibrou ou não conseguiu furar o Não Perturbe.
+**Do alarms sound with Do Not Disturb on?**
+It depends on what you choose in **Configure alerts**, range by range:
+- **Overrides Do Not Disturb**: the alert sounds anyway, like an alarm. With **Do Not Disturb access** granted to GluView, it
+  always gets through (except in Total silence). Without that access, it only gets through if your Do Not Disturb lets alarms
+  through (Android's default); the app tells you on screen and has a button to allow the access.
+- **Vibrates in Do Not Disturb**: the alert respects Do Not Disturb, but vibrates instead of staying mute.
+- Neither: the alert respects Do Not Disturb and stays silent.
 
-**Dá para ver a glicemia na barra de status (Android 16 / barra Now da Samsung)?**
-Sim, no Android 16: ligue **Ajustes › Geral › Glicemia na barra de status**. A notificação fixa vira
-uma "notificação ao vivo": a glicemia aparece num chip na barra de status e na tela de bloqueio (na
-Samsung com One UI 8, na barra Now), com a posição nas faixas. Nesse modo a notificação fica sem o
-gráfico. Sem leitura recente, o chip mostra `--`. Em Android mais antigo, ou se o Android não
-permitir, a notificação continua a de sempre.
+Urgent low glucose comes already set to override Do Not Disturb; if you turn that off, the app shows a permanent warning. In
+**Total silence** mode Android does not let any app make a sound. The alert history records when an alert was silenced, only
+vibrated or could not override Do Not Disturb.
 
-**O app funciona sem internet?**
-A leitura do sensor e tudo que é local (gráficos, alertas, notificação, Mi Band) funciona sem
-internet. Enviar e receber dados da nuvem precisa de conexão.
+**Can I see glucose in the status bar (Android 16 / Samsung's Now Bar)?**
+Yes, on Android 16: turn on **Settings › General › Glucose in the status bar**. The persistent notification becomes a "live
+notification": glucose appears in a chip in the status bar and on the lock screen (on Samsung with One UI 8, in the Now Bar), with
+its position in the ranges. In this mode the notification has no chart. Without a recent reading, the chip shows `--`. On older
+Android, or if Android does not allow it, the notification stays as it always was.
 
-**Por que a leitura às vezes demora um pouco pra atualizar em dados móveis?**
-Pra poupar dados móveis, o app manda só a leitura mais recente a cada alguns minutos nesse modo —
-o histórico completo é sincronizado de uma vez ao conectar no Wi-Fi. Dá pra ajustar o intervalo em
-**Ajustes › Sincronização**.
+**Does the app work without internet?**
+Reading the sensor and everything local (charts, alerts, notification, Mi Band) works without internet. Sending data to the cloud
+and receiving it needs a connection.
 
-**O Android disse que o app é de um "desenvolvedor não verificado". É seguro?**
-Se o arquivo veio das [Releases do GitHub](https://github.com/GluSync-GluView/GluView/releases/latest),
-é o app oficial: o aviso aparece porque o registro do GluView na verificação de desenvolvedor do
-Google ainda está em andamento. Veja [Instalação](instalacao.md#verificação-de-desenvolvedor-do-google).
+**Why does the reading sometimes take a while to update on mobile data?**
+To save mobile data, in this mode the app sends only the most recent reading every few minutes. The full history is synced at once
+when you connect to Wi-Fi. You can adjust the interval in **Settings › Sync**.
 
-**A versão 1.0.11 trocou a chave de assinatura. Preciso fazer alguma coisa?**
-Não. A atualização instala por cima, como sempre, e mantém dados, conta e pareamento. A chave nova
-está em [Instalação](instalacao.md#chave-de-assinatura).
+**Android said the app is from an "unverified developer". Is it safe?**
+If the file came from the [GitHub Releases](https://github.com/GluSync-GluView/GluView/releases/latest), it is the official app: the
+warning appears because GluView's registration in Google's developer verification is still in progress. See
+[Installation](installation.md#google-developer-verification).
 
-**Posso ser paciente e seguidor ao mesmo tempo?**
-Sim — marque os dois perfis ao criar a conta.
+**Version 1.0.11 changed the signing key. Do I need to do anything?**
+No. The update installs over the old version, as always, and keeps data, account and pairing. The new key is in
+[Installation](installation.md#signing-key).
 
-**Meus dados ficam seguros?**
-Veja a [política de privacidade](privacidade.md). Outra pessoa só vê seus dados se você aceitar
-um vínculo de acompanhamento com ela, e você pode revogá-lo quando quiser.
+**Can I be a patient and a follower at the same time?**
+Yes, choose both profiles when you create the account.
 
-**Como reporto um problema?**
-Abra uma issue no GitHub, sem colocar sua glicemia, e-mail ou número de série, ou use **Ajustes ›
-Diagnóstico › Ver e exportar logs**. Problemas de segurança: siga o
-[`SECURITY.md`](../SECURITY.md), nunca uma issue pública.
+**Is my data safe?**
+See the [privacy policy](privacy.md). Another person only sees your data if you accept a following link with them, and you can
+revoke it whenever you want.
+
+**How do I report a problem?**
+Open an issue on GitHub, without including your glucose, email or serial number, or use **Settings › Diagnostics & Support › View and
+export logs**. Security problems: follow [`SECURITY.md`](../SECURITY.md), never a public issue.

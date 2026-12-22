@@ -1,3 +1,5 @@
+🌐 [English](installation.md) · **Português**
+
 # Instalação
 
 O GluView é gratuito, de código aberto e não está na Google Play Store. O app oficial é publicado
@@ -50,7 +52,7 @@ oficial desde que tenha vindo do endereço acima; confira o SHA-256 se quiser te
 ## 3. Abra o app e crie sua conta grátis
 
 Na primeira abertura, leia o aviso médico e os termos e crie sua conta (veja
-[Primeiros passos](primeiros-passos.md)). A conta é **gratuita**, sem anúncios e sem exploração de
+[Primeiros passos](getting-started.pt-BR.md)). A conta é **gratuita**, sem anúncios e sem exploração de
 dados. Com ela, o app funciona inteiro no aparelho; a nuvem e o acompanhamento você pede depois.
 
 ## 4. Atualizações dentro do app

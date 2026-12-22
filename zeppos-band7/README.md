@@ -1,53 +1,51 @@
-# GluView no Zepp OS 1.0 — Mi Band 7 e Amazfit Band 7
+🌐 **English** · [Português](README.pt-BR.md)
 
-- **Objetivo:** a glicemia do GluView na Xiaomi Mi Band 7 (192×490) e na Amazfit Band 7 (194×368),
-  pulseiras de tela de barra com **Zepp OS 1.0**, lendo o servidor web local do celular, sem nuvem.
-  O app do `../zeppos` é Zepp OS 3 (Amazfit Balance, Active etc.) e não instala nelas.
-- **Aparelhos (`deviceSource`, conferidos nos coordenadores do Gadgetbridge):** Amazfit Band 7 = 252, 253,
-  254; Mi Band 7 = 260, 262, 263, 264, 265. O simulador da Zepp só tem a **Amazfit Band 7** (não há
-  Xiaomi Mi Band 7 no catálogo dele), então a Mi Band 7 vai pelo mesmo pacote e o mesmo código, sem teste
-  em simulador próprio.
-- **O que reaproveita:** a lógica testada de `../zeppos/utils/glucose.js` (dados, cores, gráfico,
-  `layoutBar` para tela de barra, alerta F7.1), importada direto pelo caminho relativo.
-- **O que muda no Zepp OS 1.0** (achados no simulador da Band 7, 22/11/2026):
-  - a ZML (`@zeppos/zml`) quebra (`cannot read property 'EventBus' of undefined`): a troca de mensagens
-    é a do modelo oficial `fetch-api` da Zeus CLI (`shared/`, licença ISC, ver `shared/LEIA-ME.md`);
-  - não há CANVAS: o gráfico vira FILL_RECT/CIRCLE/TEXT (`utils/widgets.js`, testado);
-  - o `GRADKIENT_POLYLINE` existe mas não desenha nada: a seta é feita de discos encostados (`dotsAlong`);
-  - não há `hmUI.deleteWidget`: os widgets são reaproveitados (`setProperty(MORE)` + `VISIBLE`);
-  - a barra do sistema cobre o topo: `hmUI.setStatusBarVisible(false)`;
-  - hora pelo sensor TIME (`timeAdapter`), estilo e último alerta em `hmFS.SysPro*`.
-- **Alerta (plano 21, F7.1):** pede `/watch.json?…&app=zepp`; alerta de id novo → vibra no padrão
-  escolhido no celular (cenas 27 = 600 ms e 28 = 1000 ms do sensor VIBRATE, pela documentação do Zepp OS
-  1.0; o simulador não vibra, então a cena não foi conferida) e mostra a faixa vermelha por 2 min.
-- **appId 1100921**, o mesmo do app Zepp OS 3. Não publicado em loja.
+# GluView on Zepp OS 1.0 — Mi Band 7 and Amazfit Band 7
 
-## Como montar e testar
+- **Goal:** GluView's glucose on the Xiaomi Mi Band 7 (192×490) and the Amazfit Band 7 (194×368), bar-screen bands with **Zepp OS 1.0**,
+  reading the phone's local web server, without the cloud. The `../zeppos` app is Zepp OS 3 (Amazfit Balance, Active etc.) and does not
+  install on them.
+- **Devices (`deviceSource`, checked in Gadgetbridge's coordinators):** Amazfit Band 7 = 252, 253, 254; Mi Band 7 = 260, 262, 263, 264, 265.
+  Zepp's simulator only has the **Amazfit Band 7** (there is no Xiaomi Mi Band 7 in its catalog), so the Mi Band 7 uses the same package and
+  the same code, without a test in a simulator of its own.
+- **What it reuses:** the tested logic from `../zeppos/utils/glucose.js` (data, colors, chart, `layoutBar` for bar screens, F7.1 alert),
+  imported directly by relative path.
+- **What changes in Zepp OS 1.0** (found in the Band 7 simulator, 2026-11-22):
+  - ZML (`@zeppos/zml`) breaks (`cannot read property 'EventBus' of undefined`): messages are exchanged as in the official `fetch-api` template
+    from the Zeus CLI (`shared/`, ISC license, see [`shared/README.md`](shared/README.md));
+  - there is no CANVAS: the chart becomes FILL_RECT/CIRCLE/TEXT (`utils/widgets.js`, tested);
+  - `GRADKIENT_POLYLINE` exists but draws nothing: the arrow is made of touching discs (`dotsAlong`);
+  - there is no `hmUI.deleteWidget`: widgets are reused (`setProperty(MORE)` + `VISIBLE`);
+  - the system bar covers the top: `hmUI.setStatusBarVisible(false)`;
+  - time from the TIME sensor (`timeAdapter`), style and last alert in `hmFS.SysPro*`.
+- **Alert (plan 21, F7.1):** requests `/watch.json?…&app=zepp`; an alert with a new id → vibrates in the pattern chosen on the phone (scenes 27
+  = 600 ms and 28 = 1000 ms of the VIBRATE sensor, according to the Zepp OS 1.0 documentation; the simulator does not vibrate, so the scene was
+  not checked) and shows the red banner for 2 min.
+- **appId 1100921**, the same as the Zepp OS 3 app. Not published in a store.
+
+## How to build and test
 
 ```powershell
 $env:Path = "C:\claude\_tools\node\node-v26.13.1-win-x64;C:\claude\_tools\node\npm-global;$env:Path"
 cd C:\claude\GluView\zeppos-band7
-node --test test/      # conversão para widgets, setas, hora (4 testes)
-zeus build             # gera dist/*.zab
-zeus dev               # manda para o simulador (Band 7 baixada e o emulador ligado no simulador)
+node --test            # conversion to widgets, arrows, time (5 tests)
+zeus build             # generates dist/*.zab
+zeus dev               # sends to the simulator (Band 7 downloaded and the emulator turned on in the simulator)
 ```
 
-O `zeus dev` não percebe mudanças feitas por fora (editor/script): pare e rode de novo. Clicar na janela
-do emulador prende o mouse nela (Ctrl+Alt+G solta; com o foco em outra janela esse atalho abre a busca
-do Google Drive).
+`zeus dev` does not notice changes made from outside (editor/script): stop it and run it again. Clicking the emulator window captures the
+mouse (Ctrl+Alt+G releases it; with the focus on another window, that shortcut opens Google Drive's search).
 
-## Estado em 22/11/2026 (Claude)
-- Simulador (Amazfit Band 7 v1.0.2): os 3 estilos desenham com dados vindos do celular pelo serviço lateral
-  (servidor de teste com curva sintética): Clássico, Glicemia em destaque, Completo com a data; tocar troca o
-  estilo e ele fica salvo; a faixa do alerta apareceu; a hora anda e os redesenhos (30 s) não derrubam mais
-  o app.
-- Depois de muitas reinstalações seguidas pelo `zeus dev`, o `fetch` do serviço lateral passou a falhar
-  (DevTools: `ws://localhost:7833 … ERR_CONNECTION_RESET`, ponte do simulador caída) e o relógio mostrava
-  "Sem dados" — o mesmo caminho tinha entregado os dados antes. Para retomar: reiniciar o simulador.
-- "TypeError: not a function" sem pilha: suspeita principal é o `setTimeout` do polyfill do modelo oficial, que cria
-  o timer com período `Number.MAX_SAFE_INTEGER` (usado pela troca de mensagens no tempo limite de cada pedido e pelos
-  toques). Desde 22/11 (tarde) o app instala timers próprios antes do polyfill (`utils/timers.js`, `timers-first.js`,
-  período = espera, testado no Node). NÃO conferido no simulador: depois de reiniciar o simulador (para recuperar a
-  ponte) até a versão que já tinha funcionado (`9b9f129`) passou a cair em laço ao abrir — ambiente do simulador, não
-  código. Na próxima rodada com o simulador saudável, conferir se o erro sumiu.
-- Falta: Mi Band 7 e Band 7 de verdade (vibração e a altura de 490 px só conferidas no teste de layout).
+## Status on 2026-11-22 (Claude)
+- Simulator (Amazfit Band 7 v1.0.2): all 3 styles draw with data from the phone through the side service (test server with a synthetic curve):
+  Classic, Glucose in focus, Complete with the date; tapping changes the style and it is saved; the alert banner appeared; the time advances and
+  the redraws (30 s) no longer crash the app.
+- After many reinstalls in a row by `zeus dev`, the side service's `fetch` started failing (DevTools:
+  `ws://localhost:7833 … ERR_CONNECTION_RESET`, the simulator's bridge down) and the watch showed "No data", although the same path had delivered
+  the data before. To resume: restart the simulator.
+- "TypeError: not a function" without a stack: the main suspect is the `setTimeout` of the official template's polyfill, which creates the timer
+  with a period of `Number.MAX_SAFE_INTEGER` (used by the message exchange for each request's timeout and by taps). Since 2026-11-22 (afternoon) the
+  app installs its own timers before the polyfill (`utils/timers.js`, `timers-first.js`, period = wait, tested in Node). NOT checked in the
+  simulator: after restarting it (to recover the bridge), even the version that had already worked (`9b9f129`) started crashing in a loop on
+  opening, which points to the simulator's environment, not the code. In the next round with a healthy simulator, check whether the error is gone.
+- Missing: a real Mi Band 7 and Band 7 (vibration and the 490 px height were only checked in the layout test).

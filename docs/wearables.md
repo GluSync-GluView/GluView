@@ -1,114 +1,107 @@
+🌐 **English** · [Português](wearables.pt-BR.md)
+
 # Wearables
 
 ## Mi Band 6
 
-O GluView gera e envia um visor personalizado direto pra Mi Band 6 (sem precisar do app
-Zepp/Mi Fitness aberto) — mostra a glicemia, seta de tendência e um mini-gráfico.
+GluView generates and sends a custom watch face straight to the Mi Band 6 (without needing the Zepp/Mi Fitness app
+open). It shows the glucose, the trend arrow and a mini chart.
 
-1. Aba **Wearables → Mi Band 6 → Configurar**.
-2. Pareie: informe o MAC e a chave de autenticação da band (ou use o botão de parear, se
-   disponível no seu Android).
-3. Toque em **Enviar visor com glicemia atual** pra testar.
-4. Ative **Atualização automática** pra manter o visor sempre atualizado — configure o
-   intervalo (ex.: a cada 5 min de dia, a cada 30 min à noite).
+1. **Wearables › Mi Band 6 › Configure** tab.
+2. Pair it: enter the band's MAC and authentication key (or use the pair button, if your Android has it).
+3. Tap **Send watch face with current glucose** to test it.
+4. Turn on **Automatic update** to keep the watch face up to date, and set the interval (e.g., every 5 min during the
+   day, every 30 min at night).
 
-### Outros modelos Mi Band e Amazfit
+### Other Mi Band and Amazfit models
 
-> **Sem teste com pulseira real.** Só a Mi Band 6 foi testada de verdade; os outros modelos rodaram numa
-> pulseira virtual. Se você tem um deles,
-> [conte como foi](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml).
+> **Not tested with a real band.** Only the Mi Band 6 was tested for real; the other models ran on a virtual band. If
+> you have one of them, [tell us how it went](https://github.com/GluSync-GluView/GluView/issues/new?template=device.yml).
 
-- **Visor com glicemia:** Mi Band 4 e 5; Amazfit Band 5, Bip, Bip Lite, Bip S, GTR, GTR 2, GTS 2, GTS 2
-  mini e T-Rex Pro. Escolha o modelo na mesma tela da Mi Band.
-- **Visor e alertas:** Mi Band 8, 9 e 9 Active.
+- **Watch face with glucose:** Mi Band 4 and 5; Amazfit Band 5, Bip, Bip Lite, Bip S, GTR, GTR 2, GTS 2, GTS 2 mini and
+  T-Rex Pro. Choose the model on the same Mi Band screen.
+- **Watch face and alerts:** Mi Band 8, 9 and 9 Active.
 
-## Construtor de visor
+## Watch face builder
 
-Em **Wearables → Editar visor**, dá pra personalizar posição, tamanho, cor e fonte de cada
-elemento (glicemia, gráfico, seta, hora) — inclui modelos prontos pra começar rápido.
+In **Wearables › Edit watch face**, you can customize the position, size, color and font of each element (glucose, chart,
+arrow, time). It includes ready-made designs to start quickly.
 
-## Relógios Wear OS (beta)
+## Wear OS watches (beta)
 
-> **Beta, testado em emulador.** Ainda não foi validado num relógio de verdade — se você usa
-> Galaxy Watch ou Pixel Watch e puder testar, conte pra gente o que funcionou.
+> **Beta, tested on an emulator.** It has not been validated on a real watch yet. If you use a Galaxy Watch or a Pixel
+> Watch and can test it, tell us what worked.
 
-Funciona em relógios com **Wear OS 3 ou mais novo**: Galaxy Watch 4 em diante, Pixel Watch e
-outros. Não funciona no Galaxy Watch 3 ou anteriores (sistema Tizen), Apple Watch, Garmin nem
-nos relógios Xiaomi com sistema próprio (Watch S1/S3).
+It works on watches with **Wear OS 3 or newer**: Galaxy Watch 4 and later, Pixel Watch and others. It does not work on
+the Galaxy Watch 3 or earlier (Tizen system), Apple Watch, Garmin or Xiaomi watches with their own system (Watch S1/S3).
 
-**Instalação:** o app do relógio vem na mesma Release do celular, como `GluView-Wear-<versão>.apk`.
-Instale pelo computador (`adb install GluView-Wear-<versão>.apk` com o relógio em modo
-desenvolvedor e depuração por Wi-Fi) ou por um app instalador de relógio. O app do relógio precisa
-ser da **mesma versão e da mesma fonte** do app do celular — senão os dois não se conversam.
+**Installation:** the watch app comes in the same Release as the phone app, as `GluView-Wear-<version>.apk`. Install it
+from a computer (`adb install GluView-Wear-<version>.apk` with the watch in developer mode and Wi-Fi debugging) or with a
+watch installer app. The watch app must be of the **same version and from the same source** as the phone app, otherwise
+the two do not talk to each other.
 
-**O que aparece no relógio:**
+**What appears on the watch:**
 
-- **Complication** "Glicemia (GluView)": coloque em qualquer mostrador, inclusive os da Samsung
-  (toque e segure o mostrador → Personalizar → escolha um espaço → GluView). Mostra o valor e a
-  seta; nos tipos maiores, a variação, a hora da medição ou o minigráfico.
-- **Tile**: valor grande na cor da faixa, seta, variação, minigráfico e hora da medição.
-- **App**: a mesma informação, com o botão **Sincronizar** (busca na nuvem na hora).
+- **Complication** "Glucose (GluView)": put it on any watch face, including Samsung's (touch and hold the watch face →
+  Customize → choose a slot → GluView). It shows the value and the arrow; in the larger types, the change, the time of the
+  measurement or the mini chart.
+- **Tile**: large value in the color of the range, arrow, change, mini chart and time of the measurement.
+- **App**: the same information, with the **Sync now** button (fetches from the cloud right away).
 
-**Como os dados chegam:** o celular manda cada leitura nova para o relógio pelo Bluetooth. Se o
-celular sumir, o relógio busca sozinho no GluSync (precisa de conta na nuvem) com uma credencial
-própria, **só de leitura**, que vale 30 dias e o celular renova sozinho. Ela aparece na sua lista de
-chaves como "Relógio Wear OS" e pode ser revogada lá; pedir uma nova (trocar de relógio, por exemplo)
-cancela a anterior. No modo só-local, o relógio depende do celular.
+**How the data arrives:** the phone sends each new reading to the watch over Bluetooth. If the phone disappears, the watch
+fetches it by itself from GluSync (requires a cloud account) with its own **read-only** credential, valid for 30 days and
+renewed by the phone automatically. It appears in your list of keys as "Wear OS watch" and can be revoked there; requesting a
+new one (when changing watches, for example) cancels the previous one. In local-only mode, the watch depends on the phone.
 
-**Alertas:** os alertas de glicemia do GluView chegam ao relógio como notificação do celular,
-espelhada pelo próprio sistema (app Pixel Watch ou Galaxy Wearable) — vibram no pulso. No Galaxy
-Wearable, confira em **Notificações** que o GluView está ligado. O som de alarme continua tocando no
-celular; o relógio vibra conforme as configurações dele. Ainda não testado num relógio de verdade.
+**Alerts:** GluView's glucose alerts reach the watch as a phone notification, mirrored by the system itself (Pixel Watch or
+Galaxy Wearable app), and vibrate on your wrist. In Galaxy Wearable, check under **Notifications** that GluView is on. The
+alarm sound keeps playing on the phone; the watch vibrates according to its own settings. Not yet tested on a real watch.
 
-**Dado velho nunca aparece como atual:** sem leitura nova pelo tempo de "sem sinal" configurado no
-app do celular (padrão 20 min), o relógio mostra **--** na complication, no tile e no app.
+**Old data never appears as current:** with no new reading for the "no signal" time set in the phone app (default 20 min),
+the watch shows **--** in the complication, the tile and the app.
 
-**Status no celular:** em **Wearables → Relógio Wear OS** aparece se o relógio está conectado e se
-o GluView está instalado nele. Tocar ali reenvia a leitura atual.
+**Status on the phone:** **Wearables › Wear OS watch** shows whether the watch is connected and whether GluView is installed
+on it. Tapping there sends the current reading again.
 
-### Visor personalizado no Wear OS 6
+### Custom watch face on Wear OS 6
 
-Em relógios com **Wear OS 6** (Galaxy Watch 5, 6, 7, Ultra e FE já atualizados; Watch 4 a
-confirmar), o construtor de visor também envia o **seu** visor para o relógio:
+On watches with **Wear OS 6** (Galaxy Watch 5, 6, 7, Ultra and FE already updated; Watch 4 to be confirmed), the watch face
+builder also sends **your** watch face to the watch:
 
-1. Em **Wearables → Criar visor**, escolha o relógio em *Wearable e compatibilidade* (ex.: Galaxy
-   Watch6) e monte o visor ou use um modelo pronto. Componentes que não existem no Wear OS aparecem
-   como *Não disponível no Wear OS*.
-2. Salve e toque em **Enviar para o relógio**. O celular monta o mostrador, confere com o
-   validador oficial do Google e manda.
-3. No relógio, abra o GluView e toque em **Usar o visor do GluView** (o relógio pede permissão uma
-   vez). Se negar, dá pra escolher à mão: toque e segure o mostrador e escolha *GluView*.
+1. In **Wearables › Create watch face**, choose the watch under *Wearable and compatibility* (e.g., Galaxy Watch6) and build
+   the watch face or use a ready-made design. Components that do not exist on Wear OS appear as *Not available on Wear OS*.
+2. Save it and tap **Send to the watch**. The phone builds the watch face, checks it with Google's official validator and
+   sends it.
+3. On the watch, open GluView and tap **Use the GluView watch face** (the watch asks for permission once). If you decline,
+   you can choose it by hand: touch and hold the watch face and choose *GluView*.
 
-O Wear OS 6 guarda um visor por app: enviar outro visor substitui o anterior. Hora e data são
-desenhadas pelo próprio relógio; glicemia, variação, hora da medição e minigráfico vêm da
-complication do GluView.
+Wear OS 6 stores one watch face per app: sending another one replaces the previous one. Time and date are drawn by the watch
+itself; glucose, change, time of the measurement and mini chart come from GluView's complication.
 
-## Outros apps no celular (sem nuvem)
+## Other apps on the phone (no cloud)
 
-Em **Ajustes › Integrações › Enviar para outros apps do celular**, o GluView pode mandar cada
-leitura para apps deste celular que entendem o formato do **xDrip+** (o broadcast
-`com.eveningoutpost.dexdrip.BgEstimate`), por exemplo o **AndroidAPS** (fonte "xDrip+"). Nada passa
-pela internet. Só recebem os apps que você marcar na lista — a glicemia não vai para qualquer app.
-Leitura velha ("sem sinal") e leitura repetida não são enviadas.
+In **Settings › Integrations › Send to other apps on this phone**, GluView can send each reading to apps on this phone that
+understand the **xDrip+** format (the `com.eveningoutpost.dexdrip.BgEstimate` broadcast), for example **AndroidAPS** ("xDrip+"
+source). Nothing goes through the internet. Only the apps you select on the list receive it: glucose does not go to just any
+app. Old readings ("no signal") and repeated readings are not sent.
 
-O **WatchDrip+** (Mi Band 2–6, Amazfit GTR/GTS/Bip e Zepp OS) não usa esse broadcast: ele conversa
-com o xDrip+ por outra interface (a "Broadcast Service API"), que o GluView ainda não tem. Por
-enquanto, para esses relógios, use o visor direto da Mi Band 6 ou a nuvem (Nightscout/GluSync).
+**WatchDrip+** (Mi Band 2–6, Amazfit GTR/GTS/Bip and Zepp OS) does not use this broadcast: it talks to xDrip+ through another
+interface (the "Broadcast Service API"), which GluView does not have yet. For now, for these watches, use the direct Mi Band 6
+watch face or the cloud (Nightscout/GluSync).
 
-## Outros wearables
+## Other wearables
 
-**Garmin e Zepp OS.** Existem apps do GluView para esses relógios, mas **não estão em nenhuma loja nem
-nas Releases**: por enquanto, só quem compila o próprio app consegue instalar, e nenhum foi testado num
-relógio de verdade.
+**Garmin and Zepp OS.** There are GluView apps for these watches, but they are **not in any store or in Releases**: for now,
+only people who build the app themselves can install it, and none was tested on a real watch.
 
-| Relógio | Código e instruções |
+| Watch | Code and instructions |
 |---|---|
 | Garmin (Venu 3, vívoactive 5, fēnix 7, Forerunner 965) | [`garmin/`](../garmin/README.md) |
-| Amazfit com Zepp OS 3 (Balance, Active e outros) | [`zeppos/`](../zeppos/README.md) e o mostrador [`zeppos-face/`](../zeppos-face/README.md) |
-| Mi Band 7 e Amazfit Band 7 | [`zeppos-band7/`](../zeppos-band7/README.md) |
+| Amazfit with Zepp OS 3 (Balance, Active and others) | [`zeppos/`](../zeppos/README.md) and the watch face [`zeppos-face/`](../zeppos-face/README.md) |
+| Mi Band 7 and Amazfit Band 7 | [`zeppos-band7/`](../zeppos-band7/README.md) |
 
-Eles buscam a glicemia no próprio celular, sem nuvem. Para isso, ligue **Ajustes › App ›
-Espelhamento › Servidor web local**. O alerta no pulso só vibra com o app do GluView aberto no relógio.
+They get the glucose from the phone itself, without the cloud. For that, turn on **Settings › App › Mirroring › Local web
+server**. The alert on the wrist only vibrates with the GluView app open on the watch.
 
-**Huawei** não tem suporte direto. Se o app do relógio espelha notificações, ele pode mostrar a
-notificação fixa do GluView. Apps compatíveis com Nightscout apontados para o GluSync também servem.
+**Huawei** has no direct support. If the watch's app mirrors notifications, it can show GluView's persistent notification.
+Nightscout-compatible apps pointed at GluSync also work.

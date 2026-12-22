@@ -1,30 +1,32 @@
-# Política de segurança
+🌐 **English** · [Português](SECURITY.pt-BR.md)
 
-## ⚠️ Isto não é um canal de emergência
+# Security policy
 
-Se você está tendo uma emergência de saúde, **procure atendimento médico imediatamente**. Este
-repositório não é monitorado em tempo real e não substitui atendimento médico.
+## ⚠️ This is not an emergency channel
 
-## Como reportar uma vulnerabilidade
+If you are having a health emergency, **seek medical care immediately**. This repository is not
+monitored in real time and does not replace medical care.
 
-**Nunca abra uma issue pública** para vulnerabilidade de segurança (falha de autenticação, acesso
-a dado de outra pessoa, exposição de segredo) ou incidente de privacidade (dado de saúde exposto).
+## How to report a vulnerability
 
-Use um canal privado:
+**Never open a public issue** for a security vulnerability (authentication flaw, access to another
+person's data, exposed secret) or a privacy incident (exposed health data).
 
-1. **GitHub Private Vulnerability Reporting** — aba "Security" deste repositório, "Report a
-   vulnerability" (preferencial).
-2. **E-mail**: `glusync.gluview@gmail.com`.
+Use a private channel:
 
-Descreva o problema sem incluir token, senha, cookie de sessão ou dado de saúde de pessoa real —
-descreva o tipo de dado, não o valor.
+1. **GitHub Private Vulnerability Reporting**: the "Security" tab of this repository, "Report a
+   vulnerability" (preferred).
+2. **Email**: `glusync.gluview@gmail.com`.
 
-## O que esperar
+Describe the problem without including any token, password, session cookie or real person's health
+data. Describe the type of data, not its value.
 
-- Confirmação de recebimento em até 5 dias úteis.
-- Aviso público só depois da correção publicada, coordenado com quem reportou.
+## What to expect
 
-## Escopo
+- Confirmation that we received it within 5 business days.
+- Public disclosure only after the fix is released, coordinated with whoever reported it.
 
-O app GluView e a comunicação dele com o servidor GluSync. Problemas de pareamento ou uso de
-sensor não são vulnerabilidade: use as issues normais.
+## Scope
+
+The GluView app and its communication with the GluSync server. Problems with pairing or using a sensor
+are not vulnerabilities: use the regular issues.

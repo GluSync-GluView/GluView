@@ -1,138 +1,132 @@
-# Configurar o sensor (paciente)
+🌐 **English** · [Português](sensor.pt-BR.md)
 
-O GluView lê alguns sensores de glicemia direto por Bluetooth/NFC. Ele **não substitui o
-aplicativo oficial do fabricante**: use-o como complemento, mantenha o app ou leitor oficial como
-sua referência e siga as instruções de uso do fabricante, inclusive o prazo de uso do sensor.
-Veja o [aviso médico](aviso-medico.md).
+# Set up the sensor (patient)
 
-## Sensores, por modelo e região de compra
+GluView reads some glucose sensors directly over Bluetooth/NFC. It **does not replace the manufacturer's
+official app**: use it as a complement, keep the official app or reader as your reference and follow the
+manufacturer's instructions for use, including how long the sensor may be worn. See the
+[medical notice](medical-notice.md).
 
-**Nenhum sensor precisa de liberação**: todos os da lista podem ser escolhidos por qualquer conta,
-sem pedido nem aprovação. Só a nuvem e o acompanhamento são por pedido (veja
-[Primeiros passos](primeiros-passos.md)).
+## Sensors, by model and region of purchase
 
-A região é a de **venda** do sensor, não a de fabricação. Ela importa porque o mesmo modelo usa
-protocolos diferentes conforme o mercado.
+**No sensor needs approval**: any account can choose any sensor on the list, with no request. Only the cloud
+and following are on request (see [Getting started](getting-started.md)).
 
-Cada sensor aparece na lista com um rótulo honesto:
+The region is where the sensor was **sold**, not where it was made. It matters because the same model uses
+different protocols depending on the market.
 
-- **Funciona** — validado com sensor real no GluView.
-- **Em teste** — está sendo testado com sensor real, sem conclusão ainda.
-- **Sem teste com sensor real** — implementado e testado só no computador/simulador. Ao escolher,
-  o app avisa; confira as leituras com o glicosímetro antes de confiar nelas.
+Each sensor appears on the list with an honest label:
 
-| Na lista do app | Situação |
+- **Works**: validated with a real sensor in GluView.
+- **In testing**: being tested with a real sensor, no conclusion yet.
+- **Not tested with a real sensor**: implemented and tested only on a computer/simulator. The app warns you
+  when you choose it; check the readings with your meter before trusting them.
+
+| On the app's list | Status |
 |---|---|
-| FreeStyle Libre 2 Plus **SA** (América do Sul) | Funciona — testado com sensor vendido no Brasil |
-| FreeStyle Libre 2 Plus **NA** / Libre 2 **NA** (América do Norte) | Sem teste com sensor real — mesmo protocolo do brasileiro, ainda sem teste com sensor dos EUA |
-| FreeStyle Libre 2 / 2 Plus **EU** (Europa) | Sem teste com sensor real — lido do jeito do Juggluco; veja [abaixo](#freestyle-libre-europeu) |
-| FreeStyle Libre 3 / 3 Plus e Lingo | Sem teste com sensor real |
-| Sibionics GS1 **CN** (China) | Funciona — caixa chinesa 硅基动感 |
-| Sibionics GS1 **SA** (América do Sul) | Em teste |
-| Sibionics GS3 | Sem teste com sensor real |
-| Accu-Chek SmartGuide | Funciona — testado com sensor real |
-| Smart 2.0 Medlevensohn | Sem teste com sensor real |
-| Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
-| Dexcom G7 | Sem teste com sensor real — exige o G7 já pareado pelo app oficial da Dexcom no mesmo celular e o código de pareamento de 4 dígitos |
-| Leitores MiaoMiao, Bubble e Atom (com sensor Libre) | Sem teste com sensor real |
-| App oficial do sensor (notificação) | Em teste — lê o número que o app do fabricante mostra; veja [abaixo](#pelo-app-oficial-do-sensor) |
-| Juggluco / xDrip+ (broadcast) | Sem teste com sensor real — recebe a leitura que esses apps transmitem no celular |
+| FreeStyle Libre 2 Plus **SA** (South America) | Works: tested with a sensor sold in Brazil |
+| FreeStyle Libre 2 Plus **NA** / Libre 2 **NA** (North America) | Not tested with a real sensor: same protocol as the Brazilian one, not yet tested with a sensor from the US |
+| FreeStyle Libre 2 / 2 Plus **EU** (Europe) | Not tested with a real sensor: read the way Juggluco does; see [below](#european-freestyle-libre) |
+| FreeStyle Libre 3 / 3 Plus and Lingo | Not tested with a real sensor |
+| Sibionics GS1 **CN** (China) | Works: Chinese box 硅基动感 |
+| Sibionics GS1 **SA** (South America) | In testing |
+| Sibionics GS3 | Not tested with a real sensor |
+| Accu-Chek SmartGuide | Works: tested with a real sensor |
+| Smart 2.0 Medlevensohn | Not tested with a real sensor |
+| Dexcom G6 | Not tested with a real sensor: asks for the transmitter ID (6 characters) |
+| Dexcom G7 | Not tested with a real sensor: requires the G7 already paired by the official Dexcom app on the same phone and the 4-digit pairing code |
+| MiaoMiao, Bubble and Atom readers (with a Libre sensor) | Not tested with a real sensor |
+| Official sensor app (notification) | In testing: reads the number the manufacturer's app shows; see [below](#through-the-sensors-official-app) |
+| Juggluco / xDrip+ (broadcast) | Not tested with a real sensor: receives the reading these apps broadcast on the phone |
 
-Na ativação do FreeStyle Libre por NFC o app lê a região gravada no sensor e corrige a escolha
-sozinho.
+When a FreeStyle Libre is activated over NFC, the app reads the region stored in the sensor and corrects the
+choice by itself.
 
-A leitura direta do FreeStyle Libre e do Sibionics exige aparelho de 64 bits. Ela usa bibliotecas
-dos próprios fabricantes, que não fazem parte do código-fonte do GluView, só para que você acesse
-os dados do **seu** sensor. O APK das Releases já as traz. Num app compilado sem elas, o sensor aparece
-como "indisponível neste aparelho".
+Reading the FreeStyle Libre and the Sibionics directly requires a 64-bit device. It uses the manufacturers'
+own libraries, which are not part of GluView's source code, only so that you can access the data of **your**
+sensor. The APK in Releases already includes them. In an app built without them, the sensor appears as "Not
+available on this device".
 
-## Pareamento
+## Pairing
 
-1. Na aba **Sensor**, toque em **Trocar de sensor** (ou **Configurar sensor**, na primeira vez).
-2. Escolha o seu sensor pelo modelo e pela região de compra e siga o assistente: Sibionics lê o
-   código da caixa e conecta por Bluetooth; FreeStyle Libre é ativado encostando o celular no
-   sensor (NFC); Accu-Chek SmartGuide pede o número de série e o PIN da tampa; Dexcom G6 pede o ID
-   do transmissor e Dexcom G7 pede o código de pareamento de 4 dígitos do aplicador.
-3. Depois de pareado, a Home mostra a glicemia ao vivo e o status do sensor (conectado, dias de
-   uso, bateria).
+1. On the **Sensor** tab, tap **Change sensor** (or **Set up sensor**, the first time).
+2. Choose your sensor by model and region of purchase and follow the wizard: Sibionics reads the code on the
+   box and connects over Bluetooth; FreeStyle Libre is activated by holding the phone to the sensor (NFC);
+   Accu-Chek SmartGuide asks for the serial number and the PIN on the lid; Dexcom G6 asks for the transmitter
+   ID and Dexcom G7 asks for the 4-digit pairing code on the applicator.
+3. Once paired, the home screen shows live glucose and the sensor status (connected, days in use, battery).
 
-## FreeStyle Libre europeu
+## European FreeStyle Libre
 
-Desde a versão 1.8.7 o GluView lê o Libre 2 e o Libre 2 Plus vendidos na Europa, do jeito que o
-Juggluco faz. **Ainda não foi testado com sensor real**: confira as leituras com o glicosímetro.
+Since version 1.8.7 GluView reads the Libre 2 and Libre 2 Plus sold in Europe, the way Juggluco does. **It has
+not been tested with a real sensor yet**: check the readings with your meter.
 
-1. Encoste o celular no sensor. O GluView ativa o sensor novo, mostra o aquecimento ou a glicemia e liga
-   o Bluetooth dele.
-2. Depois disso, as glicemias chegam a cada minuto pelo Bluetooth.
+1. Hold the phone to the sensor. GluView activates a new sensor, shows the warm-up or the glucose and turns on
+   its Bluetooth.
+2. After that, glucose arrives every minute over Bluetooth.
 
-Há uma **calibração opcional**, desligada de fábrica, na tela do Libre 2: cada glicemia de ponta de dedo
-registrada no Diário vira uma calibração, e o efeito diminui com os dias. Ela só existe para os sensores
-europeus.
+There is an **optional calibration**, off by default, on the Libre 2 screen: each fingerstick you log in the
+Diary becomes a calibration, and its effect fades over the days. It exists only for European sensors.
 
-## Pelo app oficial do sensor
+## Through the sensor's official app
 
-Se o seu sensor só funciona com o app do fabricante (ou se você prefere continuar com ele), o
-GluView pode ler a glicemia **da notificação fixa** desse app. No assistente, escolha **Pelo app
-oficial › App oficial do sensor**:
+If your sensor only works with the manufacturer's app (or if you prefer to keep using it), GluView can read
+the glucose **from the persistent notification** of that app. In the wizard, choose **Through the official app
+› Official sensor app**:
 
-1. Toque em **Liberar acesso às notificações** e ligue o GluView na lista do Android.
-2. Escolha, entre os apps instalados, qual é o do seu sensor.
-3. Toque em **Concluir**. Continue usando o app oficial normalmente.
+1. Tap **Allow notification access** and turn on GluView in Android's list.
+2. Choose, among the installed apps, the one for your sensor.
+3. Tap **Finish**. Keep using the official app as usual.
 
-**A opção está bloqueada ou cinza?** O Android 13 ou mais novo bloqueia esse acesso em apps
-instalados fora da Play Store. Abra as informações do app GluView, toque em ⋮ (no alto) e em
-**Permitir configurações restritas**; depois volte ao assistente e libere o acesso.
+**Is the option blocked or greyed out?** Android 13 and newer block this access for apps installed outside the
+Play Store. Open App info for GluView, tap ⋮ (top corner) and **Allow restricted settings**; then go back to
+the wizard and allow the access.
 
-Apps reconhecidos: Dexcom (G6, G7, ONE, ONE+, Stelo), FreeStyle Libre (inclusive o LibreLink brasileiro),
-CamAPS FX, Medtronic, Eversense, AiDEX/LinX, Juggluco, xDrip+, Diabox, Ottai, Sinocare/iCan,
-SiSensing, Kakao Healthcare, Suswel, Glucotech, Diabeloop, Medtrum, Signos, Gluroo, CareSens Air e
-Omnipod 5. A lista é fixa e vem de três projetos abertos que já fazem essa leitura (xDrip+,
-GlucoDataHandler e Strimma); o GluView não adivinha apps fora dela. Ficaram de fora o LibreLinkUp
-(mostra a glicemia de **outra** pessoa) e o AndroidAPS (o GluView já envia para ele).
+Recognized apps: Dexcom (G6, G7, ONE, ONE+, Stelo), FreeStyle Libre (including the Brazilian LibreLink),
+CamAPS FX, Medtronic, Eversense, AiDEX/LinX, Juggluco, xDrip+, Diabox, Ottai, Sinocare/iCan, SiSensing, Kakao
+Healthcare, Suswel, Glucotech, Diabeloop, Medtrum, Signos, Gluroo, CareSens Air and Omnipod 5. The list is
+fixed and comes from three open projects that already do this kind of reading (xDrip+, GlucoDataHandler and
+Strimma); GluView does not guess apps outside it. LibreLinkUp was left out (it shows **someone else's**
+glucose), and so was AndroidAPS (GluView already sends to it).
 
-O que muda em relação à leitura direta:
+What changes compared with direct reading:
 
-- **Sem histórico.** O GluView só sabe o que o app mostrou enquanto o celular estava ligado; se a
-  notificação ficou parada, não há como buscar as leituras perdidas.
-- **Os alertas do app oficial continuam valendo.** O GluView não cala nem substitui os alertas
-  do app. Nos apps que mostram a glicemia numa notificação fixa, as outras notificações (alertas)
-  não viram leitura.
-- **Valor repetido demais é ignorado.** Se o app mostra o mesmo número em mais de 7 leituras
-  seguidas (10 no Medtronic), o GluView para de gravar até o número mudar: é sinal de notificação
-  travada.
-- **Confira os primeiros valores** com os do app oficial: o formato da notificação muda de app para
-  app e nem todos foram testados num aparelho de verdade.
+- **No history.** GluView only knows what the app showed while the phone was on; if the notification stopped,
+  there is no way to fetch the missed readings.
+- **The official app's alerts still count.** GluView does not silence or replace that app's alerts. In apps
+  that show glucose in a persistent notification, the other notifications (alerts) do not become readings.
+- **A value repeated too often is ignored.** If the app shows the same number in more than 7 readings in a row
+  (10 on Medtronic), GluView stops saving until the number changes: it is a sign of a stuck notification.
+- **Check the first values** against the official app: the notification format changes from app to app, and not
+  all of them were tested on a real device.
 
-Sem o acesso às notificações, a Home e a aba **Sensor** mostram um aviso com o botão para liberar.
+Without notification access, the home screen and the **Sensor** tab show a warning with a button to allow it.
 
-## Juggluco ou xDrip+ (broadcast)
+## Juggluco or xDrip+ (broadcast)
 
-O Juggluco e o xDrip+ podem transmitir cada leitura para outros apps do celular. Escolha **Pelo app
-oficial › Juggluco / xDrip+ (broadcast)** e ligue o envio em um deles:
+Juggluco and xDrip+ can broadcast each reading to other apps on the phone. Choose **Through the official app ›
+Juggluco / xDrip+ (broadcast)** and turn on sending in one of them:
 
-- **Juggluco:** nos ajustes, ligue o "xDrip broadcast" e marque o GluView entre os apps que
-  recebem.
-- **xDrip+:** em Configurações › Configurações entre aplicativos, ligue "Transmitir localmente" e
-  inclua `com.gluview.app` em "Identificar receptor".
+- **Juggluco:** in its settings, turn on "xDrip broadcast" and select GluView among the apps that receive it.
+- **xDrip+:** in Settings › Inter-app settings, turn on "Broadcast locally" and add `com.gluview.app` to
+  "Identify receiver".
 
-Ainda sem teste num celular de verdade: confira os primeiros valores com o app que envia.
+Not yet tested on a real phone: check the first values against the app that sends them.
 
 ## Dexcom
 
-O GluView **não substitui o app oficial da Dexcom**, que continua sendo a referência. No **G7**, o
-primeiro pareamento do sensor precisa ser feito pelo app oficial neste mesmo celular (o pareamento
-inicial usa credenciais do app oficial, que o GluView não tem). Depois disso o GluView lê o sensor
-com o código de pareamento de 4 dígitos, mostra o aquecimento (30 min), o fim da vida (10 dias + 12 h
-de tolerância) e falhas como estado do sensor — nunca como glicemia — e busca no sensor as leituras
-perdidas enquanto o celular esteve longe (até 24 h).
+GluView **does not replace the official Dexcom app**, which remains the reference. On the **G7**, the sensor's
+first pairing must be done by the official app on this same phone (the initial pairing uses credentials from the
+official app, which GluView does not have). After that GluView reads the sensor with the 4-digit pairing code,
+shows the warm-up (30 min), the end of life (10 days + 12 h grace period) and faults as sensor status, never as
+glucose, and fetches from the sensor the readings missed while the phone was away (up to 24 h).
 
-## Avisos do sensor
+## Sensor warnings
 
-Em **Sensor › Aviso de saúde do sensor**, dá pra configurar avisos de "sem sinal" e "sensor além
-da vida nominal" — são só informativos, **nunca interrompem a leitura**. Usar o sensor além do
-prazo indicado pelo fabricante é contra a orientação dele e fica por sua conta e risco.
+In **Sensor › Sensor health warning**, you can set warnings for "no signal" and "sensor beyond its nominal
+life". They are only informative and **never interrupt the reading**. Using the sensor beyond the period
+indicated by the manufacturer goes against its guidance and is at your own risk.
 
-## Histórico de sensores
+## Sensor history
 
-A aba **Sensor** mostra os últimos sensores usados (até 3 meses), útil pra saber quando
-trocar o próximo.
+The **Sensor** tab shows the last sensors used (up to 3 months), useful to know when to change the next one.

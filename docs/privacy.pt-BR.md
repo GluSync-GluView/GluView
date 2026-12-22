@@ -1,3 +1,5 @@
+🌐 [English](privacy.md) · **Português**
+
 # Política de privacidade
 
 Resumo: a conta é grátis, sem anúncios, e seus dados **não são vendidos, compartilhados nem usados

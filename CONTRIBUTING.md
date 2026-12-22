@@ -1,79 +1,89 @@
-# Como contribuir
+🌐 **English** · [Português](CONTRIBUTING.pt-BR.md)
 
-Obrigado pelo interesse em ajudar o GluView. Pode escrever em português, inglês ou espanhol.
-*Portuguese, English and Spanish are all welcome.*
+# Contributing
 
-Ao participar, você aceita o [código de conduta](CODE_OF_CONDUCT.md).
+Thank you for your interest in helping GluView. You can write in English, Portuguese or Spanish.
 
-## Por onde começar
+By taking part, you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 
-| Você quer... | Comece por |
+## Where to start
+
+| You want to... | Start with |
 |---|---|
-| Contar se um sensor, relógio ou pulseira funcionou | [Relato de aparelho](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml). Não precisa programar |
-| Fazer a primeira mudança no código | [Issues para iniciantes](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue) |
-| Montar o ambiente | [Compilar o GluView](docs/compilar.md) |
-| Entender o código | [Arquitetura](docs/dev/arquitetura.md) e [siglas dos comentários](docs/dev/planos-e-decisoes.md) |
-| Testar sem ter o sensor | [Sensores virtuais](tools/virtual-sensors/README.md) |
-| Tirar uma dúvida | [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions) |
+| Tell us whether a sensor, watch or band worked | [Device report](https://github.com/GluSync-GluView/GluView/issues/new?template=device.yml). No coding needed |
+| Make your first code change | [Good first issues](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue) |
+| Set up your environment | [Building GluView](docs/building.md) |
+| Understand the code | [Architecture](docs/dev/architecture.md) and [codes used in comments](docs/dev/plans-and-decisions.md) |
+| Test without owning the sensor | [Virtual sensors](tools/virtual-sensors/README.md) |
+| Ask a question | [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions) |
 
-## Antes de abrir uma issue
+## Before opening an issue
 
-- **Nunca** inclua a sua glicemia real, nome, e-mail, número de série de sensor, token ou log com
-  dados pessoais. Use dados sintéticos.
-- Vulnerabilidade de segurança: siga o [`SECURITY.md`](SECURITY.md), não abra issue pública.
+- **Never** include your real glucose values, name, email, sensor serial number, token or a log with
+  personal data. Use made-up data.
+- Security vulnerability: follow [`SECURITY.md`](SECURITY.md), do not open a public issue.
 
 ## Pull requests
 
-1. Abra uma issue antes de mudanças grandes, para combinar a abordagem.
-2. Faça um fork, crie uma branch a partir da `main` e mantenha cada pull request em um só assunto.
-3. Rode os testes: `./gradlew :app:testDebugUnitTest`. O CI roda o resto quando você abre o pull request.
-4. Não envie bibliotecas proprietárias (`.so` da Abbott/Sibionics), chaves de assinatura,
-   `local.properties` ou APKs — o `.gitignore` já bloqueia os casos conhecidos.
-5. Ao enviar código, você concorda em licenciá-lo sob a GPLv3 ou posterior, a mesma do projeto (no
-   módulo `wearables-xiaomi`, sob a AGPLv3).
+1. Open an issue before large changes, so we can agree on the approach.
+2. Fork the repository, create a branch from `main` and keep each pull request to a single subject.
+3. Run the tests: `./gradlew :app:testDebugUnitTest`. CI runs the rest when you open the pull request.
+4. Do not send proprietary libraries (Abbott/Sibionics `.so` files), signing keys, `local.properties` or
+   APKs. The `.gitignore` already blocks the known cases.
+5. By submitting code, you agree to license it under GPLv3 or later, the same as the project (in the
+   `wearables-xiaomi` module, under AGPLv3).
 
-## Textos e idiomas
+## Documentation in two languages
 
-O app fala português (padrão, `values/`), inglês (`values-en/`) e espanhol (`values-es/`), no app,
-no build demo e no relógio (`wear/`). Todo texto novo entra **nos três idiomas no mesmo PR**: o lint
-(`MissingTranslation`) e o `StringsCatalogTest` barram chave faltando, marcador diferente (`%1$s`),
-`%` solto, "..." em vez de "…", espaço sobrando e palavra de outro idioma.
+Every page exists twice, side by side: `PAGE.md` in English and `PAGE.pt-BR.md` in Portuguese, each
+with a link to the other at the top. Change both in the same pull request. If you only write one of the
+languages, say so in the pull request and we will help with the other.
 
-- Aspas dentro do texto: use “ ” (as retas `"` somem na tela); apóstrofo é `\'`.
-- Nada de texto fixo no código: tudo em `strings*.xml`, e fora das telas use
-  `context.withAppLanguage(...)` para sair no idioma escolhido em Ajustes.
-- Espanhol neutro, tratamento por "tú"; inglês dos EUA.
+`python tools/check-docs-languages.py` tells you what is missing, and CI runs it too.
 
-| Português | English | Español |
+## Text and languages
+
+The app speaks Portuguese (default, `values/`), English (`values-en/`) and Spanish (`values-es/`), in
+the app itself, in the demo build and on the watch (`wear/`). Every new text goes in **all three
+languages in the same PR**: lint (`MissingTranslation`) and `StringsCatalogTest` reject a missing key, a
+different placeholder (`%1$s`), a stray `%`, "..." instead of "…", extra spaces and words from another
+language.
+
+- Quotes inside the text: use “ ” (straight `"` disappear on screen); an apostrophe is `\'`.
+- No hard-coded text: everything goes in `strings*.xml`, and outside the screens use
+  `context.withAppLanguage(...)` so it comes out in the language chosen in Settings.
+- Neutral Spanish, using "tú"; US English.
+
+| English | Português | Español |
 |---|---|---|
-| glicemia / glicose | glucose | glucosa |
-| baixa / alta (hipo / hiper só em texto longo) | low / high | baja / alta (hipoglucemia / hiperglucemia) |
-| leitura | reading | lectura |
-| alerta / alarme | alert / alarm | alerta / alarma |
-| aquecimento | warm-up | calentamiento |
-| ponta de dedo | fingerstick | punción en el dedo |
-| glicosímetro | meter | glucómetro |
-| carboidratos | carbs | carbohidratos |
+| glucose | glicemia / glicose | glucosa |
+| low / high | baixa / alta (hipo / hiper only in long text) | baja / alta (hipoglucemia / hiperglucemia) |
+| reading | leitura | lectura |
+| alert / alarm | alerta / alarme | alerta / alarma |
+| warm-up | aquecimento | calentamiento |
+| fingerstick | ponta de dedo | punción en el dedo |
+| meter | glicosímetro | glucómetro |
+| carbs | carboidratos | carbohidratos |
 | bolus | bolus | bolo |
-| tempo no alvo / faixa alvo | time in range / target range | tiempo en rango / rango objetivo |
-| Ajustes | Settings | Ajustes |
-| tela inicial | home screen | pantalla de inicio |
-| celular | phone | teléfono |
-| pulseira / relógio | band / watch | pulsera / reloj |
-| visor (do relógio ou pulseira) | watch face | carátula |
-| parear | pair | vincular |
-| nuvem / seguidor | cloud / follower | nube / seguidor |
-| registros (logs) | logs | registros |
-| relatório | report | informe |
-| senha | password | contraseña |
-| entrar / sair da conta | sign in / sign out | iniciar sesión / cerrar sesión |
-| chaves de acesso / chaves de API | passkeys / API keys | llaves de acceso / claves de API |
-| Não perturbe | Do Not Disturb | No molestar |
-| Modo cabeceira | Bedside mode | Modo mesita de noche |
-| Ex.: | E.g.: | Ej.: |
+| time in range / target range | tempo no alvo / faixa alvo | tiempo en rango / rango objetivo |
+| Settings | Ajustes | Ajustes |
+| home screen | tela inicial | pantalla de inicio |
+| phone | celular | teléfono |
+| band / watch | pulseira / relógio | pulsera / reloj |
+| watch face | visor (do relógio ou pulseira) | carátula |
+| pair | parear | vincular |
+| cloud / follower | nuvem / seguidor | nube / seguidor |
+| logs | registros (logs) | registros |
+| report | relatório | informe |
+| password | senha | contraseña |
+| sign in / sign out | entrar / sair da conta | iniciar sesión / cerrar sesión |
+| passkeys / API keys | chaves de acesso / chaves de API | llaves de acceso / claves de API |
+| Do Not Disturb | Não perturbe | No molestar |
+| Bedside mode | Modo cabeceira | Modo mesita de noche |
+| E.g.: | Ex.: | Ej.: |
 
-## Segurança do paciente
+## Patient safety
 
-Mudanças em leitura de sensor, cálculo de glicemia, alertas ou tendência precisam de teste e de
-explicação clara no PR. Na dúvida, o comportamento mais conservador vence: o app nunca deve mostrar
-um valor que não tenha certeza de estar correto.
+Changes to sensor reading, glucose calculation, alerts or trend need a test and a clear explanation in
+the PR. When in doubt, the most conservative behavior wins: the app must never show a value it is not
+sure is correct.

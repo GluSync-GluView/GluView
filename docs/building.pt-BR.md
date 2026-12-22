@@ -1,3 +1,5 @@
+🌐 [English](building.md) · **Português**
+
 # Compilar o GluView
 
 ## Requisitos
@@ -22,14 +24,14 @@ O APK sai em `app/build/outputs/apk/debug/`.
 
 **Sem as bibliotecas dos fabricantes**, que não estão neste repositório, o app compila e funciona, mas o
 FreeStyle Libre 2 Plus e o Sibionics GS1 aparecem como indisponíveis. Para incluí-las, veja
-[Bibliotecas nativas dos sensores](build-native-libs.md).
+[Bibliotecas nativas dos sensores](build-native-libs.pt-BR.md).
 
 ### Opções
 
 | Opção | Para quê |
 |---|---|
 | `-Pgluview.serverUrl=https://seu-servidor` | Usar outro servidor GluSync em vez do oficial |
-| `-Pgluview.applicationIdSuffix=.meufork` | Mudar o nome do pacote. Obrigatório para distribuir uma versão modificada (veja o [NOTICE](../NOTICE.md#uso-do-nome-gluview)) |
+| `-Pgluview.applicationIdSuffix=.meufork` | Mudar o nome do pacote. Obrigatório para distribuir uma versão modificada (veja o [NOTICE](../NOTICE.pt-BR.md#uso-do-nome-gluview)) |
 
 ## App de demonstração
 
@@ -50,9 +52,9 @@ fictícios** na tela de login.
 ./gradlew :wear:assembleDebug
 ```
 
-Os apps de Garmin e Zepp OS usam ferramentas próprias: veja [`garmin/`](../garmin/README.md),
-[`zeppos/`](../zeppos/README.md), [`zeppos-band7/`](../zeppos-band7/README.md) e
-[`zeppos-face/`](../zeppos-face/README.md).
+Os apps de Garmin e Zepp OS usam ferramentas próprias: veja [`garmin/`](../garmin/README.pt-BR.md),
+[`zeppos/`](../zeppos/README.pt-BR.md), [`zeppos-band7/`](../zeppos-band7/README.pt-BR.md) e
+[`zeppos-face/`](../zeppos-face/README.pt-BR.md).
 
 ## Testes
 

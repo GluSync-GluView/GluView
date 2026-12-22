@@ -1,7 +1,9 @@
+🌐 [English](architecture.md) · **Português**
+
 # Arquitetura
 
 Visão geral para quem vai mexer no código. Para montar o ambiente, veja
-[Compilar o GluView](../compilar.md).
+[Compilar o GluView](../building.pt-BR.md).
 
 ## O caminho de uma leitura
 
@@ -53,7 +55,7 @@ há leitura.
 | `zeppos/`, `zeppos-face/`, `zeppos-band7/` | App e mostrador para Zepp OS 3, e app para Mi Band 7 e Amazfit Band 7 |
 | `docs/` | Guia de uso; `docs/dev/` é para quem programa |
 | `release-notes/` | O texto que o app mostra em cada atualização, em três idiomas |
-| `tools/` | Publicação, extração das bibliotecas e [sensores virtuais](../../tools/virtual-sensors/README.md) para testar sem aparelho |
+| `tools/` | Publicação, extração das bibliotecas e [sensores virtuais](../../tools/virtual-sensors/README.pt-BR.md) para testar sem aparelho |
 | `signing/` | Prova pública da troca da chave de assinatura. **Não há chave privada aqui** |
 
 ## Dentro do `app/`
@@ -89,7 +91,7 @@ O código em C++ fica em `app/src/main/cpp/` e faz a ponte com as bibliotecas do
 4. Escreva testes com mensagens de exemplo e, se der, um sensor virtual em `tools/virtual-sensors/`.
 
 **Mudar um texto:** edite os três idiomas no mesmo pull request. As regras e o vocabulário estão no
-[CONTRIBUTING](../../CONTRIBUTING.md#textos-e-idiomas).
+[CONTRIBUTING](../../CONTRIBUTING.pt-BR.md#textos-e-idiomas).
 
 **Mudar uma tela:** há testes que geram imagens das telas em `app/src/test/.../visualaudit/`. Use-os para
 comparar antes e depois.

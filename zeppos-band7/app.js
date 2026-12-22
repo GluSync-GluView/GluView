@@ -1,5 +1,5 @@
 // GluView no Zepp OS 1.0 (Mi Band 7, Amazfit Band 7). Troca de mensagens do modelo oficial da Zeus CLI
-// (shared/, ver shared/LEIA-ME.md): a ZML do app Zepp OS 3 quebra no Zepp OS 1.0.
+// (shared/, ver shared/README.md): a ZML do app Zepp OS 3 quebra no Zepp OS 1.0.
 import "./timers-first";
 import "./shared/device-polyfill";
 import { MessageBuilder } from "./shared/message";

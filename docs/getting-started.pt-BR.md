@@ -1,3 +1,5 @@
+🌐 [English](getting-started.md) · **Português**
+
 # Primeiros passos
 
 ## Crie sua conta (grátis)
@@ -10,7 +12,7 @@ caracteres), escolha seu perfil e confirme o código enviado para o seu e-mail:
 - Pode marcar os dois, se for o caso (ex.: você tem diabetes e também acompanha um filho).
 
 A conta é **gratuita**, sem anúncios, e seus dados **não são vendidos, compartilhados nem usados
-para marketing** — veja a [política de privacidade](privacidade.md).
+para marketing** — veja a [política de privacidade](privacy.pt-BR.md).
 
 ## O que funciona logo de cara
 
@@ -44,6 +46,6 @@ continuam funcionando normalmente nesse meio-tempo.
 ## Depois de entrar
 
 - **Se você é paciente:** vá na aba **Sensor › Configurar sensor** e escolha seu sensor pelo
-  modelo e pela região de compra — veja [Configurar o sensor](sensor.md).
+  modelo e pela região de compra — veja [Configurar o sensor](sensor.pt-BR.md).
 - **Se você é seguidor:** a Home mostra um seletor para escolher qual paciente acompanhar — veja
-  [Acompanhamento](acompanhamento.md).
+  [Acompanhamento](following.pt-BR.md).
