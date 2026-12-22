@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Dúvida de uso ou conversa / Questions
+    url: https://github.com/GluSync-GluView/GluView-comunidade/discussions
+    about: Para perguntas e ideias em aberto, use as Discussions. Questions and open ideas go to Discussions.
+  - name: 🔒 Vulnerabilidade ou incidente de privacidade / Security
+    url: https://github.com/GluSync-GluView/GluView/security/policy
+    about: NUNCA abra uma issue pública para isso. Never open a public issue for this.

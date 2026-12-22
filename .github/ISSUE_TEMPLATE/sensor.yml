@@ -1,0 +1,78 @@
+name: 📡 Teste de sensor, relógio ou pulseira
+description: Conte se um aparelho funcionou ou não. / Report whether a device worked.
+title: "[Aparelho]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vários aparelhos foram implementados e **nunca testados de verdade**. Dizer que funcionou ajuda
+        tanto quanto dizer que falhou.
+
+        **Não coloque dados reais:** glicemia, número de série, PIN, chave de pareamento ou código da caixa.
+
+        *Many devices were implemented but never tested on real hardware. Reports of success help as much
+        as reports of failure. Do not post real glucose values, serial numbers, PINs or pairing keys.*
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Aparelho / Device
+      options:
+        - FreeStyle Libre 2 Plus / Libre 2 (América do Sul)
+        - FreeStyle Libre 2 Plus / Libre 2 (América do Norte)
+        - FreeStyle Libre 2 Plus / Libre 2 (Europa)
+        - FreeStyle Libre 3 / 3 Plus
+        - Sibionics GS1
+        - Accu-Chek SmartGuide
+        - Smart 2.0 Medlevensohn
+        - Dexcom G6
+        - Dexcom G7
+        - Relógio Wear OS
+        - Mi Band / Amazfit
+        - Garmin
+        - Outro (diga abaixo) / Other
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Modelo exato e país de compra / Exact model and country of purchase
+      placeholder: "Libre 2 Plus comprado em Portugal"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Resultado / Outcome
+      options:
+        - Funcionou / Worked
+        - Funcionou em parte / Partly worked
+        - Não funcionou / Did not work
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Versão do GluView, celular e Android / GluView version, phone and Android
+      placeholder: "1.8.9, Pixel 8, Android 16"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: O que aconteceu em cada passo / What happened at each step
+      description: Pareamento, aquecimento, primeira leitura, quedas de sinal. Diga por quanto tempo usou.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacidade / Privacy
+      options:
+        - label: Não há dado real de saúde, número de série nem chave neste texto. / No real health data, serial number or key here.
+          required: true

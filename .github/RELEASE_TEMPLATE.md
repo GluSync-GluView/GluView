@@ -1,34 +1,50 @@
 <!--
-Template de release notes — copie o conteúdo relevante para a descrição da GitHub Release ao
-publicar uma tag vX.Y.Z (ver tools/publish-release.ps1). Apague as seções sem conteúdo em vez
-de deixá-las vazias.
+Modelo das notas de uma versão. O texto da Release e o que o app mostra na atualização saem dos arquivos
+release-notes/<versão>.pt.txt, .en.txt e .es.txt, lidos por tools/publish-release.ps1.
+
+- Texto puro, sem links nem negrito: o app mostra do jeito que está no arquivo.
+- Uma mudança por linha, na língua de quem usa. Apague o título que ficar vazio.
+- Em "Atenção": o que a pessoa precisa fazer, o que deixou de existir e o que não foi testado em
+  aparelho real.
+- Falha de segurança só entra depois de corrigida e combinada com quem avisou.
+- Repita o resumo no CHANGELOG.md, no mesmo commit.
 -->
 
-## O que mudou
+Português (`<versão>.pt.txt`):
 
+```
+Novo:
 - ...
 
-## Migração necessária
+Corrigido:
+- ...
 
-<!-- Passo a passo se o usuário precisa fazer algo ao atualizar (ex.: reautorizar sensor, limpar
-cache). Se nenhuma ação for necessária, escreva "Nenhuma — atualize normalmente". -->
+Atenção:
+- ...
+```
 
-## Mudanças que quebram compatibilidade
+English (`<versão>.en.txt`):
 
-<!-- Liste explicitamente. Se nenhuma, escreva "Nenhuma nesta versão". -->
+```
+New:
+- ...
 
-## Segurança
+Fixed:
+- ...
 
-<!-- Só inclua detalhe de vulnerabilidade DEPOIS de corrigida e coordenada com quem reportou —
-nunca publique um problema em aberto aqui. Se não houver nada de segurança nesta versão, apague
-esta seção. -->
+Heads-up:
+- ...
+```
 
-## Traduções
+Español (`<versão>.es.txt`):
 
-<!-- Se a mudança afeta texto visível ao usuário, confirme que pt-BR/en/es estão sincronizados
-antes de publicar. -->
+```
+Nuevo:
+- ...
 
-## Como reverter (rollback)
+Corregido:
+- ...
 
-<!-- Passo a passo para voltar à versão anterior se algo der errado — ex.: reinstalar o APK da
-release anterior, ou reverter a migração de banco correspondente. -->
+Atención:
+- ...
+```

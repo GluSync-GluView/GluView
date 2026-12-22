@@ -1,0 +1,38 @@
+name: ✨ Sugestão
+description: Algo novo ou uma melhoria. / A new feature or improvement.
+title: "[Sugestão]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        O GluView é informativo: não indica dose nem decide tratamento, e pedidos nessa direção não
+        entram. *GluView is informational only: requests for dosing or treatment advice are out of scope.*
+
+  - type: checkboxes
+    id: duplicate
+    attributes:
+      label: Antes de enviar / Before you submit
+      options:
+        - label: Procurei e não achei um pedido igual. / I searched and found no duplicate.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Que problema isso resolve? / What problem does this solve?
+      description: Conte a situação do dia a dia, sem dado real de saúde.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Como você imagina que funcione? / How should it work?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Como você resolve isso hoje? / What do you do today?

@@ -1,6 +1,20 @@
 # Como contribuir
 
-Obrigado pelo interesse em ajudar o GluView.
+Obrigado pelo interesse em ajudar o GluView. Pode escrever em português, inglês ou espanhol.
+*Portuguese, English and Spanish are all welcome.*
+
+Ao participar, você aceita o [código de conduta](CODE_OF_CONDUCT.md).
+
+## Por onde começar
+
+| Você quer... | Comece por |
+|---|---|
+| Contar se um sensor, relógio ou pulseira funcionou | [Relato de aparelho](https://github.com/GluSync-GluView/GluView/issues/new?template=sensor.yml). Não precisa programar |
+| Fazer a primeira mudança no código | [Issues para iniciantes](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue) |
+| Montar o ambiente | [Compilar o GluView](docs/compilar.md) |
+| Entender o código | [Arquitetura](docs/dev/arquitetura.md) e [siglas dos comentários](docs/dev/planos-e-decisoes.md) |
+| Testar sem ter o sensor | [Sensores virtuais](tools/virtual-sensors/README.md) |
+| Tirar uma dúvida | [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions) |
 
 ## Antes de abrir uma issue
 
@@ -11,10 +25,12 @@ Obrigado pelo interesse em ajudar o GluView.
 ## Pull requests
 
 1. Abra uma issue antes de mudanças grandes, para combinar a abordagem.
-2. Rode os testes: `./gradlew :app:testDebugUnitTest`.
-3. Não envie bibliotecas proprietárias (`.so` da Abbott/Sibionics), chaves de assinatura,
+2. Faça um fork, crie uma branch a partir da `main` e mantenha cada pull request em um só assunto.
+3. Rode os testes: `./gradlew :app:testDebugUnitTest`. O CI roda o resto quando você abre o pull request.
+4. Não envie bibliotecas proprietárias (`.so` da Abbott/Sibionics), chaves de assinatura,
    `local.properties` ou APKs — o `.gitignore` já bloqueia os casos conhecidos.
-4. Ao enviar código, você concorda em licenciá-lo sob a GPLv3 ou posterior, a mesma do projeto.
+5. Ao enviar código, você concorda em licenciá-lo sob a GPLv3 ou posterior, a mesma do projeto (no
+   módulo `wearables-xiaomi`, sob a AGPLv3).
 
 ## Textos e idiomas
 
