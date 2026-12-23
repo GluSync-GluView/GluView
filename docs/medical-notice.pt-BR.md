@@ -14,11 +14,37 @@ O GluView é uma ferramenta pessoal de **visualização e acompanhamento** de da
 - Depende de hardware externo (sensor de glicemia, smartwatch) — não funciona sozinho.
 - Mostra estimativas geradas a partir do sinal do sensor, sujeitas a atraso, lacunas e imprecisão.
   Os valores podem divergir do app oficial e do seu medidor.
+- Tem uma **calculadora de bolus opcional**, desligada por padrão, que sugere dose de insulina. Leia
+  [a seção dela](#calculadora-de-bolus) antes de ligar.
 
 **Nunca tome decisões de tratamento (insulina, alimentação, medicamentos) só pelo GluView.**
 Confirme com medição de ponta de dedo ou com o app oficial e siga a orientação do seu médico. Em
 caso de emergência, procure atendimento médico imediatamente — o app não garante alertas em tempo
 real.
+
+## Calculadora de bolus
+
+O GluView tem uma calculadora que **sugere** uma dose de insulina rápida. Ela só funciona depois que
+você aceita o aviso e preenche o perfil de terapia, em Ajustes › Calculadora de bolus.
+
+- **Combine o perfil com o seu médico.** Sensibilidade, relação carbo, alvo, duração da insulina e
+  bolus máximo mudam a dose. Com um valor errado, a sugestão também sai errada.
+- **Confirme antes de aplicar.** Meça na ponta de dedo ou confira no app oficial. Quem decide e
+  aplica a dose é você.
+- **Ela só faz a conta.** Não aplica insulina nem manda dose para caneta ou bomba. "Registrar no
+  diário" apenas anota.
+- **Ela não sabe tudo.** Carboidrato contado errado, insulina que faltou no diário e leitura errada do
+  sensor mudam o resultado. Exercício, doença e álcool não entram na conta.
+- **As proteções têm limite.** Com glicemia recente de 70 mg/dL ou menos, ela não sugere insulina. Mas,
+  sem uma leitura dos últimos 15 minutos, a conta segue só com o carboidrato e a insulina ativa, sem
+  saber se você está com hipoglicemia. A sugestão nunca passa do bolus máximo do perfil, o que não
+  quer dizer que seja segura para você.
+- **A previsão das próximas 3 horas e o carboidrato indicado também são estimativas.**
+
+**Não use a calculadora** se você suspeita de hipoglicemia, se o sensor está em aquecimento, se a
+leitura não combina com o que você sente ou se você usa bomba de insulina: o GluView pode não saber o
+que a bomba já aplicou. Com a integração com o AndroidAPS ligada, ela não sugere dose; use a
+calculadora do AndroidAPS.
 
 ## Projeto independente, de boa-fé
 

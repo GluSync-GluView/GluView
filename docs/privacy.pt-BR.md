@@ -3,8 +3,8 @@
 # Política de privacidade
 
 Resumo: a conta é grátis, sem anúncios, e seus dados **não são vendidos, compartilhados nem usados
-para marketing**. Sem pedir a nuvem, suas leituras ficam só no seu aparelho. Este texto é o mesmo
-da seção 8 dos Termos de Uso dentro do app (versão 4).
+para marketing**. Sem pedir a nuvem, suas leituras ficam só no seu aparelho. Este texto parte da
+seção 8 dos Termos de Uso dentro do app (versão 4) e detalha recursos que vieram depois.
 
 ## Responsável
 
@@ -14,8 +14,8 @@ privacidade: `glusync.gluview@gmail.com`.
 ## Que dados tratamos
 
 - **Conta:** e-mail, nome de exibição e senha (guardada só como resumo criptográfico).
-- **Saúde:** glicemia, tendência, informações do sensor e, se você usar, dados de bomba de insulina.
-  Pela LGPD, são **dados sensíveis** (art. 11).
+- **Saúde:** glicemia, tendência, informações do sensor e, se você usar, dados de bomba de insulina e
+  o perfil de terapia da calculadora de bolus. Pela LGPD, são **dados sensíveis** (art. 11).
 - **Técnicos:** identificador e estado do sensor e do aparelho e registros de diagnóstico.
 
 ## Onde ficam
@@ -41,9 +41,27 @@ Complemento desta política para os recursos do GluView 1.2 em diante:
   - se você ligar "Passos e calorias de hoje", o GluView lê do Health Connect, só com o app aberto,
     o total de passos e de calorias ativas do dia para mostrar no quadro da glicemia; esses números
     não são gravados no GluView nem enviados a lugar nenhum;
-  - os Padrões são só observação do que já aconteceu; o GluView não recomenda dose nem tratamento;
+  - os Padrões são só observação do que já aconteceu e não recomendam dose nem tratamento;
   - você pode desligar cada tipo a qualquer momento, apagar no app o que foi lido (Ajustes ›
     Health Connect › Apagar o que foi lido) e revogar as permissões no próprio Health Connect.
+
+## Calculadora de bolus
+
+Complemento para o GluView 1.5 em diante. **Desligada por padrão** (Ajustes › Calculadora de bolus). Os
+cuidados de uso estão no [aviso médico](medical-notice.pt-BR.md#calculadora-de-bolus).
+
+- Para sugerir uma dose, ela usa a glicemia recente, as refeições e a insulina das últimas 12 horas do
+  diário e o **perfil de terapia** que você preenche: tipo de pessoa (que pode indicar gestação),
+  insulina usada, sensibilidade, relação carbo, alvo e limites.
+- A conta é feita **no aparelho**. O perfil fica só nele e não é enviado ao GluSync, a seguidores, ao
+  Nightscout nem a outros apps.
+- Se você tocar em **Registrar no diário**, a refeição e a dose viram registros do diário e seguem as
+  regras dele, inclusive as da nuvem, do Health Connect (só a refeição) e do Nightscout próprio, se
+  estiverem ligados.
+- O **backup** que você exporta em Ajustes › Diagnóstico e Suporte leva o perfil e o diário. O arquivo
+  não é cifrado e vai para onde você escolher: guarde em lugar seguro.
+- **Desligar recursos de dose** e sair da conta não apagam o perfil. Ele fica no aparelho até você
+  trocar os valores, limpar os dados do app ou desinstalar.
 
 ## Nightscout próprio
 
@@ -61,10 +79,10 @@ Nightscout próprio):
 
 ## Para que usamos
 
-Exibir suas leituras, gerar alertas e relatórios, sincronizar entre aparelhos e permitir o
-acompanhamento por quem você autorizar. Dados de saúde são tratados com base no seu
-**consentimento específico**, dado ao aceitar os termos no app — o aceite fica registrado (versão,
-data e texto aceito). Você pode revogá-lo a qualquer momento.
+Exibir suas leituras, gerar alertas e relatórios, sugerir uma dose se você ligar a calculadora de
+bolus, sincronizar entre aparelhos e permitir o acompanhamento por quem você autorizar. Dados de
+saúde são tratados com base no seu **consentimento específico**, dado ao aceitar os termos no app —
+o aceite fica registrado (versão, data e texto aceito). Você pode revogá-lo a qualquer momento.
 
 ## O que não fazemos
 

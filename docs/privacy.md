@@ -3,8 +3,8 @@
 # Privacy policy
 
 In short: the account is free, with no ads, and your data is **not sold, shared or used for marketing**. Unless you
-request the cloud, your readings stay only on your device. This text is the same as section 8 of the Terms of Use
-inside the app (version 4).
+request the cloud, your readings stay only on your device. This text starts from section 8 of the Terms of Use
+inside the app (version 4) and details features added later.
 
 ## Controller
 
@@ -14,8 +14,8 @@ The maintainer of the GluView/GluSync project (an individual). Contact for any p
 ## What data we process
 
 - **Account:** email, display name and password (stored only as a cryptographic hash).
-- **Health:** glucose, trend, sensor information and, if you use it, insulin pump data. Under Brazil's data
-  protection law (LGPD), this is **sensitive data** (art. 11).
+- **Health:** glucose, trend, sensor information and, if you use them, insulin pump data and the therapy profile of
+  the bolus calculator. Under Brazil's data protection law (LGPD), this is **sensitive data** (art. 11).
 - **Technical:** sensor and device identifiers and status, and diagnostic logs.
 
 ## Where it is stored
@@ -41,9 +41,26 @@ Addition to this policy for the features of GluView 1.2 and later:
   - if you turn on "Today's steps and calories", GluView reads from Health Connect, only while the app is open, the
     day's total steps and active calories to show them in the glucose card; these numbers are not saved in GluView or
     sent anywhere;
-  - Patterns are only an observation of what already happened; GluView does not recommend doses or treatment;
+  - Patterns are only an observation of what already happened and do not recommend doses or treatment;
   - you can turn off each type at any time, delete in the app what was read (Settings › Health Connect › Delete what was
     read) and revoke the permissions in Health Connect itself.
+
+## Bolus calculator
+
+Addition for GluView 1.5 and later. **Off by default** (Settings › Bolus calculator). How to use it safely is in the
+[medical notice](medical-notice.md#bolus-calculator).
+
+- To suggest a dose, it uses your recent glucose, the meals and insulin from the last 12 hours of the diary, and the
+  **therapy profile** you fill in: person type (which may indicate pregnancy), insulin used, sensitivity, carb ratio,
+  target and limits.
+- The calculation is done **on the device**. The profile stays only there and is not sent to GluSync, followers,
+  Nightscout or other apps.
+- If you tap **Save to diary**, the meal and the dose become diary entries and follow its rules, including those of the
+  cloud, Health Connect (the meal only) and your own Nightscout, if they are on.
+- The **backup** you export in Settings › Diagnostics & Support includes the profile and the diary. The file is not
+  encrypted and goes wherever you choose: keep it somewhere safe.
+- **Turn off dose features** and signing out do not delete the profile. It stays on the device until you change the
+  values, clear the app's data or uninstall it.
 
 ## Your own Nightscout
 
@@ -59,9 +76,10 @@ Addition for GluView 1.8 and later. **Off by default** (Settings › Integration
 
 ## What we use it for
 
-To display your readings, generate alerts and reports, sync across devices and allow following by people you authorize.
-Health data is processed based on your **specific consent**, given by accepting the terms in the app. The acceptance is
-recorded (version, date and accepted text). You can withdraw it at any time.
+To display your readings, generate alerts and reports, suggest a dose if you turn on the bolus calculator, sync across
+devices and allow following by people you authorize. Health data is processed based on your **specific consent**, given
+by accepting the terms in the app. The acceptance is recorded (version, date and accepted text). You can withdraw it at
+any time.
 
 ## What we do not do
 
