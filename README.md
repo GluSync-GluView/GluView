@@ -16,7 +16,7 @@
 
 Android 9 or newer · in English, Portuguese and Spanish
 
-<img src="docs/images/en/demo.gif" width="270" alt="GluView in demo mode: home screen, calendar and summary">
+<img src="docs/images/en/home.png" width="290" alt="GluView home screen: current glucose with the trend arrow, 24-hour summary and the chart of the last 3 hours">
 
 </div>
 
@@ -49,6 +49,12 @@ made-up glucose, sends nothing, and erases everything when you leave.
 
 To use it for real, the app asks for a **free account**. There are no ads and your data is not sold or
 shared. Your readings stay on your phone unless you request the cloud and it is approved.
+
+<div align="center">
+
+<img src="docs/images/en/demo.gif" width="270" alt="GluView in demo mode: home screen, calendar and summary">
+
+</div>
 
 ## Sensors
 

@@ -16,7 +16,7 @@
 
 Android 9 ou mais novo · em português, inglês e espanhol
 
-<img src="docs/images/pt-BR/demo.gif" width="270" alt="GluView no modo demonstração: tela inicial, calendário e resumo">
+<img src="docs/images/pt-BR/home.png" width="290" alt="Tela inicial do GluView: glicemia atual com a seta de tendência, resumo de 24 horas e gráfico das últimas 3 horas">
 
 </div>
 
@@ -50,6 +50,12 @@ glicemia inventada, não envia nada e apaga tudo quando você sai.
 Para usar de verdade, o app pede uma **conta gratuita**. Não há anúncios, e seus dados não são vendidos
 nem compartilhados. As leituras ficam só no seu celular, a menos que você peça a nuvem e ela seja
 liberada.
+
+<div align="center">
+
+<img src="docs/images/pt-BR/demo.gif" width="270" alt="GluView no modo demonstração: tela inicial, calendário e resumo">
+
+</div>
 
 ## Sensores
 
