@@ -8,8 +8,7 @@ body:
       value: |
         🌐 [English](https://github.com/GluSync-GluView/GluView/issues/new?template=feature.yml) · **Português**
 
-        O GluView é informativo: não indica dose nem decide tratamento, e pedidos nessa direção não
-        entram.
+        O GluView não é um dispositivo médico e não substitui a orientação do seu médico.
 
   - type: checkboxes
     id: duplicate
