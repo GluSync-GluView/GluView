@@ -8,6 +8,14 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 
 "Sem teste real" quer dizer que o recurso foi testado só em simulador, nunca com o aparelho de verdade.
 
+## 1.8.11 (23/12/2026)
+
+**Novo**
+- O aviso "Baixa urgente sem alerta" da tela inicial tem o botão **Estou ciente**, para quem desligou esses
+  alertas de propósito. O aviso sai da tela inicial, continua em Configurar alertas › Saúde dos alarmes e volta
+  se você religar o alerta e desligar de novo. Os avisos de notificações desligadas e de alarme bloqueado não
+  podem ser dispensados.
+
 ## 1.8.10 (22/12/2026)
 
 **Novo**

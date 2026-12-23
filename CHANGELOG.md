@@ -8,6 +8,14 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 
 "Not tested for real" means the feature was tested only in a simulator, never with the actual device.
 
+## 1.8.11 (2026-12-23)
+
+**New**
+- The "Urgent low has no alert" notice on the home screen has an **I understand** button, for people who turned
+  those alerts off on purpose. The notice leaves the home screen, stays in Configure alerts › Alarm health and
+  comes back if you turn the alert on and off again. The notices about notifications being off and the alarm
+  being blocked cannot be dismissed.
+
 ## 1.8.10 (2026-12-22)
 
 **New**

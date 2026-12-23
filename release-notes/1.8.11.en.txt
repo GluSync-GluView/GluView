@@ -1,0 +1,7 @@
+New:
+- The "Urgent low has no alert" notice on the home screen has an "I understand" button, for people who turned those alerts off on purpose. The notice leaves the home screen and stays in Configure alerts > Alarm health.
+- If you turn the alert on and off again, or restore a backup, the notice comes back.
+
+Heads-up:
+- "I understand" only hides the notice, it does not turn on any alert: with no urgent low alert, GluView will not warn you of a severe low. To turn it on, open Configure alerts.
+- The notices about notifications being off and the alarm being blocked cannot be dismissed.

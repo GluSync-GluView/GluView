@@ -1,0 +1,7 @@
+Nuevo:
+- El aviso "Baja urgente sin alerta" de la pantalla de inicio tiene el botón "Entendido", para quien desactivó esas alertas a propósito. El aviso sale de la pantalla de inicio y sigue en Configurar alertas > Estado de las alarmas.
+- Si vuelves a activar la alerta y la desactivas otra vez, o restauras una copia de seguridad, el aviso vuelve.
+
+Atención:
+- "Entendido" solo oculta el aviso, no activa ninguna alerta: con la baja urgente sin alerta, GluView no avisa en una hipoglucemia grave. Para activarla, abre Configurar alertas.
+- Los avisos de notificaciones desactivadas y de alarma bloqueada no se pueden descartar.

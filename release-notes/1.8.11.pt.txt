@@ -1,0 +1,7 @@
+Novo:
+- O aviso "Baixa urgente sem alerta" da tela inicial tem o botão "Estou ciente", para quem desligou esses alertas de propósito. O aviso sai da tela inicial e continua em Configurar alertas > Saúde dos alarmes.
+- Se você religar o alerta e desligar de novo, ou restaurar um backup, o aviso volta.
+
+Atenção:
+- "Estou ciente" só esconde o aviso, não liga nenhum alerta: com a baixa urgente sem alerta, o GluView não avisa numa hipoglicemia grave. Para ligar, abra Configurar alertas.
+- Os avisos de notificações desligadas e de alarme bloqueado não podem ser dispensados.
