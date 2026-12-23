@@ -122,7 +122,7 @@ class ExportHelper @Inject constructor(
             if (isTitle && i > 0) y += 14f
             // Nova página antes de passar da margem de baixo (o resumo de vários meses cabia mal).
             // Plano 17: linha longa (registro do diário com observação) quebra em vez de sair da página.
-            wrap(line, p, 595f - 80f).forEach { part ->
+            PdfText.wrap(line, p, 595f - 80f, hang = "    ").forEach { part ->
                 if (y + p.textSize > 842 - 40) newPage()
                 page!!.canvas.drawText(part, 40f, y, p)
                 y += p.textSize + 6f
@@ -131,25 +131,6 @@ class ExportHelper @Inject constructor(
         page?.let(document::finishPage)
         FileOutputStream(file).use { document.writeTo(it) }
         document.close()
-    }
-
-    /** Quebra [line] em pedaços que cabem em [maxWidth] (por palavra; recuo inicial mantido). */
-    private fun wrap(line: String, paint: Paint, maxWidth: Float): List<String> {
-        if (paint.measureText(line) <= maxWidth) return listOf(line)
-        val indent = line.takeWhile { it == ' ' }
-        val out = mutableListOf<String>()
-        var current = StringBuilder()
-        line.trim().split(' ').forEach { word ->
-            val candidate = if (current.isEmpty()) indent + word else "$current $word"
-            if (paint.measureText(candidate) <= maxWidth || current.isEmpty()) {
-                current = StringBuilder(candidate)
-            } else {
-                out += current.toString()
-                current = StringBuilder("$indent    $word")
-            }
-        }
-        if (current.isNotEmpty()) out += current.toString()
-        return out
     }
 
     // S24 — CSV com o resumo e o pivô. I/O no dispatcher IO para não bloquear a Main.

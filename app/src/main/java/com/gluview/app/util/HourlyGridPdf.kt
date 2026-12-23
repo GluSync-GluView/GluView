@@ -62,18 +62,20 @@ internal object HourlyGridPdf {
         c.drawText(ctx.getString(R.string.hourly_pdf_brand), MARGIN, y, brand); y += 24f
         c.drawText(monthLabel(month.month, locale), MARGIN, y, title); y += 22f
         val name = patientName.trim()
-        c.drawText(ctx.getString(R.string.hourly_pdf_patient, name), MARGIN, y, patient)
+        val full = W - 2 * MARGIN
+        c.drawText(PdfText.ellipsize(ctx.getString(R.string.hourly_pdf_patient, name), patient, full), MARGIN, y, patient)
         if (name.isEmpty()) {
             // Sem nome: linha para escrever à mão.
             val x0 = MARGIN + patient.measureText(ctx.getString(R.string.hourly_pdf_patient, "")) + 4f
             c.drawLine(x0, y + 2f, W - MARGIN, y + 2f, grid)
         }
         y += 18f
-        c.drawText(ctx.getString(R.string.hourly_pdf_note, unit.label), MARGIN, y, note); y += 14f
+        PdfText.wrap(ctx.getString(R.string.hourly_pdf_note, unit.label), note, full).forEach { c.drawText(it, MARGIN, y, note); y += 12f }
+        y += 2f
 
         drawTable(c, month, y, unit, locale, ctx, headCell, cell, weekday, headFill, weekendFill, grid)
 
-        c.drawText(ctx.getString(R.string.hourly_pdf_footer, generated, pageNumber, pageCount), MARGIN, H - 26f, note)
+        c.drawText(PdfText.ellipsize(ctx.getString(R.string.hourly_pdf_footer, generated, pageNumber, pageCount), note, full), MARGIN, H - 26f, note)
     }
 
     private fun drawTable(c: Canvas, month: HourlyGrid.MonthGrid, top: Float, unit: GlucoseUnit, locale: Locale,
