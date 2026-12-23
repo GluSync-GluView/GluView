@@ -8,11 +8,12 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 
 "Not tested for real" means the feature was tested only in a simulator, never with the actual device.
 
-## Next version
+## 1.8.10 (2026-12-22)
 
 **New**
 - Alarm health, in Configure alerts: shows what on the phone could keep an alert from sounding and has a test
   alarm.
+- The "No signal" alert says why when the app knows, such as Bluetooth off or the phone offline.
 - The Wear OS watch can warn on its own when readings stop and, with the phone away, about lows and highs (beta,
   off by default; not tested for real).
 - Bedside mode can come back by itself after the phone restarts (off by default) and read straight from

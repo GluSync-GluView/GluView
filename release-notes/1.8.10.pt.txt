@@ -1,0 +1,18 @@
+Novo:
+- Saúde dos alarmes, em Configurar alertas: mostra o que neste celular pode impedir um alerta de tocar e tem um alarme de teste.
+- O alerta "Sem sinal" diz o motivo quando o app sabe, como Bluetooth desligado ou celular sem internet.
+- Relógio Wear OS avisa sozinho (beta, vem desligado): quando a leitura para e, com o celular longe, em baixa e alta. Fica em Configurar alertas > Alertas no pulso e no relógio.
+- Modo cabeceira: pode voltar sozinho depois de o celular reiniciar (vem desligado) e ler direto do Nightscout, do Juggluco ou do xDrip+, só para ver.
+- Aviso 24 horas e 2 horas antes do fim do sensor, e no fim do prazo. Vem ligado; dá para desligar na aba Sensor.
+- Dá para conferir se o APK publicado saiu do código público.
+
+Corrigido:
+- PDF do Perfil AGP: os textos não saem mais uns sobre os outros.
+- Calculadora de bolus: com o sensor em aquecimento, a glicemia não corrige mais a dose e o aviso aparece.
+- Sensor que para de mandar dados na primeira hora não fica mais "em aquecimento" para sempre: o alerta "Sem sinal" volta a tocar.
+- Smart 2.0 Medlevensohn: a primeira hora conta como aquecimento na tela inicial, no alerta "Sem sinal" e na calculadora.
+- Calendário, gráfico e relatórios não mostram mais um erro falso quando você troca de período.
+
+Atenção:
+- Os avisos próprios do relógio foram testados só em emulador, e a leitura direta do Nightscout, do Juggluco e do xDrip+ só com servidores simulados. Não confie só neles: mantenha ligados os alertas do app oficial do sensor.
+- Para usar os avisos do relógio, instale esta mesma versão no celular e no relógio.

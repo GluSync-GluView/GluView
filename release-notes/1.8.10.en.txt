@@ -1,0 +1,18 @@
+New:
+- Alarm health, in Configure alerts: shows what on this phone could keep an alert from sounding and has a test alarm.
+- The "No signal" alert says why when the app knows, such as Bluetooth off or the phone offline.
+- The Wear OS watch warns on its own (beta, off by default): when readings stop and, with the phone away, about lows and highs. It is in Configure alerts > Wrist and watch alerts.
+- Bedside mode: it can come back by itself after the phone restarts (off by default) and read straight from Nightscout, Juggluco or xDrip+, only for viewing.
+- Warning 24 hours and 2 hours before the sensor ends, and at the end of its period. On by default; you can turn it off on the Sensor tab.
+- You can check that the published APK came from the public code.
+
+Fixed:
+- AGP report PDF: texts no longer overlap.
+- Bolus calculator: while the sensor is warming up, glucose no longer corrects the dose and the warning appears.
+- A sensor that stops sending data in its first hour no longer stays "warming up" forever: the "No signal" alert goes off again.
+- Smart 2.0 Medlevensohn: the first hour counts as warm-up on the home screen, in the "No signal" alert and in the calculator.
+- Calendar, chart and reports no longer show a false error when you switch periods.
+
+Heads-up:
+- The watch's own warnings were tested only on an emulator, and reading straight from Nightscout, Juggluco and xDrip+ only with simulated servers. Do not rely on them alone: keep the alerts of the sensor's official app on.
+- To use the watch warnings, install this same version on the phone and on the watch.

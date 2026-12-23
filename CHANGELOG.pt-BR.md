@@ -8,11 +8,12 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 
 "Sem teste real" quer dizer que o recurso foi testado só em simulador, nunca com o aparelho de verdade.
 
-## Próxima versão
+## 1.8.10 (22/12/2026)
 
 **Novo**
 - Saúde dos alarmes, em Configurar alertas: mostra o que no celular pode impedir um alerta de tocar e tem um
   alarme de teste.
+- O alerta "Sem sinal" diz o motivo quando o app sabe, como Bluetooth desligado ou celular sem internet.
 - O relógio Wear OS pode avisar sozinho quando a leitura para e, com o celular longe, em baixa e alta (beta,
   vem desligado; sem teste de verdade).
 - O modo cabeceira pode voltar sozinho depois de o celular reiniciar (vem desligado) e ler direto do Nightscout,
