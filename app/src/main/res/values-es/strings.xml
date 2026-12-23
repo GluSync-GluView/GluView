@@ -108,7 +108,6 @@
     <string name="sensor_region_global">Global</string>
     <string name="sensor_variant_label">%1$s %2$s</string>
     <string name="sensor_official_app_notice">Usa una sola app a la vez con el sensor: dos apps disputando el mismo sensor causan fallos y lecturas perdidas. Sigue las instrucciones del fabricante y confirma con el glucómetro antes de decidir un tratamiento. Proyecto independiente, sin afiliación con los fabricantes.</string>
-    <string name="libre2_gen1_not_supported">Este es un FreeStyle Libre 2 europeo (generación 1). GluView todavía no lee esta versión — por ahora, solo la de América del Norte y América del Sur.</string>
     <string name="settings_cloud_state_follower">Para seguir a alguien no necesitas pedir nada: basta con que la persona seguida tenga la nube aprobada.</string>
     <string name="login_verify_title">Confirma tu correo</string>
     <string name="login_verify_subtitle">Enviamos un código de 6 dígitos a %1$s</string>

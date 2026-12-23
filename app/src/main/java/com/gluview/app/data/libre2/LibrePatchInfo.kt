@@ -48,6 +48,3 @@ object LibrePatchInfo {
         return SensorVariantCatalog.libreVariant(region, plus)?.id
     }
 }
-
-/** Sensor Libre de geração 1 (Europa): protocolo ainda não implementado no GluView. */
-class LibreGen1NotSupportedException : IllegalStateException("Libre Gen1 (Europa) ainda não suportado")

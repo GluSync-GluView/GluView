@@ -14,7 +14,6 @@ import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2Reading
 import com.gluview.app.data.libre2.libre2EuArrow
 import com.gluview.app.data.libre2.Libre2NfcController
-import com.gluview.app.data.libre2.LibreGen1NotSupportedException
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
@@ -235,10 +234,7 @@ class Libre2ActivationViewModel @Inject constructor(
             restartService()
         }.onFailure { e ->
             _state.update {
-                if (e is LibreGen1NotSupportedException)
-                    it.copy(activating = false, error = UiText.Res(R.string.libre2_gen1_not_supported))
-                else
-                    it.copy(activating = false, readFailure = e.message ?: e::class.simpleName.orEmpty())
+                it.copy(activating = false, readFailure = e.message ?: e::class.simpleName.orEmpty())
             }
         }
     }
