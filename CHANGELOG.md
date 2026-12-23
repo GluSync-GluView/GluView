@@ -13,6 +13,12 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 **Fixed**
 - Calendar, chart, time in range, daily pattern, AGP report and medical report no longer show a false
   error when you switch periods or change a setting while they load.
+- While the sensor is warming up, the bolus calculator no longer uses the glucose to correct the dose and shows
+  the warning. Low glucose still means no insulin is suggested.
+- Smart 2.0 Medlevensohn: the first hour now counts as warm-up on the home screen, in the "No signal" alert
+  and in the bolus calculator.
+- A sensor that stops sending data in its first hour no longer stays "warming up" forever: the "No signal"
+  alert goes off again.
 
 ## 1.8.9 (2026-12-20)
 

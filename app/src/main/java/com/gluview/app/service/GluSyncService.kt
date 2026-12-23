@@ -108,6 +108,8 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var dexcomShareUploader: com.gluview.app.data.integration.DexcomShareUploader
     @Inject lateinit var ownNightscoutSync: com.gluview.app.data.ownnightscout.OwnNightscoutSync
     @Inject lateinit var sensorStatusHolder: com.gluview.app.data.sibionics.SibionicsStatusHolder
+    // Sensor novo aquecendo: o silêncio é esperado e não vira alerta "Sem sinal".
+    @Inject lateinit var sensorWarmup: com.gluview.app.data.sensor.SensorWarmupState
     @Inject lateinit var widgetUpdater: com.gluview.app.widget.WidgetUpdater
     @Inject lateinit var floatingWindow: com.gluview.app.overlay.FloatingGlucoseWindow
     @Inject lateinit var mirrorManager: com.gluview.app.mirror.MirrorManager
@@ -408,7 +410,7 @@ class GluSyncService : LifecycleService() {
                 // usa a mais nova do banco, senão um sensor morto antes do reinício nunca alarmaria.
                 runCatching {
                     val latest = repository.currentReading.value ?: repository.getLatestOnce()
-                    alertManager.evaluateStaleness(latest, warmingUp = isLocalSensorWarmingUp())
+                    alertManager.evaluateStaleness(latest, warmingUp = sensorWarmup.isWarmingUp())
                 }.onFailure { e -> appLogger.error("ALERT", "Falha ao conferir sinal",
                     mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
                 val reading = repository.currentReading.value ?: continue
@@ -418,21 +420,6 @@ class GluSyncService : LifecycleService() {
                 runCatching { miBandPusher.maybeAutoSend() }
             }
         }
-    }
-
-    /**
-     * Sensor local novo dentro da janela de aquecimento: o silêncio é esperado e não vira alerta
-     * "Sem sinal". Mesma regra da tela inicial (HomeViewModel.sensorWarmup): só fontes com janela de
-     * aquecimento, sensor não expirado, idade pelo índice do pacote ou pelo pareamento.
-     */
-    private suspend fun isLocalSensorWarmingUp(): Boolean {
-        if (preferences.isFollowerOnly.first()) return false
-        val source = DataSourceType.fromId(preferences.dataSource.first())
-        if (!source.isLocalSensor || !source.hasWarmupWindow) return false
-        val status = sensorStatusHolder.status.value
-        if (status.isExpired()) return false
-        val pairedMs = sensorHistory.observeActive().first()?.startedAt ?: 0L
-        return status.isWarmingUp(pairedMs)
     }
 
     /**

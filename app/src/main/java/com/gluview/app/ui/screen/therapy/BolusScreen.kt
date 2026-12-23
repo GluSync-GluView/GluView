@@ -180,7 +180,8 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
     var useTrend by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<BolusResult?>(null) }
     val carbs = carbsText.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 500.0) ?: 0.0
-    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend), p, s.doses, s.carbs, s.nowMs, s.minuteOfDay)
+    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.sensorWarmup),
+        p, s.doses, s.carbs, s.nowMs, s.minuteOfDay)
 
     GluCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

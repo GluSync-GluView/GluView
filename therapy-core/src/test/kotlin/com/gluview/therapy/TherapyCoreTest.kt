@@ -130,6 +130,27 @@ class BolusCalculatorTest {
         assertTrue(BolusWarning.SENSOR_WARMUP in calc(0.0, 250.0, warm = true).warnings)
     }
 
+    @Test fun aquecendoTiraSoACorrecao() {
+        val normal = calc(30.0, 220.0)
+        assertEquals(5.0, normal.suggestedUnits, 0.0); assertFalse(BolusWarning.SENSOR_WARMUP in normal.warnings)
+        val warm = calc(30.0, 220.0, warm = true)
+        assertEquals(0.0, warm.fromCorrection, 0.0); assertEquals(3.0, warm.suggestedUnits, 0.0)
+        assertEquals(setOf(BolusWarning.SENSOR_WARMUP), warm.warnings)
+        // Carbo e insulina ativa continuam na conta; a tendência sai junto com a correção.
+        assertEquals(2.0, calc(30.0, 220.0, doses = listOf(Dose(now, 1.0)), warm = true).suggestedUnits, 0.0)
+        val trend = BolusCalculator.calculate(BolusInput(0.0, CurrentGlucose(110.0, 2, 50.0), useTrend = true, sensorWarmup = true),
+            p, emptyList(), emptyList(), now, 600)
+        assertEquals(0.0, trend.fromTrend, 0.0)
+    }
+
+    @Test fun aquecendoComGlicemiaBaixaTambemNaoSugereInsulina() {
+        val r = calc(60.0, 65.0, warm = true)
+        assertEquals(0.0, r.suggestedUnits, 0.0)
+        assertEquals(setOf(BolusWarning.SENSOR_WARMUP, BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
+        // Leitura velha segue como era: não conta para nada.
+        assertEquals(6.0, calc(60.0, 65.0, age = 20, warm = true).suggestedUnits, 0.0)
+    }
+
     @Test fun arredondaParaBaixoELimita() {
         val r = calc(47.0, 110.0) // 4,7 → 4,5
         assertEquals(4.5, r.suggestedUnits, 0.0); assertTrue(BolusWarning.ROUNDED_DOWN in r.warnings)

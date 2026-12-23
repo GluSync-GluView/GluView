@@ -11,6 +11,7 @@ import com.gluview.app.data.local.dao.SensorHistoryDao
 import com.gluview.app.data.local.entity.DayStats
 import com.gluview.app.data.repository.CaregiverRepository
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -193,10 +194,7 @@ class HomeViewModel @Inject constructor(
         preferences.dataSource,
         flow { while (true) { emit(System.currentTimeMillis()); delay(30_000L) } }
     ) { status, pairedMs, dataSourceId, nowMs ->
-        val hasWarmup = DataSourceType.fromId(dataSourceId).hasWarmupWindow
-        // Sensor que já anunciou o fim da sessão não está "aquecendo", mesmo dentro da 1ª hora:
-        // a Home mostra "Sensor expirado" (achado no SmartGuide virtual, plano 14_, cenário 12).
-        if (!hasWarmup || status.isExpired() || !status.isWarmingUp(pairedMs, nowMs)) SensorWarmup()
+        if (!SensorWarmupState.isActive(DataSourceType.fromId(dataSourceId), status, pairedMs, nowMs)) SensorWarmup()
         else SensorWarmup(
             active      = true,
             elapsedMin  = status.minutesSinceStart(pairedMs, nowMs) ?: 0,

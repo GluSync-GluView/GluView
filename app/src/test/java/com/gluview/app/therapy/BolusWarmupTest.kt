@@ -1,0 +1,201 @@
+package com.gluview.app.therapy
+
+import android.app.Application
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.gluview.app.R
+import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.diary.DiaryRepository
+import com.gluview.app.data.diary.DiarySyncScheduler
+import com.gluview.app.data.health.HealthConnectGateway
+import com.gluview.app.data.health.HealthConnectScheduler
+import com.gluview.app.data.health.HealthConnectSync
+import com.gluview.app.data.local.AppDatabase
+import com.gluview.app.data.local.entity.SensorHistoryEntity
+import com.gluview.app.data.medlevensohn.CurrentGlucose
+import com.gluview.app.data.remote.GluSyncApi
+import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.SensorWarmupState
+import com.gluview.app.data.sibionics.SibionicsStatusHolder
+import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.ui.screen.therapy.BolusContent
+import com.gluview.app.ui.theme.GluViewTheme
+import com.gluview.app.util.AppLogger
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.wear.WearDaySync
+import com.gluview.therapy.Schedule
+import com.gluview.therapy.TherapyProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.lang.reflect.Proxy
+
+/**
+ * Sensor em aquecimento na calculadora de bolus, do estado do sensor até a tela: a proteção existia
+ * na conta (:therapy-core), mas a tela nunca a ligava. Banco Room e preferências de verdade.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "pt-rBR")
+class BolusWarmupTest {
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val now = System.currentTimeMillis()
+    private val min = 60_000L
+    private val status = SibionicsStatusHolder()
+    private lateinit var db: AppDatabase
+    private lateinit var preferences: AppPreferences
+    private lateinit var glucose: GlucoseRepository
+    private lateinit var warmup: SensorWarmupState
+    private lateinit var therapy: TherapyRepository
+
+    // (220 − 120) / 50 = 2 U de correção fora do aquecimento.
+    private val profile = TherapyProfile(isf = Schedule.single(50.0), ic = Schedule.single(10.0),
+        targetLow = Schedule.single(100.0), targetHigh = Schedule.single(120.0), penStep = 0.5, maxBolus = 10.0)
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        preferences = AppPreferences(
+            PreferenceDataStoreFactory.create(scope = scope) { File(tmp.root, "teste.preferences_pb") }, context)
+        // A calculadora só lê o que está no aparelho: qualquer chamada à nuvem aqui é erro.
+        val api = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GluSyncApi::class.java)) { _, m, _ ->
+            error("chamada à nuvem: ${m.name}")
+        } as GluSyncApi
+        glucose = GlucoseRepository(api, db.glucoseDao(), preferences, db.eventLogDao(),
+            CalibrationManager(preferences, db.glucoseDao(), db.sensorHistoryDao()))
+        val diary = DiaryRepository(db.eventLogDao(), db.diaryCatalogDao(), db.fingerstickLogDao(), glucose, preferences,
+            DiarySyncScheduler(context), HealthConnectScheduler(context),
+            HealthConnectSync(context, HealthConnectGateway(context), preferences, glucose, db.eventLogDao(),
+                db.healthRecordDao(), AppLogger(context, db.appLogDao())),
+            WearDaySync(context), { error("AndroidAPS não entra aqui") })
+        warmup = SensorWarmupState(preferences, status, db.sensorHistoryDao())
+        therapy = TherapyRepository(preferences, diary, glucose, warmup)
+        runBlocking { preferences.saveTherapyProfile(profile) }
+    }
+
+    @After fun tearDown() { db.close(); scope.cancel() }
+
+    /** Uma leitura de 1 min atrás gravada pelo caminho comum dos sensores, no minuto [sensorMinute] do sensor. */
+    private fun reading(source: DataSourceType, sensorMinute: Int, mgDl: Double) = runBlocking {
+        preferences.saveDataSource(source.id)
+        glucose.storeExternalReading(now - min, mgDl, "→", 0, makeCurrent = false, sensorAgeMin = sensorMinute)
+        status.onReading(sensorMinute, now - sensorMinute * min, now - min)
+    }
+
+    private fun show(snap: TherapySnapshot) = compose.setContent {
+        GluViewTheme { BolusContent(false, true, true, profile, snap, GlucoseUnit.MG_DL, false, {}, {}, {}, { _, _ -> }, {}, {}) }
+    }
+
+    private fun count(text: String, n: Int) { compose.onAllNodesWithText(text).assertCountEquals(n) }
+    private val aviso get() = context.getString(R.string.bolus_w_warmup)
+    private fun sugestao(units: String) = context.getString(R.string.bolus_suggested, units)
+    private fun fmt(v: Double) = String.format(java.util.Locale.getDefault(), "%.1f", v)
+
+    @Test fun `aquecendo a correcao sai da conta e o aviso aparece na tela`() {
+        reading(DataSourceType.SIBIONICS_CHINES, sensorMinute = 20, mgDl = 220.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(220.0, snap.glucose!!.mgDl, 0.0) // a leitura do aquecimento chega à calculadora
+        assertTrue(snap.sensorWarmup)
+        show(snap)
+        count(aviso, 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `depois do aquecimento nada muda`() {
+        reading(DataSourceType.SIBIONICS_CHINES, sensorMinute = 60, mgDl = 220.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertFalse(snap.sensorWarmup)
+        show(snap)
+        count(aviso, 0)
+        count(sugestao(fmt(2.0)), 1)
+    }
+
+    @Test fun `aquecendo com glicemia baixa a tela segue sem sugerir insulina`() {
+        reading(DataSourceType.LIBRE3, sensorMinute = 30, mgDl = 60.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        show(snap)
+        count(aviso, 1)
+        count(context.getString(R.string.bolus_w_low), 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `medlevensohn aquecendo tambem fica sem correcao e a leitura continua gravada`() {
+        // Pacote ao vivo do sensor com os bits "válida" e "aquecimento" ligados: 220 mg/dL no minuto 30.
+        val packet = byteArrayOf(1, 0, 0, 0, 30, 0, 220.toByte(), 0x84.toByte(), 0, 0, 0, 0, 0, 0, 0)
+        val live = CurrentGlucose.parse(packet)!!
+        assertTrue(live.valid); assertTrue(live.warmup)
+        reading(DataSourceType.MEDLEVENSOHN_SMART2, live.minFromStart, live.glucoseMgDl.toDouble())
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(220.0, snap.glucose!!.mgDl, 0.0)
+        assertTrue(snap.sensorWarmup)
+        show(snap)
+        count(aviso, 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `medlevensohn depois de uma hora corrige como antes`() {
+        reading(DataSourceType.MEDLEVENSOHN_SMART2, sensorMinute = 60, mgDl = 220.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertFalse(snap.sensorWarmup)
+        show(snap)
+        count(aviso, 0)
+        count(sugestao(fmt(2.0)), 1)
+    }
+
+    @Test fun `sensor que emudece na primeira hora nao fica aquecendo para sempre`() = runBlocking {
+        val warmupSources = DataSourceType.entries.filter { it.hasWarmupWindow }
+        assertTrue(DataSourceType.MEDLEVENSOHN_SMART2 in warmupSources)
+        for (s in warmupSources) {
+            preferences.saveDataSource(s.id)
+            // Última leitura no minuto 59: vale enquanto ela ainda puder entrar na conta (15 min).
+            status.resetForNewSensor(s.id); status.onReading(59, now - 59 * min, now)
+            assertTrue(s.id, warmup.isWarmingUp(now + 15 * min + min - 1))
+            assertFalse(s.id, warmup.isWarmingUp(now + 17 * min))
+            // Só o relógio do sensor, sem nenhuma glicemia (SmartGuide): o mesmo limite.
+            status.resetForNewSensor(s.id); status.onSensorClock(20, now - 20 * min)
+            assertTrue(s.id, warmup.isWarmingUp(now + 40 * min))
+            assertFalse(s.id, warmup.isWarmingUp(now + 56 * min))
+        }
+    }
+
+    @Test fun `regra de aquecimento por fonte, idade, fim de sessao e pareamento`() = runBlocking {
+        // Minuto 20: só as fontes com janela de aquecimento.
+        status.onReading(20, now - 20 * min, now)
+        for (s in DataSourceType.entries) {
+            preferences.saveDataSource(s.id)
+            assertEquals(s.id, s.hasWarmupWindow, warmup.isWarmingUp(now))
+        }
+        preferences.saveDataSource(DataSourceType.ACCU_CHEK_SMARTGUIDE.id)
+        status.onReading(59, now - 59 * min, now); assertTrue(warmup.isWarmingUp(now))
+        status.onReading(60, now - 60 * min, now); assertFalse(warmup.isWarmingUp(now))
+        // Sessão encerrada dentro da 1ª hora não é aquecimento.
+        status.onReading(20, now - 20 * min, now); status.onSensorLifetime(sessionEnded = true)
+        assertFalse(warmup.isWarmingUp(now))
+        // Sensor novo ainda mudo: vale a hora do pareamento.
+        status.resetForNewSensor("NOVO")
+        assertFalse(warmup.isWarmingUp(now))
+        db.sensorHistoryDao().insert(SensorHistoryEntity(mac = "AA", serial = "NOVO", customerId = null,
+            source = DataSourceType.ACCU_CHEK_SMARTGUIDE.id, startedAt = now - 10 * min))
+        assertTrue(warmup.isWarmingUp(now)); assertFalse(warmup.isWarmingUp(now + 50 * min))
+    }
+}

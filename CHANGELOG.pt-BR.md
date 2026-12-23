@@ -13,6 +13,12 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 **Corrigido**
 - Calendário, gráfico, tempo no alvo, padrão, perfil AGP e relatório médico não mostram mais um erro falso
   quando você troca de período ou muda um ajuste durante o carregamento.
+- Com o sensor em aquecimento, a calculadora de bolus não usa mais a glicemia para corrigir a dose e mostra o
+  aviso. Glicemia baixa continua sem nenhuma sugestão de insulina.
+- Smart 2.0 Medlevensohn: a primeira hora passa a contar como aquecimento na tela inicial, no alerta
+  "Sem sinal" e na calculadora de bolus.
+- Sensor que para de mandar dados na primeira hora não fica mais "em aquecimento" para sempre: o alerta
+  "Sem sinal" volta a tocar.
 
 ## 1.8.9 (20/12/2026)
 

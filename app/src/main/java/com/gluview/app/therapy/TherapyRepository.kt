@@ -6,6 +6,7 @@ import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.diary.InsulinKind
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.therapy.Carbs
 import com.gluview.therapy.CurrentGlucose
 import com.gluview.therapy.Dose
@@ -27,7 +28,9 @@ data class TherapySnapshot(
     /** Variação nos últimos 5 min (mg/dL), para a previsão. */
     val delta5: Double?,
     val iob: Double?,
-    val cob: Double?
+    val cob: Double?,
+    /** Sensor em aquecimento. Sem valor padrão de propósito: esquecido, a correção voltaria calada. */
+    val sensorWarmup: Boolean
 )
 
 /**
@@ -39,7 +42,8 @@ data class TherapySnapshot(
 class TherapyRepository @Inject constructor(
     private val preferences: AppPreferences,
     private val diary: DiaryRepository,
-    private val glucose: GlucoseRepository
+    private val glucose: GlucoseRepository,
+    private val warmup: SensorWarmupState
 ) {
     suspend fun snapshot(nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): TherapySnapshot {
         val events = diary.getBetween(nowMs - WINDOW_MS, nowMs + 5 * 60_000L).filter { !it.deleted }
@@ -57,7 +61,8 @@ class TherapyRepository @Inject constructor(
         val usable = profile?.takeIf { it.problems().isEmpty() }
         return TherapySnapshot(nowMs, minute, doses, carbs, current, deltaOver(recent, 5),
             usable?.let { OnBoard.iob(doses, nowMs, it.curve).iob },
-            usable?.let { OnBoard.cob(carbs, nowMs, it.carbAbsorptionMin) })
+            usable?.let { OnBoard.cob(carbs, nowMs, it.carbAbsorptionMin) },
+            sensorWarmup = warmup.isWarmingUp(nowMs))
     }
 
     private fun List<EventLogEntity>.toDoses() = filter {

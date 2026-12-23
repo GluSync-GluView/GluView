@@ -48,7 +48,8 @@ data class BolusResult(
  * Calculadora de bolus (F4.4), mesmo desenho da do AndroidAPS (BolusWizard): carbo/IC + correção
  * para fora da faixa-alvo − IOB (+ COB e tendência, opcionais). Regras do GluView, conservadoras:
  *  - glicemia com mais de 15 min, ausente ou em aquecimento → sem correção pela glicemia;
- *  - glicemia baixa (≤ [LOW_MGDL]) → NUNCA sugere insulina, só o carboidrato que falta;
+ *  - glicemia baixa (≤ [LOW_MGDL]) → NUNCA sugere insulina, só o carboidrato que falta. Vale também em
+ *    aquecimento: o valor não serve para corrigir, mas não se ignora um possível baixo;
  *  - arredonda PARA BAIXO no passo da caneta; nunca passa do bolus máximo (o menor entre o da
  *    pessoa e o limite fixo do AAPS).
  * Sempre sugere: quem aplica e confere é a pessoa.
@@ -72,7 +73,7 @@ object BolusCalculator {
 
         val fromCarbs = input.carbsG.coerceAtLeast(0.0) / ic
         val g = input.glucose
-        val glucoseUsable = when {
+        val glucoseUsable = when { // serve para correção e tendência
             g == null -> { w += BolusWarning.NO_GLUCOSE; false }
             g.ageMin > MAX_GLUCOSE_AGE_MIN -> { w += BolusWarning.GLUCOSE_OLD; false }
             input.sensorWarmup -> { w += BolusWarning.SENSOR_WARMUP; false }
@@ -92,7 +93,7 @@ object BolusCalculator {
         val fromTrend = if (glucoseUsable && input.useTrend) (g!!.delta15MinMgDl ?: 0.0) / isf else 0.0
         val raw = fromCarbs + fromCorrection + fromIob + fromCob + fromTrend
 
-        val low = glucoseUsable && g!!.mgDl <= LOW_MGDL
+        val low = g != null && g.ageMin <= MAX_GLUCOSE_AGE_MIN && g.mgDl <= LOW_MGDL
         var units = if (raw > 0.0 && !low) raw else 0.0
         if (low) w += BolusWarning.LOW_GLUCOSE_NO_INSULIN
         val max = profile.effectiveMaxBolus

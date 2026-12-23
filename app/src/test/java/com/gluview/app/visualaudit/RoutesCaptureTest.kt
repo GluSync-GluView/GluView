@@ -165,7 +165,7 @@ class RoutesCaptureTest {
         val snap = TherapySnapshot(
             nowMs = now, minuteOfDay = 12 * 60 + 30,
             doses = listOf(Dose(now - 100 * min, 4.0)), carbs = listOf(Carbs(now - 100 * min, 45.0)),
-            glucose = CurrentGlucose(212.0, 3, 18.0), delta5 = 4.0, iob = null, cob = null
+            glucose = CurrentGlucose(212.0, 3, 18.0), delta5 = 4.0, iob = null, cob = null, sensorWarmup = false
         )
         fun content(v: Variant, aaps: Boolean = false, enabled: Boolean = true, profile: TherapyProfile? = this.profile, saved: Boolean = false) =
             @Composable { BolusContent(aaps, enabled, true, profile, snap, unit(v), saved, {}, {}, {}, { _, _ -> }, {}, {}) }
@@ -173,6 +173,9 @@ class RoutesCaptureTest {
         shoot("bolus-androidaps") { v -> content(v, aaps = true)() }
         shoot("bolus-sem-perfil") { v -> content(v, profile = null)() }
         shootTall("bolus-calculadora") { v -> content(v, saved = true)() }
+        shootTall("bolus-aquecimento") { v ->
+            BolusContent(false, true, true, profile, snap.copy(sensorWarmup = true), unit(v), false, {}, {}, {}, { _, _ -> }, {}, {})
+        }
         shootTall("bolus-glicemia-baixa") { v ->
             BolusContent(false, true, true, profile, snap.copy(glucose = CurrentGlucose(62.0, 2, -12.0), delta5 = -3.0),
                 unit(v), false, {}, {}, {}, { _, _ -> }, {}, {})
