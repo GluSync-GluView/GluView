@@ -56,6 +56,11 @@ available on this device".
    ID and Dexcom G7 asks for the 4-digit pairing code on the applicator.
 3. Once paired, the home screen shows live glucose and the sensor status (connected, days in use, battery).
 
+**Warn before the sensor ends** (on the Sensor tab, on by default): one notification 24 hours before, another 2 hours
+before and another at the end of the period set by the manufacturer. It works for sensors whose period GluView knows.
+When reading through the official app, Juggluco/xDrip+ or the cloud there is no warning, because GluView does not know
+when the sensor was applied.
+
 ## European FreeStyle Libre
 
 Since version 1.8.7 GluView reads the Libre 2 and Libre 2 Plus sold in Europe, the way Juggluco does. **It has

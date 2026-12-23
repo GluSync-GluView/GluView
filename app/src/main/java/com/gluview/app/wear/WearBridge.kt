@@ -3,6 +3,8 @@ package com.gluview.app.wear
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
+import com.gluview.app.alert.AlertType
+import com.gluview.app.alert.wearableKind
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
@@ -19,8 +21,10 @@ import com.gluview.wear.contract.SnapshotSource
 import com.gluview.wear.contract.SnapshotUnit
 import com.gluview.wear.contract.SnapshotZone
 import com.gluview.wear.contract.WatchFaceSnapshot
+import com.gluview.wear.contract.WearAlarmConfig
 import com.gluview.wear.contract.WearPaths
 import com.gluview.wear.contract.WearToken
+import com.gluview.wearables.core.WearableAlertSettings
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.PutDataMapRequest
@@ -150,6 +154,54 @@ class WearBridge @Inject constructor(
         }
     }
 
+    @Volatile private var sentAlarmConfig: WearAlarmConfig? = null
+    @Volatile private var lastWarmupUntilMs = 0L
+
+    /**
+     * Entrega ao relógio o que ele precisa para avisar sozinho. DataItem: chega quando o relógio voltar, e
+     * repetir o mesmo conteúdo não gera tráfego. null em [warmupUntilMs]/[silencedUntilMs] = manter/ler o salvo.
+     */
+    suspend fun syncAlarmConfig(warmupUntilMs: Long? = null, silencedUntilMs: Long? = null) {
+        if (com.gluview.app.demo.DemoMode.active) return
+        warmupUntilMs?.let { lastWarmupUntilMs = it }
+        runCatching {
+            val rules = com.gluview.app.wearables.hub.WearablesHub.decode(com.gluview.app.wearables.hub.WearableFamily.WEAR_OS,
+                prefs.wearableAlerts(com.gluview.app.wearables.hub.WearableFamily.WEAR_OS.id).first(), false)
+            val zones = GlucoseZone.entries.associateWith { z -> OWN_ALARM_TYPES.filter { prefs.isAlertEnabled(z, it) }.toSet() }
+            val cloud = !prefs.localOnlyMode.first() && prefs.accessToken.first().isNotBlank()
+            val config = buildAlarmConfig(
+                noSignal = prefs.wearOwnNoSignal.first(), lowHigh = prefs.wearOwnLowHigh.first() && cloud,
+                limits = prefs.glucoseThresholds.first(), rules = rules, zones = zones,
+                silencedUntilMs = silencedUntilMs ?: prefs.alertSilencedUntilMs.first(), warmupUntilMs = lastWarmupUntilMs,
+                repeatMin = if (prefs.reAlarmEnabled.first()) prefs.reAlarmInterval.first() else 0,
+                quietHours = if (prefs.quietPeriodEnabled.first()) prefs.quietStartHour.first() to prefs.quietEndHour.first() else null,
+            )
+            if (config == sentAlarmConfig) return
+            val request = PutDataMapRequest.create(WearPaths.ALARM_CONFIG).apply {
+                config.toMap().forEach { (k, v) ->
+                    when (v) {
+                        is Int -> dataMap.putInt(k, v)
+                        is Long -> dataMap.putLong(k, v)
+                        is Boolean -> dataMap.putBoolean(k, v)
+                        is String -> dataMap.putString(k, v)
+                    }
+                }
+            }.asPutDataRequest().setUrgent()
+            withTimeoutOrNull(5_000) { dataClient.putDataItem(request).await() } ?: return
+            sentAlarmConfig = config
+        }.onFailure { Log.i(tag, "Avisos próprios do relógio não enviados: ${it.message}") }
+    }
+
+    /** Conta ao relógio que o celular já avisou [kind], para ele não repetir. Só com os avisos próprios ligados. */
+    suspend fun notePhoneAlert(kind: String) {
+        if (!prefs.wearOwnNoSignal.first() && !prefs.wearOwnLowHigh.first()) return
+        runCatching {
+            watchNodesWithApp(nearbyOnly = false).orEmpty().forEach { (id, _) ->
+                withTimeoutOrNull(5_000) { messageClient.sendMessage(id, WearPaths.PHONE_ALERTED, kind.toByteArray()).await() }
+            }
+        }
+    }
+
     /** (id, nome) dos relógios conectados que anunciam o GluView; null se a API não existe aqui. */
     /**
      * Plano 21, F7.1 — alerta no relógio, com a vibração escolhida (mensagem: chega na hora ou não chega;
@@ -250,6 +302,31 @@ class WearBridge @Inject constructor(
         private const val GRAPH_HOURS = 3
         private const val GRAPH_W = 400
         private const val GRAPH_H = 160
+
+        private val OWN_ALARM_TYPES = listOf(AlertType.NOTIFICATION, AlertType.ALARM, AlertType.DND)
+
+        /**
+         * Ajustes do celular → avisos próprios do relógio. Faixa sem nenhum alerta ligado no celular também não
+         * toca no relógio; a que só tem notificação respeita o silêncio noturno, como no celular. "Sem leitura"
+         * não depende disso: quem liga este aviso no relógio quer ser avisado, e de noite também. Puro, testado.
+         */
+        fun buildAlarmConfig(
+            noSignal: Boolean, lowHigh: Boolean, limits: GlucoseThresholds, rules: WearableAlertSettings,
+            zones: Map<GlucoseZone, Set<AlertType>>, silencedUntilMs: Long, warmupUntilMs: Long, repeatMin: Int,
+            quietHours: Pair<Int, Int>?,
+        ): WearAlarmConfig {
+            fun vibration(z: GlucoseZone): List<Long> = rules.ruleFor(z.wearableKind()).style.segmentsMs.toList()
+            val low = zones.filter { (z, types) -> z != GlucoseZone.NORMAL && z != GlucoseZone.STALE && types.isNotEmpty() }
+            return WearAlarmConfig(
+                noSignal = noSignal, lowHigh = lowHigh,
+                urgentLowMgdl = limits.urgentLow.roundToInt(), lowMgdl = limits.low.roundToInt(),
+                highMgdl = limits.high.roundToInt(), urgentHighMgdl = limits.urgentHigh.roundToInt(),
+                vibrations = low.keys.associate { it.name to vibration(it) } + (WearAlarmConfig.KIND_STALE to vibration(GlucoseZone.STALE)),
+                silencedUntilMs = silencedUntilMs, warmupUntilMs = warmupUntilMs, repeatMin = repeatMin.coerceIn(0, 120),
+                quietStartHour = quietHours?.first ?: -1, quietEndHour = quietHours?.second ?: -1,
+                quietKinds = low.filterValues { it == setOf(AlertType.NOTIFICATION) }.keys.map { it.name }.toSet(),
+            )
+        }
 
         /** Leitura do app → contrato. Puro, testado em WearBridgeTest. */
         fun buildSnapshot(

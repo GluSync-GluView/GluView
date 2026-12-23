@@ -83,8 +83,46 @@ class AlertSettingsViewModel @Inject constructor(
     private val alertPrefsRepo: AlertPreferencesRepository,
     private val caregiverRepo: CaregiverRepository,
     private val cloudAccess: CloudAccessRepository,
-    private val notificationHelper: com.gluview.app.notification.NotificationHelper
+    private val notificationHelper: com.gluview.app.notification.NotificationHelper,
+    private val alarmHealth: com.gluview.app.alert.AlarmHealthReader,
+    private val alertManager: com.gluview.app.alert.AlertManager,
+    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context
 ) : ViewModel() {
+
+    // ── Saúde dos alarmes ───────────────────────────────────────────────
+
+    private val _alarmIssues = MutableStateFlow<List<com.gluview.app.alert.AlarmIssue>?>(null)
+    /** Problemas de agora; null = ainda não leu. Relido enquanto a tela está aberta. */
+    val alarmIssues: StateFlow<List<com.gluview.app.alert.AlarmIssue>?> = _alarmIssues.asStateFlow()
+    private val _alarmTestRunning = MutableStateFlow(false)
+    val alarmTestRunning: StateFlow<Boolean> = _alarmTestRunning.asStateFlow()
+
+    suspend fun refreshAlarmHealth() { _alarmIssues.value = alarmHealth.issues() }
+
+    fun channelId(channel: com.gluview.app.alert.AlarmChannel): String = notificationHelper.channelId(channel)
+
+    /** O canal em uso que está com o problema [sound], para abrir direto o ajuste dele. */
+    fun channelWith(sound: com.gluview.app.alert.ChannelSound): com.gluview.app.alert.AlarmChannel? =
+        com.gluview.app.alert.AlarmChannel.entries.firstOrNull { notificationHelper.channelSound(it) == sound &&
+            (sound != com.gluview.app.alert.ChannelSound.BLOCKED || it != com.gluview.app.alert.AlarmChannel.ALERT) }
+
+    fun restartService() {
+        runCatching { appContext.startForegroundService(android.content.Intent(appContext, com.gluview.app.service.GluSyncService::class.java)) }
+        viewModelScope.launch { delay(1_500); refreshAlarmHealth() }
+    }
+
+    fun clearSilence() {
+        alertManager.clearSilence()
+        viewModelScope.launch { delay(300); refreshAlarmHealth() }
+    }
+
+    fun testAlarm() {
+        if (_alarmTestRunning.value) return
+        _alarmTestRunning.value = true
+        alertManager.testAlarm(TEST_DELAY_SEC)
+        viewModelScope.launch { delay((TEST_DELAY_SEC + 3) * 1_000L); _alarmTestRunning.value = false }
+    }
+
 
     /** PT-5: o canal de furar o Não Perturbe pode mesmo ignorar o DND agora. */
     fun dndBypassReady(): Boolean = notificationHelper.dndBypassReady()
@@ -376,6 +414,8 @@ class AlertSettingsViewModel @Inject constructor(
 
     companion object {
         private const val SYNC_DEBOUNCE_MS = 800L
+        /** Tempo para apagar a tela antes do alarme de teste. */
+        private const val TEST_DELAY_SEC = 10
 
         /** Função pura (testável): avisos pela nuvem só com envio liberado; "" = ainda não se sabe. */
         fun cloudAlertsAllowedFor(cloudSyncState: String): Boolean =

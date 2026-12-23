@@ -54,6 +54,12 @@ Urgent low glucose comes already set to override Do Not Disturb; if you turn tha
 **Total silence** mode Android does not let any app make a sound. The alert history records when an alert was silenced, only
 vibrated or could not override Do Not Disturb.
 
+**How do I know the alarms will really sound?**
+In **Configure alerts › Alarm health** the app lists what on this phone could keep an alert from being heard: notifications turned
+off, a muted channel, low alarm volume, Do Not Disturb, battery optimization, a stopped service. Each item has a button that opens
+the right setting, and the serious ones also appear on the home screen. **Test alarm in 10 seconds** plays a test alarm: turn the
+screen off and wait. An empty list is not a guarantee, so run the test and keep the alerts of the sensor's official app on.
+
 **Can I see glucose in the status bar (Android 16 / Samsung's Now Bar)?**
 Yes, on Android 16: turn on **Settings › General › Glucose in the status bar**. The persistent notification becomes a "live
 notification": glucose appears in a chip in the status bar and on the lock screen (on Samsung with One UI 8, in the Now Bar), with
@@ -72,6 +78,9 @@ when you connect to Wi-Fi. You can adjust the interval in **Settings › Sync**.
 If the file came from the [GitHub Releases](https://github.com/GluSync-GluView/GluView/releases/latest), it is the official app: the
 warning appears because GluView's registration in Google's developer verification is still in progress. See
 [Installation](installation.md#google-developer-verification).
+
+**How do I check that the APK came from the public code?**
+Build the same version and compare it with the APK in the Release: see [Verify the APK](verify-apk.md).
 
 **Version 1.0.11 changed the signing key. Do I need to do anything?**
 No. The update installs over the old version, as always, and keeps data, account and pairing. The new key is in

@@ -90,8 +90,17 @@ class HomeViewModel @Inject constructor(
     healthRecords: com.gluview.app.data.local.dao.HealthRecordDao,
     healthActivity: com.gluview.app.data.health.HealthActivityToday,
     // Plano 25, L1.4 — estado do AndroidAPS deste celular (só com a integração ligada).
-    aaps: com.gluview.app.data.aaps.AapsIntegration
+    aaps: com.gluview.app.data.aaps.AapsIntegration,
+    alarmHealth: com.gluview.app.alert.AlarmHealthReader
 ) : ViewModel() {
+
+    /** Problema que impede os alertas de vez (notificações desligadas, alarme bloqueado…); null = nenhum. */
+    val alarmIssue: StateFlow<com.gluview.app.alert.AlarmIssue?> = flow {
+        while (true) {
+            emit(runCatching { com.gluview.app.alert.AlarmHealth.homeNotice(alarmHealth.issues()) }.getOrNull())
+            delay(10_000L)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Último estado do AndroidAPS (null = integração desligada ou nada chegou). Só para mostrar. */
     val aapsStatus: StateFlow<com.gluview.app.nightscout.AapsStatus?> = aaps.status

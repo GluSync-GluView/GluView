@@ -67,7 +67,9 @@ internal data class SensorUi(
     /** Fonte pela notificação sem o "Acesso a notificações" liberado: nada chega. */
     val appBridgeAccessMissing: Boolean = false,
     /** Sensores usados neste aparelho (3 meses), o atual primeiro; veio dos ajustes avançados na 1.8.9. */
-    val sensorHistory: List<com.gluview.app.data.local.entity.SensorHistoryEntity> = emptyList()
+    val sensorHistory: List<com.gluview.app.data.local.entity.SensorHistoryEntity> = emptyList(),
+    /** Avisar antes do prazo do fabricante. */
+    val endReminder: Boolean = true
 )
 
 internal data class SensorActions(
@@ -78,6 +80,7 @@ internal data class SensorActions(
     val onSensorSetup: () -> Unit,
     val onSensorScanner: () -> Unit,
     val onLibre2Activation: () -> Unit,
+    val onEndReminder: (Boolean) -> Unit = {},
     /** Volta a ler só do GluSync (pede confirmação antes). */
     val onStopSensor: () -> Unit = {},
     /** SmartGuide: desfaz o pareamento e abre o assistente para parear de novo com o PIN. */
@@ -116,6 +119,7 @@ fun SensorSettingsScreen(
     val sensorWarnEnabled  by viewModel.sensorWarnEnabled.collectAsState()
     val sensorAgingDays    by viewModel.sensorAgingDays.collectAsState()
     val sensorNoSignalMin  by viewModel.sensorNoSignalMin.collectAsState()
+    val sensorEndReminder  by viewModel.sensorEndReminder.collectAsState()
     val smartGuideSerial by viewModel.smartGuideSerial.collectAsState()
     val medLevSerial by viewModel.medLevSerial.collectAsState()
     val sensorHistory by viewModel.sensorHistory.collectAsState()
@@ -139,11 +143,13 @@ fun SensorSettingsScreen(
             sensorVariantId, smartGuideSerial, medLevSerial, sibionicsGs3AccountId, currentSerial,
             appBridgeLabel = notificationAppLabel,
             sensorHistory = sensorHistory,
+            endReminder = sensorEndReminder,
             appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
             viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange,
             onSensorSetup, onSensorScanner, onLibre2Activation,
             onLibre3Activation = onLibre3Activation,
+            onEndReminder = viewModel::onSensorEndReminderChange,
             onNotificationAccess = {
                 runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }
                     .onFailure { runCatching { context.startActivity(NotificationAccess.generalSettingsIntent()) } }
@@ -239,6 +245,15 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
         GluSection(stringResource(R.string.settings_current_sensor_section)) {
             CurrentSensorCard(ui, currentSource)
             CurrentSensorActions(ui, currentSource, actions)
+        }
+
+        if (currentSource.hasKnownLife) {
+            GluSection(stringResource(R.string.sensor_end_section)) {
+                GluCard {
+                    SwitchRow(stringResource(R.string.sensor_end_toggle), ui.endReminder, actions.onEndReminder,
+                        description = stringResource(R.string.sensor_end_toggle_desc))
+                }
+            }
         }
 
         if (currentSource.isSibionics) {

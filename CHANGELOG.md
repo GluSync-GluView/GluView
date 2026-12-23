@@ -10,7 +10,18 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 
 ## Next version
 
+**New**
+- Alarm health, in Configure alerts: shows what on the phone could keep an alert from sounding and has a test
+  alarm.
+- The Wear OS watch can warn on its own when readings stop and, with the phone away, about lows and highs (beta,
+  off by default; not tested for real).
+- Bedside mode can come back by itself after the phone restarts (off by default) and read straight from
+  Nightscout, Juggluco or xDrip+ (not tested for real).
+- Warning 24 hours and 2 hours before the sensor ends, and at the end of its period.
+- You can check that the published APK came from the public code.
+
 **Fixed**
+- AGP report PDF: texts no longer overlap.
 - Calendar, chart, time in range, daily pattern, AGP report and medical report no longer show a false
   error when you switch periods or change a setting while they load.
 - While the sensor is warming up, the bolus calculator no longer uses the glucose to correct the dose and shows

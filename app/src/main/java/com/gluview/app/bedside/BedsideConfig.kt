@@ -24,6 +24,8 @@ data class BedsideConfig(
     val alarmPower: Boolean = true,
     /** Abrir sozinho ao ligar no carregador dentro do horário da noite (D3 do plano: desligado). */
     val autoOpenOnCharge: Boolean = false,
+    /** Voltar sozinha se o celular reiniciar ou o app atualizar com a cabeceira aberta (vem desligado). */
+    val returnAfterRestart: Boolean = false,
     /** De onde vem a leitura: [SOURCE_AUTO] ou o par do espelho (pairIdHex). */
     val source: String = SOURCE_AUTO
 ) {
@@ -31,11 +33,14 @@ data class BedsideConfig(
         "nightFromProfile" to nightFromProfile, "nightStartMin" to nightStartMin, "nightEndMin" to nightEndMin,
         "redAtNight" to redAtNight, "alarmVolume" to alarmVolume, "alarmGlucose" to alarmGlucose,
         "alarmNoData" to alarmNoData, "noDataMin" to noDataMin, "alarmNoLink" to alarmNoLink,
-        "alarmPower" to alarmPower, "autoOpenOnCharge" to autoOpenOnCharge, "source" to source
+        "alarmPower" to alarmPower, "autoOpenOnCharge" to autoOpenOnCharge,
+        "returnAfterRestart" to returnAfterRestart, "source" to source
     ).joinToString(";") { (k, v) -> "$k=$v" }
 
     companion object {
         const val SOURCE_AUTO = "auto"
+        /** Nightscout, Juggluco ou xDrip+ lidos direto (`data/followsource`). */
+        const val SOURCE_DIRECT = "direct"
         const val MIN_VOLUME = 0.1f
         const val MIN_NO_DATA = 10
         const val MAX_NO_DATA = 60
@@ -64,7 +69,8 @@ data class BedsideConfig(
                 alarmNoLink = b("alarmNoLink", d.alarmNoLink),
                 alarmPower = b("alarmPower", d.alarmPower),
                 autoOpenOnCharge = b("autoOpenOnCharge", d.autoOpenOnCharge),
-                source = m["source"]?.takeIf { it == SOURCE_AUTO || it.matches(Regex("^[0-9a-f]{2,64}$")) } ?: d.source
+                returnAfterRestart = b("returnAfterRestart", d.returnAfterRestart),
+                source = m["source"]?.takeIf { it == SOURCE_AUTO || it == SOURCE_DIRECT || it.matches(Regex("^[0-9a-f]{2,64}$")) } ?: d.source
             )
         }
     }

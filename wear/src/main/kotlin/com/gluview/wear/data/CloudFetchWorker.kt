@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -31,12 +33,21 @@ class CloudFetchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val lastIsOld = last == null || now - last.measuredAtMs > STALE_FOR_FETCH_MS
         if (!phoneConnected || lastIsOld) CloudFetcher.fetch(applicationContext, now)
         SnapshotStore.refreshSurfaces(applicationContext)
+        // Rede de segurança dos avisos próprios: se o alarme exato não tocou, esta conferência pega.
+        runCatching { WatchAlarms.check(applicationContext, fetch = false) }
         return Result.success()
     }
 
     companion object {
         private const val NAME = "gluview-cloud-fetch"
         private const val STALE_FOR_FETCH_MS = 20 * 60_000L
+
+        /** Sem rede na hora de conferir: roda assim que ela voltar, sem esperar o próximo horário. */
+        fun whenOnline(context: Context) {
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork("$NAME-online", ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<CloudFetchWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<CloudFetchWorker>(15, TimeUnit.MINUTES)

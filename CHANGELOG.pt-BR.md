@@ -10,7 +10,18 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 
 ## Próxima versão
 
+**Novo**
+- Saúde dos alarmes, em Configurar alertas: mostra o que no celular pode impedir um alerta de tocar e tem um
+  alarme de teste.
+- O relógio Wear OS pode avisar sozinho quando a leitura para e, com o celular longe, em baixa e alta (beta,
+  vem desligado; sem teste de verdade).
+- O modo cabeceira pode voltar sozinho depois de o celular reiniciar (vem desligado) e ler direto do Nightscout,
+  do Juggluco ou do xDrip+ (sem teste de verdade).
+- Aviso 24 horas e 2 horas antes do fim do sensor, e no fim do prazo.
+- Dá para conferir se o APK publicado saiu do código público.
+
 **Corrigido**
+- PDF do Perfil AGP: os textos não saem mais uns sobre os outros.
 - Calendário, gráfico, tempo no alvo, padrão, perfil AGP e relatório médico não mostram mais um erro falso
   quando você troca de período ou muda um ajuste durante o carregamento.
 - Com o sensor em aquecimento, a calculadora de bolus não usa mais a glicemia para corrigir a dose e mostra o

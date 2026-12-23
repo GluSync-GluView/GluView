@@ -26,7 +26,10 @@ data class WearableFamilyUi(
     val result: String? = null
 )
 
-data class WearableAlertsUi(val families: List<WearableFamilyUi>, val snoozeMinutes: Int)
+/** Avisos que o relógio Wear OS dá sozinho. [cloud] = há conta na nuvem (baixa e alta dependem dela). */
+data class WatchOwnAlarmsUi(val noSignal: Boolean = false, val lowHigh: Boolean = false, val cloud: Boolean = true)
+
+data class WearableAlertsUi(val families: List<WearableFamilyUi>, val snoozeMinutes: Int, val own: WatchOwnAlarmsUi = WatchOwnAlarmsUi())
 
 /** Plano 21, F7.1 — tela "Alertas no pulso e no relógio". */
 @HiltViewModel
@@ -42,11 +45,17 @@ class WearableAlertsViewModel @Inject constructor(
         WearableFamily.entries.zip(arr.toList()).toMap()
     }
 
-    val ui: StateFlow<WearableAlertsUi> = combine(settings, configured, busy, results, prefs.wearableSnoozeMinutes) { s, c, b, r, snooze ->
+    private val own = combine(prefs.wearOwnNoSignal, prefs.wearOwnLowHigh, prefs.localOnlyMode, prefs.accessToken) { n, l, local, token ->
+        WatchOwnAlarmsUi(n, l, cloud = !local && token.isNotBlank())
+    }
+
+    private val base = combine(settings, configured, busy, results, prefs.wearableSnoozeMinutes) { s, c, b, r, snooze ->
         WearableAlertsUi(WearableFamily.entries.map { f ->
             WearableFamilyUi(f, s[f] ?: WearableAlertSettings.defaults(f.supportsCall), c[f] ?: false, f in b, r[f])
         }, snooze)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+    }
+
+    val ui: StateFlow<WearableAlertsUi> = combine(base, own) { b, o -> b.copy(own = o) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         WearableAlertsUi(WearableFamily.entries.map { WearableFamilyUi(it, WearableAlertSettings.defaults(it.supportsCall), false) }, 30))
 
     init { refreshConfigured() }
@@ -54,6 +63,10 @@ class WearableAlertsViewModel @Inject constructor(
     fun refreshConfigured() {
         viewModelScope.launch { configured.value = WearableFamily.entries.associateWith { hub.configured(it) } }
     }
+
+    fun setOwnNoSignal(on: Boolean) { viewModelScope.launch { prefs.saveWearOwnNoSignal(on); hub.syncWatchOwnAlarms() } }
+
+    fun setOwnLowHigh(on: Boolean) { viewModelScope.launch { prefs.saveWearOwnLowHigh(on); hub.syncWatchOwnAlarms() } }
 
     fun setEnabled(f: WearableFamily, on: Boolean) = update(f) { it.copy(enabled = on) }
 

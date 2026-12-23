@@ -125,6 +125,10 @@ private fun GlucoseScreen() {
                 fontSize = 12.sp, color = Color(Display.COLOR_TEXT_DIM))
         }
 
+        // Avisos do próprio relógio (ligados no celular): dizer que estão valendo, ou por que não.
+        val own = remember(now) { com.gluview.wear.data.WatchAlarms.status(context, now) }
+        if (own != null) Text(stringResource(own), fontSize = 11.sp, textAlign = TextAlign.Center, color = Color(Display.COLOR_TEXT_DIM))
+
         // Plano 17, Fase 4 — registrar no diário e o resumo de hoje.
         Chip(
             onClick = { context.startActivity(LogActivity.intent(context)) },

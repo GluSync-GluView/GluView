@@ -58,6 +58,11 @@ como "indisponível neste aparelho".
 3. Depois de pareado, a Home mostra a glicemia ao vivo e o status do sensor (conectado, dias de
    uso, bateria).
 
+**Avisar antes do fim do sensor** (na aba Sensor, vem ligado): uma notificação 24 horas antes, outra 2
+horas antes e outra no fim do prazo previsto pelo fabricante. Vale para os sensores cujo prazo o GluView
+conhece. Na leitura pelo app oficial, por Juggluco/xDrip+ ou pela nuvem não há aviso, porque o GluView
+não sabe quando o sensor foi colocado.
+
 ## FreeStyle Libre europeu
 
 Desde a versão 1.8.7 o GluView lê o Libre 2 e o Libre 2 Plus vendidos na Europa, do jeito que o

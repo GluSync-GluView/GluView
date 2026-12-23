@@ -35,6 +35,12 @@ class PhoneListenerService : WearableListenerService() {
                 com.gluview.wear.contract.WearDayInfo.fromMap(DataMapItem.fromDataItem(event.dataItem).dataMap.toPlainMap())
                     ?.let { DiaryStore.saveDay(this, it) }
             }
+        // Antes da leitura: ela já deve contar com os limites e a soneca mais novos.
+        events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.ALARM_CONFIG }
+            .forEach { event ->
+                com.gluview.wear.contract.WearAlarmConfig.fromMap(DataMapItem.fromDataItem(event.dataItem).dataMap.toPlainMap())
+                    ?.let { WatchAlarms.onConfig(this, it) } ?: Log.w(tag, "Avisos próprios: configuração recusada")
+            }
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.WATCHFACE }
             .forEach { event -> installFace(DataMapItem.fromDataItem(event.dataItem).dataMap, event.dataItem.uri.host) }
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.READING }
@@ -48,6 +54,7 @@ class PhoneListenerService : WearableListenerService() {
                 }
                 val graph = dataMap.getAsset(WearPaths.ASSET_GRAPH)?.let { readAsset(it) }
                 SnapshotStore.save(this, snapshot, graph)
+                WatchAlarms.onPhoneReading(this, snapshot)
                 Log.i(tag, "Leitura recebida: ${snapshot.sgvMgdl} medida em ${snapshot.measuredAtMs}")
             }
     }
@@ -55,8 +62,15 @@ class PhoneListenerService : WearableListenerService() {
     override fun onMessageReceived(event: MessageEvent) {
         // Plano 21, F7.1 — alerta com a vibração escolhida no celular.
         if (event.path == WearPaths.ALERT) {
-            com.gluview.wear.contract.WearAlert.decode(event.data)?.let { AlertNotifier.show(this, it) }
+            com.gluview.wear.contract.WearAlert.decode(event.data)?.let {
+                AlertNotifier.show(this, it)
+                WatchAlarms.onPhoneAlerted(this, it.kind)
+            }
                 ?: Log.w(tag, "Alerta recusado (formato inválido)")
+            return
+        }
+        if (event.path == WearPaths.PHONE_ALERTED) {
+            WatchAlarms.onPhoneAlerted(this, event.data.toString(Charsets.UTF_8))
             return
         }
         if (event.path == WearPaths.DIARY_ACK) {
@@ -65,7 +79,11 @@ class PhoneListenerService : WearableListenerService() {
         }
         if (event.path != WearPaths.TOKEN) return
         val token = WearToken.decode(event.data) ?: return
-        if (token.accessToken.isBlank()) TokenStore.clear(this) else TokenStore.save(this, token)
+        if (token.accessToken.isBlank()) TokenStore.clear(this) else {
+            TokenStore.save(this, token)
+            AlarmStore.update(this) { it.copy(credentialWarned = false) }
+            AlertNotifier.cancel(this, AlertNotifier.ID_ACCESS)
+        }
         CloudFetchWorker.schedule(this)
     }
 

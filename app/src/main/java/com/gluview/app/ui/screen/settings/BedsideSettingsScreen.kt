@@ -39,6 +39,8 @@ import com.gluview.app.R
 import com.gluview.app.bedside.BedsideActivity
 import com.gluview.app.bedside.BedsideConfig
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.followsource.FollowSettings
+import com.gluview.app.data.followsource.FollowUrl
 import com.gluview.app.domain.profile.PatientProfile
 import com.gluview.app.mirror.MirrorManager
 import com.gluview.app.ui.components.kit.GluCallout
@@ -57,6 +59,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -74,8 +77,43 @@ internal data class BedsideSystemState(val canDrawOverlays: Boolean = true, val 
 class BedsideSettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
+    private val followStore: com.gluview.app.data.followsource.FollowSourceStore,
+    private val followClient: com.gluview.app.data.followsource.FollowSourceClient,
     mirrorManager: MirrorManager
 ) : ViewModel() {
+    private val test = MutableStateFlow(DirectSourceUi())
+    internal val direct: StateFlow<DirectSourceUi> = combine(followStore.settings, test, preferences.glucoseUnit) { s, t, u ->
+        t.copy(saved = s, unit = com.gluview.app.util.GlucoseUnit.fromString(u))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DirectSourceUi())
+
+    private fun settingsOf(f: DirectSourceForm): FollowSettings? {
+        val url = (FollowUrl.check(f.url, f.kind) as? FollowUrl.Check.Ok)?.url ?: return null
+        // A senha guardada só vale para o mesmo endereço: nunca vai para um servidor novo sem a pessoa digitar.
+        val kept = followStore.settings.value?.takeIf { it.url == url && it.kind == f.kind && it.auth == f.auth }?.credential.orEmpty()
+        return FollowSettings(f.kind, url, f.auth, f.credential.trim().ifEmpty { kept }, f.name.trim())
+    }
+
+    internal fun testDirect(form: DirectSourceForm) {
+        val s = settingsOf(form) ?: return
+        if (test.value.testing) return
+        test.value = DirectSourceUi(testing = true)
+        viewModelScope.launch {
+            val r = followClient.fetch(s, 5)
+            test.value = DirectSourceUi(result = r, nowMs = System.currentTimeMillis())
+        }
+    }
+
+    internal fun saveDirect(form: DirectSourceForm) {
+        followStore.save(settingsOf(form) ?: return)
+        change { it.copy(source = BedsideConfig.SOURCE_DIRECT) }
+    }
+
+    fun removeDirect() {
+        followStore.clear()
+        test.value = DirectSourceUi()
+        change { if (it.source == BedsideConfig.SOURCE_DIRECT) it.copy(source = BedsideConfig.SOURCE_AUTO) else it }
+    }
+
     val config: StateFlow<BedsideConfig> = preferences.bedsideConfig
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BedsideConfig())
     val profile: StateFlow<PatientProfile> = preferences.patientProfile
@@ -108,6 +146,7 @@ fun BedsideSettingsScreen(onBack: () -> Unit, vm: BedsideSettingsViewModel = hil
     val profile by vm.profile.collectAsState()
     val mirror by vm.mirrorOptions.collectAsState()
     val system by vm.system.collectAsState()
+    val direct by vm.direct.collectAsState()
     val context = LocalContext.current
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose {} }
     BedsideSettingsContent(
@@ -118,7 +157,8 @@ fun BedsideSettingsScreen(onBack: () -> Unit, vm: BedsideSettingsViewModel = hil
             @Suppress("BatteryLife")
             openSystem(context, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
         },
-        onBack = onBack
+        onBack = onBack,
+        direct = direct, directActions = DirectSourceActions(vm::testDirect, vm::saveDirect, vm::removeDirect)
     )
 }
 
@@ -136,7 +176,10 @@ internal fun BedsideSettingsContent(
     onOpen: () -> Unit,
     onGrantOverlay: () -> Unit,
     onBatteryExempt: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    direct: DirectSourceUi = DirectSourceUi(),
+    directActions: DirectSourceActions = DirectSourceActions(),
+    directOpen: Boolean = false
 ) {
     Page(title = stringResource(R.string.bedside_title), onBack = onBack) {
         Text(stringResource(R.string.bedside_settings_intro), style = MaterialTheme.typography.bodyMedium,
@@ -196,19 +239,25 @@ internal fun BedsideSettingsContent(
 
         GluSection(stringResource(R.string.bedside_section_auto)) {
             GluCard {
-                SwitchRow(stringResource(R.string.bedside_auto_open), config.autoOpenOnCharge,
-                    { v -> onChange { it.copy(autoOpenOnCharge = v) }; if (v && !system.canDrawOverlays) onGrantOverlay() },
-                    description = stringResource(R.string.bedside_auto_open_desc))
+                RowGroup(listOf(
+                    { SwitchRow(stringResource(R.string.bedside_auto_open), config.autoOpenOnCharge,
+                        { v -> onChange { it.copy(autoOpenOnCharge = v) }; if (v && !system.canDrawOverlays) onGrantOverlay() },
+                        description = stringResource(R.string.bedside_auto_open_desc)) },
+                    { SwitchRow(stringResource(R.string.bedside_return), config.returnAfterRestart,
+                        { v -> onChange { it.copy(returnAfterRestart = v) }; if (v && !system.canDrawOverlays) onGrantOverlay() },
+                        description = stringResource(R.string.bedside_return_desc)) }
+                ))
             }
-            if (config.autoOpenOnCharge && !system.canDrawOverlays) {
+            if ((config.autoOpenOnCharge || config.returnAfterRestart) && !system.canDrawOverlays) {
                 GluCallout(stringResource(R.string.bedside_overlay_body), tone = Tone.Warning,
                     title = stringResource(R.string.bedside_overlay_title),
                     actionLabel = stringResource(R.string.bedside_overlay_action), onAction = onGrantOverlay)
             }
         }
 
-        if (mirror.isNotEmpty()) {
-            GluSection(stringResource(R.string.bedside_section_source), description = stringResource(R.string.bedside_source_intro)) {
+        GluSection(stringResource(R.string.bedside_section_source),
+            description = stringResource(if (mirror.isNotEmpty()) R.string.bedside_source_intro else R.string.follow_section_desc)) {
+            if (mirror.isNotEmpty() || direct.saved != null) {
                 GluCard {
                     RowGroup(buildList<@Composable () -> Unit> {
                         add {
@@ -223,9 +272,17 @@ internal fun BedsideSettingsContent(
                                     description = stringResource(R.string.bedside_source_mirror_desc))
                             }
                         }
+                        direct.saved?.let { d ->
+                            add {
+                                RadioRow(d.name.ifBlank { d.kind.label }, config.source == BedsideConfig.SOURCE_DIRECT,
+                                    { onChange { it.copy(source = BedsideConfig.SOURCE_DIRECT) } },
+                                    description = stringResource(R.string.follow_radio_desc, d.kind.label))
+                            }
+                        }
                     })
                 }
             }
+            DirectSourceCard(direct, directActions, directOpen)
         }
 
         GluSection(stringResource(R.string.bedside_section_old_phone)) {

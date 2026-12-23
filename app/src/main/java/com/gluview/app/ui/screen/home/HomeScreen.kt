@@ -84,6 +84,7 @@ fun HomeScreen(
     onNavigateToProfile:       () -> Unit = {},
     onNavigateToSummary:       () -> Unit = {},
     onNavigateToAaps:          () -> Unit = {},
+    onNavigateToAlerts:        () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val isFollowerOnly by viewModel.isFollowerOnly.collectAsState()
@@ -100,6 +101,7 @@ fun HomeScreen(
             onNavigateToProfile      = onNavigateToProfile,
             onNavigateToSummary      = onNavigateToSummary,
             onNavigateToAaps         = onNavigateToAaps,
+            onNavigateToAlerts       = onNavigateToAlerts,
             viewModel                = viewModel
         )
     }
@@ -115,6 +117,7 @@ private fun PatientHomeScreen(
     onNavigateToProfile:       () -> Unit = {},
     onNavigateToSummary:       () -> Unit = {},
     onNavigateToAaps:          () -> Unit = {},
+    onNavigateToAlerts:        () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val diaryToday   by viewModel.diaryToday.collectAsState()
@@ -124,6 +127,7 @@ private fun PatientHomeScreen(
     val showStats by viewModel.homeShowStats.collectAsState()
     val showDiary by viewModel.homeShowDiary.collectAsState()
     val aapsStatus by viewModel.aapsStatus.collectAsState()
+    val alarmIssue by viewModel.alarmIssue.collectAsState()
     // Plano 27, A4: fonte pela notificação sem o acesso liberado — confere de novo ao voltar à tela.
     val isNotificationSource by viewModel.isNotificationAppSource.collectAsState()
     val homeContext = androidx.compose.ui.platform.LocalContext.current
@@ -186,8 +190,10 @@ private fun PatientHomeScreen(
             showStats        = showStats,
             showDiary        = showDiary,
             aapsStatus       = aapsStatus,
-            appBridgeAccessMissing = isNotificationSource && !notificationAccess
+            appBridgeAccessMissing = isNotificationSource && !notificationAccess,
+            alarmIssue       = alarmIssue
         ),
+        onOpenAlerts             = onNavigateToAlerts,
         onOpenNotificationAccess = {
             val na = com.gluview.app.data.notificationsource.NotificationAccess
             runCatching { homeContext.startActivity(na.settingsIntent(homeContext)) }
@@ -241,7 +247,9 @@ internal data class PatientHomeState(
     // Plano 25, L1.4 — estado do AndroidAPS deste celular; null = não mostra a linha.
     val aapsStatus:       com.gluview.app.nightscout.AapsStatus? = null,
     // Plano 27, A4 — fonte "App oficial do sensor" sem acesso a notificações: aviso com o botão.
-    val appBridgeAccessMissing: Boolean = false
+    val appBridgeAccessMissing: Boolean = false,
+    // Saúde dos alarmes — só o que impede os alertas de vez; null = nada a avisar.
+    val alarmIssue: com.gluview.app.alert.AlarmIssue? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -258,6 +266,7 @@ internal fun PatientHomeContent(
     onHideStats:              () -> Unit = {},
     onHideDiary:              () -> Unit = {},
     onOpenNotificationAccess: () -> Unit = {},
+    onOpenAlerts:             () -> Unit = {},
     // Toque na linha do AndroidAPS: abre a aba AAPS.
     onOpenAaps:               () -> Unit = {},
     // Plano 24 — "Complete seu perfil" e "Seus últimos 7 dias" (vazio no harness visual).
@@ -374,6 +383,11 @@ internal fun PatientHomeContent(
                         GluCallout(stringResource(R.string.home_notif_access_missing), tone = Tone.Warning,
                             title = stringResource(R.string.home_notif_access_missing_title),
                             actionLabel = stringResource(R.string.notif_access_open), onAction = onOpenNotificationAccess, announce = true)
+                    }
+                    state.alarmIssue?.let { issue ->
+                        val t = com.gluview.app.ui.screen.alertsettings.AlarmIssueText.of(issue)
+                        GluCallout(stringResource(t.body), tone = Tone.Danger, title = stringResource(t.title),
+                            actionLabel = stringResource(R.string.alarm_health_see_alerts), onAction = onOpenAlerts)
                     }
                     // O próprio sensor (SmartGuide) pede ponta de dedo: aviso com a ação ali mesmo.
                     if (state.isSensorSource) {

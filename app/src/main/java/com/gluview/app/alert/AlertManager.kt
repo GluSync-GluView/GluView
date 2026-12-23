@@ -51,6 +51,7 @@ class AlertManager @Inject constructor(
     private val iftttClient: IftttWebhookClient,
     private val wearables: com.gluview.app.wearables.hub.WearablesHub,
     private val appLogger: AppLogger,
+    private val signalLoss: SignalLossReader,
     @ApplicationContext private val context: Context
 ) {
     private val scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -121,6 +122,20 @@ class AlertManager @Inject constructor(
         val until = silencedUntil
         wearables.silenceUntil(until)
         scope.launch { runCatching { preferences.saveAlertSilencedUntilMs(until) } }
+    }
+
+    /**
+     * Alarme de teste, igual ao de verdade (mesmo canal e som), depois de [delaySec] segundos: dá tempo
+     * de apagar a tela. Para sozinho em 30 s. Não entra no histórico nem respeita a soneca.
+     */
+    fun testAlarm(delaySec: Int) {
+        scope.launch {
+            delay(TimeUnit.SECONDS.toMillis(delaySec.toLong()))
+            notificationHelper.showAlertNotification(
+                str(R.string.alarm_health_test_title), str(R.string.alarm_health_test_body),
+                NotificationHelper.CHANNEL_ALARM, NotificationHelper.NOTIF_ID_ALARM_TEST, timeoutMs = 30_000L)
+            appLogger.usage("ALERT", "Alarme de teste")
+        }
     }
 
     fun isSilenced() = System.currentTimeMillis() < silencedUntil
@@ -395,7 +410,9 @@ class AlertManager @Inject constructor(
     private suspend fun buildMessage(reading: GlucoseReading, zone: GlucoseZone): String {
         if (zone == GlucoseZone.STALE) {
             val min = if (reading.epochMs > 0) ((System.currentTimeMillis() - reading.epochMs) / 60_000L).toInt() else 0
-            return str(R.string.alert_stale_body, min.coerceAtLeast(0))
+            val body = str(R.string.alert_stale_body, min.coerceAtLeast(0))
+            // Diz o motivo só quando o app sabe (Bluetooth desligado, sem internet…).
+            return signalLoss.cause().textRes?.let { "$body ${str(it)}" } ?: body
         }
         return AlertRules.valueText(unit(), reading.sgvMgDl, reading.arrow, reading.delta)
     }

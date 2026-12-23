@@ -258,6 +258,7 @@ private fun StatusLines(state: BedsideUiState, palette: BedsidePalette) {
         BedsideSource.GLUSYNC -> stringResource(R.string.bedside_source_glusync)
         BedsideSource.FOLLOWER -> stringResource(R.string.bedside_source_follower, state.patientName.ifBlank { "—" })
         BedsideSource.MIRROR -> stringResource(R.string.bedside_source_mirror, state.patientName.ifBlank { "—" })
+        BedsideSource.DIRECT -> stringResource(R.string.bedside_source_direct, state.patientName.ifBlank { "—" }, state.sourceDetail)
     }
     val battery = state.batteryPct?.let { pct ->
         stringResource(if (state.charging == true) R.string.bedside_battery_charging else R.string.bedside_battery_unplugged, pct)

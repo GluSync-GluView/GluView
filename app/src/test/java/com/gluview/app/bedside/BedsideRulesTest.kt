@@ -128,16 +128,42 @@ class BedsideRulesTest {
         assertFalse(BedsideRules.shouldAutoOpen(on, 23 * 60, 390, 14 * 60, canDrawOverlays = true))
     }
 
+    // ── Voltar depois de reiniciar ──
+    private val back = BedsideConfig(returnAfterRestart = true)
+    private fun reopen(cfg: BedsideConfig = back, wasOpen: Boolean = true, seenAgoMs: Long = 10 * min,
+                       draw: Boolean = true, plugged: Boolean = true) =
+        BedsideRules.shouldReopen(cfg, wasOpen, t0 - seenAgoMs, t0, draw, plugged)
+
+    @Test fun reopens_only_when_it_was_open_and_the_person_asked() {
+        assertEquals(BedsideRules.Reopen.OPEN, reopen())
+        assertEquals("vem desligado", BedsideRules.Reopen.NO, reopen(cfg = BedsideConfig()))
+        assertEquals("a pessoa saiu", BedsideRules.Reopen.NO, reopen(wasOpen = false))
+        assertEquals("já é outra noite", BedsideRules.Reopen.NO, reopen(seenAgoMs = BedsideRules.REOPEN_MAX_AGE_MS + 1))
+    }
+
+    @Test fun without_permission_or_charger_it_warns_instead_of_opening() {
+        assertEquals(BedsideRules.Reopen.NOTIFY, reopen(draw = false))
+        assertEquals(BedsideRules.Reopen.NOTIFY, reopen(plugged = false))
+        assertEquals(BedsideRules.Reopen.NO, reopen(cfg = BedsideConfig(), draw = false, plugged = false))
+    }
+
+    @Test fun waits_longer_between_tries() {
+        val d = BedsideRules.REOPEN_DELAYS_SEC
+        assertEquals(3, d.size)
+        assertEquals(d.sorted().distinct(), d)
+    }
+
     // ── Ajustes ──
     @Test fun config_round_trip_and_defaults() {
         val c = BedsideConfig(nightFromProfile = false, nightStartMin = 1320, nightEndMin = 420, redAtNight = true,
             alarmVolume = 0.5f, alarmGlucose = false, alarmNoData = true, noDataMin = 30, alarmNoLink = false,
-            alarmPower = false, autoOpenOnCharge = true, source = "a1b2c3d4")
+            alarmPower = false, autoOpenOnCharge = true, returnAfterRestart = true, source = "a1b2c3d4")
         assertEquals(c, BedsideConfig.decode(c.encode()))
         assertEquals(BedsideConfig(), BedsideConfig.decode(null))
         assertEquals(BedsideConfig(), BedsideConfig.decode("lixo;x=1;=;"))
         // "Abrir sozinho" vem desligado (decisão D3 do plano).
         assertFalse(BedsideConfig().autoOpenOnCharge)
+        assertFalse(BedsideConfig().returnAfterRestart)
     }
 
     @Test fun config_clamps_invalid_values() {

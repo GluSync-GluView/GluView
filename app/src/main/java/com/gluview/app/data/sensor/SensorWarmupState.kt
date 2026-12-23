@@ -28,7 +28,25 @@ class SensorWarmupState @Inject constructor(
         return isActive(source, statusHolder.status.value, sensorHistory.observeActive().first()?.startedAt ?: 0L, nowMs)
     }
 
+    /** Hora em que o aquecimento acaba; 0 = não está aquecendo. O relógio Wear OS guarda e conta sozinho. */
+    suspend fun endsAtMs(nowMs: Long = System.currentTimeMillis()): Long {
+        if (preferences.isFollowerOnly.first()) return 0L
+        return endsAtMs(DataSourceType.fromId(preferences.dataSource.first()), statusHolder.status.value,
+            sensorHistory.observeActive().first()?.startedAt ?: 0L, nowMs)
+    }
+
     companion object {
+        /**
+         * Pela idade no relógio, não pelo último índice: com o sensor mudo o índice não anda, e o fim do
+         * aquecimento ficaria sempre "daqui a N min". Arredonda para cima em 5 min, para não mudar a cada minuto.
+         */
+        fun endsAtMs(source: DataSourceType, status: SibionicsSensorStatus, pairedAtMs: Long, nowMs: Long): Long {
+            if (!isActive(source, status, pairedAtMs, nowMs)) return 0L
+            val ageMin = clockAgeMin(status, nowMs) ?: status.minutesSinceStart(pairedAtMs, nowMs)?.toLong() ?: return 0L
+            val end = nowMs + (SibionicsSensorStatus.WARMUP_MINUTES - ageMin).coerceAtLeast(1L) * 60_000L
+            return (end + END_STEP_MS - 1) / END_STEP_MS * END_STEP_MS
+        }
+
         /**
          * Só fontes com janela de aquecimento, sensor não expirado, idade pelo índice do pacote ou, com o
          * sensor ainda mudo, pelo pareamento ([pairedAtMs]). Sensor que já anunciou o fim da sessão não está
@@ -40,13 +58,18 @@ class SensorWarmupState @Inject constructor(
          */
         fun isActive(source: DataSourceType, status: SibionicsSensorStatus, pairedAtMs: Long, nowMs: Long): Boolean {
             if (!source.hasWarmupWindow || status.isExpired() || !status.isWarmingUp(pairedAtMs, nowMs)) return false
-            val clockAgeMin = when {
-                status.lastReadingMs > 0L -> status.lastIndex + (nowMs - status.lastReadingMs) / 60_000L
-                status.sensorStartMs > 0L -> (nowMs - status.sensorStartMs) / 60_000L
-                else -> return true
-            }
-            return clockAgeMin <= SibionicsSensorStatus.WARMUP_MINUTES + SILENCE_SLACK_MIN
+            val ageMin = clockAgeMin(status, nowMs) ?: return true
+            return ageMin <= SibionicsSensorStatus.WARMUP_MINUTES + SILENCE_SLACK_MIN
         }
+
+        /** Idade do sensor pelo relógio, mesmo sem pacote novo; null = o sensor ainda não disse nada. */
+        private fun clockAgeMin(status: SibionicsSensorStatus, nowMs: Long): Long? = when {
+            status.lastReadingMs > 0L -> status.lastIndex + (nowMs - status.lastReadingMs) / 60_000L
+            status.sensorStartMs > 0L -> (nowMs - status.sensorStartMs) / 60_000L
+            else -> null
+        }
+
+        private const val END_STEP_MS = 5 * 60_000L
 
         /**
          * A idade máxima da glicemia na calculadora: enquanto uma leitura feita no aquecimento ainda

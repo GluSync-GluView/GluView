@@ -70,6 +70,7 @@ class WearablesHub @Inject constructor(
 
     /** Leva o alerta a todos os aparelhos ligados (em paralelo, sem esperar). */
     fun alert(kind: WearableAlertKind, title: String, body: String) {
+        scope.launch { wear.notePhoneAlert(kind.name) }
         scope.launch {
             for (family in WearableFamily.entries) runCatching { route(family, kind, title, body) }
                 .onFailure { appLogger.error("WEARABLES", "Falha ao levar o alerta", mapOf("aparelho" to family.id, "erro" to (it.message ?: ""))) }
@@ -104,9 +105,16 @@ class WearablesHub @Inject constructor(
     fun silenceUntil(untilMs: Long) {
         managers.values.forEach { it.snoozeUntil(untilMs) }
         board.clear()
+        scope.launch { wear.syncAlarmConfig(silencedUntilMs = untilMs) }
     }
 
-    fun clearSilence() = managers.values.forEach { it.clearSnooze() }
+    fun clearSilence() {
+        managers.values.forEach { it.clearSnooze() }
+        scope.launch { wear.syncAlarmConfig(silencedUntilMs = 0L) }
+    }
+
+    /** Ajuste mudou na tela: o relógio recebe já, sem esperar a próxima volta do serviço. */
+    suspend fun syncWatchOwnAlarms() = wear.syncAlarmConfig()
 
     // ---- montagem
 

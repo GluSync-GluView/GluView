@@ -57,4 +57,20 @@
     <string name="alert_channel_name">Glucose alerts</string>
     <string name="info_sensor">Sensor (GluView)</string>
     <string name="info_phone_battery">Phone battery (GluView)</string>
+
+    <!-- Avisos do próprio relógio (beta) -->
+    <string name="own_no_signal_title">No reading for %1$d\u00A0min</string>
+    <string name="own_no_signal_near">Your phone is nearby but sent no new reading. Check the sensor and the app.</string>
+    <string name="own_no_signal_away">Your phone is out of range. Check your glucose another way.</string>
+    <string name="own_urgent_low">Glucose very low</string>
+    <string name="own_low">Glucose low</string>
+    <string name="own_high">Glucose high</string>
+    <string name="own_urgent_high">Glucose very high</string>
+    <string name="own_quick_drop">Glucose dropping fast</string>
+    <string name="own_low_high_body">%1$s at %2$s, from the cloud. Your phone is away; confirm with your meter.</string>
+    <string name="own_no_access_title">Watch has no cloud access</string>
+    <string name="own_no_access_body">With your phone away, the watch cannot warn about lows and highs. Open GluView on your phone.</string>
+    <string name="own_status_on">The watch warns on its own (beta)</string>
+    <string name="own_status_silenced">Watch warnings snoozed</string>
+    <string name="own_status_no_permission">No notification permission: the watch only vibrates</string>
 </resources>

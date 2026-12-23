@@ -207,6 +207,9 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "GLUSYNC")
     val sensorWarnEnabled: StateFlow<Boolean> = preferences.sensorWarnEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    val sensorEndReminder: StateFlow<Boolean> = preferences.sensorEndReminder
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+    fun onSensorEndReminderChange(enabled: Boolean) { viewModelScope.launch { preferences.saveSensorEndReminder(enabled) } }
     val sensorAgingDays: StateFlow<Int> = preferences.sensorAgingDays
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 14)
     val sensorNoSignalMin: StateFlow<Int> = preferences.sensorNoSignalMin

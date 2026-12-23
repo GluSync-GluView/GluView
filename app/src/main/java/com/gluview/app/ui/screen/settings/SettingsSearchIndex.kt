@@ -141,6 +141,8 @@ internal object SettingsSearchIndex {
         i(R.string.bedside_section_alarm, SearchScreen.BEDSIDE),
         i(R.string.bedside_volume, SearchScreen.BEDSIDE),
         i(R.string.bedside_auto_open, SearchScreen.BEDSIDE, SearchGate.ALL, R.string.search_kw_bedside_auto),
+        i(R.string.bedside_section_source, SearchScreen.BEDSIDE, SearchGate.ALL, R.string.search_kw_follow),
+        i(R.string.bedside_return, SearchScreen.BEDSIDE, SearchGate.ALL, R.string.search_kw_bedside_return),
         // Espelhamento
         i(R.string.mirror_section_follow, SearchScreen.MIRROR),
         i(R.string.mirror_section_share, SearchScreen.MIRROR),
@@ -152,6 +154,7 @@ internal object SettingsSearchIndex {
         i(R.string.mirror_link_timeout, SearchScreen.MIRROR),
         i(R.string.mirror_repeat, SearchScreen.MIRROR),
         // Alertas
+        i(R.string.alarm_health_section, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alarm_health),
         i(R.string.settings_glucose_ranges, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_settings_glucose_ranges),
         i(R.string.settings_range_urgent_low, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_settings_range_urgent_low),
         i(R.string.settings_range_low, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_settings_range_low),
@@ -182,6 +185,7 @@ internal object SettingsSearchIndex {
         i(R.string.alertsettings_pushover_toggle, SearchScreen.ALERT_PUSHOVER),
         i(R.string.alertsettings_pushover_zones_label, SearchScreen.ALERT_PUSHOVER),
         i(R.string.wearable_alerts_enabled, SearchScreen.WEARABLE_ALERTS, SearchGate.ALL, R.string.search_kw_wearable_alerts_enabled),
+        i(R.string.watch_own_section, SearchScreen.WEARABLE_ALERTS, SearchGate.ALL, R.string.search_kw_watch_own),
         i(R.string.wearable_alerts_snooze_section, SearchScreen.WEARABLE_ALERTS, SearchGate.ALL, R.string.search_kw_wearable_alerts_snooze_section),
         // Nightscout
         i(R.string.ns_ages, SearchScreen.NIGHTSCOUT),
@@ -269,6 +273,7 @@ internal object SettingsSearchIndex {
         i(R.string.settings_import, SearchScreen.SUPPORT, SearchGate.ALL, R.string.search_kw_settings_import),
         // Sensor (aba) e ajustes avançados
         i(R.string.settings_current_sensor_section, SearchScreen.SENSOR, SearchGate.ALL, R.string.search_kw_settings_current_sensor_section),
+        i(R.string.sensor_end_toggle, SearchScreen.SENSOR, SearchGate.ALL, R.string.search_kw_sensor_end),
         i(R.string.settings_sensor_health_warning, SearchScreen.SENSOR, SearchGate.SIBIONICS),
         i(R.string.settings_sensor_health_warning_toggle, SearchScreen.SENSOR, SearchGate.SIBIONICS),
         i(R.string.settings_sensor_aging_after, SearchScreen.SENSOR, SearchGate.SIBIONICS),

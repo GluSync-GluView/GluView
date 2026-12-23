@@ -60,6 +60,13 @@ A hipoglicemia urgente já vem marcada para ignorar o Não Perturbe; se você de
 um aviso permanente. No modo **Silêncio total** o Android não deixa nenhum app tocar. O histórico
 de alertas registra quando um alerta foi silenciado, só vibrou ou não conseguiu furar o Não Perturbe.
 
+**Como sei se os alarmes vão tocar mesmo?**
+Em **Configurar alertas › Saúde dos alarmes** o app lista o que, neste celular, pode impedir um alerta
+de ser ouvido: notificações desligadas, canal silenciado, volume de alarme baixo, Não perturbe, economia
+de bateria, serviço parado. Cada item tem um botão que abre o ajuste certo, e os graves aparecem também
+na Home. **Testar alarme em 10 segundos** toca um alarme de teste: apague a tela e espere. Lista vazia
+não é garantia, por isso faça o teste e mantenha os alertas do app oficial do sensor ligados.
+
 **Dá para ver a glicemia na barra de status (Android 16 / barra Now da Samsung)?**
 Sim, no Android 16: ligue **Ajustes › Geral › Glicemia na barra de status**. A notificação fixa vira
 uma "notificação ao vivo": a glicemia aparece num chip na barra de status e na tela de bloqueio (na
@@ -80,6 +87,9 @@ o histórico completo é sincronizado de uma vez ao conectar no Wi-Fi. Dá pra a
 Se o arquivo veio das [Releases do GitHub](https://github.com/GluSync-GluView/GluView/releases/latest),
 é o app oficial: o aviso aparece porque o registro do GluView na verificação de desenvolvedor do
 Google ainda está em andamento. Veja [Instalação](installation.pt-BR.md#verificação-de-desenvolvedor-do-google).
+
+**Como confiro se o APK saiu do código público?**
+Compile a mesma versão e compare com o APK da Release: veja [Conferir o APK](verify-apk.pt-BR.md).
 
 **A versão 1.0.11 trocou a chave de assinatura. Preciso fazer alguma coisa?**
 Não. A atualização instala por cima, como sempre, e mantém dados, conta e pareamento. A chave nova

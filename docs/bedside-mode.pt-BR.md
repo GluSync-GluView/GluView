@@ -17,6 +17,10 @@ do GluView, que continuam ligados. Leia o [aviso médico e de boa-fé](medical-n
 - **Abrir sozinho** (vem desligado): dentro do horário da noite, ligar o carregador já abre o modo
   cabeceira. O Android pede que o GluView possa "sobrepor a outros apps". A tela de ajustes mostra
   o botão **Permitir** enquanto isso faltar.
+- **Voltar sozinha depois de reiniciar** (vem desligado): se o celular reiniciar ou o app atualizar
+  com a cabeceira aberta, ela volta. Só volta se você não tiver saído dela, com o celular no
+  carregador e com a permissão de "sobrepor a outros apps". Quando não consegue voltar, o GluView
+  mostra a notificação **A cabeceira parou**, com um toque para abrir de novo.
 
 Para sair, toque na tela e escolha **Sair do modo cabeceira**.
 
@@ -73,6 +77,30 @@ ele acompanha). Se este celular também espelha alguém pelo **Wi-Fi de casa** (
 para escolher essa pessoa em Ajustes › Modo cabeceira › De onde vem a leitura. No Automático, o
 Wi-Fi de casa só entra quando o celular não tem leitura própria.
 
+### Direto do Nightscout, Juggluco ou xDrip+
+
+Num celular reserva, a cabeceira também pode ler a glicemia sem passar pelo GluSync. Em Ajustes ›
+Modo cabeceira, toque em **Ler direto do Nightscout, Juggluco ou xDrip+**:
+
+- **Nightscout:** o endereço que você abre no navegador, com `https://`, e o token ou a senha, se
+  houver.
+- **Juggluco ou xDrip+:** o IP do celular que lê o sensor, no mesmo Wi-Fi (ex.: `192.168.0.20`).
+  Ligue antes o servidor web nesse app. A porta padrão é a 17580.
+
+Use **Testar conexão** antes de salvar: ele diz se conectou, se a senha foi recusada ou se não há leitura.
+
+- **É só para ver.** Essas leituras ficam na cabeceira: não entram no histórico nem nos relatórios, e
+  não vão para o GluSync.
+- **Os limites de alarme são os do celular reserva.** Confira se são os que você quer.
+- Fora da rede de casa só vale `https://`. Dentro dela, a leitura do Juggluco e do xDrip+ vai sem
+  criptografia: use só num Wi-Fi em que você confia.
+- Se a conexão cair por mais de 2 minutos, toca o alarme **Sem conexão**.
+- Dê ao outro celular um **IP fixo** no roteador, senão o endereço pode mudar.
+
+> **Sem teste com Juggluco, xDrip+ e Nightscout de verdade.** Até agora foi testado só com servidores
+> simulados. Compare com o app de origem antes de confiar.
+> O LibreLinkUp não está na lista: o GluView não entra na conta da Abbott.
+
 ## Celular velho
 
 - Deixe sempre no carregador.
@@ -80,3 +108,7 @@ Wi-Fi de casa só entra quando o celular não tem leitura própria.
   A tela de ajustes mostra o botão **Liberar** enquanto isso faltar.
 - Para ninguém sair da tela sem querer, use o **Fixar app** do Android (Configurações › Segurança).
 - Se a tela avisar que o GluView parou de receber dados, abra o app uma vez.
+- Para a cabeceira voltar depois de uma queda de luz, ligue **Voltar sozinha depois de reiniciar** e
+  deixe o celular reserva **sem senha** na tela de bloqueio. Com senha ou PIN, o Android só libera o
+  GluView depois do primeiro desbloqueio.
+- Se a bateria acabar de vez, a maioria dos celulares não liga sozinha quando a luz volta.

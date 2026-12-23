@@ -11,7 +11,9 @@ enum class BedsideSource {
     /** Conta de seguidor: o paciente ativo, pelo GluSync (pela internet). */
     FOLLOWER,
     /** Espelho na rede de casa, sem servidor (plano 21, F2). */
-    MIRROR
+    MIRROR,
+    /** Nightscout, Juggluco ou xDrip+ lidos direto por este celular; só para ver. */
+    DIRECT
 }
 
 /** Situação da ligação com o celular do paciente. NA = não se aplica (sensor neste celular). */
@@ -122,6 +124,26 @@ object BedsideRules {
         if (!cfg.autoOpenOnCharge || !canDrawOverlays) return false
         val (start, end) = nightWindow(cfg, bedTimeMin, wakeTimeMin)
         return isNight(minuteOfDay, start, end)
+    }
+
+    /** Quanto esperar antes de cada tentativa de reabrir (o Android recém-ligado ainda está ocupado). */
+    val REOPEN_DELAYS_SEC = listOf(5, 30, 120)
+    /** Cabeceira vista há mais tempo que isto não volta: já é outra noite. */
+    const val REOPEN_MAX_AGE_MS = 24 * 3_600_000L
+
+    enum class Reopen { NO, NOTIFY, OPEN }
+
+    /**
+     * O serviço acabou de subir (celular reiniciou, app atualizou ou o Android matou o processo): a
+     * cabeceira deve voltar? Só com a opção ligada e se ela estava aberta sem a pessoa ter saído. Sem
+     * "sobrepor a outros apps" ou fora do carregador o app avisa em vez de abrir sozinho.
+     */
+    fun shouldReopen(cfg: BedsideConfig, wasOpen: Boolean, lastSeenMs: Long, nowMs: Long,
+                     canDrawOverlays: Boolean, pluggedIn: Boolean): Reopen = when {
+        !cfg.returnAfterRestart || !wasOpen -> Reopen.NO
+        nowMs - lastSeenMs > REOPEN_MAX_AGE_MS -> Reopen.NO
+        canDrawOverlays && pluggedIn -> Reopen.OPEN
+        else -> Reopen.NOTIFY
     }
 
     /** Brilho da janela: alarme acende tudo; noite no mínimo; dia segue o sistema (null). */

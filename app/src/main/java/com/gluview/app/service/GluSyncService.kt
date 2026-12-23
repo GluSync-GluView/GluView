@@ -113,6 +113,8 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var widgetUpdater: com.gluview.app.widget.WidgetUpdater
     @Inject lateinit var floatingWindow: com.gluview.app.overlay.FloatingGlucoseWindow
     @Inject lateinit var mirrorManager: com.gluview.app.mirror.MirrorManager
+    @Inject lateinit var bedsideReturner: com.gluview.app.bedside.BedsideReturner
+    @Inject lateinit var sensorEndNotifier: com.gluview.app.data.sensor.SensorEndNotifier
     // Plano 17 (F2.4) — aviso "subindo rápido sem refeição registrada" (desligado por padrão).
     @Inject lateinit var smartMealPrompt: com.gluview.app.data.reminder.SmartMealPrompt
     private var smartMealJob: kotlinx.coroutines.Job? = null
@@ -199,6 +201,8 @@ class GluSyncService : LifecycleService() {
         GapBackfillWorker.schedule(this)
         androidx.core.content.ContextCompat.registerReceiver(this, bedsidePowerReceiver,
             android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Celular reiniciou, app atualizou ou o Android matou o processo com a cabeceira aberta: volta a ela.
+        lifecycleScope.launch { runCatching { bedsideReturner.onServiceStarted() } }
     }
 
     /**
@@ -413,6 +417,11 @@ class GluSyncService : LifecycleService() {
                     alertManager.evaluateStaleness(latest, warmingUp = sensorWarmup.isWarmingUp())
                 }.onFailure { e -> appLogger.error("ALERT", "Falha ao conferir sinal",
                     mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
+                // Avisos próprios do relógio: limites, soneca e aquecimento sempre atuais lá.
+                runCatching { wearBridge.syncAlarmConfig(warmupUntilMs = sensorWarmup.endsAtMs()) }
+                runCatching { sensorEndNotifier.check() }
+                    .onFailure { e -> appLogger.error("SENSOR", "Falha ao conferir o prazo do sensor",
+                        mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
                 val reading = repository.currentReading.value ?: continue
                 runCatching { updateNotificationForReading(reading) }
                     .onFailure { e -> appLogger.error("SERVICE", "Falha no tick de atualização visual",

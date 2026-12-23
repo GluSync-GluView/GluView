@@ -396,6 +396,17 @@ class AppPreferences @Inject constructor(
     val sensorWarnEnabled: Flow<Boolean>  = dataStore.data.safeMap(true)  { it[KEY_SENSOR_WARN_ENABLED] ?: true }
     // Vida nominal do Sibionics ~14 dias; aviso informativo, NUNCA corta leitura
     val sensorAgingDays: Flow<Int>        = dataStore.data.safeMap(14)    { it[KEY_SENSOR_AGING_DAYS] ?: 14 }
+    /** Relógio Wear OS avisa sozinho (beta, vem desligado): sem leitura; baixa e alta com o celular longe. */
+    val wearOwnNoSignal: Flow<Boolean>    = dataStore.data.safeMap(false) { it[KEY_WEAR_OWN_NO_SIGNAL] ?: false }
+    val wearOwnLowHigh: Flow<Boolean>     = dataStore.data.safeMap(false) { it[KEY_WEAR_OWN_LOW_HIGH] ?: false }
+    suspend fun saveWearOwnNoSignal(on: Boolean) = dataStore.edit { it[KEY_WEAR_OWN_NO_SIGNAL] = on }
+    suspend fun saveWearOwnLowHigh(on: Boolean) = dataStore.edit { it[KEY_WEAR_OWN_LOW_HIGH] = on }
+    /** Avisar 24 h e 2 h antes do prazo do fabricante, e no prazo. */
+    val sensorEndReminder: Flow<Boolean>  = dataStore.data.safeMap(true)  { it[KEY_SENSOR_END_REMINDER] ?: true }
+    suspend fun saveSensorEndReminder(enabled: Boolean) = dataStore.edit { it[KEY_SENSOR_END_REMINDER] = enabled }
+    /** O que já foi avisado para o sensor atual ([com.gluview.app.data.sensor.SensorEndRecord]). */
+    val sensorEndState: Flow<String>      = dataStore.data.safeMap("")    { it[KEY_SENSOR_END_STATE] ?: "" }
+    suspend fun saveSensorEndState(value: String) = dataStore.edit { it[KEY_SENSOR_END_STATE] = value }
     val sensorNoSignalMin: Flow<Int>      = dataStore.data.safeMap(20)    { it[KEY_SENSOR_NOSIGNAL_MIN] ?: 20 }
     val sibionicsMac: Flow<String>          = dataStore.data.safeMap("") { it[KEY_SIBIONICS_MAC]         ?: "" }
     val sibionicsSerial: Flow<String>       = dataStore.data.safeMap("") { it[KEY_SIBIONICS_SERIAL]      ?: "" }
@@ -1391,7 +1402,7 @@ class AppPreferences @Inject constructor(
             // Modo cabeceira: "abrir sozinho" volta desligado (depende da permissão de sobrepor) e a
             // fonte volta a automática (o par do espelho é deste celular).
             if (o.has("bedside_config")) p[KEY_BEDSIDE_CONFIG] = com.gluview.app.bedside.BedsideConfig
-                .decode(o.getString("bedside_config")).copy(autoOpenOnCharge = false,
+                .decode(o.getString("bedside_config")).copy(autoOpenOnCharge = false, returnAfterRestart = false,
                     source = com.gluview.app.bedside.BedsideConfig.SOURCE_AUTO).encode()
             if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
             if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()

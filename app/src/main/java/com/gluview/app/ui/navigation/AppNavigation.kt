@@ -169,7 +169,8 @@ fun AppNavigation(
                 onNavigateToProfile      = { nav.navigate(Screen.Profile.createRoute()) },
                 // Abre o Histórico já na aba TIR (onde fica o resumo), sem restaurar a aba antiga.
                 onNavigateToSummary      = { nav.navigateToSummary() },
-                onNavigateToAaps         = { nav.navigateToTab(Screen.Aaps.route) }
+                onNavigateToAaps         = { nav.navigateToTab(Screen.Aaps.route) },
+                onNavigateToAlerts       = { nav.navigate(Screen.AlertSettings.route) }
             )
         }
         composable(Screen.Settings.route) {

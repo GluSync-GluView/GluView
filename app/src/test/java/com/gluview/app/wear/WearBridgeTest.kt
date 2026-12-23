@@ -67,4 +67,23 @@ class WearBridgeTest {
         assertEquals(false, vazio.sensorConnected)
         assertEquals(null, vazio.phoneBatteryPct)
     }
+
+    // ── Avisos próprios do relógio ──
+    private val rules = com.gluview.wearables.core.WearableAlertSettings.defaults(false)
+    private fun alarmConfig(zones: Map<GlucoseZone, Set<com.gluview.app.alert.AlertType>>, quiet: Pair<Int, Int>? = 23 to 7) =
+        WearBridge.buildAlarmConfig(noSignal = true, lowHigh = true, limits = limits, rules = rules, zones = zones,
+            silencedUntilMs = 5L, warmupUntilMs = 7L, repeatMin = 500, quietHours = quiet)
+
+    @Test fun avisosProprios_seguemOsAlertasELimitesDoCelular() {
+        val n = com.gluview.app.alert.AlertType.NOTIFICATION; val a = com.gluview.app.alert.AlertType.ALARM
+        val c = alarmConfig(mapOf(GlucoseZone.LOW to setOf(n, a), GlucoseZone.HIGH to setOf(n), GlucoseZone.URGENT_HIGH to emptySet(),
+            GlucoseZone.STALE to emptySet(), GlucoseZone.NORMAL to setOf(n)))
+        assertEquals(listOf(54, 72, 190, 270), listOf(c.urgentLowMgdl, c.lowMgdl, c.highMgdl, c.urgentHighMgdl))
+        // Alta urgente está desligada no celular: não vai. "Sem leitura" vai sempre (o interruptor é outro).
+        assertEquals(setOf("LOW", "HIGH", "STALE"), c.vibrations.keys)
+        assertEquals("só notificação = calada no silêncio noturno", setOf("HIGH"), c.quietKinds)
+        assertEquals(120, c.repeatMin)
+        assertEquals(c, com.gluview.wear.contract.WearAlarmConfig.fromMap(c.toMap()))
+        assertEquals(-1, alarmConfig(emptyMap(), quiet = null).quietStartHour)
+    }
 }

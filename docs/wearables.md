@@ -57,6 +57,22 @@ new one (when changing watches, for example) cancels the previous one. In local-
 Galaxy Wearable app), and vibrate on your wrist. In Galaxy Wearable, check under **Notifications** that GluView is on. The
 alarm sound keeps playing on the phone; the watch vibrates according to its own settings. Not yet tested on a real watch.
 
+**The watch warns on its own (beta):** the alerts above depend on the phone. If it runs out of battery, freezes or is far
+away, the watch can warn by itself. Both warnings are **off** by default; turn them on in **Configure alerts › Wrist and
+watch alerts › The watch warns on its own**:
+
+- **Warn when readings stop:** vibrates once, 2 minutes after the "no signal" time, if the phone has not warned. It does
+  not need the internet.
+- **Warn about lows and highs when the phone is away:** the watch gets the glucose from GluSync every 5 minutes and uses
+  the same limits as the phone. It needs the cloud account and Wi-Fi or mobile data on the watch, and uses more battery.
+  If GluSync has no new reading (for example, because the phone that turned off was the one reading the sensor), the watch
+  cannot know about the low: it then warns that there is **no reading**.
+
+The phone's snooze and quiet hours also apply on the watch. The watch app's screen shows whether the warnings are active.
+
+> **Do not rely on it alone.** This was tested in simulation, not yet on a real watch. Wear OS may delay or block a
+> warning, and the watch may be out of battery or off your wrist. Keep the alerts of the sensor's official app on.
+
 **Old data never appears as current:** with no new reading for the "no signal" time set in the phone app (default 20 min),
 the watch shows **--** in the complication, the tile and the app.
 

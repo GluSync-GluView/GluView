@@ -62,6 +62,24 @@ espelhada pelo próprio sistema (app Pixel Watch ou Galaxy Wearable) — vibram 
 Wearable, confira em **Notificações** que o GluView está ligado. O som de alarme continua tocando no
 celular; o relógio vibra conforme as configurações dele. Ainda não testado num relógio de verdade.
 
+**O relógio avisa sozinho (beta):** os alertas acima dependem do celular. Se ele descarrega, trava ou
+fica longe, o relógio pode avisar por conta própria. Os dois avisos vêm **desligados**; ligue em
+**Configurar alertas › Alertas no pulso e no relógio › O relógio avisa sozinho**:
+
+- **Avisar quando a leitura parar:** vibra uma vez, 2 minutos depois do tempo de "sem sinal", se o
+  celular não tiver avisado. Não precisa de internet.
+- **Avisar baixa e alta com o celular longe:** o relógio busca a glicemia no GluSync a cada 5 minutos e
+  usa os mesmos limites do celular. Precisa da conta na nuvem e de Wi-Fi ou rede celular no relógio, e
+  gasta mais bateria. Se o GluSync não tiver leitura nova (por exemplo, porque era o celular desligado
+  que lia o sensor), o relógio não tem como saber da baixa: aí ele avisa **sem leitura**.
+
+A soneca e o horário de silêncio do celular valem também no relógio. A tela do app do relógio mostra se
+os avisos estão valendo.
+
+> **Não confie só nele.** Isto foi testado por simulação, ainda não num relógio de verdade. O Wear OS pode
+> atrasar ou impedir um aviso, e o relógio pode estar sem bateria ou fora do pulso. Mantenha os alertas do
+> aplicativo oficial do sensor ligados.
+
 **Dado velho nunca aparece como atual:** sem leitura nova pelo tempo de "sem sinal" configurado no
 app do celular (padrão 20 min), o relógio mostra **--** na complication, no tile e no app.
 

@@ -26,7 +26,9 @@ import com.gluview.app.ui.screen.bedside.BedsideViewModel
 import com.gluview.app.ui.theme.GluViewTheme
 import com.gluview.app.ui.theme.ThemeMode
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
  * Plano 27, Bloco D — modo cabeceira: tela cheia, sempre ligada e por cima da tela de bloqueio, para
@@ -38,6 +40,7 @@ class BedsideActivity : AppCompatActivity() {
 
     private val vm: BedsideViewModel by viewModels()
     private var wakeLock: PowerManager.WakeLock? = null
+    @Inject lateinit var notificationHelper: com.gluview.app.notification.NotificationHelper
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = readBattery(intent)
@@ -67,10 +70,16 @@ class BedsideActivity : AppCompatActivity() {
             GluViewTheme(themeMode = ThemeMode.DARK) {
                 val state by vm.ui.collectAsState()
                 BedsideContent(state, onAcknowledge = vm::acknowledge, onSilence = vm::silence,
-                    onClearSilence = vm::clearSilence, onExit = ::finish)
+                    onClearSilence = vm::clearSilence, onExit = ::leave)
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Marca que a cabeceira está em uso, para voltar a ela depois de um reinício.
+                while (true) { presence.markOpen(); delay(PRESENCE_TICK_MS) }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 vm.ui.collect { s ->
@@ -84,6 +93,36 @@ class BedsideActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private val presence by lazy { BedsidePresence(this) }
+
+    override fun onStart() {
+        super.onStart()
+        BedsidePresence.visible = true
+        notificationHelper.cancelBedsideStopped()
+    }
+
+    override fun onStop() {
+        BedsidePresence.visible = false
+        super.onStop()
+    }
+
+    /** Início ou apps recentes: a pessoa saiu por vontade própria. Não roda ao desligar o celular. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        presence.markLeft()
+    }
+
+    private fun leave() {
+        presence.markLeft()
+        finish()
+    }
+
+    override fun onPause() {
+        // Voltar do sistema: a tela fecha sem passar pelo botão Sair.
+        if (isFinishing) presence.markLeft()
+        super.onPause()
     }
 
     private fun readBattery(intent: Intent) {
@@ -116,6 +155,8 @@ class BedsideActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val PRESENCE_TICK_MS = 5 * 60_000L
+
         fun intent(context: Context): Intent = Intent(context, BedsideActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }

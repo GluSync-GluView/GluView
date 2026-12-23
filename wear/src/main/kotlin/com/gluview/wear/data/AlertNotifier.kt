@@ -28,11 +28,19 @@ object AlertNotifier {
     private const val TAG = "GluViewWear"
     private const val CHANNEL = "gluview_alerts"
     private const val NOTIF_ID = 7101
+    // Avisos do próprio relógio: cada um no seu lugar, sem apagar o que veio do celular.
+    const val ID_NO_SIGNAL = 7102
+    const val ID_LOW_HIGH = 7103
+    const val ID_ACCESS = 7104
 
-    fun show(context: Context, alert: WearAlert) {
+    fun show(context: Context, alert: WearAlert, id: Int = NOTIF_ID) {
         vibrate(context, alert)
-        notify(context, alert)
+        notify(context, alert, id)
         Log.i(TAG, "Alerta recebido: ${alert.kind} '${alert.title}' vibração ${alert.segmentsMs}")
+    }
+
+    fun cancel(context: Context, id: Int) {
+        runCatching { context.getSystemService(NotificationManager::class.java).cancel(id) }
     }
 
     private fun vibrate(context: Context, alert: WearAlert) {
@@ -48,7 +56,7 @@ object AlertNotifier {
         }.onFailure { Log.w(TAG, "Vibração falhou: ${it.message}") }
     }
 
-    private fun notify(context: Context, alert: WearAlert) {
+    private fun notify(context: Context, alert: WearAlert, id: Int) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "Sem permissão de notificação: só vibrou")
@@ -74,6 +82,6 @@ object AlertNotifier {
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        runCatching { nm.notify(NOTIF_ID, n) }.onFailure { Log.w(TAG, "Notificação falhou: ${it.message}") }
+        runCatching { nm.notify(id, n) }.onFailure { Log.w(TAG, "Notificação falhou: ${it.message}") }
     }
 }

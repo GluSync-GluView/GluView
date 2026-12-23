@@ -17,6 +17,11 @@
     <!-- Plano 21, F7.1: alertas do celular vibram no padrão escolhido e aparecem como notificação. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Avisos do próprio relógio: conferir na hora certa, mesmo com a tela apagada, e depois de religar.
+         O app é um alarme de glicemia e não está na Play Store (docs/instalacao.md). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".GluViewWearApp"
@@ -49,6 +54,13 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".data.WatchAlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Fase 5: leitura (DataItem) e token (mensagem) vindos do celular. -->
         <service
             android:name=".data.PhoneListenerService"
@@ -58,12 +70,14 @@
                 <data android:host="*" android:pathPrefix="/gluview/reading" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/watchface" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/day" android:scheme="wear" />
+                <data android:host="*" android:pathPrefix="/gluview/alarmconfig" android:scheme="wear" />
             </intent-filter>
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data android:host="*" android:pathPrefix="/gluview/token" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/diary/ack" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/alert" android:scheme="wear" />
+                <data android:host="*" android:pathPrefix="/gluview/phonealerted" android:scheme="wear" />
             </intent-filter>
         </service>
 

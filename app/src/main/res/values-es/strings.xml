@@ -2514,4 +2514,101 @@
     <string name="bedside_old_phone_tips">Déjalo siempre en el cargador. Para que nadie salga de la pantalla sin querer, usa “Fijar app” de Android (Ajustes › Seguridad). Si la pantalla avisa que GluView dejó de recibir datos, abre la app una vez.</string>
     <string name="search_kw_bedside">mesita de noche, noche, cabecera, dormir, despertador</string>
     <string name="search_kw_bedside_auto">cargador, abrir solo</string>
+
+    <!-- Saúde dos alarmes e causa do “sem sinal” -->
+    <string name="alert_stale_cause_bluetooth">El Bluetooth del teléfono está apagado.</string>
+    <string name="alert_stale_cause_permission">GluView no tiene permiso de Bluetooth.</string>
+    <string name="alert_stale_cause_offline">Este teléfono está sin internet.</string>
+    <string name="alert_stale_cause_sensor">El sensor está conectado, pero no envió lecturas.</string>
+    <string name="alarm_health_section">Estado de las alarmas</string>
+    <string name="alarm_health_section_desc">Qué puede impedir, en este teléfono, que se oiga una alerta.</string>
+    <string name="alarm_health_ok">No se encontró nada que bloquee las alertas ahora. Eso no garantiza que suenen: haz la prueba con la pantalla apagada.</string>
+    <string name="alarm_health_test">Probar la alarma en 10 segundos</string>
+    <string name="alarm_health_test_waiting">Apaga la pantalla y espera. La alarma suena hasta 30 segundos.</string>
+    <string name="alarm_health_test_title">Prueba de alarma</string>
+    <string name="alarm_health_test_body">Es solo una prueba. Si la oíste, el sonido de la alarma funciona.</string>
+    <string name="alarm_health_open">Abrir ajuste</string>
+    <string name="alarm_health_see_alerts">Ver alertas</string>
+    <string name="alarm_health_restart">Reiniciar</string>
+    <string name="alarm_health_notifications_title">Notificaciones desactivadas</string>
+    <string name="alarm_health_notifications_body">Android está bloqueando las notificaciones de GluView. Ninguna alerta aparece ni suena.</string>
+    <string name="alarm_health_loud_title">Alarma bloqueada</string>
+    <string name="alarm_health_loud_body">El canal de alarma de GluView está desactivado en Android. Las zonas con sonido fuerte no van a sonar.</string>
+    <string name="alarm_health_urgent_low_title">Baja urgente sin alerta</string>
+    <string name="alarm_health_urgent_low_body">La zona baja urgente no tiene ningún tipo de alerta. GluView no va a avisar en una hipoglucemia grave.</string>
+    <string name="alarm_health_service_title">GluView detenido</string>
+    <string name="alarm_health_service_body">El servicio que lee la glucosa no está funcionando. Sin él no hay lecturas ni alertas.</string>
+    <string name="alarm_health_volume_title">Volumen de alarma muy bajo</string>
+    <string name="alarm_health_volume_body">El volumen de alarma del teléfono está en cero o casi. Es distinto del volumen de timbre.</string>
+    <string name="alarm_health_dnd_title">No molestar bloquea la baja urgente</string>
+    <string name="alarm_health_dnd_body">No molestar está activado ahora y la alerta de baja urgente no va a sonar.</string>
+    <string name="alarm_health_background_title">Uso en segundo plano restringido</string>
+    <string name="alarm_health_background_body">Android puede detener GluView con la pantalla apagada. Permite el uso en segundo plano en la información de la app.</string>
+    <string name="alarm_health_alert_channel_title">Alertas comunes bloqueadas</string>
+    <string name="alarm_health_alert_channel_body">El canal de alertas de GluView está desactivado en Android. Las zonas marcadas solo con “Notificación” no van a avisar.</string>
+    <string name="alarm_health_silent_title">Alerta sin sonido</string>
+    <string name="alarm_health_silent_body">Un canal de alerta de GluView está en “silencio” en Android: el aviso aparece, pero no suena.</string>
+    <string name="alarm_health_battery_title">Ahorro de batería activado</string>
+    <string name="alarm_health_battery_body">Android puede retrasar las lecturas y las alertas de madrugada para ahorrar batería.</string>
+    <string name="alarm_health_silenced_title">Alertas silenciadas</string>
+    <string name="alarm_health_silenced_body">Silenciaste las alertas. Vuelven solas cuando termine el tiempo.</string>
+    <string name="alarm_health_unsilence">Reactivar ahora</string>
+    <string name="search_kw_alarm_health">no suena, sin sonido, volumen, silencio, bloqueada, batería, prueba</string>
+
+    <!-- Cabeceira que volta sozinha e aviso de fim do sensor -->
+    <string name="bedside_return">Volver sola después de reiniciar</string>
+    <string name="bedside_return_desc">Si el teléfono se reinicia o la app se actualiza con el modo mesita de noche abierto, vuelve. Debe estar cargando y sin contraseña en la pantalla de bloqueo</string>
+    <string name="bedside_stopped_title">El modo mesita de noche se detuvo</string>
+    <string name="bedside_stopped_body">El teléfono se reinició o la app se actualizó. Toca para abrir de nuevo el modo mesita de noche.</string>
+    <string name="search_kw_bedside_return">reiniciar, corte de luz, volver, reabrir</string>
+    <string name="sensor_end_section">Plazo del sensor</string>
+    <string name="sensor_end_toggle">Avisar antes del fin del sensor</string>
+    <string name="sensor_end_toggle_desc">24 horas antes, 2 horas antes y al final del plazo previsto por el fabricante. GluView no interrumpe la lectura</string>
+    <string name="sensor_end_soon_title">El sensor está cerca del final</string>
+    <string name="sensor_end_done_title">Terminó el plazo del sensor</string>
+    <string name="sensor_end_done_body">Terminó el plazo previsto por el fabricante. GluView sigue leyendo mientras el sensor envíe datos, pero confirma con el glucómetro.</string>
+    <string name="search_kw_sensor_end">fin, plazo, vencimiento, cambiar, vencer, días</string>
+    <plurals name="sensor_end_soon_body">
+        <item quantity="one">Falta cerca de %d hora para el final del plazo previsto por el fabricante. Ten listo el próximo sensor.</item>
+        <item quantity="other">Faltan cerca de %d horas para el final del plazo previsto por el fabricante. Ten listo el próximo sensor.</item>
+    </plurals>
+
+    <!-- Fonte direta da cabeceira (Nightscout, Juggluco, xDrip+) -->
+    <string name="bedside_source_direct">%1$s · directo de %2$s</string>
+    <string name="follow_section_desc">En un teléfono de reserva, el modo mesita de noche puede leer la glucosa directo de otra app o de tu Nightscout</string>
+    <string name="follow_setup">Leer directo de Nightscout, Juggluco o xDrip+</string>
+    <string name="follow_edit">Cambiar la fuente directa</string>
+    <string name="follow_intro">Solo para ver en el modo mesita de noche: estas lecturas no entran en el historial ni en los informes, ni van a GluSync. Los límites de alarma son los de este teléfono.</string>
+    <string name="follow_name">De quién es la glucosa</string>
+    <string name="follow_name_help">El nombre aparece en el modo mesita de noche</string>
+    <string name="follow_url">Dirección</string>
+    <string name="follow_url_help_nightscout">La misma que abres en el navegador, con https://</string>
+    <string name="follow_url_help_phone">La IP del teléfono que lee el sensor, en el mismo Wi-Fi (p. ej. 192.168.0.20). Activa su servidor web</string>
+    <string name="follow_url_public_http">Fuera de la red de casa, usa https://. Sin cifrado, la glucosa viajaría abierta por internet</string>
+    <string name="follow_password">Contraseña</string>
+    <string name="follow_password_help">Déjala en blanco si no hay. Queda cifrada en este teléfono</string>
+    <string name="follow_lan_note">En la red de casa la lectura va sin cifrar. Úsalo solo en un Wi-Fi de confianza.</string>
+    <string name="follow_save">Guardar y usar en el modo mesita de noche</string>
+    <string name="follow_remove">Quitar la fuente directa</string>
+    <string name="follow_radio_desc">Directo de %1$s, sin GluSync</string>
+    <string name="follow_test_ok">Funciona. Última lectura: %1$s, hace %2$d\u00A0min.</string>
+    <string name="follow_test_http">El servidor respondió con error (%1$d). Revisa la dirección.</string>
+    <string name="follow_test_timeout">Tardó demasiado en responder. Comprueba que ambos teléfonos estén en el mismo Wi-Fi.</string>
+    <string name="follow_test_refused">La conexión fue rechazada. Comprueba que el servidor web esté activo en la otra app y que el puerto sea correcto.</string>
+    <string name="follow_test_denied">La contraseña o el token no fue aceptado.</string>
+    <string name="follow_test_empty">Conectó, pero no hay lectura para mostrar.</string>
+    <string name="follow_test_clock">Las lecturas llegaron con hora en el futuro. Revisa la fecha y la hora de ambos aparatos.</string>
+    <string name="follow_test_not_glucose">La respuesta no parece una lista de glucosa. Revisa la dirección.</string>
+    <string name="search_kw_follow">Nightscout, Juggluco, xDrip, teléfono de reserva, teléfono viejo, fuente directa, tableta</string>
+
+    <!-- Avisos do próprio relógio Wear OS (beta) -->
+    <string name="watch_own_section">El reloj avisa por su cuenta</string>
+    <string name="watch_own_section_desc">Para cuando el teléfono se queda sin batería, se cuelga o está lejos. GluView debe estar instalado en el reloj, en la misma versión</string>
+    <string name="watch_own_beta">Beta: aún no probado en un reloj real</string>
+    <string name="watch_own_no_signal">Avisar cuando la lectura se detenga</string>
+    <string name="watch_own_no_signal_desc">Vibra una vez, 2 minutos después del tiempo de “sin señal”, si el teléfono no avisó. También de noche</string>
+    <string name="watch_own_low_high">Avisar bajas y altas con el teléfono lejos</string>
+    <string name="watch_own_low_high_desc">El reloj busca la glucosa en la nube cada 5 minutos, con los mismos límites del teléfono. Necesita Wi-Fi o red móvil en el reloj y gasta más batería</string>
+    <string name="watch_own_needs_cloud">Necesita la cuenta de GluSync: en modo solo local el reloj no tiene dónde buscar</string>
+    <string name="search_kw_watch_own">reloj, Wear OS, sin señal, teléfono lejos, sin batería, beta</string>
 </resources>

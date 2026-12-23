@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.repeatOnLifecycle
 import com.gluview.app.R
 import com.gluview.app.ui.components.kit.searchHighlight
 import com.gluview.app.alert.ALERT_ZONES
@@ -94,7 +95,9 @@ internal data class AlertActions(
     val onNotifyFollowers: (Boolean) -> Unit,
     val onToggleFollower: (String) -> Unit,
     /** PT-5: abre "Acesso ao Não Perturbe" do Android. */
-    val onOpenDndAccess: () -> Unit = {}
+    val onOpenDndAccess: () -> Unit = {},
+    val onFixAlarmIssue: (com.gluview.app.alert.AlarmIssue) -> Unit = {},
+    val onTestAlarm: () -> Unit = {}
 )
 
 /** O que muda de cara conforme a conta (seguidor-apenas não tem faixas; Pushover/seguidores exigem GluSync). */
@@ -106,7 +109,10 @@ internal data class AlertContext(
     /** Nuvem liberada (ADR-0030): sem ela, Pushover e "avisar seguidores" não disparam. */
     val cloudAlertsAllowed: Boolean = true,
     /** PT-5: o canal de furar o Não Perturbe pode mesmo ignorar o DND (o Android decide). */
-    val dndBypassReady: Boolean = true
+    val dndBypassReady: Boolean = true,
+    /** Saúde dos alarmes: problemas de agora; null = ainda lendo. */
+    val alarmIssues: List<com.gluview.app.alert.AlarmIssue>? = null,
+    val alarmTestRunning: Boolean = false
 )
 
 /** Erro de sincronia com o GluSync numa snackbar (antes só aparecia dentro da seção Pushover). */
@@ -143,10 +149,22 @@ fun AlertSettingsScreen(
         dndBypassReady = viewModel.dndBypassReady()
         onPauseOrDispose {}
     }
+    val alarmIssues by viewModel.alarmIssues.collectAsState()
+    val alarmTestRunning by viewModel.alarmTestRunning.collectAsState()
+    // Relê ao abrir, ao voltar dos Ajustes do Android, ao trocar um alerta e a cada 5 s: volume e Não
+    // perturbe mudam pela barra do sistema, sem a tela sair do lugar.
+    androidx.lifecycle.compose.LocalLifecycleOwner.current.let { owner ->
+        LaunchedEffect(owner, state.toggles) {
+            owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (true) { viewModel.refreshAlarmHealth(); kotlinx.coroutines.delay(5_000) }
+            }
+        }
+    }
 
     AlertsContent(
         state = state,
-        ctx = AlertContext(unit, timeFormat, isFollowerOnly, isGluSyncConnected, cloudAlertsAllowed, dndBypassReady),
+        ctx = AlertContext(unit, timeFormat, isFollowerOnly, isGluSyncConnected, cloudAlertsAllowed, dndBypassReady,
+            alarmIssues, alarmTestRunning),
         actions = AlertActions(viewModel::onUrgentLowChange, viewModel::onLowChange, viewModel::onHighChange,
             viewModel::onUrgentHighChange, viewModel::onToggle, viewModel::savePredictive, viewModel::saveReAlarm,
             viewModel::saveTts, viewModel::saveQuiet, viewModel::saveCall, viewModel::saveSms,
@@ -156,7 +174,17 @@ fun AlertSettingsScreen(
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-            }),
+            },
+            onFixAlarmIssue = { issue ->
+                when (issue) {
+                    com.gluview.app.alert.AlarmIssue.SERVICE_STOPPED -> viewModel.restartService()
+                    com.gluview.app.alert.AlarmIssue.SILENCED -> viewModel.clearSilence()
+                    else -> openAlarmIssueSetting(context, issue, viewModel::channelId, viewModel.channelWith(
+                        if (issue == com.gluview.app.alert.AlarmIssue.CHANNEL_SILENT) com.gluview.app.alert.ChannelSound.SILENT
+                        else com.gluview.app.alert.ChannelSound.BLOCKED))
+                }
+            },
+            onTestAlarm = viewModel::testAlarm),
         onIfttt = onIfttt,
         onPushover = onPushover,
         onWearables = onWearables,
@@ -191,6 +219,8 @@ internal fun AlertsContent(
     var editingHour by remember { mutableStateOf<QuietEdge?>(null) }
 
     Page(title = stringResource(R.string.settings_configure_alerts), onBack = onBack, snackbarHostState = snackbarHostState) {
+
+        AlarmHealthSection(ctx.alarmIssues, ctx.alarmTestRunning, actions.onFixAlarmIssue, actions.onTestAlarm)
 
         // Faixas de glicemia — avaliadas sobre a leitura LOCAL própria (não existem pro seguidor).
         if (!ctx.isFollowerOnly) {

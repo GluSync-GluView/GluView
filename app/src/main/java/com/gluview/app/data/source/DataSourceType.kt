@@ -96,6 +96,9 @@ enum class DataSourceType(
     val hasWarmupWindow: Boolean get() =
         isSibionics || this == ACCU_CHEK_SMARTGUIDE || this == LIBRE3 || this == MEDLEVENSOHN_SMART2
 
+    /** O app sabe o prazo do fabricante deste sensor (avisos de fim, `SensorEndNotifier`). */
+    val hasKnownLife: Boolean get() = isSibionics || isDexcom || isLibre3 || this == LIBRE2_PLUS || this == ACCU_CHEK_SMARTGUIDE
+
     /**
      * Verdadeiro para qualquer fonte de sensor lida localmente pelo aparelho (BLE direto):
      * Sibionics (×2), Libre 2 Plus e Libre 3. Falso só para [GLUSYNC] (dado vem da nuvem).

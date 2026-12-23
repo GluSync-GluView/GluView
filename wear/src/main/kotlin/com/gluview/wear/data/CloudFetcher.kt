@@ -37,7 +37,8 @@ object CloudFetcher {
         data class Failed(val reason: String) : Result
     }
 
-    suspend fun fetch(context: Context, nowMs: Long = System.currentTimeMillis()): Result = withContext(Dispatchers.IO) {
+    suspend fun fetch(context: Context, nowMs: Long = System.currentTimeMillis(),
+                      connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 15_000): Result = withContext(Dispatchers.IO) {
         val token = TokenStore.load(context)
         if (token == null || !token.isUsable(nowMs)) return@withContext Result.NoToken
 
@@ -45,8 +46,8 @@ object CloudFetcher {
         val url = if (apiKey) "${token.baseUrl}/api/glusync/v1/glucose/range?order=desc&pageSize=2"
                   else "${token.baseUrl}/api/v1/entries/sgv.json?count=2"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 15_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             if (apiKey) setRequestProperty("X-Api-Key", token.accessToken)
             else setRequestProperty("Authorization", "Bearer ${token.accessToken}")
             setRequestProperty("Accept", "application/json")

@@ -65,6 +65,9 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_UPDATE               = 11 // plano OTA: versão nova disponível
         const val NOTIF_ID_UPDATE_PROBLEM       = 12 // plano OTA: monitoramento/permissão não voltou após atualizar
         const val NOTIF_ID_DONATION             = 13 // doação via Pix confirmada
+        const val NOTIF_ID_ALARM_TEST           = 14 // botão “Testar alarme”
+        const val NOTIF_ID_BEDSIDE_RETURN       = 15 // a cabeceira não conseguiu reabrir sozinha
+        const val NOTIF_ID_SENSOR_END           = 16 // prazo do sensor chegando
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
@@ -191,6 +194,28 @@ class NotificationHelper @Inject constructor(
         if (hasDndAccess()) createChannels()
         manager.getNotificationChannel(CHANNEL_DND)?.canBypassDnd() == true
     }.getOrDefault(false)
+
+    // ── Saúde dos alarmes (só leitura; a regra está em AlarmHealth) ──────────
+
+    fun notificationsEnabled(): Boolean = runCatching { manager.areNotificationsEnabled() }.getOrDefault(true)
+
+    /** Id do canal do Android para cada tipo de alerta (também abre a tela de ajuste dele). */
+    fun channelId(channel: com.gluview.app.alert.AlarmChannel): String = when (channel) {
+        com.gluview.app.alert.AlarmChannel.ALERT -> CHANNEL_ALERT
+        com.gluview.app.alert.AlarmChannel.ALARM -> CHANNEL_ALARM
+        com.gluview.app.alert.AlarmChannel.DND -> CHANNEL_DND
+    }
+
+    /** O que a pessoa (ou o Android) deixou o canal fazer. Canal ainda não criado = sem problema. */
+    fun channelSound(channel: com.gluview.app.alert.AlarmChannel): com.gluview.app.alert.ChannelSound = runCatching {
+        val c = manager.getNotificationChannel(channelId(channel)) ?: return com.gluview.app.alert.ChannelSound.OK
+        when {
+            c.importance == NotificationManager.IMPORTANCE_NONE -> com.gluview.app.alert.ChannelSound.BLOCKED
+            // “Silencioso” no Android baixa a importância; o som também pode ter sido trocado por “nenhum”.
+            c.importance < NotificationManager.IMPORTANCE_DEFAULT || c.sound == null -> com.gluview.app.alert.ChannelSound.SILENT
+            else -> com.gluview.app.alert.ChannelSound.OK
+        }
+    }.getOrDefault(com.gluview.app.alert.ChannelSound.OK)
 
     /**
      * Vibração direta, com atributos de alarme — para o alerta que respeita o Não Perturbe com
@@ -454,7 +479,9 @@ class NotificationHelper @Inject constructor(
         title: String,
         message: String,
         channel: String = CHANNEL_ALERT,
-        notifId: Int = NOTIF_ID_ALERT_NOTIFICATION
+        notifId: Int = NOTIF_ID_ALERT_NOTIFICATION,
+        /** Some (e para de tocar) sozinho depois disto; null = fica até a pessoa atender. */
+        timeoutMs: Long? = null
     ) {
         // Auditoria 28: tocar no alerta abre o app (antes não tinha ação nenhuma e o aviso ficava ali).
         val open = PendingIntent.getActivity(
@@ -468,6 +495,7 @@ class NotificationHelper @Inject constructor(
             .setContentText(message)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply { timeoutMs?.let { setTimeoutAfter(it) } }
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Canal de furar o DND: categoria alarme, para passar também no modo "só alarmes".
             .apply { if (channel == CHANNEL_DND || channel == CHANNEL_ALARM) setCategory(NotificationCompat.CATEGORY_ALARM) }
@@ -545,6 +573,44 @@ class NotificationHelper @Inject constructor(
     }
 
     fun cancelSensorWarning() = manager.cancel(NOTIF_ID_SENSOR)
+
+    /** Prazo do sensor chegando. Id próprio: o aviso de sinal/saúde do sensor não apaga este. */
+    fun showSensorEnd(title: String, message: String) {
+        val pending = PendingIntent.getActivity(
+            context, NOTIF_ID_SENSOR_END,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(NOTIF_ID_SENSOR_END, NotificationCompat.Builder(context, CHANNEL_SENSOR)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build())
+    }
+
+    fun cancelSensorEnd() = manager.cancel(NOTIF_ID_SENSOR_END)
+
+    /** A cabeceira estava aberta e não conseguiu voltar sozinha: tocar no aviso abre. */
+    fun showBedsideStopped() {
+        val pending = PendingIntent.getActivity(
+            context, NOTIF_ID_BEDSIDE_RETURN, com.gluview.app.bedside.BedsideActivity.intent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val message = res.getString(R.string.bedside_stopped_body)
+        manager.notify(NOTIF_ID_BEDSIDE_RETURN, NotificationCompat.Builder(context, CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(res.getString(R.string.bedside_stopped_title))
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build())
+    }
+
+    fun cancelBedsideStopped() = manager.cancel(NOTIF_ID_BEDSIDE_RETURN)
 
     /**
      * F6 — convite de acompanhamento recebido ou aceito. Toque abre direto a tela

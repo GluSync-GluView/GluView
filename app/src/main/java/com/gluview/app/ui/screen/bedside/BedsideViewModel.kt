@@ -16,6 +16,10 @@ import com.gluview.app.bedside.BedsideRules
 import com.gluview.app.bedside.BedsideSource
 import com.gluview.app.bedside.LinkHealth
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.followsource.FollowEntries
+import com.gluview.app.data.followsource.FollowFeed
+import com.gluview.app.data.followsource.FollowSettings
+import com.gluview.app.data.followsource.FollowState
 import com.gluview.app.data.repository.CaregiverRepository
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
@@ -43,6 +47,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,8 +71,10 @@ data class BedsideUiState(
     val unit: GlucoseUnit = GlucoseUnit.MG_DL,
     val timeFormat: TimeFormat = TimeFormat.H24,
     val source: BedsideSource = BedsideSource.SENSOR,
-    /** Nome de quem é acompanhado (seguidor/espelho); vazio = o próprio. */
+    /** Nome de quem é acompanhado (seguidor/espelho/fonte direta); vazio = o próprio. */
     val patientName: String = "",
+    /** Fonte direta: o app ou servidor lido (ex.: "Nightscout"). */
+    val sourceDetail: String = "",
     val link: LinkHealth = LinkHealth.NA,
     /** Último contato com a nuvem/espelho (0 = nunca). */
     val lastContactMs: Long = 0L,
@@ -99,6 +108,8 @@ class BedsideViewModel @Inject constructor(
     private val mirrorManager: MirrorManager,
     private val serviceMonitor: ServiceMonitor,
     private val alertManager: AlertManager,
+    private val followStore: com.gluview.app.data.followsource.FollowSourceStore,
+    private val followClient: com.gluview.app.data.followsource.FollowSourceClient,
     private val notificationHelper: NotificationHelper,
     private val appLogger: AppLogger
 ) : ViewModel() {
@@ -132,6 +143,9 @@ class BedsideViewModel @Inject constructor(
     private var ack: BedsideRules.Ack? = null
     private var history: List<GraphReading> = emptyList()
     private var historyKey = ""
+    private val feed = FollowFeed({ s, n -> followClient.fetch(s, n) }, HISTORY_HOURS * 3_600_000L)
+    private var direct: FollowSettings? = null
+    private var directState = FollowState()
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -169,6 +183,16 @@ class BedsideViewModel @Inject constructor(
             zonesAllowed = toggles.filter { (k, on) -> on && k.second != AlertType.PUSHOVER }.keys.map { it.first }.toSet()
         }
         collect(preferences.activeFollowedPatientName) { followerName = it }
+        collect(feed.state) { directState = it; refreshHistory(force = true) }
+        viewModelScope.launch {
+            combine(preferences.bedsideConfig, followStore.settings) { c, s -> s.takeIf { c.source == BedsideConfig.SOURCE_DIRECT } }
+                .distinctUntilChanged().collectLatest { s ->
+                    direct = s
+                    recompute()
+                    // Demonstração: nada sai do aparelho.
+                    if (s != null && !com.gluview.app.demo.DemoMode.active) feed.run(s)
+                }
+        }
         viewModelScope.launch {
             preferences.activeFollowedPatientId.collect { id ->
                 followerThresholds = null
@@ -232,12 +256,14 @@ class BedsideViewModel @Inject constructor(
     // ── Fonte da leitura ─────────────────────────────────────────────────────
 
     private fun mirrorTarget(): FollowedView? {
-        if (cfg.source != BedsideConfig.SOURCE_AUTO) return mirrorViews.firstOrNull { it.pairIdHex == cfg.source }
+        if (direct != null) return null
+        if (cfg.source != BedsideConfig.SOURCE_AUTO && cfg.source != BedsideConfig.SOURCE_DIRECT) return mirrorViews.firstOrNull { it.pairIdHex == cfg.source }
         // Automático: o próprio aparelho; o espelho só quando este celular não tem leitura sua.
         return if (reading == null) mirrorViews.firstOrNull { !it.revoked } else null
     }
 
     private fun sourceKind(mirror: FollowedView?): BedsideSource = when {
+        direct != null -> BedsideSource.DIRECT
         mirror != null -> BedsideSource.MIRROR
         followerOnly -> BedsideSource.FOLLOWER
         dataSource.isLocalSensor -> BedsideSource.SENSOR
@@ -248,10 +274,14 @@ class BedsideViewModel @Inject constructor(
         val now = System.currentTimeMillis()
         val minute = now / 60_000L
         val mirror = mirrorTarget()
-        val key = "${mirror?.pairIdHex}:$minute"
+        val key = "${if (direct != null) "direct" else mirror?.pairIdHex}:$minute"
         if (!force && key == historyKey) return
         historyKey = key
         val from = now - HISTORY_HOURS * 3_600_000L
+        if (direct != null) {
+            history = directState.entries.asReversed().filter { it.epochMs >= from }.map { GraphReading(it.epochMs, it.sgvMgDl.toFloat()) }
+            return
+        }
         history = withContext(Dispatchers.IO) {
             runCatching {
                 if (mirror != null) mirrorManager.history(mirror.pairIdHex, from).map { GraphReading(it.epochMs, it.sgvMgDl.toFloat()) }
@@ -274,7 +304,12 @@ class BedsideViewModel @Inject constructor(
             else -> deviceThresholds
         }
         val value: Double?; val arrow: String; val delta: Int?; val atMs: Long; val zone: GlucoseZone?
-        if (mirror != null) {
+        if (direct != null) {
+            val e = directState.entries.firstOrNull()
+            value = e?.sgvMgDl; arrow = e?.let { directionToArrow(it.direction) }.orEmpty()
+            delta = FollowEntries.delta(directState.entries); atMs = e?.epochMs ?: 0L
+            zone = e?.let { thresholds.classify(it.sgvMgDl, arrow) }
+        } else if (mirror != null) {
             val m = mirror.latest
             value = m?.sgvMgDl; arrow = m?.let { directionToArrow(it.direction) }.orEmpty()
             delta = m?.deltaMgDl; atMs = m?.epochMs ?: 0L
@@ -292,6 +327,7 @@ class BedsideViewModel @Inject constructor(
                 LinkStatus.DOWN -> LinkHealth.DOWN
                 LinkStatus.NEVER -> if (now - openedAtMs >= LINK_GRACE_MS) LinkHealth.DOWN else LinkHealth.OK
             }
+            BedsideSource.DIRECT -> if (directState.isDown(now, openedAtMs, LINK_GRACE_MS)) LinkHealth.DOWN else LinkHealth.OK
             // Pela internet: caiu = sem rede validada há mais de 2 min (sem piscar a cada troca de rede).
             else -> if (!online && offlineSinceMs > 0 && now - offlineSinceMs >= LINK_GRACE_MS) LinkHealth.DOWN else LinkHealth.OK
         }
@@ -299,7 +335,8 @@ class BedsideViewModel @Inject constructor(
             val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
             BedsideRules.isNight(local.hour * 60 + local.minute, start, end)
         }
-        val allowed = if (source == BedsideSource.MIRROR) GLUCOSE_ZONES else zonesAllowed
+        // Espelho e fonte direta: a glicemia é de outra pessoa; os alertas deste celular não valem para ela.
+        val allowed = if (source == BedsideSource.MIRROR || source == BedsideSource.DIRECT) GLUCOSE_ZONES else zonesAllowed
         val input = BedsideInput(now, atMs, zone, allowed, link, openedAtMs, charging, batteryPct, night)
         val alarm = BedsideRules.evaluate(input, cfg)
         if (ack != null && (alarm != ack!!.alarm || now >= ack!!.untilMs)) ack = null
@@ -319,17 +356,20 @@ class BedsideViewModel @Inject constructor(
             patientName = when (source) {
                 BedsideSource.MIRROR -> mirror!!.name
                 BedsideSource.FOLLOWER -> followerName
+                BedsideSource.DIRECT -> direct!!.name
                 else -> ""
             },
+            sourceDetail = if (source == BedsideSource.DIRECT) direct!!.kind.label else "",
             link = link,
             lastContactMs = when (source) {
                 BedsideSource.MIRROR -> mirror!!.lastAliveMs
                 BedsideSource.SENSOR -> atMs
+                BedsideSource.DIRECT -> directState.lastOkMs
                 else -> lastSyncMs
             },
             charging = charging, batteryPct = batteryPct, night = night, red = night && cfg.redAtNight,
             alarm = alarm, ringing = ringing, silencedUntilMs = silencedUntilMs.takeIf { it > now } ?: 0L,
-            serviceStopped = source != BedsideSource.MIRROR && !serviceRunning,
+            serviceStopped = source != BedsideSource.MIRROR && source != BedsideSource.DIRECT && !serviceRunning,
             noDataMin = cfg.noDataMin
         )
     }

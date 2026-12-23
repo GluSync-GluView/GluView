@@ -41,7 +41,9 @@ class WearableAlertsActions(
     val onRule: (WearableFamily, WearableAlertKind, AlertRule) -> Unit,
     val onSnooze: (Int) -> Unit,
     val onTest: (WearableFamily, String, String) -> Unit,
-    val onFind: (WearableFamily) -> Unit
+    val onFind: (WearableFamily) -> Unit,
+    val onOwnNoSignal: (Boolean) -> Unit = {},
+    val onOwnLowHigh: (Boolean) -> Unit = {}
 )
 
 @Composable
@@ -53,7 +55,7 @@ fun WearableAlertsScreen(onBack: () -> Unit, viewModel: WearableAlertsViewModel 
         onPauseOrDispose {}
     }
     WearableAlertsContent(ui, WearableAlertsActions(onBack, viewModel::setEnabled, viewModel::setRule,
-        viewModel::setSnooze, viewModel::test, viewModel::find))
+        viewModel::setSnooze, viewModel::test, viewModel::find, viewModel::setOwnNoSignal, viewModel::setOwnLowHigh))
 }
 
 /**
@@ -75,7 +77,10 @@ internal fun WearableAlertsContent(ui: WearableAlertsUi, actions: WearableAlerts
             }
         }
 
-        ui.families.forEach { f -> FamilyCard(f, actions) }
+        ui.families.forEach { f ->
+            FamilyCard(f, actions)
+            if (f.family == WearableFamily.WEAR_OS) WatchOwnAlarmsCard(ui.own, actions)
+        }
     }
 }
 
@@ -119,6 +124,21 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
                         color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 }
             }
+        }
+    }
+}
+
+/** O relógio avisa por conta própria quando o celular some, descarrega ou fica longe. */
+@Composable
+private fun WatchOwnAlarmsCard(own: WatchOwnAlarmsUi, actions: WearableAlertsActions) {
+    GluSection(stringResource(R.string.watch_own_section), description = stringResource(R.string.watch_own_section_desc)) {
+        GluCard {
+            StatusBadge(stringResource(R.string.watch_own_beta), tone = Tone.Warning)
+            SwitchRow(stringResource(R.string.watch_own_no_signal), own.noSignal, actions.onOwnNoSignal,
+                description = stringResource(R.string.watch_own_no_signal_desc))
+            HorizontalDivider()
+            SwitchRow(stringResource(R.string.watch_own_low_high), own.lowHigh && own.cloud, actions.onOwnLowHigh, enabled = own.cloud,
+                description = stringResource(if (own.cloud) R.string.watch_own_low_high_desc else R.string.watch_own_needs_cloud))
         }
     }
 }

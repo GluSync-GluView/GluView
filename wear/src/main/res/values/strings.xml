@@ -59,4 +59,20 @@
     <string name="alert_channel_name">Alertas de glicose</string>
     <string name="info_sensor">Sensor (GluView)</string>
     <string name="info_phone_battery">Bateria do celular (GluView)</string>
+
+    <!-- Avisos do próprio relógio (beta) -->
+    <string name="own_no_signal_title">Sem leitura há %1$d\u00A0min</string>
+    <string name="own_no_signal_near">O celular está por perto, mas não mandou leitura nova. Confira o sensor e o app.</string>
+    <string name="own_no_signal_away">O celular está fora de alcance. Confira a glicemia de outro jeito.</string>
+    <string name="own_urgent_low">Glicemia muito baixa</string>
+    <string name="own_low">Glicemia baixa</string>
+    <string name="own_high">Glicemia alta</string>
+    <string name="own_urgent_high">Glicemia muito alta</string>
+    <string name="own_quick_drop">Glicemia caindo rápido</string>
+    <string name="own_low_high_body">%1$s às %2$s, pela nuvem. O celular está longe; confirme com o glicosímetro.</string>
+    <string name="own_no_access_title">Relógio sem acesso à nuvem</string>
+    <string name="own_no_access_body">Com o celular longe, o relógio não consegue avisar baixa e alta. Abra o GluView no celular.</string>
+    <string name="own_status_on">O relógio avisa sozinho (beta)</string>
+    <string name="own_status_silenced">Avisos do relógio em soneca</string>
+    <string name="own_status_no_permission">Sem permissão de notificação: o relógio só vibra</string>
 </resources>
