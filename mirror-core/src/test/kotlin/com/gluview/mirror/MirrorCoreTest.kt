@@ -146,6 +146,66 @@ class LocalHttpServerTest {
         assertTrue(pts[0] > pts[pts.size - 2])
     }
 
+    // Uma leitura fictícia por minuto, incluindo mais do que o limite de /sgv.json.
+    private fun servidorComHistoricoLongo(): LocalHttpServer {
+        val historico = object : LocalHttpServer.DataSource by data {
+            val lista = (0..1000).map { MirrorReading(now - it * 60_000L, 120.0, "Flat", 1) }
+            override fun readings(count: Int, sinceMs: Long?) =
+                lista.filter { sinceMs == null || it.epochMs > sinceMs }.take(count)
+        }
+        return LocalHttpServer(0, localOnly = true, secret = null, data = historico) { now }
+    }
+
+    private fun respostaJson(s: LocalHttpServer, target: String): Any? {
+        val resposta = s.route("GET", target, emptyMap())
+        assertEquals(target, 200, resposta.status)
+        return Json.parse(resposta.body)
+    }
+
+    private fun idadesDoGrafico(s: LocalHttpServer, target: String): List<Int> {
+        val m = respostaJson(s, target) as Map<*, *>
+        val pts = m["pts"] as List<*>
+        return pts.filterIndexed { index, _ -> index % 2 == 0 }.map { (it as Number).toInt() }
+    }
+
+    @Test fun watchJsonLimitesDeMinutes() {
+        val s = servidorComHistoricoLongo()
+        for ((param, minutes) in listOf("&minutes=29" to 30, "&minutes=30" to 30,
+            "&minutes=720" to 720, "&minutes=721" to 720, "&minutes=abc" to 180, "" to 180)) {
+            val target = "/watch.json?step=1$param"
+            assertEquals(target, (minutes - 1 downTo 0).toList(), idadesDoGrafico(s, target))
+        }
+    }
+
+    @Test fun watchJsonLimitesDeStep() {
+        val s = servidorComHistoricoLongo()
+        for ((param, step) in listOf("&step=0" to 1, "&step=1" to 1,
+            "&step=15" to 15, "&step=16" to 15, "&step=abc" to 5, "" to 5)) {
+            val target = "/watch.json?minutes=30$param"
+            assertEquals(target, (0 until 30 step step).toList().asReversed(), idadesDoGrafico(s, target))
+        }
+    }
+
+    @Test fun sgvJsonLimitesDeCount() {
+        val s = servidorComHistoricoLongo()
+        for ((param, count) in listOf("?count=0" to 1, "?count=1" to 1,
+            "?count=1000" to 1000, "?count=1001" to 1000, "?count=abc" to 24, "" to 24)) {
+            val target = "/sgv.json$param"
+            val leituras = respostaJson(s, target) as List<*>
+            assertEquals(target, count, leituras.size)
+        }
+    }
+
+    @Test fun pebbleLimitesDeCount() {
+        val s = servidorComHistoricoLongo()
+        for ((param, count) in listOf("?count=0" to 1, "?count=1" to 1,
+            "?count=10" to 10, "?count=11" to 10, "?count=abc" to 1, "" to 1)) {
+            val target = "/pebble$param"
+            val m = respostaJson(s, target) as Map<*, *>
+            assertEquals(target, count, (m["bgs"] as List<*>).size)
+        }
+    }
+
     @Test fun watchJsonLevaOAlertaSoParaQuemPede() {
         val comAlerta = object : LocalHttpServer.DataSource by data {
             override fun watchAlert(app: String) = if (app == "garmin")
