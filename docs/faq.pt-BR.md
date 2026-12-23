@@ -1,4 +1,4 @@
-🌐 [English](faq.md) · **Português**
+🌐 [English](faq.md) · **Português** · [Español](faq.es.md)
 
 # Perguntas frequentes
 
