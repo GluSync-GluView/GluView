@@ -1,8 +1,9 @@
 """Checks that every documentation page exists in English (PAGE.md) and in Portuguese (PAGE.pt-BR.md).
+Spanish (PAGE.es.md) is optional, page by page.
 
-For each pair: a link to the other language near the top, the same structure (headings, tables, lists, code
-blocks and images) and links that stay in the page's language. For every page: relative links and anchors
-that exist. It does not judge the translation itself.
+For each page: a link near the top to every language it exists in, the same structure as the English page
+(headings, tables, lists, code blocks and images), links that stay in the page's language, and relative
+links and anchors that exist. It does not judge the translation itself.
 
 Usage, from anywhere in the repository: python tools/check-docs-languages.py
 """
@@ -11,12 +12,26 @@ import re
 import subprocess
 import sys
 
-SUFFIX = ".pt-BR.md"
+LANGUAGES = {"": "English", "pt-BR": "Portuguese", "es": "Spanish"}
+REQUIRED = ("", "pt-BR")
 NO_PAIR = (".github/",)  # GitHub reads a single file here; the issue forms have one file per language
 
 
 def git(*args):
     return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+
+
+def split(page):
+    """docs/faq.es.md -> ("docs/faq", "es"); docs/faq.md -> ("docs/faq", "")."""
+    base = page[: -len(".md")]
+    for code in LANGUAGES:
+        if code and base.endswith("." + code):
+            return base[: -len(code) - 1], code
+    return base, ""
+
+
+def version(base, code):
+    return f"{base}.{code}.md" if code else f"{base}.md"
 
 
 def read(path):
@@ -68,21 +83,25 @@ def main():
 
     for page in pages:
         text = read(page)
-        portuguese = page.endswith(SUFFIX)
-        other = page[: -len(SUFFIX)] + ".md" if portuguese else page[: -len(".md")] + SUFFIX
+        base, code = split(page)
         paired = not page.startswith(NO_PAIR)
 
-        if paired and not os.path.exists(other):
-            problems.append(f"{page}: missing {other}")
-        elif paired:
-            top = "\n".join(text.splitlines()[:20])
-            if f"]({os.path.basename(other)})" not in top:
-                problems.append(f"{page}: no link to {os.path.basename(other)} at the top")
-            if not portuguese:
-                mine, theirs = structure(text), structure(read(other))
+        if paired:
+            for other in LANGUAGES:
+                path = version(base, other)
+                if other == code:
+                    continue
+                if not os.path.exists(path):
+                    if other in REQUIRED:
+                        problems.append(f"{page}: missing {path}")
+                elif f"]({os.path.basename(path)})" not in "\n".join(text.splitlines()[:20]):
+                    problems.append(f"{page}: no link to {os.path.basename(path)} at the top")
+            english = version(base, "")
+            if code and os.path.exists(english):
+                mine, reference = structure(text), structure(read(english))
                 for part in mine:
-                    if mine[part] != theirs[part]:
-                        problems.append(f"{page}: {part} differ from {other} ({mine[part]} / {theirs[part]})")
+                    if mine[part] != reference[part]:
+                        problems.append(f"{page}: {part} differ from {english} ({mine[part]} / {reference[part]})")
 
         for url in links(text):
             if re.match(r"[a-zA-Z][a-zA-Z+.-]*:", url):
@@ -94,12 +113,15 @@ def main():
                 continue
             if anchor and target.endswith(".md") and anchor not in anchors(target):
                 problems.append(f"{page}: broken anchor {url}")
-            if paired and target != other and target.endswith(".md"):
-                translated = target[: -len(".md")] + SUFFIX
-                if portuguese and not target.endswith(SUFFIX) and os.path.exists(translated):
-                    problems.append(f"{page}: {url} leads to the English page, use {os.path.basename(translated)}")
-                if not portuguese and target.endswith(SUFFIX):
-                    problems.append(f"{page}: {url} leads to the Portuguese page")
+            if paired and target.endswith(".md"):
+                target_base, target_code = split(target)
+                if target_base == base or target_code == code:
+                    continue
+                better = version(target_base, code)
+                if os.path.exists(better):
+                    problems.append(f"{page}: {url} leads to the {LANGUAGES[target_code]} page, use {os.path.basename(better)}")
+                elif target_code:
+                    problems.append(f"{page}: {url} leads to the {LANGUAGES[target_code]} page, use the English one")
 
     print("\n".join(problems))
     print(f"{len(pages)} pages, {len(problems)} problem(s)")

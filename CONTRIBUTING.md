@@ -15,7 +15,7 @@ By taking part, you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 | Set up your environment | [Building GluView](docs/building.md) |
 | Understand the code | [Architecture](docs/dev/architecture.md) and [codes used in comments](docs/dev/plans-and-decisions.md) |
 | Test without owning the sensor | [Virtual sensors](tools/virtual-sensors/README.md) |
-| Ask a question | [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions) |
+| Ask a question | [Discussions](https://github.com/GluSync-GluView/GluView/discussions) |
 
 ## Before opening an issue
 
@@ -38,6 +38,8 @@ By taking part, you agree to the [code of conduct](CODE_OF_CONDUCT.md).
 Every page exists twice, side by side: `PAGE.md` in English and `PAGE.pt-BR.md` in Portuguese, each
 with a link to the other at the top. Change both in the same pull request. If you only write one of the
 languages, say so in the pull request and we will help with the other.
+
+Spanish is optional, page by page: create `PAGE.es.md` and add the link at the top of the other two.
 
 `python tools/check-docs-languages.py` tells you what is missing, and CI runs it too.
 

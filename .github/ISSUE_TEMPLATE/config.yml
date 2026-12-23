@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: 💬 Questions and ideas / Dúvidas e ideias
-    url: https://github.com/GluSync-GluView/GluView-comunidade/discussions
+    url: https://github.com/GluSync-GluView/GluView/discussions
     about: Questions and open ideas go to Discussions. / Perguntas e ideias em aberto vão nas Discussions.
   - name: 🔒 Security or privacy problem / Falha de segurança ou de privacidade
     url: https://github.com/GluSync-GluView/GluView/security/policy

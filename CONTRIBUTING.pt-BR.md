@@ -16,7 +16,7 @@ Ao participar, você aceita o [código de conduta](CODE_OF_CONDUCT.pt-BR.md).
 | Montar o ambiente | [Compilar o GluView](docs/building.pt-BR.md) |
 | Entender o código | [Arquitetura](docs/dev/architecture.pt-BR.md) e [siglas dos comentários](docs/dev/plans-and-decisions.pt-BR.md) |
 | Testar sem ter o sensor | [Sensores virtuais](tools/virtual-sensors/README.pt-BR.md) |
-| Tirar uma dúvida | [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions) |
+| Tirar uma dúvida | [Discussions](https://github.com/GluSync-GluView/GluView/discussions) |
 
 ## Antes de abrir uma issue
 
@@ -39,6 +39,8 @@ Ao participar, você aceita o [código de conduta](CODE_OF_CONDUCT.pt-BR.md).
 Cada página existe duas vezes, lado a lado: `PAGINA.md` em inglês e `PAGINA.pt-BR.md` em português, uma
 com o link para a outra no topo. Mude as duas no mesmo pull request. Se você só escreve em um dos
 idiomas, avise no pull request que a gente ajuda com o outro.
+
+O espanhol é opcional, página por página: crie `PAGINA.es.md` e ponha o link no topo das outras duas.
 
 `python tools/check-docs-languages.py` mostra o que falta, e o CI também roda essa conferência.
 

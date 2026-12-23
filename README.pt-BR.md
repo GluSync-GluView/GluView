@@ -101,7 +101,7 @@ Código, traduções e relatos de aparelhos reais são bem-vindos, em português
 pelo [CONTRIBUTING.md](CONTRIBUTING.pt-BR.md) e pelas
 [issues para iniciantes](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue).
 
-- Dúvidas e ideias: [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions)
+- Dúvidas e ideias: [Discussions](https://github.com/GluSync-GluView/GluView/discussions)
 - Problema de segurança: **nunca em issue pública**, veja o [SECURITY.md](SECURITY.pt-BR.md)
 
 Se o GluView te ajuda, uma ⭐ ajuda outras pessoas a encontrá-lo.

@@ -99,7 +99,7 @@ Code, translations and reports from real devices are all welcome, in Portuguese,
 Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [good first issues](https://github.com/GluSync-GluView/GluView/labels/good%20first%20issue).
 
-- Questions and ideas: [Discussions](https://github.com/GluSync-GluView/GluView-comunidade/discussions)
+- Questions and ideas: [Discussions](https://github.com/GluSync-GluView/GluView/discussions)
 - Security problems: **never in a public issue**, see [SECURITY.md](SECURITY.md)
 
 If GluView helps you, a ⭐ helps other people find it.
