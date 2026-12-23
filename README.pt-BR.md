@@ -99,7 +99,8 @@ Toda página tem no topo o link para ler em inglês.
 
 Requisitos, testes e as bibliotecas opcionais dos sensores estão em
 [Compilar o GluView](docs/building.pt-BR.md). A organização do código está em
-[Arquitetura](docs/dev/architecture.pt-BR.md).
+[Arquitetura](docs/dev/architecture.pt-BR.md). Também dá para
+[conferir se o APK publicado saiu deste código](docs/verify-apk.pt-BR.md).
 
 ## Contribuir
 

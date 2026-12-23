@@ -10,6 +10,10 @@ project(gluview)
 # - gluviewlibre3: Libre 3 / Lingo — whitebox crypto/authorization (fresh/saved auth, kAuth 149B)
 #   implementação nativa completa (port Juggluco GPLv3), SEM depender de libDataProcessing.so
 
+# Build reproduzível (docs/verify-apk.md): o build-id é um hash que inclui o caminho da pasta de quem
+# compila. Sem ele, o mesmo código gera a mesma biblioteca em qualquer PC.
+add_link_options(-Wl,--build-id=none)
+
 # Aparelho 32 bits (armeabi-v7a, ex.: Moto Z2 Play do seguidor): as pontes dependem de ganchos arm64
 # e as bibliotecas da Abbott/Sibionics só existem em arm64 — o app não oferece esses sensores ali
 # (NativeSensorSupport). Só uma biblioteca de marcação: garante a pasta lib/armeabi-v7a (e a

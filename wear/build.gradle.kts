@@ -49,6 +49,9 @@ android {
             buildConfigField("boolean", "DEBUG_TOOLS", "true")
         }
         release {
+            // Build reproduzível (docs/verify-apk.md): este arquivo muda conforme a pasta .git de quem
+            // compila (clone, worktree, zip). O commit publicado está no manifest.json da Release.
+            vcsInfo { include = false }
             // R8 ligado (Fase 10): sem ele o APK do relógio passava de 26 MB, e relógio tem pouco espaço.
             // Componentes do manifesto, Workers e Tink já trazem as regras de keep das próprias libs.
             isMinifyEnabled   = true

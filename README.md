@@ -98,6 +98,7 @@ Every page has a link at the top to read it in Portuguese.
 
 Requirements, tests and the optional sensor libraries are in
 [Building GluView](docs/building.md). The code layout is in [Architecture](docs/dev/architecture.md).
+You can also [check that the published APK came from this code](docs/verify-apk.md).
 
 ## Contributing
 

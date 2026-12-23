@@ -211,8 +211,10 @@ if ($SkipBuild) {
 } else {
     # cleanHiltJavaCompile*: o versionCode muda a cada minuto e a compilação incremental do Hilt
     # às vezes falha com "Attempt to recreate a file for type ..._GeneratedInjector" (visto em 24/10).
-    $tasks = @(":app:cleanHiltJavaCompile$V", ":app:assemble$V")
-    if ($WithWear) { $tasks += ":wear:assembleRelease" }
+    # cleanCompile*Kotlin: a compilacao incremental do Kotlin gera codigo equivalente, mas nao identico, ao de
+    # uma compilacao do zero. Quem for conferir a Release compila do zero (docs/verify-apk.md).
+    $tasks = @(":app:cleanHiltJavaCompile$V", ":app:cleanCompile${V}Kotlin", ":app:assemble$V")
+    if ($WithWear) { $tasks += @(":wear:cleanCompileReleaseKotlin", ":wear:assembleRelease") }
     & (Join-Path $Root "gradlew.bat") -p $Root @tasks --console=plain -q
     if ($LASTEXITCODE -ne 0) { Fail "build falhou" }
 }
@@ -420,6 +422,21 @@ $manifest = [ordered]@{
     commit      = $head
     publishedAt = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
     notes       = [ordered]@{ pt = $NotesPt; en = $NotesEn }
+}
+# Ferramentas deste build: quem compila o mesmo commit com as mesmas versoes consegue comparar o
+# resultado com o APK publicado (docs/verify-apk.md). O versionCode ja esta acima.
+$toml = Get-Content (Join-Path $Root "gradle\libs.versions.toml") -Raw
+$wrapper = Get-Content (Join-Path $Root "gradle\wrapper\gradle-wrapper.properties") -Raw
+$jdkRelease = Get-Content (Join-Path $env:JAVA_HOME "release") -Raw
+$tool = { param($text, $pattern) if ($text -match $pattern) { $Matches[1] } else { "" } }
+$manifest.build = [ordered]@{
+    os     = "windows"
+    jdk    = & $tool $jdkRelease 'JAVA_RUNTIME_VERSION="([^"]+)"'
+    gradle = & $tool $wrapper 'gradle-([\d.]+)-'
+    agp    = & $tool $toml '(?m)^agp\s*=\s*"([^"]+)"'
+    kotlin = & $tool $toml '(?m)^kotlin\s*=\s*"([^"]+)"'
+    ndk    = & $tool $gradle 'ndkVersion = "([^"]+)"'
+    cmake  = & $tool $gradle '(?s)cmake \{.*?version = "([^"]+)"'
 }
 # Campo novo e opcional: o GluSync e o app ignoram chaves que nao conhecem.
 if ($wearInfo) { $manifest.wear = $wearInfo }

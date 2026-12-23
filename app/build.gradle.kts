@@ -137,6 +137,9 @@ android {
             buildConfigField("boolean", "NOTIFICATION_SHELL_TEST", "true")
         }
         release {
+            // Build reproduzível (docs/verify-apk.md): este arquivo muda conforme a pasta .git de quem
+            // compila (clone, worktree, zip). O commit publicado está no manifest.json da Release.
+            vcsInfo { include = false }
             isMinifyEnabled   = true
             isShrinkResources = true
             proguardFiles(
