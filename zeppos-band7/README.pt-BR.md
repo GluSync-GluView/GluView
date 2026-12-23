@@ -26,9 +26,10 @@
 
 ## Como montar e testar
 
+Você precisa do [Node.js](https://nodejs.org) 22 ou mais novo e da Zeus CLI (`npm install -g @zeppos/zeus-cli`). Na raiz do repositório:
+
 ```powershell
-$env:Path = "C:\claude\_tools\node\node-v26.13.1-win-x64;C:\claude\_tools\node\npm-global;$env:Path"
-cd C:\claude\GluView\zeppos-band7
+cd zeppos-band7
 node --test            # conversão para widgets, setas, hora (5 testes)
 zeus build             # gera dist/*.zab
 zeus dev               # manda para o simulador (Band 7 baixada e o emulador ligado no simulador)

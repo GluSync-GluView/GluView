@@ -21,9 +21,10 @@
 
 ## How to build and test
 
+You need [Node.js](https://nodejs.org) 22 or newer and the Zeus CLI (`npm install -g @zeppos/zeus-cli`). From the root of the repository:
+
 ```powershell
-$env:Path = "C:\claude\_tools\node\node-v26.13.1-win-x64;C:\claude\_tools\node\npm-global;$env:Path"
-cd C:\claude\GluView\zeppos
+cd zeppos
 npm install            # first time only
 node --test            # logic (12 tests)
 zeus build             # generates dist/*.zab

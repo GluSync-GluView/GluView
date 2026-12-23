@@ -7,7 +7,7 @@ https://codeberg.org/Freeyourgadget/Gadgetbridge) para o porte do suporte a
 Mi Band 7/8/9 e dispositivos Xiaomi novos. Os arquivos originais mantêm cabeçalhos
 de licença quando copiados para código-fonte compilado do módulo.
 
-Coordenadores inspecionados no clone local `C:\claude\_research\gadgetbridge`:
+Coordenadores inspecionados no repositório do Gadgetbridge:
 `devices/xiaomi/watches/MiBand7ProCoordinator.java`,
 `MiBand8Coordinator.java`, `MiBand8ProCoordinator.java`,
 `MiBand9Coordinator.java`, `MiBand9ProCoordinator.java`.

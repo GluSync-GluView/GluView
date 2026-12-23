@@ -28,8 +28,9 @@
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"; $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-$sdk = "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.3.0-2026-10-20-95888f262"
-& "$sdk\bin\monkeyc.bat" -f monkey.jungle -o bin\GluView-fenix7.prg -d fenix7 -y C:\claude\_tools\garmin\developer_key.der
+$sdk = (Get-ChildItem "$env:APPDATA\Garmin\ConnectIQ\Sdks" -Directory | Sort-Object LastWriteTime | Select-Object -Last 1).FullName   # SDK mais novo instalado
+$key = "C:\caminho\da\developer_key.der"
+& "$sdk\bin\monkeyc.bat" -f monkey.jungle -o bin\GluView-fenix7.prg -d fenix7 -y $key
 & "$sdk\bin\connectiq.bat"      # abre o simulador
 & "$sdk\bin\monkeydo.bat" bin\GluView-fenix7.prg fenix7
 ```
@@ -37,7 +38,7 @@ $sdk = "$env:APPDATA\Garmin\ConnectIQ\Sdks\connectiq-sdk-win-9.3.0-2026-10-20-95
 - No simulador, desmarcar **Settings → Use Device HTTPS Requirements** (senão a busca em `http://` dá -1001;
   no celular Android o Garmin Connect libera o 127.0.0.1).
 - Dados reais: `adb -s emulator-5554 forward tcp:17580 tcp:17580` com o GluView rodando no emulador.
-- A chave de desenvolvedor (`developer_key.der`) fica FORA do Git, em `C:\claude\_tools\garmin\`.
+- A chave de desenvolvedor (`developer_key.der`) é sua: crie com as ferramentas do Connect IQ e guarde FORA do repositório.
 
 Mostrador: `cd face` e o mesmo `monkeyc` com `-o bin\GluFace-fenix7.prg`.
 
