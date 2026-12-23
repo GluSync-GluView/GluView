@@ -57,8 +57,10 @@ vibrated or could not override Do Not Disturb.
 **How do I know the alarms will really sound?**
 In **Configure alerts › Alarm health** the app lists what on this phone could keep an alert from being heard: notifications turned
 off, a muted channel, low alarm volume, Do Not Disturb, battery optimization, a stopped service. Each item has a button that opens
-the right setting, and the serious ones also appear on the home screen. **Test alarm in 10 seconds** plays a test alarm: turn the
-screen off and wait. An empty list is not a guarantee, so run the test and keep the alerts of the sensor's official app on.
+the right setting, and the serious ones also appear on the home screen. If you turned the urgent low alerts off
+on purpose, tap **I understand** and the notice leaves the home screen; it stays in this list and comes back if you turn the alert
+on and off again. **Test alarm in 10 seconds** plays a test alarm: turn the screen off and wait. An empty list is not a guarantee,
+so run the test and keep the alerts of the sensor's official app on.
 
 **Can I see glucose in the status bar (Android 16 / Samsung's Now Bar)?**
 Yes, on Android 16: turn on **Settings › General › Glucose in the status bar**. The persistent notification becomes a "live

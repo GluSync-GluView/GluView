@@ -194,6 +194,7 @@ private fun PatientHomeScreen(
             alarmIssue       = alarmIssue
         ),
         onOpenAlerts             = onNavigateToAlerts,
+        onAcknowledgeAlarmIssue  = viewModel::acknowledgeAlarmIssue,
         onOpenNotificationAccess = {
             val na = com.gluview.app.data.notificationsource.NotificationAccess
             runCatching { homeContext.startActivity(na.settingsIntent(homeContext)) }
@@ -267,6 +268,7 @@ internal fun PatientHomeContent(
     onHideDiary:              () -> Unit = {},
     onOpenNotificationAccess: () -> Unit = {},
     onOpenAlerts:             () -> Unit = {},
+    onAcknowledgeAlarmIssue:  (com.gluview.app.alert.AlarmIssue) -> Unit = {},
     // Toque na linha do AndroidAPS: abre a aba AAPS.
     onOpenAaps:               () -> Unit = {},
     // Plano 24 — "Complete seu perfil" e "Seus últimos 7 dias" (vazio no harness visual).
@@ -387,7 +389,10 @@ internal fun PatientHomeContent(
                     state.alarmIssue?.let { issue ->
                         val t = com.gluview.app.ui.screen.alertsettings.AlarmIssueText.of(issue)
                         GluCallout(stringResource(t.body), tone = Tone.Danger, title = stringResource(t.title),
-                            actionLabel = stringResource(R.string.alarm_health_see_alerts), onAction = onOpenAlerts)
+                            actionLabel = stringResource(R.string.alarm_health_see_alerts), onAction = onOpenAlerts,
+                            secondaryLabel = if (com.gluview.app.alert.AlarmHealth.canAcknowledge(issue))
+                                stringResource(R.string.alarm_health_acknowledge) else null,
+                            onSecondary = { onAcknowledgeAlarmIssue(issue) })
                     }
                     // O próprio sensor (SmartGuide) pede ponta de dedo: aviso com a ação ali mesmo.
                     if (state.isSensorSource) {

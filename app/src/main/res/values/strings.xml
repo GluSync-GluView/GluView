@@ -2533,6 +2533,7 @@
     <string name="alarm_health_test_body">É só um teste. Se você ouviu, o som do alarme está funcionando.</string>
     <string name="alarm_health_open">Abrir ajuste</string>
     <string name="alarm_health_see_alerts">Ver alertas</string>
+    <string name="alarm_health_acknowledge">Estou ciente</string>
     <string name="alarm_health_restart">Religar</string>
     <string name="alarm_health_notifications_title">Notificações desligadas</string>
     <string name="alarm_health_notifications_body">O Android está bloqueando as notificações do GluView. Nenhum alerta aparece nem toca.</string>

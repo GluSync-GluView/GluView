@@ -51,6 +51,19 @@ class AlarmHealthTest {
         assertNull(AlarmHealth.homeNotice(issues(ok.copy(alarmVolume = 0f, batteryExempt = false))))
     }
 
+    @Test fun `ciencia tira da Home so a urgente baixa sem alerta e mantem na lista`() {
+        val off = issues(ok.copy(urgentLowEnabled = false))
+        assertEquals(AlarmIssue.URGENT_LOW_OFF, AlarmHealth.homeNotice(off))
+        assertNull(AlarmHealth.homeNotice(off, urgentLowOffAcknowledged = true))
+        assertEquals("a lista em Configurar alertas não muda", listOf(AlarmIssue.URGENT_LOW_OFF), off)
+
+        val blocked = issues(ok.copy(urgentLowEnabled = false, channels = mapOf(AlarmChannel.ALARM to ChannelSound.BLOCKED)))
+        assertEquals("outro bloqueio continua avisando", AlarmIssue.LOUD_CHANNEL_OFF, AlarmHealth.homeNotice(blocked, true))
+        val muted = issues(ok.copy(urgentLowEnabled = false, notificationsEnabled = false))
+        assertEquals(AlarmIssue.NOTIFICATIONS_OFF, AlarmHealth.homeNotice(muted, true))
+        assertEquals(listOf(AlarmIssue.URGENT_LOW_OFF), AlarmIssue.entries.filter(AlarmHealth::canAcknowledge))
+    }
+
     @Test fun `volume no primeiro passo conta como baixo e dois passos nao`() {
         assertTrue(AlarmIssue.ALARM_VOLUME_LOW in issues(ok.copy(alarmVolume = 1f / 7)))
         assertFalse(AlarmIssue.ALARM_VOLUME_LOW in issues(ok.copy(alarmVolume = 2f / 7)))

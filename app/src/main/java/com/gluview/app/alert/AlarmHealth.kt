@@ -63,6 +63,9 @@ object AlarmHealth {
     /** Abaixo disto o alarme quase não se ouve (o Android costuma ir de 1 a 7: 1 passo é 14%). */
     const val MIN_ALARM_VOLUME = 0.15f
 
+    /** Tipos que avisam neste celular (Pushover é do servidor; vibrar no Não perturbe é só um complemento). */
+    val PHONE_ALERT_TYPES: Set<AlertType> = AlarmChannel.entries.map { it.type }.toSet()
+
     /** Problemas de agora, do mais grave para o menos grave. Vazio = nada encontrado. */
     fun evaluate(s: AlarmHealthState): List<AlarmIssue> = buildList {
         fun used(vararg c: AlarmChannel) = c.filter { it.type in s.typesInUse }.map { s.channels[it] ?: ChannelSound.OK }
@@ -82,8 +85,20 @@ object AlarmHealth {
         if (s.silencedUntilMs > s.nowMs) add(AlarmIssue.SILENCED)
     }.sortedBy { it.severity }
 
-    /** O que a tela inicial mostra: só o que impede os alertas de vez. */
-    fun homeNotice(issues: List<AlarmIssue>): AlarmIssue? = issues.firstOrNull { it.severity == AlarmSeverity.CRITICAL }
+    /**
+     * O que a tela inicial mostra: só o que impede os alertas de vez. Com [urgentLowOffAcknowledged] a
+     * pessoa já deu ciência da urgente baixa sem alerta, e só esse aviso sai da Home: os outros
+     * continuam, e a lista em Configurar alertas mostra todos.
+     */
+    fun homeNotice(issues: List<AlarmIssue>, urgentLowOffAcknowledged: Boolean = false): AlarmIssue? = issues.firstOrNull {
+        it.severity == AlarmSeverity.CRITICAL && !(urgentLowOffAcknowledged && canAcknowledge(it))
+    }
+
+    /**
+     * Só a urgente baixa sem alerta aceita ciência: é uma escolha feita no próprio app. Os outros
+     * críticos são bloqueios do Android, que calam alertas que a pessoa deixou ligados.
+     */
+    fun canAcknowledge(issue: AlarmIssue): Boolean = issue == AlarmIssue.URGENT_LOW_OFF
 
     private val DND_BLOCKED = setOf(DndOutcome.SUPPRESSED, DndOutcome.VIBRATE_ONLY,
         DndOutcome.BYPASS_UNAVAILABLE, DndOutcome.TOTAL_SILENCE_BLOCKED)

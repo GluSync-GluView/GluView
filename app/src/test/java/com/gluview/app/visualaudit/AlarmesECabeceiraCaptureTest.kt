@@ -24,6 +24,7 @@ import com.gluview.app.domain.profile.PatientProfile
 import com.gluview.app.ui.screen.alertsettings.AlarmHealthSection
 import com.gluview.app.ui.screen.bedside.BedsideContent
 import com.gluview.app.ui.screen.bedside.BedsideUiState
+import com.gluview.app.ui.screen.home.PatientHomeContent
 import com.gluview.app.ui.screen.settings.BedsideSettingsContent
 import com.gluview.app.ui.screen.settings.BedsideSystemState
 import com.gluview.app.ui.screen.settings.DirectSourceUi
@@ -74,6 +75,14 @@ class AlarmesECabeceiraCaptureTest {
         shoot("saude-todos") { Body { AlarmHealthSection(AlarmIssue.entries, testRunning = true, {}, {}) } }
         shoot("saude-ok", Matrix.REDUCED) { Body { AlarmHealthSection(emptyList(), testRunning = false, {}, {}) } }
         harness.writeReport("lacunas-saude")
+    }
+
+    @Test fun avisoNaHome() {
+        val base = Scenarios.homeScenarios.getValue("normal_sensor")
+        for (v in Matrix.REDUCED) harness.capture("lacunas", "home-urgente-sem-alerta", v, Chrome.PATIENT_HOME, waitForChart = true) {
+            PatientHomeContent(base(v.dark).copy(alarmIssue = AlarmIssue.URGENT_LOW_OFF), {}, {}, {}, {}, {})
+        }
+        harness.writeReport("lacunas-home")
     }
 
     @Test fun relogioAvisaSozinho() {

@@ -64,8 +64,10 @@ de alertas registra quando um alerta foi silenciado, só vibrou ou não consegui
 Em **Configurar alertas › Saúde dos alarmes** o app lista o que, neste celular, pode impedir um alerta
 de ser ouvido: notificações desligadas, canal silenciado, volume de alarme baixo, Não perturbe, economia
 de bateria, serviço parado. Cada item tem um botão que abre o ajuste certo, e os graves aparecem também
-na Home. **Testar alarme em 10 segundos** toca um alarme de teste: apague a tela e espere. Lista vazia
-não é garantia, por isso faça o teste e mantenha os alertas do app oficial do sensor ligados.
+na Home. Se você desligou de propósito os alertas da baixa urgente, toque em **Estou ciente** e o aviso
+sai da Home; ele continua nessa lista e volta à Home se você religar o alerta e desligar de novo.
+**Testar alarme em 10 segundos** toca um alarme de teste: apague a tela e espere. Lista vazia não é
+garantia, por isso faça o teste e mantenha os alertas do app oficial do sensor ligados.
 
 **Dá para ver a glicemia na barra de status (Android 16 / barra Now da Samsung)?**
 Sim, no Android 16: ligue **Ajustes › Geral › Glicemia na barra de status**. A notificação fixa vira

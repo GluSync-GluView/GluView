@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
+import com.gluview.app.alert.AlarmHealth
 import com.gluview.app.alert.AlertType
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
@@ -297,7 +298,15 @@ class AppPreferences @Inject constructor(
         dataStore.data.first()[alertKey(zone, type)] ?: defaultAlertEnabled(zone, type)
 
     suspend fun setAlertEnabled(zone: GlucoseZone, type: AlertType, enabled: Boolean) =
-        dataStore.edit { it[alertKey(zone, type)] = enabled }
+        dataStore.edit {
+            it[alertKey(zone, type)] = enabled
+            // A ciência vale para o alerta desligado de agora: religou, o próximo desligamento avisa de novo.
+            if (enabled && zone == GlucoseZone.URGENT_LOW && type in AlarmHealth.PHONE_ALERT_TYPES) it.remove(KEY_URGENT_LOW_OFF_ACK)
+        }
+
+    /** A pessoa deu ciência, na Home, de que a urgente baixa está sem alerta. Não vai no backup. */
+    val urgentLowOffAcknowledged: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_URGENT_LOW_OFF_ACK] ?: false }
+    suspend fun acknowledgeUrgentLowOff() = dataStore.edit { it[KEY_URGENT_LOW_OFF_ACK] = true }
 
     // Flow para a tela de config — todos os toggles de uma vez
     val alertToggles: Flow<Map<Pair<GlucoseZone, AlertType>, Boolean>> =
@@ -1428,6 +1437,8 @@ class AppPreferences @Inject constructor(
                         if (at.has(key)) p[alertKey(zone, type)] = at.getBoolean(key)
                     }
                 }
+                // Alertas vindos de outro ajuste: a ciência dada aqui não vale para eles.
+                p.remove(KEY_URGENT_LOW_OFF_ACK)
             }
         }
     }

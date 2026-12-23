@@ -94,13 +94,26 @@ class HomeViewModel @Inject constructor(
     alarmHealth: com.gluview.app.alert.AlarmHealthReader
 ) : ViewModel() {
 
-    /** Problema que impede os alertas de vez (notificações desligadas, alarme bloqueado…); null = nenhum. */
-    val alarmIssue: StateFlow<com.gluview.app.alert.AlarmIssue?> = flow {
-        while (true) {
-            emit(runCatching { com.gluview.app.alert.AlarmHealth.homeNotice(alarmHealth.issues()) }.getOrNull())
-            delay(10_000L)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /**
+     * Problema que impede os alertas de vez (notificações desligadas, alarme bloqueado…); null = nenhum.
+     * A ciência dada ou desfeita relê na hora, sem esperar os 10 s.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val alarmIssue: StateFlow<com.gluview.app.alert.AlarmIssue?> = preferences.urgentLowOffAcknowledged
+        .distinctUntilChanged()
+        .flatMapLatest { acknowledged ->
+            flow {
+                while (true) {
+                    emit(runCatching { com.gluview.app.alert.AlarmHealth.homeNotice(alarmHealth.issues(), acknowledged) }.getOrNull())
+                    delay(10_000L)
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** "Estou ciente" no aviso da urgente baixa sem alerta: ele sai da Home até o alerta ser religado. */
+    fun acknowledgeAlarmIssue(issue: com.gluview.app.alert.AlarmIssue) {
+        if (com.gluview.app.alert.AlarmHealth.canAcknowledge(issue)) viewModelScope.launch { preferences.acknowledgeUrgentLowOff() }
+    }
 
     /** Último estado do AndroidAPS (null = integração desligada ou nada chegou). Só para mostrar. */
     val aapsStatus: StateFlow<com.gluview.app.nightscout.AapsStatus?> = aaps.status

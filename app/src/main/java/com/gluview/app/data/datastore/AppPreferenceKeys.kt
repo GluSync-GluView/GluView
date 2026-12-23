@@ -349,6 +349,7 @@ abstract class AppPreferenceKeys internal constructor() {
     // Plano OTA (E7) — soneca dos alarmes persistida: o processo morre ao atualizar o app e a
     // soneca não pode sumir junto (antes vivia só na memória do AlertManager).
     val KEY_ALERT_SILENCED_UNTIL_MS = longPreferencesKey("alert_silenced_until_ms")
+    val KEY_URGENT_LOW_OFF_ACK = booleanPreferencesKey("urgent_low_off_ack")
     // Migração de banco (2026-07-23) — e-mails de conta que já receberam o backfill único do
     // histórico local (evita repetir a cada login futuro).
     val KEY_HISTORY_BACKFILL_DONE_EMAILS = stringPreferencesKey("history_backfill_done_emails")

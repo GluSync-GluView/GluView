@@ -26,7 +26,7 @@ class AlarmHealthReader @Inject constructor(
 
     private suspend fun read(): AlarmHealthState {
         val toggles = preferences.alertToggles.first()
-        val used = LOUD_TYPES.filter { type -> ALERT_ZONES.any { toggles[it to type] == true } }.toSet()
+        val used = AlarmHealth.PHONE_ALERT_TYPES.filter { type -> ALERT_ZONES.any { toggles[it to type] == true } }.toSet()
         val dnd = notificationHelper.currentDndState()
         val bypass = toggles[GlucoseZone.URGENT_LOW to AlertType.DND] == true
         val decision = DndPolicy.decide(
@@ -39,7 +39,7 @@ class AlarmHealthReader @Inject constructor(
             notificationsEnabled = notificationHelper.notificationsEnabled(),
             channels = AlarmChannel.entries.associateWith { notificationHelper.channelSound(it) },
             typesInUse = used,
-            urgentLowEnabled = LOUD_TYPES.any { toggles[GlucoseZone.URGENT_LOW to it] == true },
+            urgentLowEnabled = AlarmHealth.PHONE_ALERT_TYPES.any { toggles[GlucoseZone.URGENT_LOW to it] == true },
             serviceRunning = serviceMonitor.serviceRunning.value,
             serviceExpected = preferences.isConfigured.first(),
             alarmVolume = alarmVolume(),
@@ -61,8 +61,4 @@ class AlarmHealthReader @Inject constructor(
         else if (audio.isStreamMute(AudioManager.STREAM_ALARM)) 0f
         else audio.getStreamVolume(AudioManager.STREAM_ALARM).toFloat() / max
     }.getOrNull()
-
-    private companion object {
-        val LOUD_TYPES = listOf(AlertType.NOTIFICATION, AlertType.ALARM, AlertType.DND)
-    }
 }

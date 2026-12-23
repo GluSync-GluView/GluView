@@ -1,20 +1,16 @@
 package com.gluview.app.ui.components.kit
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -33,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -42,6 +41,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.gluview.app.R
 import com.gluview.app.domain.model.GlucoseZone
@@ -108,7 +108,9 @@ fun GluCard(
  * Aviso dentro da tela: faixa de 4dp no início + fundo com 10% do tom + texto onSurface (o Callout
  * do portal). [announce] = true só quando o aviso surge de uma ação (live region para o TalkBack).
  * A ação vai em onSurface negrito e sublinhado: primary sobre o fundo tingido dá só 4,1:1 no claro.
+ * [secondaryLabel] é a saída sem resolver ("Estou ciente"): ao lado da ação, ou embaixo se não couber.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GluCallout(
     message: String,
@@ -117,7 +119,9 @@ fun GluCallout(
     title: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    announce: Boolean = false
+    announce: Boolean = false,
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null
 ) {
     val accent = tone.accent()
     Surface(
@@ -126,31 +130,51 @@ fun GluCallout(
         shape = MaterialTheme.shapes.small,
         color = accent.copy(alpha = 0.10f)
     ) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
-            Row(
-                Modifier.padding(start = Spacing.sm, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                Icon(tone.icon(), contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                    if (actionLabel != null && onAction != null) {
-                        // Forma reta: a pílula padrão, com o rótulo quebrado em 2 linhas (fonte grande),
-                        // cortava a primeira letra de cada linha nos cantos arredondados.
-                        TextButton(
-                            onClick = onAction,
-                            shape = MaterialTheme.shapes.extraSmall,
-                            contentPadding = PaddingValues(0.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                        ) {
-                            Text(actionLabel, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
+        // A faixa é desenhada, não medida: com IntrinsicSize.Min a altura contava uma linha só de botões, e o
+        // segundo sumia quando quebrava para a linha de baixo (fonte grande).
+        Row(
+            Modifier
+                .drawBehind {
+                    val stripe = CalloutStripe.toPx()
+                    val x = if (layoutDirection == LayoutDirection.Rtl) size.width - stripe else 0f
+                    drawRect(accent, topLeft = Offset(x, 0f), size = Size(stripe, size.height))
+                }
+                .padding(start = CalloutStripe)
+                .padding(Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Icon(tone.icon(), contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                if (title != null) Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                if (actionLabel != null && onAction != null) {
+                    if (secondaryLabel != null && onSecondary != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                            CalloutAction(actionLabel, onAction)
+                            CalloutAction(secondaryLabel, onSecondary)
                         }
-                    }
+                    } else CalloutAction(actionLabel, onAction)
                 }
             }
         }
+    }
+}
+
+private val CalloutStripe = 4.dp
+
+/**
+ * Forma reta: a pílula padrão, com o rótulo quebrado em 2 linhas (fonte grande), cortava a primeira
+ * letra de cada linha nos cantos arredondados.
+ */
+@Composable
+private fun CalloutAction(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraSmall,
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
     }
 }
 

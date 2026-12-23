@@ -2521,6 +2521,7 @@
     <string name="alarm_health_test_body">This is only a test. If you heard it, the alarm sound is working.</string>
     <string name="alarm_health_open">Open setting</string>
     <string name="alarm_health_see_alerts">View alerts</string>
+    <string name="alarm_health_acknowledge">I understand</string>
     <string name="alarm_health_restart">Restart</string>
     <string name="alarm_health_notifications_title">Notifications are off</string>
     <string name="alarm_health_notifications_body">Android is blocking GluView notifications. No alert will show or sound.</string>
