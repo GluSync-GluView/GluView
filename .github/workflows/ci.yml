@@ -31,6 +31,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # O Robolectric baixa o Android simulado (~290 MB) durante os testes, para o ~/.m2, que o cache do
+      # Gradle não guarda: sem isto, um download recusado derruba os testes de tela e de banco.
+      # Teste com sdk novo no @Config: aumente o v1, senão o arquivo dele é baixado em toda execução.
+      - name: Cache dos arquivos do Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-v1-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+
       # Inclui o check-strings (StringsAuditTest) e o portão das migrações do banco (AllSchemasMigrateTest).
       - name: Testes unitários (todos os módulos)
         run: >-
