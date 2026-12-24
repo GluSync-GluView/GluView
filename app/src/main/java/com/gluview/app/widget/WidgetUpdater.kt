@@ -3,7 +3,6 @@ package com.gluview.app.widget
 import com.gluview.app.util.smoothed
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.updateAll
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
@@ -14,6 +13,7 @@ import com.gluview.app.util.agedFor
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.graph.systemIsDark
 import com.gluview.app.util.toGraphReading
+import com.gluview.app.util.personLabel
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -47,12 +47,31 @@ class WidgetUpdater @Inject constructor(
         val latest = repository.currentReading.value ?: repository.getLatestOnce()
         if (latest == null) {
             // Sem leitura nenhuma: desenha o estado "Sem sinal" em vez de deixar o widget em branco.
-            listOf(GluViewWidget(), GluViewDiaryWidget(), GluViewChartWidget(), GluViewXDripWidget())
-                .forEach { runCatching { it.updateAll(context) } }
+            clear()
             return
         }
         val reading = latest.agedFor(preferences.sensorNoSignalMin.first())
         update(reading, GlucoseUnit.fromString(preferences.glucoseUnit.first()), systemIsDark(context.resources))
+    }
+
+    /** Tira o número de todos os widgets (sem leitura, ou o seguidor trocou de paciente) e mostra "Sem sinal". */
+    suspend fun clear() = mutex.withLock {
+        if (com.gluview.app.demo.DemoMode.isRuntime) return@withLock
+        val manager = GlanceAppWidgetManager(context)
+        listOf(GluViewWidget(), GluViewDiaryWidget(), GluViewChartWidget(), GluViewXDripWidget()).forEach { widget ->
+            runCatching {
+                manager.getGlanceIds(widget.javaClass).forEach { id ->
+                    updateAppWidgetState(context, id) { prefs ->
+                        listOf(GluViewWidget.KEY_SGV, GluViewChartWidget.KEY_SGV, GluViewXDripWidget.KEY_SGV).forEach { prefs.remove(it) }
+                        listOf(GluViewWidget.KEY_STALE, GluViewChartWidget.KEY_STALE, GluViewXDripWidget.KEY_STALE).forEach { prefs.remove(it) }
+                        listOf(GluViewWidget.KEY_LAST_MS, GluViewChartWidget.KEY_LAST_MS, GluViewXDripWidget.KEY_LAST_MS,
+                            GluViewWidget.KEY_PERSON, GluViewChartWidget.KEY_PERSON, GluViewXDripWidget.KEY_PERSON,
+                            GluViewChartWidget.KEY_POINTS, GluViewXDripWidget.KEY_DOTS).forEach { prefs.remove(it) }
+                    }
+                    widget.update(context, id)
+                }
+            }
+        }
     }
 
     suspend fun update(reading: GlucoseReading, unit: GlucoseUnit, dark: Boolean) = mutex.withLock {
@@ -63,6 +82,8 @@ class WidgetUpdater @Inject constructor(
         val readingMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
         val timeFormatStr = preferences.timeFormat.first()
         val lang = preferences.appLanguage.first()
+        val person = reading.personLabel(WIDGET_PERSON_MAX).orEmpty()
+        val mark = reading.rangeMark?.label.orEmpty()
 
         // Simple widget (existing)
         val simpleIds = manager.getGlanceIds(GluViewWidget::class.java)
@@ -76,6 +97,8 @@ class WidgetUpdater @Inject constructor(
                 prefs[GluViewWidget.KEY_LAST_MS]     = readingMs.toString()
                 prefs[GluViewWidget.KEY_TIME_FORMAT] = timeFormatStr
                 prefs[GluViewWidget.KEY_LANG]        = lang
+                prefs[GluViewWidget.KEY_PERSON] = person
+                prefs[GluViewWidget.KEY_MARK] = mark
             }
             GluViewWidget().update(context, id)
         }
@@ -90,6 +113,8 @@ class WidgetUpdater @Inject constructor(
                 prefs[GluViewWidget.KEY_LAST_MS]     = readingMs.toString()
                 prefs[GluViewWidget.KEY_TIME_FORMAT] = timeFormatStr
                 prefs[GluViewWidget.KEY_LANG]        = lang
+                prefs[GluViewWidget.KEY_PERSON] = person
+                prefs[GluViewWidget.KEY_MARK] = mark
             }
             com.gluview.app.widget.GluViewDiaryWidget().update(context, id)
         }
@@ -126,6 +151,8 @@ class WidgetUpdater @Inject constructor(
                         prefs[GluViewChartWidget.KEY_URGENT_LOW]  = limits.urgentLow
                         prefs[GluViewChartWidget.KEY_URGENT_HIGH] = limits.urgentHigh
                         prefs[GluViewChartWidget.KEY_LANG]        = lang
+                        prefs[GluViewChartWidget.KEY_PERSON] = person
+                        prefs[GluViewChartWidget.KEY_MARK] = mark
                         prefs[GluViewChartWidget.KEY_HOURS]       = widgetHours.toFloat()
                         prefs[GluViewChartWidget.KEY_LAST_MS]     = readingMs.toString()
                         prefs[GluViewChartWidget.KEY_IS_DARK]     = dark
@@ -157,6 +184,8 @@ class WidgetUpdater @Inject constructor(
                         prefs[GluViewXDripWidget.KEY_IS_DARK]     = dark
                         prefs[GluViewXDripWidget.KEY_TIME_FORMAT] = timeFormatStr
                         prefs[GluViewXDripWidget.KEY_LANG]        = lang
+                        prefs[GluViewXDripWidget.KEY_PERSON] = person
+                        prefs[GluViewXDripWidget.KEY_MARK] = mark
                     }
                     GluViewXDripWidget().update(context, id)
                 }
@@ -169,6 +198,7 @@ class WidgetUpdater @Inject constructor(
     interface Deps { fun widgetUpdater(): WidgetUpdater }
 
     companion object {
+        private const val WIDGET_PERSON_MAX = 16
         fun from(context: Context): WidgetUpdater =
             EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).widgetUpdater()
     }

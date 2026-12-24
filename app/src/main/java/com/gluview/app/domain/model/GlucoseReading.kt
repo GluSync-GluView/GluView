@@ -13,5 +13,10 @@ data class GlucoseReading(
     val epochMs: Long = 0L,
     /** Sibionics chinês: false = provisória (só repete o valor anterior; ver
      *  SibionicsProtocol.Reading.confirmed). Null = fonte sem esse conceito. */
-    val confirmed: Boolean? = null
+    val confirmed: Boolean? = null,
+    /** "LO"/"HI": o sensor não mediu um número (ver [SensorRangeMark]). Null = leitura comum. */
+    val rangeMark: SensorRangeMark? = null,
+    /** Modo seguidor: de quem é esta glicemia. Null = a do próprio usuário deste celular. */
+    val patientId: String? = null,
+    val patientName: String? = null
 )

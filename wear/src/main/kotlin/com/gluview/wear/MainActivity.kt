@@ -98,7 +98,7 @@ private fun GlucoseScreen() {
     // Relógio da tela: reavalia a idade a cada 30 s (o valor vira "--" sem precisar de leitura nova).
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
 
-    val graph = remember(snapshot?.measuredAtMs) { SnapshotStore.graphBitmap(context) }
+    val graph = remember(snapshot?.measuredAtMs, snapshot?.owner) { SnapshotStore.graphBitmap(context) }
     val s = snapshot
     val stale = s == null || s.isStale(now)
 
@@ -111,6 +111,9 @@ private fun GlucoseScreen() {
             Text(stringResource(R.string.no_data), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.no_data_detail), textAlign = TextAlign.Center, fontSize = 12.sp, color = Color(Display.COLOR_TEXT_DIM))
         } else {
+            s.subject?.let {
+                Text(it, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Text(s.displayValue(now), fontSize = 48.sp, fontWeight = FontWeight.Bold, color = Color(Display.zoneColor(s, now)))
             Text(
                 if (stale) stringResource(R.string.stale)

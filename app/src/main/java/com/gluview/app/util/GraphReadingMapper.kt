@@ -2,6 +2,7 @@ package com.gluview.app.util
 
 import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.domain.model.SensorRangeMark
 
 /**
  * Converte uma leitura armazenada em ponto do gráfico.
@@ -17,7 +18,7 @@ import com.gluview.app.data.sibionics.GlucoseDisplayMode
  */
 @Suppress("UNUSED_PARAMETER")
 fun GlucoseEntity.toGraphReading(currentCalFactor: Double): GraphReading =
-    GraphReading(dateMs, sgvMgDl.toFloat(), confirmed)
+    GraphReading(dateMs, sgvMgDl.toFloat(), confirmed, SensorRangeMark.of(rangeMark))
 
 /**
  * Aplica o modo de leitura Sibionics (Ajustes > Sensor) a uma lista já convertida — usado pelos

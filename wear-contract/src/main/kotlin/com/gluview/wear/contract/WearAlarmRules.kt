@@ -27,6 +27,7 @@ object WearAlarmRules {
     private const val PHONE_NEAR_RECHECK_MIN = 10
     private const val MIN = 60_000L
     private const val FUTURE_TOLERANCE_MS = 5 * MIN
+    private val LOW_ZONES = setOf(SnapshotZone.URGENT_LOW, SnapshotZone.LOW)
 
     /** [alarm] = avisar agora; [checkAtMs] = quando conferir de novo (null = nada a esperar). */
     data class NoSignal(val alarm: Boolean, val checkAtMs: Long?)
@@ -44,9 +45,14 @@ object WearAlarmRules {
     fun lowHigh(cfg: WearAlarmConfig?, last: WatchFaceSnapshot?, state: WearAlarmState, nowMs: Long, hourOfDay: Int): SnapshotZone? {
         if (cfg == null || !cfg.lowHigh || last == null) return null
         if (last.source != SnapshotSource.CLOUD || last.isStale(nowMs) || nowMs < cfg.silencedUntilMs) return null
-        val zone = zoneOf(cfg, last)
-        if (zone == SnapshotZone.NORMAL || zone.name !in cfg.vibrations || cfg.isQuiet(zone.name, hourOfDay)) return null
-        if (zone != state.zone) return zone
+        val current = zoneOf(cfg, last)
+        // Já baixo e caindo rápido: vale também o que a pessoa ligou em "Queda rápida".
+        val bands = if (current in LOW_ZONES && last.direction == SnapshotZone.FAST_DROP) listOf(current, SnapshotZone.QUICK_DROP)
+            else listOf(current)
+        val zone = bands.firstOrNull { it != SnapshotZone.NORMAL && it.name in cfg.vibrations && !cfg.isQuiet(it.name, hourOfDay) }
+            ?: return null
+        // A mesma baixa pode ter sido avisada como "baixa" (pelo celular) ou como "queda rápida": é um episódio só.
+        if (zone != state.zone && current != state.zone) return zone
         return zone.takeIf { cfg.repeatMin > 0 && nowMs - state.zoneAtMs >= cfg.repeatMin * MIN }
     }
 

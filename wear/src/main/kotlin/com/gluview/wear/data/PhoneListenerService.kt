@@ -1,17 +1,21 @@
 package com.gluview.wear.data
 
+import android.net.Uri
 import android.util.Log
 import com.gluview.wear.contract.FaceAck
 import com.gluview.wear.contract.WatchFaceSnapshot
 import com.gluview.wear.watchface.FacePusher
+import com.gluview.wear.contract.WearOwner
 import com.gluview.wear.contract.WearPaths
 import com.gluview.wear.contract.WearToken
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
+import com.google.android.gms.wearable.DataItem
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.MessageEvent
+import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import kotlinx.coroutines.runBlocking
@@ -20,7 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Recebe do celular (Fase 5): a leitura em [WearPaths.READING] (DataItem com o mapa do contrato e o
- * PNG do minigráfico como Asset) e o token em [WearPaths.TOKEN] (mensagem).
+ * PNG do minigráfico como Asset), o token em [WearPaths.TOKEN] (mensagem) e de quem são esses dados em
+ * [WearPaths.ACCOUNT].
  *
  * O Google Play Services chama isto numa thread de fundo e só segura o processo até o método
  * voltar, por isso o `runBlocking` curto para baixar o Asset.
@@ -29,12 +34,13 @@ class PhoneListenerService : WearableListenerService() {
     private val tag = "GluViewWear"
 
     override fun onDataChanged(events: DataEventBuffer) {
+        // Primeiro de tudo: de quem são os dados. O que vier abaixo de outra conta ou pessoa é recusado.
+        val changed = events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.ACCOUNT }
+            .mapNotNull { WearOwner.parse(DataMapItem.fromDataItem(it.dataItem).dataMap.toPlainMap()[WearOwner.KEY]) }
+            .lastOrNull()?.let { WatchOwner.set(this, it) } == true
         // Plano 17, Fase 4 — resumo do dia, próximo lembrete, avisos e cadastros do celular.
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.DAY_INFO }
-            .forEach { event ->
-                com.gluview.wear.contract.WearDayInfo.fromMap(DataMapItem.fromDataItem(event.dataItem).dataMap.toPlainMap())
-                    ?.let { DiaryStore.saveDay(this, it) }
-            }
+            .forEach { onDay(it.dataItem) }
         // Antes da leitura: ela já deve contar com os limites e a soneca mais novos.
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.ALARM_CONFIG }
             .forEach { event ->
@@ -44,19 +50,48 @@ class PhoneListenerService : WearableListenerService() {
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.WATCHFACE }
             .forEach { event -> installFace(DataMapItem.fromDataItem(event.dataItem).dataMap, event.dataItem.uri.host) }
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.READING }
-            .forEach { event ->
-                val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
-                val snapshot = WatchFaceSnapshot.fromMap(dataMap.toPlainMap())
-                if (snapshot == null) {
-                    // Formato inválido ou de versão futura: não mostra nada em vez de mostrar errado.
-                    Log.w(tag, "Leitura recusada (formato inválido)")
-                    return@forEach
-                }
-                val graph = dataMap.getAsset(WearPaths.ASSET_GRAPH)?.let { readAsset(it) }
-                SnapshotStore.save(this, snapshot, graph)
-                WatchAlarms.onPhoneReading(this, snapshot)
-                Log.i(tag, "Leitura recebida: ${snapshot.sgvMgdl} medida em ${snapshot.measuredAtMs}")
-            }
+            .forEach { onReading(it.dataItem) }
+        if (changed) recoverOwned()
+    }
+
+    private fun onDay(item: DataItem) {
+        com.gluview.wear.contract.WearDayInfo.fromMap(DataMapItem.fromDataItem(item).dataMap.toPlainMap())
+            ?.let { DiaryStore.saveDay(this, it) }
+    }
+
+    private fun onReading(item: DataItem) {
+        val dataMap = DataMapItem.fromDataItem(item).dataMap
+        val snapshot = WatchFaceSnapshot.fromMap(dataMap.toPlainMap())
+        if (snapshot == null) {
+            // Formato inválido ou de versão futura: não mostra nada em vez de mostrar errado.
+            Log.w(tag, "Leitura recusada (formato inválido)")
+            return
+        }
+        val graph = dataMap.getAsset(WearPaths.ASSET_GRAPH)?.let { readAsset(it) }
+        if (!SnapshotStore.save(this, snapshot, graph)) {
+            Log.i(tag, "Leitura recusada: é de outra conta ou pessoa")
+            return
+        }
+        WatchAlarms.onPhoneReading(this, snapshot)
+        Log.i(tag, "Leitura recebida: ${snapshot.sgvMgdl} medida em ${snapshot.measuredAtMs}")
+    }
+
+    /**
+     * O Data Layer não garante a ordem: a leitura e o resumo da conta nova podem ter chegado antes do aviso de
+     * que a conta mudou, e foram recusados. Eles continuam guardados lá; lê de novo os que são da conta de agora.
+     */
+    private fun recoverOwned() {
+        val owner = WatchOwner.current(this) ?: return
+        fun mine(path: String, use: (DataItem) -> Unit) = runCatching {
+            val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(path).build()
+            val items = runBlocking { withTimeoutOrNull(5_000) { Wearable.getDataClient(this@PhoneListenerService).getDataItems(uri).await() } }
+                ?: return@runCatching
+            try {
+                items.filter { WearOwner.parse(DataMapItem.fromDataItem(it).dataMap.toPlainMap()[WearOwner.KEY]) == owner }.forEach(use)
+            } finally { items.release() }
+        }.onFailure { Log.i(tag, "Não releu $path: ${it.message}") }
+        if (SnapshotStore.load(this) == null) mine(WearPaths.READING, ::onReading)
+        if (DiaryStore.loadDay(this) == null) mine(WearPaths.DAY_INFO, ::onDay)
     }
 
     override fun onMessageReceived(event: MessageEvent) {

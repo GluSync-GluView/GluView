@@ -76,6 +76,19 @@ class WearAlarmRulesTest {
         assertNull(lowHigh(120))
     }
 
+    @Test fun baixaCaindoRapido_avisaPelaBaixa_eRespeitaOQueEstaDesligado() {
+        assertEquals(SnapshotZone.URGENT_LOW, lowHigh(45, dir = "DoubleDown"))
+        assertEquals(SnapshotZone.LOW, lowHigh(70, dir = "DoubleDown"))
+        // Baixa desligada e queda rápida ligada: vale a que está ligada.
+        val semBaixa = cfg.copy(vibrations = vib - "LOW")
+        assertEquals(SnapshotZone.QUICK_DROP, lowHigh(70, dir = "DoubleDown", c = semBaixa))
+        assertNull("baixa desligada, sem queda rápida", lowHigh(70, c = semBaixa))
+        assertNull("as duas desligadas", lowHigh(70, dir = "DoubleDown", c = cfg.copy(vibrations = vib - "LOW" - "QUICK_DROP")))
+        // O mesmo episódio não toca duas vezes com nomes diferentes.
+        assertNull(lowHigh(70, dir = "DoubleDown", c = semBaixa, state = none.copy(zone = SnapshotZone.LOW, zoneAtMs = t)))
+        assertNull(lowHigh(70, dir = "DoubleDown", c = semBaixa, state = none.copy(zone = SnapshotZone.QUICK_DROP, zoneAtMs = t)))
+    }
+
     @Test fun leituraDoCelular_ouVelha_ouEmSoneca_naoAvisa() {
         assertNull("o celular é quem avisa", lowHigh(50, source = SnapshotSource.PHONE))
         assertNull("leitura velha não vira alarme", lowHigh(50, now = t + 21 * min))

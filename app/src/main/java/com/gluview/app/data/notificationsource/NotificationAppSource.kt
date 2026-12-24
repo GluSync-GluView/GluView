@@ -94,7 +94,7 @@ class NotificationAppSource @Inject constructor(
             }
             return
         }
-        val decision = gate.offer(event.pkg, parsed.mgDl, event.whenMs, event.postTimeMs, nowMs, event.ongoing)
+        val decision = gate.offer(event.pkg, parsed.mgDl, event.whenMs, event.postTimeMs, nowMs, event.ongoing, parsed.mark != null)
         if (!decision.accepted) {
             if (decision.verdict == NotificationReadingGate.Verdict.JAMMED) {
                 status.onProblem(AppBridgeProblem.JAMMED)
@@ -106,7 +106,7 @@ class NotificationAppSource @Inject constructor(
             return
         }
         loggedOnce.remove("travado:${event.pkg}")
-        val current = writer.store(parsed.mgDl, decision.atMs, parsed.trend, "app:${event.pkg}")
+        val current = writer.store(parsed.mgDl, decision.atMs, parsed.trend, "app:${event.pkg}", parsed.mark)
         status.onReading(decision.atMs, parsed.iobUnits, parsed.cobGrams)
         appLogger.usage(LOG, "Leitura pela notificação gravada",
             mapOf("app" to event.pkg, "mgdl" to parsed.mgDl, "atual" to current, "seta" to (parsed.trend ?: "calculada")))

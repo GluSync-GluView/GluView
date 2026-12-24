@@ -8,6 +8,7 @@ import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
+import com.gluview.app.domain.model.SensorRangeMark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,13 +162,14 @@ class Libre3Source @Inject constructor(
             val at = if (receivedAtMs - expected > 15_000L) expected else receivedAtMs
             val mgdl = minute.currentMgDl
             if (mgdl != null) {
-                persist(mgdl, at, minute.lifeCount, arrowFor(minute), makeCurrent = true)
+                persist(mgdl, at, minute.lifeCount, arrowFor(minute), makeCurrent = true, mark = minute.currentMark)
             } else {
                 appLogger.usage(LOG, "Minuto sem glicemia válida (aquecimento ou erro do sensor)",
                     mapOf("lifeCount" to minute.lifeCount, "valor" to minute.uncappedCurrentMgDl))
             }
             advanceLife(minute.lifeCount)
-            minute.historicMgDl?.let { persist(it, timeOf(minute.historicalLifeCount), minute.historicalLifeCount, "", makeCurrent = false) }
+            minute.historicMgDl?.let { persist(it, timeOf(minute.historicalLifeCount), minute.historicalLifeCount, "", makeCurrent = false,
+                mark = minute.historicMark) }
             if (minute.historicalLifeCount > 0) advanceHistoric(minute.historicalLifeCount)
             saveCounters()
         }
@@ -240,24 +242,25 @@ class Libre3Source @Inject constructor(
         true
     }
 
-    private suspend fun persist(mgdl: Int, atMs: Long, lifeCount: Int, arrow: String, makeCurrent: Boolean) {
+    private suspend fun persist(mgdl: Int, atMs: Long, lifeCount: Int, arrow: String, makeCurrent: Boolean, mark: SensorRangeMark? = null) {
         if (!firstTime(lifeCount)) return
         val ageMin = lifeCount.coerceAtLeast(0)
-        val delta = if (makeCurrent && lastSgv >= 0) mgdl - lastSgv else 0
+        val delta = if (makeCurrent && lastSgv >= 0 && mark == null) mgdl - lastSgv else 0
         repository.storeExternalReading(
             dateMs = atMs,
             sgvMgDl = mgdl.toDouble(),
             arrow = arrow,
             delta = delta,
             makeCurrent = makeCurrent,
-            rawMmol = mgdl / 18.0182,
+            rawMmol = if (mark == null) mgdl / 18.0182 else null,
             calibFactor = 1.0,
             sensorMac = mac,
             sensorAgeMin = ageMin,
-            confirmed = null
+            confirmed = null,
+            rangeMark = mark
         )
         if (makeCurrent) {
-            lastSgv = mgdl
+            lastSgv = if (mark == null) mgdl else -1
             statusHolder.onReading(ageMin, startMs, atMs)
         }
     }

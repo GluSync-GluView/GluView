@@ -17,7 +17,7 @@ import com.gluview.app.util.AppLogger
 class SibionicsV110Protocol private constructor(
     private val decoder: SibionicsDecoder,
     private val logger: AppLogger?,
-    private val serial: String,
+    private val code: String,
     // Instrumentação de validação (não invasiva). null = desligada. Ver [SibionicsOracle].
     private val oracle: SibionicsOracle? = null
 ) : SibionicsProtocol {
@@ -44,7 +44,7 @@ class SibionicsV110Protocol private constructor(
             val soReadings = decoded.map {
                 SibionicsOracle.SoReadingV110(it.index, it.mmol, it.mgdl, it.trend)
             }
-            runCatching { o.recordV110(raw, serial, soReadings, ctxJson = null) }
+            runCatching { o.recordV110(raw, code, soReadings, ctxJson = null) }
         }
         return decoded
     }
@@ -56,7 +56,8 @@ class SibionicsV110Protocol private constructor(
     companion object {
         private const val LOG = "SIBIONICS_V110"
 
-        fun create(serial: String, logger: AppLogger? = null, oracle: SibionicsOracle? = null): SibionicsV110Protocol? =
-            SibionicsDecoder.create(serial, logger)?.let { SibionicsV110Protocol(it, logger, serial, oracle) }
+        /** [code] = código de conexão de 8 caracteres. Null se a biblioteca não o aceitar. */
+        fun create(code: String, logger: AppLogger? = null, oracle: SibionicsOracle? = null): SibionicsV110Protocol? =
+            SibionicsDecoder.create(code, logger)?.let { SibionicsV110Protocol(it, logger, code, oracle) }
     }
 }

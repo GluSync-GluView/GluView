@@ -26,10 +26,15 @@ Em **Ajustes › Acompanhamento**:
 Um seguidor pode acompanhar várias pessoas. Na **Home**, toque no chip com o nome do
 paciente pra trocar — ou, se ainda não escolheu nenhum, toque em **Selecionar paciente**.
 
+O app acompanha **uma pessoa por vez**: é dela a glicemia da Home, da notificação, dos widgets, dos
+alertas e do relógio, sempre com o nome junto. As leituras de cada pessoa ficam separadas; ao trocar,
+nada da anterior continua na tela, e os alertas passam a ser só da pessoa escolhida.
+
 ## Tempo real
 
 A leitura do paciente acompanhado chega ao vivo (mesma tecnologia da leitura do próprio
-sensor) — não é preciso atualizar manualmente.
+sensor) — não é preciso atualizar manualmente. O acompanhamento continua com o app fechado, e o alerta
+"Sem sinal" vale também para a pessoa acompanhada.
 
 ## Revogar acesso
 

@@ -11,11 +11,15 @@ import android.util.Log
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.util.GlucoseGraphRenderer
 import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.applyDisplayMode
+import com.gluview.app.util.epochMsToTimeOfDay
 import com.gluview.app.util.graph.GraphPalette
+import com.gluview.app.util.personLabel
 import com.gluview.app.util.toGraphReading
 import com.gluview.app.R
 import com.gluview.app.util.withAppLanguage
@@ -27,7 +31,6 @@ import com.gluview.wearables.xiaomi.watchface.XiaomiWatchfaceBuilder.Family
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -63,11 +66,22 @@ class XiaomiWatchfacePusher @Inject constructor(
     private val tag = "XiaomiFace"
     private val mutex = Mutex()
     @Volatile private var lastAttemptMs = 0L
+    /** Medição que a pulseira já mostra como velha (ver [maybeSendStale]). */
+    @Volatile private var shownStaleMs = 0L
 
     companion object {
         const val ID_A = "167210065"
         const val ID_B = "167210066"
         private const val STALE_GREY = 0xFFB0BEC5.toInt()
+
+        internal fun isStale(reading: GlucoseReading, nowMs: Long, noSignalMin: Int): Boolean =
+            reading.isStale || reading.zone == GlucoseZone.STALE ||
+                (if (reading.epochMs > 0) nowMs - reading.epochMs else reading.minutesAgo * 60_000L) >= noSignalMin * 60_000L
+
+        /** Hora de trocar o número velho por "sem sinal": uma vez por medição, respeitando o intervalo entre tentativas. */
+        internal fun needsStaleFace(
+            reading: GlucoseReading, nowMs: Long, noSignalMin: Int, shownStaleMs: Long, lastAttemptMs: Long, minIntervalMs: Long
+        ): Boolean = isStale(reading, nowMs, noSignalMin) && shownStaleMs != reading.epochMs && nowMs - lastAttemptMs >= minIntervalMs
     }
 
     suspend fun maybeAutoSend() {
@@ -81,6 +95,23 @@ class XiaomiWatchfacePusher @Inject constructor(
         Log.i(tag, "Visor automático na Xiaomi: ${if (ok) "ok" else "falhou"}")
     }
 
+    /**
+     * Chamado a cada minuto pelo serviço. O visor é uma imagem parada: sem leitura nova, ninguém o refazia
+     * e o último número continuava lá como se fosse o de agora. Quando a leitura passa do tempo de "sem
+     * sinal", reenvia o visor uma vez, sem o número; se o envio falhar, tenta de novo no intervalo da tela.
+     */
+    suspend fun maybeSendStale() {
+        if (com.gluview.app.demo.DemoMode.active) return
+        if (!prefs.xiaomiBandFace.first()) return
+        val reading = repository.currentReading.value ?: repository.getLatestOnce() ?: return
+        val now = System.currentTimeMillis()
+        val minMs = prefs.miBandDayIntervalMin.first().coerceAtLeast(1) * 60_000L
+        if (!needsStaleFace(reading, now, prefs.sensorNoSignalMin.first(), shownStaleMs, lastAttemptMs, minMs)) return
+        lastAttemptMs = now
+        val ok = send { Log.d(tag, it) }
+        Log.i(tag, "Visor sem sinal na Xiaomi: ${if (ok) "ok" else "falhou"}")
+    }
+
     suspend fun send(log: (String) -> Unit): Boolean {
         if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!mutex.tryLock()) { log("Envio já em andamento."); return false }
@@ -88,16 +119,17 @@ class XiaomiWatchfacePusher @Inject constructor(
             val mac = prefs.xiaomiBandMac.first().trim()
             val key = prefs.xiaomiBandKey.first().trim()
             if (mac.isBlank() || key.isBlank()) { log("Pulseira Xiaomi não pareada."); return false }
-            val reading = repository.currentReading.value ?: repository.latestFromDb.firstOrNull()
+            val reading = repository.currentReading.value ?: repository.getLatestOnce()
                 ?: run { log("Nenhuma leitura ainda."); return false }
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
             val model = XiaomiBandModel.fromId(prefs.xiaomiBandModel.first())
-            val ageMin = if (reading.epochMs > 0) ((System.currentTimeMillis() - reading.epochMs) / 60_000L).toInt() else reading.minutesAgo
-            val stale = reading.isStale || reading.zone == GlucoseZone.STALE || ageMin >= prefs.sensorNoSignalMin.first()
+            val measuredAtMs = if (reading.epochMs > 0) reading.epochMs else System.currentTimeMillis() - reading.minutesAgo * 60_000L
+            val stale = isStale(reading, System.currentTimeMillis(), prefs.sensorNoSignalMin.first())
             val data = FaceData(
-                value = with(unit) { reading.sgvMgDl.toDisplay() },
+                value = with(unit) { reading.valueText() },
                 delta = with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) },
-                ageMin = ageMin, arrow = reading.arrow, stale = stale,
+                measuredAt = epochMsToTimeOfDay(measuredAtMs, TimeFormat.fromString(prefs.timeFormat.first())),
+                arrow = reading.arrow, stale = stale, person = reading.personLabel(14),
                 color = zoneColor(reading.zone),
                 noSignal = context.withAppLanguage(prefs.appLanguage.first()).getString(R.string.miband_no_signal)
             )
@@ -120,7 +152,10 @@ class XiaomiWatchfacePusher @Inject constructor(
                     build(family, data, graph, next)
                 }, log)
             } == true
-            if (ok) prefs.saveXiaomiFaceActiveId(next)
+            if (ok) {
+                prefs.saveXiaomiFaceActiveId(next)
+                shownStaleMs = if (stale) reading.epochMs else 0L
+            }
             return ok
         } catch (e: Exception) {
             log("Erro no visor da Xiaomi: ${e.message}")
@@ -128,11 +163,19 @@ class XiaomiWatchfacePusher @Inject constructor(
         } finally { mutex.unlock() }
     }
 
-    /** [noSignal]: "sem sinal" no idioma do app, desenhado na pulseira quando a leitura está velha. */
+    /**
+     * [measuredAt]: hora da medição. O visor fica parado até o próximo envio, então "há 2 min" passaria a
+     * mentir; a hora continua certa e a pessoa compara com o relógio logo acima.
+     * [noSignal]: "sem sinal" no idioma do app, desenhado na pulseira quando a leitura está velha.
+     * [person]: de quem é a glicemia, no modo seguidor.
+     */
     data class FaceData(
-        val value: String, val delta: String, val ageMin: Int, val arrow: String, val stale: Boolean, val color: Int,
-        val noSignal: String = "sem sinal"
-    )
+        val value: String, val delta: String, val measuredAt: String, val arrow: String, val stale: Boolean, val color: Int,
+        val noSignal: String = "sem sinal", val person: String? = null
+    ) {
+        /** Linha embaixo do valor. */
+        val detail: String get() = listOfNotNull(person, if (stale) noSignal else delta, measuredAt).joinToString(" · ")
+    }
 
     private fun zoneColor(z: GlucoseZone) = when (z) {
         GlucoseZone.URGENT_LOW, GlucoseZone.URGENT_HIGH -> GraphPalette.ZONE_URGENT
@@ -169,7 +212,9 @@ class XiaomiWatchfacePusher @Inject constructor(
         c.drawText(text, cx - groupW / 2 + tw / 2, valueY, p)
         if (!d.stale) drawArrow(c, cx - groupW / 2 + tw + 8 + arrowS / 2, valueY - p.textSize * 0.35f, arrowS, d.arrow, p)
         p.color = STALE_GREY; p.textSize = if (tall) 22f else 18f
-        c.drawText(if (d.stale) "${d.noSignal} · ${d.ageMin} min" else "${d.delta} · ${d.ageMin} min", cx.toFloat(), valueY + (if (tall) 34 else 26), p)
+        // Com o nome a linha pode não caber: a letra encolhe até caber.
+        while (p.measureText(d.detail) > w - 8 && p.textSize > 11f) p.textSize -= 1f
+        c.drawText(d.detail, cx.toFloat(), valueY + (if (tall) 34 else 26), p)
         // gráfico
         graph?.let { c.drawBitmap(it, 4f, (if (tall) 260 else 190).toFloat(), null) }
 

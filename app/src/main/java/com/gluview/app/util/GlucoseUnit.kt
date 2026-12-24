@@ -1,5 +1,6 @@
 package com.gluview.app.util
 
+import com.gluview.app.domain.model.GlucoseReading
 import java.util.Locale
 
 enum class GlucoseUnit {
@@ -11,6 +12,9 @@ enum class GlucoseUnit {
         MG_DL  -> this.toInt().toString()
         MMOL_L -> String.format(Locale.getDefault(), "%.1f", this / 18.0)
     }
+
+    /** O valor como a pessoa deve ler: "LO"/"HI" quando o sensor não mediu um número. */
+    fun GlucoseReading.valueText(): String = rangeMark?.label ?: sgvMgDl.toDisplay()
 
     fun Double.deltaToDisplay(delta: Int): String {
         val converted = if (this@GlucoseUnit == MMOL_L) delta / 18.0 else delta.toDouble()

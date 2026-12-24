@@ -94,6 +94,8 @@ data class WearDayInfo(
     /** Favoritas de refeição: [WearItem.extra] = carboidrato (g). */
     val favorites: List<WearItem>,
     val updatedAtMs: Long,
+    /** De quem é ([WearOwner]); null = celular antigo. */
+    val owner: String? = null,
 ) {
     data class WearItem(val uuid: String, val name: String, val extra: String)
 
@@ -102,7 +104,7 @@ data class WearDayInfo(
         K_NEXT_TITLE to nextReminderTitle, K_NEXT_AT to nextReminderAtMs,
         K_NOTICES to notices.joinToString(SEP_LIST) { it.replace(SEP_LIST, " ") },
         K_INSULINS to encodeItems(insulins), K_FAVORITES to encodeItems(favorites), K_UPDATED to updatedAtMs,
-    )
+    ) + listOfNotNull(owner?.let { WearOwner.KEY to it })
 
     companion object {
         const val VERSION = 1
@@ -143,6 +145,7 @@ data class WearDayInfo(
                 insulins = decodeItems(map[K_INSULINS] as? String),
                 favorites = decodeItems(map[K_FAVORITES] as? String),
                 updatedAtMs = (map[K_UPDATED] as? Number)?.toLong() ?: 0L,
+                owner = WearOwner.parse(map[WearOwner.KEY]),
             )
         }
 

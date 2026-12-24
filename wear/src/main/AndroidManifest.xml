@@ -67,6 +67,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:host="*" android:pathPrefix="/gluview/account" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/reading" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/watchface" android:scheme="wear" />
                 <data android:host="*" android:pathPrefix="/gluview/day" android:scheme="wear" />

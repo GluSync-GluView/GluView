@@ -48,10 +48,12 @@ object SnapshotStore {
     /**
      * Grava e avisa complication e tile. [graphPng] null apaga o gráfico anterior (leitura vinda da
      * nuvem não traz gráfico, e um gráfico velho ao lado de um valor novo enganaria).
+     * false = é de outra conta ou pessoa: não grava.
      */
     @Synchronized
-    fun save(context: Context, snapshot: WatchFaceSnapshot, graphPng: ByteArray?) {
+    fun save(context: Context, snapshot: WatchFaceSnapshot, graphPng: ByteArray?): Boolean {
         val app = context.applicationContext
+        if (!WatchOwner.accepts(app, snapshot.owner)) return false
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             clear()
             snapshot.toMap().forEach { (k, v) ->
@@ -67,6 +69,18 @@ object SnapshotStore {
         if (graphPng != null) f.writeBytes(graphPng) else f.delete()
         _state.value = snapshot
         loaded = true
+        refreshSurfaces(app)
+        return true
+    }
+
+    /** Apaga a leitura e o gráfico se não forem de [owner]. */
+    @Synchronized
+    fun clearUnless(context: Context, owner: String) {
+        val app = context.applicationContext
+        if (load(app)?.owner == owner) return
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        File(app.filesDir, GRAPH_FILE).delete()
+        _state.value = null
         refreshSurfaces(app)
     }
 

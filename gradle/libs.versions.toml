@@ -120,6 +120,7 @@ androidx-car-app = { group = "androidx.car.app", name = "app", version.ref = "ca
 rxandroidble           = { group = "com.polidea.rxandroidble2", name = "rxandroidble",          version.ref = "rxandroidble" }
 rxjava2                = { group = "io.reactivex.rxjava2",      name = "rxjava",                 version.ref = "rxjava2" }
 rxjava3                = { group = "io.reactivex.rxjava3",      name = "rxjava",                 version.ref = "rxjava3" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx",    name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-coroutines-rx2 = { group = "org.jetbrains.kotlinx",     name = "kotlinx-coroutines-rx2", version.ref = "coroutinesRx2" }
 
 # T85 — Passkeys/WebAuthn (Credential Manager). play-services-auth cobre minSdk 26+ via Google Play Services.

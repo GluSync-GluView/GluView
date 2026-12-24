@@ -43,7 +43,9 @@ data class MiBandWatchData(
     val isHigh: Boolean,
     val isLow: Boolean,
     val isStale: Boolean,
-    val graph: Bitmap?
+    val graph: Bitmap?,
+    /** Modo seguidor: de quem é a glicemia; vai na linha da variação, que encolhe até caber. */
+    val person: String? = null
 )
 
 /**
@@ -224,7 +226,7 @@ class MiBandWatchFaceGenerator(
 
         // delta + horário — a fonte diminui até caber na largura (antes "há 25min sem sinal · 14:05"
         // tinha ~250px num visor de 152 e o começo era cortado).
-        val deltaText = format(config.deltaText.textPattern, d.delta, d.timeText)
+        val deltaText = listOfNotNull(d.person, format(config.deltaText.textPattern, d.delta, d.timeText)).joinToString(" · ")
         val deltaPaint = textPaint(config.deltaText.textSettings)
         val maxWidth = canvas.width - 2f * config.deltaText.position.x
         while (deltaPaint.measureText(deltaText) > maxWidth && deltaPaint.textSize > MIN_DELTA_TEXT_PX) {

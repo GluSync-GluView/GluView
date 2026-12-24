@@ -25,6 +25,7 @@ import com.gluview.app.util.graph.surfaceLabelPx
 import com.gluview.app.util.graph.surfaceSpec
 import com.gluview.app.util.toGraphReading
 import com.gluview.app.util.withAppLanguage
+import com.gluview.app.util.personLabel
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -128,18 +129,19 @@ class GluViewDreamService : DreamService() {
             tvSgv.text = text.getString(R.string.zone_stale)
             tvSgv.setTextColor(GlucoseZoneColors.text(GlucoseZone.STALE, dark = true).toArgb())
             tvArrowDelta.text = ""
-            tvTime.text = reading?.epochMs?.takeIf { it > 0L }
-                ?.let { text.getString(R.string.notif_last_reading, epochMsToTimeOfDay(it, format)) }.orEmpty()
+            tvTime.text = listOfNotNull(reading?.personLabel(), reading?.epochMs?.takeIf { it > 0L }
+                ?.let { text.getString(R.string.notif_last_reading, epochMsToTimeOfDay(it, format)) }).joinToString(" · ")
             return
         }
 
         with(unit) {
-            tvSgv.text = reading.sgvMgDl.toDisplay()
+            tvSgv.text = reading.valueText()
             tvArrowDelta.text = "${reading.arrow}  ${reading.sgvMgDl.deltaToDisplay(reading.delta)} ${unit.label}"
         }
         // Mesma paleta de texto por zona do app (antes #FFA726 para baixo/alto, fora da paleta).
         tvSgv.setTextColor(GlucoseZoneColors.text(reading.zone, dark = true).toArgb())
-        tvTime.text = if (reading.epochMs > 0L) epochMsToTimeOfDay(reading.epochMs, format) else ""
+        tvTime.text = listOfNotNull(reading.personLabel(), reading.epochMs.takeIf { it > 0L }?.let { epochMsToTimeOfDay(it, format) })
+            .joinToString(" · ")
     }
 
     /** O gráfico da Home no tamanho MEDIDO da view (antes 800×300 com fitXY: pontos viravam

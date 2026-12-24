@@ -23,10 +23,12 @@ class BedsideRulesTest {
         battery: Int? = 80,
         night: Boolean = true,
         allowed: Set<GlucoseZone> = all,
-        openedMinAgo: Long = 60
+        openedMinAgo: Long = 60,
+        fastDrop: Boolean = false
     ) = BedsideInput(
         nowMs = t0, readingAtMs = ageMin?.let { t0 - it * min } ?: 0L, zone = zone, zonesAllowed = allowed,
-        link = link, openedAtMs = t0 - openedMinAgo * min, charging = charging, batteryPct = battery, night = night
+        link = link, openedAtMs = t0 - openedMinAgo * min, charging = charging, batteryPct = battery, night = night,
+        fastDrop = fastDrop
     )
 
     // ── Noite ──
@@ -82,6 +84,15 @@ class BedsideRulesTest {
         assertEquals(BedsideAlarm.NO_DATA, BedsideRules.evaluate(input(ageMin = 30, charging = false), cfg))
         assertEquals(BedsideAlarm.HIGH, BedsideRules.evaluate(input(zone = GlucoseZone.HIGH, charging = false), cfg))
         assertEquals(BedsideAlarm.QUICK_DROP, BedsideRules.evaluate(input(zone = GlucoseZone.QUICK_DROP, link = LinkHealth.DOWN), cfg))
+    }
+
+    @Test fun low_falling_fast_rings_as_low_and_respects_what_is_off() {
+        assertEquals(BedsideAlarm.URGENT_LOW, BedsideRules.evaluate(input(zone = GlucoseZone.URGENT_LOW, fastDrop = true), cfg))
+        // Baixa desligada e queda rápida ligada: toca pela que está ligada.
+        assertEquals(BedsideAlarm.QUICK_DROP,
+            BedsideRules.evaluate(input(zone = GlucoseZone.LOW, fastDrop = true, allowed = all - GlucoseZone.LOW), cfg))
+        assertNull(BedsideRules.evaluate(input(zone = GlucoseZone.LOW, allowed = all - GlucoseZone.LOW), cfg))
+        assertNull(BedsideRules.evaluate(input(zone = GlucoseZone.LOW, fastDrop = true, allowed = emptySet()), cfg))
     }
 
     @Test fun charger_only_at_night_battery_always() {

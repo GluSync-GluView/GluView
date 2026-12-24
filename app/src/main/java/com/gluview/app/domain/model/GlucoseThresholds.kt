@@ -7,6 +7,11 @@ package com.gluview.app.domain.model
  * seguidores): o valor do limite conta como FORA — 70 com "Baixo" em 70 é baixa, 180 com "Alto"
  * em 180 é alta. Antes o alarme local e o card usavam 55/70/180/250 fixos e o ponto usava os
  * limites do usuário com a regra oposta (70 saía verde com o card dizendo "baixa").
+ *
+ * Diferença de propósito em relação ao GluSync (auditoria 24/12/2026): aqui a baixa vem ANTES da
+ * seta "↓↓". Com a seta na frente, 45 ↓↓ virava "Queda rápida" e perdia o alarme, a ligação e o SMS
+ * da baixa urgente. "Queda rápida" fica para quem ainda não está baixo; caindo rápido já baixo, o
+ * alerta soma os tipos ligados nas duas faixas (ver AlertRules.bandsFor).
  */
 data class GlucoseThresholds(
     val urgentLow: Float = 55f,
@@ -14,12 +19,12 @@ data class GlucoseThresholds(
     val high: Float = 180f,
     val urgentHigh: Float = 250f
 ) {
-    /** Zona da leitura. A ordem dos testes segue o GluSync (vale com urgentLow < low < high < urgentHigh). */
+    /** Zona da leitura: a baixa ganha da seta, a seta ganha da alta (vale com urgentLow < low < high < urgentHigh). */
     fun classify(sgvMgDl: Double, arrow: String = "", stale: Boolean = false): GlucoseZone = when {
         stale -> GlucoseZone.STALE
-        arrow == "↓↓" -> GlucoseZone.QUICK_DROP
         sgvMgDl <= urgentLow -> GlucoseZone.URGENT_LOW
         sgvMgDl <= low -> GlucoseZone.LOW
+        arrow == FAST_DROP_ARROW -> GlucoseZone.QUICK_DROP
         sgvMgDl >= urgentHigh -> GlucoseZone.URGENT_HIGH
         sgvMgDl >= high -> GlucoseZone.HIGH
         else -> GlucoseZone.NORMAL
@@ -35,6 +40,8 @@ data class GlucoseThresholds(
     }
 
     companion object {
+        /** Seta de queda rápida (`DoubleDown`). */
+        const val FAST_DROP_ARROW = "↓↓"
         val DEFAULT = GlucoseThresholds()
     }
 }

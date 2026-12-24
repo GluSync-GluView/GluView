@@ -61,19 +61,21 @@ class GlucoseComplicationService : SuspendingComplicationDataSourceService() {
             val tap = MainActivity.pendingIntent(context)
             val description = text(
                 if (stale) context.getString(R.string.stale)
-                else "${context.getString(R.string.complication_label)}: $value ${Display.unitLabel(snapshot!!)} $arrow"
+                else "${snapshot!!.subject ?: context.getString(R.string.complication_label)}: $value ${Display.unitLabel(snapshot)} $arrow"
             )
 
             return when (type) {
                 ComplicationType.SHORT_TEXT ->
                     ShortTextComplicationData.Builder(text("$value$arrow"), description)
-                        .apply { if (delta.isNotEmpty()) setTitle(text(delta)) }
+                        // Cabem umas 7 letras: no modo seguidor, de quem é vale mais que a variação.
+                        .apply { (Display.shortSubject(snapshot, 7) ?: delta).let { if (it.isNotEmpty()) setTitle(text(it)) } }
                         .setTapAction(tap).build()
 
                 ComplicationType.LONG_TEXT -> {
                     val main = if (stale) "$value · ${context.getString(R.string.stale)}"
                     else "$value ${Display.unitLabel(snapshot!!)} $arrow $delta"
-                    val title = if (!stale) context.getString(R.string.measured_at, Display.measuredTime(snapshot!!)) else null
+                    val title = if (!stale) Display.withSubject(snapshot!!, context.getString(R.string.measured_at, Display.measuredTime(snapshot)))
+                        else snapshot?.subject
                     LongTextComplicationData.Builder(text(main.trim()), description)
                         .apply { title?.let { setTitle(text(it)) } }
                         .setTapAction(tap).build()
@@ -87,6 +89,7 @@ class GlucoseComplicationService : SuspendingComplicationDataSourceService() {
                     val v = if (stale) min else s.sgvMgdl.toFloat().coerceIn(min, max)
                     RangedValueComplicationData.Builder(v, min, max, description)
                         .setText(text("$value$arrow"))
+                        .apply { Display.shortSubject(snapshot, 7)?.let { setTitle(text(it)) } }
                         .setTapAction(tap).build()
                 }
 

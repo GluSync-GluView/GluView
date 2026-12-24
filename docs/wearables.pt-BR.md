@@ -57,6 +57,11 @@ própria, **só de leitura**, que vale 30 dias e o celular renova sozinho. Ela a
 chaves como "Relógio Wear OS" e pode ser revogada lá; pedir uma nova (trocar de relógio, por exemplo)
 cancela a anterior. No modo só-local, o relógio depende do celular.
 
+**Troca de conta:** quando você sai da conta, entra em outra ou passa a acompanhar outra pessoa, o relógio apaga
+a glicemia, o acesso à nuvem e o resumo do dia anteriores. Se ele estiver longe ou desligado, apaga assim que
+voltar a falar com o celular. No **modo seguidor**, o relógio mostra o nome da pessoa acompanhada e depende do
+celular: ele não busca sozinho na nuvem.
+
 **Alertas:** os alertas de glicemia do GluView chegam ao relógio como notificação do celular,
 espelhada pelo próprio sistema (app Pixel Watch ou Galaxy Wearable) — vibram no pulso. No Galaxy
 Wearable, confira em **Notificações** que o GluView está ligado. O som de alarme continua tocando no

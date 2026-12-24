@@ -192,7 +192,7 @@ private fun Clock(state: BedsideUiState, palette: BedsidePalette, size: Dp) {
 @Composable
 private fun ValueBlock(state: BedsideUiState, palette: BedsidePalette, numberSize: Dp, centered: Boolean = false) {
     val stale = state.valueMgDl == null || state.stale
-    val text = if (stale) "--" else with(state.unit) { state.valueMgDl!!.toDisplay() }
+    val text = if (stale) "--" else state.mark?.label ?: with(state.unit) { state.valueMgDl!!.toDisplay() }
     // Cabe pela LARGURA (ignora a fonte grande do sistema, como o protetor de tela): 3 caracteres
     // é a medida; 4 ("12.5", "--.-") encolhe na proporção.
     val size = numberSize * (3f / max(3, text.length))
@@ -229,7 +229,7 @@ private fun subline(state: BedsideUiState, stale: Boolean): String {
     val age = state.ageMinutes
     if (stale) {
         if (age == null || state.valueMgDl == null) return stringResource(R.string.bedside_waiting)
-        return stringResource(R.string.bedside_last_reading, with(state.unit) { state.valueMgDl.toDisplay() },
+        return stringResource(R.string.bedside_last_reading, state.mark?.label ?: with(state.unit) { state.valueMgDl.toDisplay() },
             epochMsToTimeOfDay(state.readingAtMs, state.timeFormat), age.toInt())
     }
     val ageText = if (age == null || age <= 0) stringResource(R.string.home_age_now)
@@ -323,7 +323,7 @@ private fun AlarmPanel(state: BedsideUiState, palette: BedsidePalette, onSilence
         Text(alarmTitle(state), color = accent, fontSize = cappedSp(34f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             lineHeight = 1.2.em, modifier = Modifier.semantics { heading() })
         if (state.alarm?.isGlucose == true && state.valueMgDl != null) {
-            Text("${with(state.unit) { state.valueMgDl.toDisplay() }} ${state.arrow}".trim(), color = accent,
+            Text("${state.mark?.label ?: with(state.unit) { state.valueMgDl.toDisplay() }} ${state.arrow}".trim(), color = accent,
                 fontSize = cappedSp(30f), fontWeight = FontWeight.SemiBold)
         }
         val colors = ButtonDefaults.buttonColors(containerColor = if (palette.red) Color(0xFF5C1D18) else Color(0xFF2E2E2E),

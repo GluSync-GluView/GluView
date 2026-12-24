@@ -82,6 +82,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     buildFeatures {
         compose     = true
         buildConfig = true
@@ -115,4 +116,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // org.json real nos testes JVM (o android.jar só tem stubs)
+    testImplementation(libs.robolectric)         // o que o relógio guarda e apaga na troca de conta
 }

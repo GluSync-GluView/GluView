@@ -54,6 +54,14 @@ Urgent low glucose comes already set to override Do Not Disturb; if you turn tha
 **Total silence** mode Android does not let any app make a sound. The alert history records when an alert was silenced, only
 vibrated or could not override Do Not Disturb.
 
+**I don't want any alarm. How do I turn everything off?**
+In **Configure alerts**, turn off the alert types of each range (including **No signal**) and **Anticipate lows**. **Alert when
+the snooze ends** and **Keep the low alarm when signal is lost** do not override that: they only use the types you left on.
+
+**What happens when a snooze ends?**
+If glucose is still out of range, the alert sounds. If you do not want that, turn off **Alert when the snooze ends** in
+**Configure alerts**.
+
 **How do I know the alarms will really sound?**
 In **Configure alerts › Alarm health** the app lists what on this phone could keep an alert from being heard: notifications turned
 off, a muted channel, low alarm volume, Do Not Disturb, battery optimization, a stopped service. Each item has a button that opens

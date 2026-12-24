@@ -4,7 +4,7 @@ import com.gluview.app.util.graph.GraphPalette
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** L2: uma regra só de zona, igual ao AlertEngine.ClassifyZone do GluSync (o limite conta como fora). */
+/** L2: uma regra só de zona (o limite conta como fora). A baixa vem antes da queda rápida (auditoria de 24/12/2026). */
 class GlucoseThresholdsTest {
 
     private val padrao = GlucoseThresholds.DEFAULT
@@ -30,6 +30,18 @@ class GlucoseThresholdsTest {
     @Test fun `seta de queda rapida e sem sinal tem prioridade`() {
         assertEquals(GlucoseZone.QUICK_DROP, padrao.classify(120.0, "↓↓"))
         assertEquals(GlucoseZone.STALE, padrao.classify(50.0, "↓↓", stale = true))
+        // Alta caindo rápido segue como queda rápida: é a descida que importa.
+        assertEquals(GlucoseZone.QUICK_DROP, padrao.classify(260.0, "↓↓"))
+    }
+
+    @Test fun `baixa caindo rapido continua sendo baixa`() {
+        // Antes: 45 com ↓↓ virava "Queda rápida", sem ligação nem SMS da baixa urgente.
+        assertEquals(GlucoseZone.URGENT_LOW, padrao.classify(45.0, "↓↓"))
+        assertEquals(GlucoseZone.URGENT_LOW, padrao.classify(55.0, "↓↓"))
+        assertEquals(GlucoseZone.LOW, padrao.classify(62.0, "↓↓"))
+        assertEquals(GlucoseZone.LOW, padrao.classify(70.0, "↓↓"))
+        assertEquals(GlucoseZone.QUICK_DROP, padrao.classify(71.0, "↓↓"))
+        assertEquals("urgent_low", padrao.status(45.0))
     }
 
     @Test fun `ponto do grafico segue a mesma regra do card`() {

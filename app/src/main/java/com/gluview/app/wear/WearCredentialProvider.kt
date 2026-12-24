@@ -3,8 +3,10 @@ package com.gluview.app.wear
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.data.remote.GluSyncApi
+import com.gluview.wear.contract.WearOwner
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
@@ -36,10 +38,21 @@ class WearCredentialProvider @Inject constructor(
     private val mutex = Mutex()
     @Volatile private var lastFailureAtMs = 0L
 
-    private val prefs: SharedPreferences by lazy { SecurePrefs.open(context, "gluview_wear_credential") }
+    /** Trocado nos testes: o Keystore do Android não existe fora do aparelho. */
+    @VisibleForTesting internal var open: () -> SharedPreferences = { SecurePrefs.open(context, "gluview_wear_credential") }
+    private val prefs: SharedPreferences by lazy { open() }
 
-    /** A credencial do relógio (chave, validade em ms), pedindo uma nova ao GluSync quando precisa. */
-    suspend fun current(nowMs: Long = System.currentTimeMillis()): Pair<String, Long>? = mutex.withLock {
+    /**
+     * A credencial do relógio (chave, validade em ms), pedindo uma nova ao GluSync quando precisa. Ela lê a
+     * glicemia da conta que a pediu: a guardada para outra conta (ou por uma versão que não anotava de quem era)
+     * é jogada fora, mesmo dentro da validade.
+     */
+    suspend fun current(owner: String, nowMs: Long = System.currentTimeMillis()): Pair<String, Long>? = mutex.withLock {
+        if (runCatching { prefs.getString(WearOwner.KEY, null) }.getOrNull() != owner) {
+            clear()
+            lastFailureAtMs = 0L // a espera depois de uma falha era da outra conta
+            runCatching { prefs.edit().putString(WearOwner.KEY, owner).apply() }
+        }
         val saved = runCatching { prefs.getString(K_KEY, null) to prefs.getLong(K_EXPIRES, 0L) }.getOrNull()
         val stillValid = saved?.takeIf { (k, exp) -> !k.isNullOrBlank() && exp - nowMs > MIN_VALID_MS }
             ?.let { (k, exp) -> k!! to exp }

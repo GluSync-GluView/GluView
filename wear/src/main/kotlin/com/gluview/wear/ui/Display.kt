@@ -26,6 +26,15 @@ object Display {
     fun measuredTime(snapshot: WatchFaceSnapshot, locale: Locale = Locale.getDefault()): String =
         SimpleDateFormat(if (snapshot.use24h) "HH:mm" else "h:mm a", locale).format(Date(snapshot.measuredAtMs))
 
+    /** "Ana · Baixa": no modo seguidor, todo aviso diz de quem é. */
+    fun withSubject(snapshot: WatchFaceSnapshot, text: String): String =
+        snapshot.subject?.let { "$it · $text" } ?: text
+
+    /** Nome que cabe em [max] letras (os espaços do mostrador são curtos). */
+    fun shortSubject(snapshot: WatchFaceSnapshot?, max: Int): String? = snapshot?.subject?.let {
+        if (it.length <= max) it else it.substringBefore(' ').let { first -> if (first.length <= max) first else first.take(max - 1) + "…" }
+    }
+
     fun unitLabel(snapshot: WatchFaceSnapshot): String =
         if (snapshot.unit == com.gluview.wear.contract.SnapshotUnit.MMOL_L) "mmol/L" else "mg/dL"
 }

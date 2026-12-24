@@ -53,6 +53,7 @@ class DexcomShareUploader @Inject constructor(
 
     suspend fun onNewReading(reading: GlucoseReading) = mutex.withLock {
         if (com.gluview.app.demo.DemoMode.active) return@withLock // Plano 24, P5: nada sai do aparelho na demonstração.
+        if (reading.patientId != null) return@withLock // modo seguidor: é a glicemia de outra pessoa
         if (!preferences.dexcomUploadEnabled.first()) return@withLock
         if (reading.epochMs <= lastSentMs || reading.sgvMgDl < 39) return@withLock
         val cfg = config() ?: run { status(STATUS_INCOMPLETE, false); return@withLock }

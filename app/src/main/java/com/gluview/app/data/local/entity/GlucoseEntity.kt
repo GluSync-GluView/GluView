@@ -30,5 +30,8 @@ data class GlucoseEntity(
     val ownerEmail: String = "",
     // Plano 21, F3.1: valor do sensor ANTES da calibração com glicemia capilar (null = sem
     // calibração do usuário). sgvMgDl guarda o calibrado, que é o que o app usa.
-    val uncalibratedMgDl: Double? = null
+    val uncalibratedMgDl: Double? = null,
+    // "LO" (-1) ou "HI" (1): o sensor não mediu um número e sgvMgDl é só o valor de apoio (ver
+    // SensorRangeMark). Null = leitura comum.
+    val rangeMark: Int? = null
 )

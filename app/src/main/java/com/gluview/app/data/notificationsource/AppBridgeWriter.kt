@@ -1,6 +1,7 @@
 package com.gluview.app.data.notificationsource
 
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.domain.model.SensorRangeMark
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -19,15 +20,18 @@ class AppBridgeWriter @Inject constructor(
 ) {
     @Volatile private var lastMgdl: Double? = null
     @Volatile private var lastAtMs: Long = 0L
+    @Volatile private var lastMarked = false
 
     /** Devolve true se a leitura virou a atual. */
-    suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String): Boolean {
+    suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String, mark: SensorRangeMark? = null): Boolean {
         val current = repository.currentReading.value
         val prevMgdl = lastMgdl ?: current?.sgvMgDl
         val prevAt = if (lastMgdl != null) lastAtMs else current?.epochMs ?: 0L
         val makeCurrent = atMs >= (current?.epochMs ?: 0L)
         val gap = atMs - prevAt
-        val usablePrev = prevMgdl != null && prevAt > 0 && gap in 1..MAX_DELTA_GAP_MS
+        // "LO"/"HI" não é um número: não há variação nem seta calculada para ele ou a partir dele.
+        val prevMarked = if (lastMgdl != null) lastMarked else current?.rangeMark != null
+        val usablePrev = prevMgdl != null && prevAt > 0 && gap in 1..MAX_DELTA_GAP_MS && mark == null && !prevMarked
         val delta = if (makeCurrent && usablePrev) (mgdl - prevMgdl!!).roundToInt() else 0
         val arrow = when {
             !makeCurrent -> ""
@@ -41,13 +45,14 @@ class AppBridgeWriter @Inject constructor(
             arrow = arrow,
             delta = delta,
             makeCurrent = makeCurrent,
-            sensorMac = sourceTag
+            sensorMac = sourceTag,
+            rangeMark = mark
         )
-        if (makeCurrent) { lastMgdl = mgdl; lastAtMs = atMs }
+        if (makeCurrent) { lastMgdl = mgdl; lastAtMs = atMs; lastMarked = mark != null }
         return makeCurrent
     }
 
-    fun reset() { lastMgdl = null; lastAtMs = 0L }
+    fun reset() { lastMgdl = null; lastAtMs = 0L; lastMarked = false }
 
     companion object {
         const val MAX_DELTA_GAP_MS = 15 * 60_000L

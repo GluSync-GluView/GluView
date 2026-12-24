@@ -55,6 +55,10 @@ class GluViewXDripWidget : GlanceAppWidget() {
         val KEY_IS_DARK     = booleanPreferencesKey("xw_is_dark")
         val KEY_TIME_FORMAT = stringPreferencesKey("xw_time_format")
         val KEY_LANG        = stringPreferencesKey("xw_lang")
+        /** De quem é (modo seguidor); vazio = do próprio usuário. */
+        val KEY_PERSON      = stringPreferencesKey("xw_person")
+        /** "LO"/"HI" no lugar do número, quando o sensor não mediu um. */
+        val KEY_MARK        = stringPreferencesKey("xw_mark")
 
         fun renderDotsToBase64(readings: List<GraphReading>, hours: Int, hipo: Float = 70f, hiper: Float = 180f,
                                urgentLow: Float = 55f, urgentHigh: Float = 250f): String {
@@ -89,7 +93,9 @@ class GluViewXDripWidget : GlanceAppWidget() {
                 dotsBitmap    = prefs[KEY_DOTS]?.takeIf { it.isNotBlank() }?.let(::decodeBase64Bitmap),
                 dark          = prefs[KEY_IS_DARK] ?: false,
                 timeFormatStr = prefs[KEY_TIME_FORMAT] ?: "H24",
-                lang          = prefs[KEY_LANG]
+                lang          = prefs[KEY_LANG],
+                person        = prefs[KEY_PERSON].orEmpty(),
+                mark          = prefs[KEY_MARK].orEmpty()
             )
         }
     }
@@ -112,12 +118,14 @@ internal fun XDripContent(
     dotsBitmap: Bitmap?,
     dark: Boolean,
     timeFormatStr: String,
-    lang: String?
+    lang: String?,
+    person: String = "",
+    mark: String = ""
 ) {
     val ctx = LocalContext.current.widgetContext(lang)
     val noData = isStale || sgv == 0f
     val unit = GlucoseUnit.fromString(unitStr)
-    val value = with(unit) { sgv.toDouble().toDisplay() }
+    val value = mark.ifEmpty { with(unit) { sgv.toDouble().toDisplay() } }
     val zoneEnum = if (noData) GlucoseZone.STALE else runCatching { GlucoseZone.valueOf(zone) }.getOrDefault(GlucoseZone.NORMAL)
     val title = when {
         noData -> ctx.getString(R.string.zone_stale)
@@ -150,6 +158,8 @@ internal fun XDripContent(
             // O texto tem a largura dele ("96 ↓↓" não quebra); os pontos ficam com o que sobra
             // (antes 80dp fixos espremiam o valor).
             Column(horizontalAlignment = Alignment.Horizontal.Start) {
+                if (person.isNotEmpty()) Text(person, maxLines = 1,
+                    style = TextStyle(color = ColorProvider(widgetInk(dark, 0xCCFFFFFFL)), fontSize = 12.sp))
                 Text(
                     text  = title,
                     style = TextStyle(

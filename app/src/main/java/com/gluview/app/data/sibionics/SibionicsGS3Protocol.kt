@@ -194,6 +194,19 @@ class SibionicsGS3Protocol(
         }
 
         /**
+         * Tendência do GS3 (interpretgs3.cpp:345-366): 0 estável, 1 sobe, 2 sobe rápido, 3 desce, 4 desce
+         * rápido. Não é a escala com sinal da China. Código desconhecido fica sem seta.
+         */
+        fun arrowOf(trend: Int): String = when (trend) {
+            0 -> "→"
+            1 -> "↗"
+            2 -> "↑"
+            3 -> "↘"
+            4 -> "↓"
+            else -> ""
+        }
+
+        /**
          * Converte id de conta (Long ou String) para array de 12 bytes conforme Juggluco java.cpp:189-192.
          */
         fun accountIdFromLong(id: Long): ByteArray {
@@ -264,7 +277,19 @@ class SibionicsGS3Protocol(
     override val lastProcessedIndex: Int
         get() = savedIndex
 
+    override val sensorStartMs: Long
+        get() = anchorSecs * 1000L
+
     override fun onReady(sendCommand: (ByteArray) -> Unit) {
+        // Conexão nova = sessão nova (v3session.hpp: uma Session por conexão). O que ainda não foi
+        // entregue volta no histórico, pedido a partir do último índice guardado.
+        authenticated = false
+        historyDone = false
+        queryPosition = 0
+        cachedIndex = 0
+        liveTimeSecs = 0L
+        liveIndex = 0
+        pendingRecords.clear()
         logger?.usage(LOG, "GS3 onReady — iniciando autenticação/handshake", mapOf("mac" to mac))
         // Envia pacote inicial de autenticação V3
         attempted = true
@@ -461,8 +486,9 @@ class SibionicsGS3Protocol(
         val emitted = mutableListOf<SibionicsProtocol.Reading>()
         for ((index, rec) in pendingRecords) {
             if (index > savedIndex) {
-                val mgdl = rec.displayGlucose
-                val mmol = mgdl / MMOL_TO_MGDL
+                // O campo é mmol/L × 10 (interpretgs3.cpp:826): 55 = 5,5 mmol/L = 99 mg/dL.
+                val mmol = rec.displayGlucose / 10.0
+                val mgdl = Math.round(mmol * MMOL_TO_MGDL).toInt()
                 val reading = SibionicsProtocol.Reading(
                     index = index,
                     mgdl = mgdl,
@@ -470,7 +496,9 @@ class SibionicsGS3Protocol(
                     trend = rec.trend,
                     rawCurrent = rec.currentWire,
                     batteryMv = rec.ceVoltageWire,
-                    confirmed = true
+                    confirmed = true,
+                    remaining = rec.remaining,
+                    arrow = arrowOf(rec.trend)
                 )
                 emitted.add(reading)
                 savedIndex = maxOf(savedIndex, index)
@@ -555,24 +583,9 @@ class SibionicsGS3Protocol(
             return emptyList()
         }
 
-        // Registros em V2 (formato similar a subpacotes)
-        if (cmd == 0x15 || cmd == 0x88 || cmd == 0x32) {
-            // Em V2, extrai glicemia direta se presente
-            if (buf.size >= 12) {
-                val index = (buf[4].toInt() and 0xFF) or ((buf[5].toInt() and 0xFF) shl 8)
-                val mgdl = (buf[6].toInt() and 0xFF) or ((buf[7].toInt() and 0xFF) shl 8)
-                if (index > savedIndex && mgdl in 20..600) {
-                    savedIndex = index
-                    return listOf(SibionicsProtocol.Reading(
-                        index = index,
-                        mgdl = mgdl,
-                        mmol = mgdl / MMOL_TO_MGDL,
-                        trend = 0,
-                        confirmed = true
-                    ))
-                }
-            }
-        }
+        // O formato V2 da glicemia (comando 0x14, interpretgs3.cpp:475-560) não está portado. O que havia
+        // aqui lia outras posições do pacote; melhor não mostrar nada do que um número inventado.
+        logger?.error(LOG, "GS3 V2 sem suporte: pacote ignorado", mapOf("cmd" to cmd))
         return emptyList()
     }
 

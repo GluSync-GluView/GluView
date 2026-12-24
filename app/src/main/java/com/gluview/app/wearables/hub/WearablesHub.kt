@@ -1,5 +1,6 @@
 package com.gluview.app.wearables.hub
 
+import com.gluview.app.alert.AlertWearables
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.util.AppLogger
 import com.gluview.app.wear.WearBridge
@@ -43,14 +44,14 @@ class WearablesHub @Inject constructor(
     private val wear: WearBridge,
     private val board: WatchAlertBoard,
     private val appLogger: AppLogger
-) {
+) : AlertWearables {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val managers = ConcurrentHashMap<WearableFamily, WearableDeviceManager>()
     private val transports = ConcurrentHashMap<WearableFamily, AlertTransport>()
     private val _snoozeRequests = MutableSharedFlow<Int>(extraBufferCapacity = 4)
 
     /** Minutos de soneca pedidos no pulso. */
-    val snoozeRequests: SharedFlow<Int> = _snoozeRequests.asSharedFlow()
+    override val snoozeRequests: SharedFlow<Int> = _snoozeRequests.asSharedFlow()
 
     // ---- ajustes
 
@@ -69,19 +70,21 @@ class WearablesHub @Inject constructor(
     // ---- alertas
 
     /** Leva o alerta a todos os aparelhos ligados (em paralelo, sem esperar). */
-    fun alert(kind: WearableAlertKind, title: String, body: String) {
+    override fun alert(kind: WearableAlertKind, title: String, body: String, alsoAs: WearableAlertKind?) {
         scope.launch { wear.notePhoneAlert(kind.name) }
         scope.launch {
-            for (family in WearableFamily.entries) runCatching { route(family, kind, title, body) }
+            for (family in WearableFamily.entries) runCatching { route(family, kind, title, body, alsoAs) }
                 .onFailure { appLogger.error("WEARABLES", "Falha ao levar o alerta", mapOf("aparelho" to family.id, "erro" to (it.message ?: ""))) }
         }
     }
 
-    private suspend fun route(family: WearableFamily, kind: WearableAlertKind, title: String, body: String) {
+    private suspend fun route(family: WearableFamily, requested: WearableAlertKind, title: String, body: String, alsoAs: WearableAlertKind?) {
         val s = currentSettings(family)
         if (!s.enabled || !configured(family)) return
         val m = manager(family)
-        val style = WearableAlertRouter.decide(s, kind, family.supported, m.state.value.snoozedUntilMs, System.currentTimeMillis()) ?: return
+        val (kind, style) = listOfNotNull(requested, alsoAs).firstNotNullOfOrNull { k ->
+            WearableAlertRouter.decide(s, k, family.supported, m.state.value.snoozedUntilMs, System.currentTimeMillis())?.let { k to it }
+        } ?: return
         m.snoozeMinutes = prefs.wearableSnoozeMinutes.first()
         m.enqueue(WearableCommand.Alert(kind, title, body, style))
         appLogger.usage("WEARABLES", "Alerta na fila do aparelho", mapOf("aparelho" to family.id, "tipo" to kind.name, "vibração" to style.id))
@@ -102,13 +105,13 @@ class WearablesHub @Inject constructor(
     }
 
     /** Soneca vinda do celular (ou do próprio pulso): nada vibra no pulso até [untilMs]. */
-    fun silenceUntil(untilMs: Long) {
+    override fun silenceUntil(untilMs: Long) {
         managers.values.forEach { it.snoozeUntil(untilMs) }
         board.clear()
         scope.launch { wear.syncAlarmConfig(silencedUntilMs = untilMs) }
     }
 
-    fun clearSilence() {
+    override fun clearSilence() {
         managers.values.forEach { it.clearSnooze() }
         scope.launch { wear.syncAlarmConfig(silencedUntilMs = 0L) }
     }

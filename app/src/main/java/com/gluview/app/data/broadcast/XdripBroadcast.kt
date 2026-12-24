@@ -103,6 +103,8 @@ class XdripBroadcaster @Inject constructor(
 
     suspend fun onNewReading(reading: GlucoseReading, sensorStartMs: Long, sourceName: String) {
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
+        // Modo seguidor: a glicemia é de outra pessoa. Nunca vai para o AndroidAPS deste celular.
+        if (reading.patientId != null) return
         if (!preferences.localBroadcastEnabled.first()) return
         val targets = preferences.localBroadcastPackages.first()
         if (targets.isEmpty() || !XdripBroadcastFormat.shouldSend(reading, lastSentMs)) return

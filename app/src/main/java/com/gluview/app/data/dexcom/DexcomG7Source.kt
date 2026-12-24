@@ -177,22 +177,25 @@ class DexcomG7Source @Inject constructor(
     }
 
     private suspend fun store(r: G7Reading, makeCurrent: Boolean) {
-        val delta = if (makeCurrent && lastSgv >= 0) r.mgdl - lastSgv else 0
+        // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
+        val mark = r.mark
+        val delta = if (makeCurrent && lastSgv >= 0 && mark == null) r.mgdl - lastSgv else 0
         val ageMin = ((r.atMs - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0)
         repository.storeExternalReading(
             dateMs = r.atMs,
-            sgvMgDl = r.mgdl.toDouble(),
+            sgvMgDl = (mark?.storedMgDl ?: r.mgdl).toDouble(),
             arrow = if (makeCurrent) DexcomG7Data.arrow(r.ratePerMin) else "",
             delta = delta,
             makeCurrent = makeCurrent,
-            rawMmol = r.mgdl / MMOL_TO_MGDL,
+            rawMmol = if (mark == null) r.mgdl / MMOL_TO_MGDL else null,
             calibFactor = 1.0,
             sensorMac = currentMac ?: "",
             sensorAgeMin = ageMin,
-            confirmed = null
+            confirmed = null,
+            rangeMark = mark
         )
         if (makeCurrent) {
-            lastSgv = r.mgdl
+            lastSgv = if (mark == null) r.mgdl else -1
             statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
         }
         if (r.atMs > lastStoredMs) lastStoredMs = r.atMs

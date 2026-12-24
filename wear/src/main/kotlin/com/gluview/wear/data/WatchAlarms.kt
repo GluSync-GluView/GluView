@@ -68,6 +68,15 @@ object WatchAlarms {
         Log.i(TAG, "Avisos próprios: sem leitura=${config.noSignal}, baixa/alta=${config.lowHigh}")
     }
 
+    /** Os dados passaram a ser de outra conta ou pessoa: some o que se avisou sobre a anterior. */
+    fun onOwnerChanged(context: Context) {
+        AlarmStore.resetState(context)
+        for (id in listOf(AlertNotifier.ID_NO_SIGNAL, AlertNotifier.ID_LOW_HIGH, AlertNotifier.ID_ACCESS)) AlertNotifier.cancel(context, id)
+        val now = System.currentTimeMillis()
+        SnapshotStore.load(context)?.let { s -> AlarmStore.update(context) { WearAlarmRules.afterReading(AlarmStore.config(context), s, it, now) } }
+        scheduleNext(context, now, phoneNear = true)
+    }
+
     fun onBoot(context: Context) {
         if (AlarmStore.config(context)?.anyOn == true) schedule(context, System.currentTimeMillis() + BOOT_GRACE_MS)
     }
@@ -106,7 +115,7 @@ object WatchAlarms {
         if (WearAlarmRules.noSignal(cfg, last, AlarmStore.state(context), now).alarm && last != null) {
             AlarmStore.update(context) { it.copy(noSignalForMs = last.measuredAtMs) }
             AlertNotifier.show(context, WearAlert(now, WearAlarmConfig.KIND_STALE,
-                context.getString(R.string.own_no_signal_title, last.ageMinutes(now)),
+                Display.withSubject(last, context.getString(R.string.own_no_signal_title, last.ageMinutes(now))),
                 context.getString(if (near) R.string.own_no_signal_near else R.string.own_no_signal_away),
                 cfg.vibrations[WearAlarmConfig.KIND_STALE].orEmpty()), AlertNotifier.ID_NO_SIGNAL)
             Log.i(TAG, "Relógio avisou sem leitura (celular por perto=$near)")
@@ -125,7 +134,7 @@ object WatchAlarms {
             if (after.zone == null) AlertNotifier.cancel(context, AlertNotifier.ID_LOW_HIGH)
         } else {
             AlarmStore.update(context) { it.copy(zone = zone, zoneAtMs = now) }
-            AlertNotifier.show(context, WearAlert(now, zone.name, context.getString(zoneTitle(zone)),
+            AlertNotifier.show(context, WearAlert(now, zone.name, Display.withSubject(last, context.getString(zoneTitle(zone))),
                 context.getString(R.string.own_low_high_body, last.displayValue(now) + " " + Display.unitLabel(last) + " " + last.arrow(now),
                     Display.measuredTime(last)), cfg.vibrations[zone.name].orEmpty()), AlertNotifier.ID_LOW_HIGH)
             Log.i(TAG, "Relógio avisou ${zone.name} pela nuvem")

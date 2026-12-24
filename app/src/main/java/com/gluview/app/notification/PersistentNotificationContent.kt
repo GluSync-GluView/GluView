@@ -13,6 +13,7 @@ import com.gluview.app.util.graph.notificationChartSizes
 import com.gluview.app.util.graph.surfaceLabelPx
 import com.gluview.app.util.graph.surfaceSpec
 import com.gluview.app.util.graph.systemIsDark
+import com.gluview.app.util.personLabel
 
 /** O que vai na notificação persistente de uma leitura (textos e os dois gráficos). */
 data class PersistentNotificationContent(
@@ -60,18 +61,21 @@ fun buildPersistentNotificationContent(
     // Hora da MEDIÇÃO (não a do push), no formato do usuário.
     val time = if (reading.epochMs > 0) epochMsToTimeOfDay(reading.epochMs, timeFormat) else null
     val noSignal = context.getString(R.string.zone_stale)
+    // Modo seguidor: o nome vem primeiro na 2ª linha, que corta no fim quando falta espaço.
+    val person = reading.personLabel()
     return with(unit) {
-        val value = reading.sgvMgDl.toDisplay()
+        val value = reading.valueText()
         val delta = reading.sgvMgDl.deltaToDisplay(reading.delta)
         if (reading.isStale) PersistentNotificationContent(
-            text = noSignal,
+            text = listOfNotNull(person, noSignal).joinToString(" · "),
             sgvArrowText = noSignal,
-            detailText = time?.let { context.getString(R.string.notif_last_reading, it) },
+            detailText = listOfNotNull(person, time?.let { context.getString(R.string.notif_last_reading, it) })
+                .joinToString(" · ").ifEmpty { null },
             graph = graph, dots = dots
         ) else PersistentNotificationContent(
-            text = "$value ${unit.label} ${reading.arrow}  $delta",
+            text = listOfNotNull(person, "$value ${unit.label} ${reading.arrow}  $delta").joinToString(" · "),
             sgvArrowText = "$value ${reading.arrow}",
-            detailText = listOfNotNull("$delta ${unit.label}", time).joinToString(" · "),
+            detailText = listOfNotNull(person, "$delta ${unit.label}", time).joinToString(" · "),
             graph = graph, dots = dots
         )
     }

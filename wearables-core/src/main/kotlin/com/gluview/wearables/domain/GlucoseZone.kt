@@ -10,19 +10,20 @@ enum class GlucoseZone {
     NORMAL,       // 70–180 mg/dL
     HIGH,         // 181–250 mg/dL
     URGENT_HIGH,  // > 250 mg/dL
-    QUICK_DROP,   // DoubleDown arrow — queda rápida independente do valor
+    QUICK_DROP,   // seta DoubleDown com a glicemia ainda acima da baixa
     STALE;        // sensor sem sinal / dados antigos
 
     companion object {
         fun fromStatus(status: String, isStale: Boolean, arrow: String = ""): GlucoseZone {
             if (isStale) return STALE
-            if (arrow == "↓↓") return QUICK_DROP
-            return when (status) {
-                "urgent_low"  -> URGENT_LOW
-                "low"         -> LOW
-                "high"        -> HIGH
-                "urgent_high" -> URGENT_HIGH
-                else          -> NORMAL
+            // A baixa vem antes da seta: 45 ↓↓ é baixa urgente, não "queda rápida".
+            return when {
+                status == "urgent_low" -> URGENT_LOW
+                status == "low"        -> LOW
+                arrow == "↓↓"          -> QUICK_DROP
+                status == "high"       -> HIGH
+                status == "urgent_high" -> URGENT_HIGH
+                else                   -> NORMAL
             }
         }
     }

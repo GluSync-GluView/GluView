@@ -97,7 +97,9 @@ internal data class AlertActions(
     /** PT-5: abre "Acesso ao Não Perturbe" do Android. */
     val onOpenDndAccess: () -> Unit = {},
     val onFixAlarmIssue: (com.gluview.app.alert.AlarmIssue) -> Unit = {},
-    val onTestAlarm: () -> Unit = {}
+    val onTestAlarm: () -> Unit = {},
+    val onAfterSnooze: (Boolean) -> Unit = {},
+    val onKeepLowWithoutSignal: (Boolean) -> Unit = {}
 )
 
 /** O que muda de cara conforme a conta (seguidor-apenas não tem faixas; Pushover/seguidores exigem GluSync). */
@@ -184,7 +186,9 @@ fun AlertSettingsScreen(
                         else com.gluview.app.alert.ChannelSound.BLOCKED))
                 }
             },
-            onTestAlarm = viewModel::testAlarm),
+            onTestAlarm = viewModel::testAlarm,
+            onAfterSnooze = viewModel::saveAlertAfterSnooze,
+            onKeepLowWithoutSignal = viewModel::saveKeepLowWithoutSignal),
         onIfttt = onIfttt,
         onPushover = onPushover,
         onWearables = onWearables,
@@ -296,6 +300,15 @@ internal fun AlertsContent(
                                 }
                             }
                         }
+                    }
+                    // Fim da soneca e baixa sem sinal: cada um com a sua chave (quem não quer alarme, desliga).
+                    add {
+                        SwitchRow(stringResource(R.string.alertsettings_after_snooze_toggle), state.alertAfterSnooze,
+                            actions.onAfterSnooze, description = stringResource(R.string.alertsettings_after_snooze_desc))
+                    }
+                    add {
+                        SwitchRow(stringResource(R.string.alertsettings_keep_low_toggle), state.keepLowWithoutSignal,
+                            actions.onKeepLowWithoutSignal, description = stringResource(R.string.alertsettings_keep_low_desc))
                     }
                     // S15 — Voz
                     add {

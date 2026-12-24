@@ -8,6 +8,34 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 
 "Not tested for real" means the feature was tested only in a simulator, never with the actual device.
 
+## Next version
+
+**New**
+- Two settings in Configure alerts, on by default and which you can turn off: **Alert when the snooze ends** and
+  **Keep the low alarm when signal is lost**. Both use only the alert types you left on for each range: with alerts
+  off, nothing sounds.
+- When the sensor shows **LO** or **HI** (below or above what it can measure), GluView shows LO or HI and treats
+  it as an urgent low or high. The reading used to be discarded.
+- Follower mode: the notification, widgets, alerts, watch and bands say whose glucose it is.
+
+**Fixed**
+- A low that starts during a snooze alerts when the snooze ends, if glucose is still out of range.
+- Follower mode: each person's readings are kept apart. Switching people no longer mixes history, change, chart
+  or alerts.
+- Follower mode: following continues with the app closed, and "No signal" works for the person you follow.
+- A low with a rapid drop (↓↓) is treated as a low: it uses the alarm, call and SMS set for the low range.
+- Sibionics: connecting a sensor already in use no longer shifts the readings in time. The history gets the right
+  time and only the current reading appears as current.
+- Sibionics GS1 SA (in testing): the calibration code comes from the right part of the serial number. If it is
+  not accepted, the app warns you and shows no glucose.
+- Sibionics GS3 (not tested with a real sensor): the value and the arrow were wrong.
+- Therapy profile: typing 2.5 stores 2.5. It could store 2.0 and increase the correction dose. With an incomplete
+  value or a repeated time, the app marks the field and does not save. **If you use decimals in the profile,
+  check the values.**
+- Wear OS watch: when you change accounts, sign out or follow someone else, the watch erases the previous glucose,
+  cloud access and day summary. The watch app must be updated too (not tested for real).
+- Xiaomi band watch face: with no new reading, the old glucose is replaced by "--".
+
 ## 1.8.11 (2026-12-23)
 
 **New**

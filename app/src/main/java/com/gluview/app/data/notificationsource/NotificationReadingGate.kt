@@ -18,7 +18,8 @@ package com.gluview.app.data.notificationsource
  *
  * **Valor travado** (xDrip+ `isJammed`): mais de [NotificationAppCatalog.jamThreshold] leituras
  * iguais seguidas = o app parou de atualizar e repete o último número; para de gravar até mudar
- * (sem isso, sensor desconectado viraria uma linha reta de leituras "novas").
+ * (sem isso, sensor desconectado viraria uma linha reta de leituras "novas"). "LO"/"HI" não têm número
+ * para variar, então repetir é o normal numa baixa longa: o limite deles é [MARK_JAM_FACTOR] vezes maior.
  *
  * **Notificação comum × fixa**: só os apps de [NotificationAppCatalog.allowsNonOngoing] valem em
  * notificação comum; e se o app já mostrou uma fixa, as comuns dele passam a ser ignoradas (regra
@@ -42,7 +43,7 @@ class NotificationReadingGate {
     private val states = HashMap<String, PkgState>()
 
     @Synchronized
-    fun offer(pkg: String, mgdl: Double, whenMs: Long, postTimeMs: Long, nowMs: Long, ongoing: Boolean): Decision {
+    fun offer(pkg: String, mgdl: Double, whenMs: Long, postTimeMs: Long, nowMs: Long, ongoing: Boolean, marked: Boolean = false): Decision {
         val st = states.getOrPut(pkg) { PkgState() }
         val at = resolveTimestamp(whenMs, postTimeMs, nowMs)
         if (ongoing) st.sawOngoing = true
@@ -54,7 +55,7 @@ class NotificationReadingGate {
         if (!same && gap < MIN_GAP_MS) return Decision(Verdict.TOO_SOON, at)
         if (same && gap < sameValueGapMs(pkg)) return Decision(Verdict.SAME_VALUE_TOO_SOON, at)
         if (same) {
-            if (st.repeats + 1 > NotificationAppCatalog.jamThreshold(pkg)) return Decision(Verdict.JAMMED, at)
+            if (st.repeats + 1 > NotificationAppCatalog.jamThreshold(pkg) * (if (marked) MARK_JAM_FACTOR else 1)) return Decision(Verdict.JAMMED, at)
             st.repeats++
         } else {
             st.repeats = 0
@@ -73,6 +74,9 @@ class NotificationReadingGate {
         const val MIN_GAP_MS = 50_000L
         /** `when` mais velho que isso em relação ao `postTime` = `when` esquecido pelo app. */
         const val MAX_WHEN_BEHIND_POST_MS = 15 * 60_000L
+
+        /** 6 repetições a cada 5 min dão 30 min; uma baixa ou alta fora da faixa pode durar bem mais (2 h). */
+        const val MARK_JAM_FACTOR = 4
 
         fun sameValueGapMs(pkg: String): Long =
             maxOf(MIN_GAP_MS, NotificationAppCatalog.intervalMinutes(pkg) * 60_000L - 30_000L)

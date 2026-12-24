@@ -13,16 +13,19 @@ import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
 import com.gluview.app.watchface.miband.MiBandWatchFacePusher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -63,10 +66,6 @@ class SibionicsBleSource @Inject constructor(
 
     private companion object {
         const val LOG = "SIBIONICS_SRC"
-        const val MMOL_TO_MGDL = 18.0182
-        // Faixa fisiologicamente plausível; valores fora disso são descartados.
-        val PLAUSIBLE_MGDL = 20..600
-
         /**
          * Grade de reconexão:
          *   5 × 1 min + 3 × 5 min + 4 × 10 min = 12 tentativas em ~60 min.
@@ -87,13 +86,6 @@ class SibionicsBleSource @Inject constructor(
          * reescanear é o que devolve o app ao sensor correto sem intervenção do usuário.
          */
         private const val RESCAN_AFTER_ATTEMPTS = 5
-
-        /**
-         * Minutos de sensor a partir dos quais uma leitura válida pode virar "leitura atual" e
-         * disparar alerta. Antes disso ela é gravada normalmente (gráfico/histórico/sincronização)
-         * mas não é promovida — ver o uso em [persist].
-         */
-        private const val STABILIZATION_MIN_INDEX = 15
     }
 
     // Lidos na GATT callback thread, escritos na IO/main thread → @Volatile obrigatório.
@@ -103,7 +95,12 @@ class SibionicsBleSource @Inject constructor(
 
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = false
-    @Volatile private var lastSgv: Int = -1
+    @Volatile private var packets: Channel<Packet>? = null
+    /** Código de fábrica recusado pela biblioteca: sem ele não há glicemia confiável. */
+    @Volatile private var codeRefused = false
+    /** O contexto nativo não aceita duas threads: pacote (Bluetooth) e gravação do estado usam esta trava. */
+    private val protocolLock = Any()
+    private val queued = AtomicInteger()
     @Volatile private var sourceType: DataSourceType? = null
     @Volatile private var sensorCode: String = ""   // 连接码 atual, p/ persistir o contexto do algoritmo
 
@@ -112,6 +109,7 @@ class SibionicsBleSource @Inject constructor(
     override fun start(dataSourceType: DataSourceType) {
         if (scope != null) return
         stopped = false
+        codeRefused = false
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
 
@@ -147,13 +145,23 @@ class SibionicsBleSource @Inject constructor(
                 }
             }
 
+            // Depois de restaurar/zerar o início acima: o gravador parte dele.
+            queued.set(0)
+            val incoming = Channel<Packet>(Channel.UNLIMITED)
+            packets = incoming
+            val recorder = SibionicsRecorder(repository, preferences, statusHolder, appLogger)
+            s.launch { recordPackets(incoming, recorder) }
+
             currentMac = mac
             appLogger.usage(LOG, "Iniciando Frente B",
                 mapOf("fonte" to dataSourceType.label, "mac" to mac, "serial" to serial,
                       "temCustomerId" to customerId.isNotBlank()))
 
             protocol = when (dataSourceType) {
-                DataSourceType.SIBIONICS_NACIONAL -> SibionicsV110Protocol.create(serial, appLogger, oracle)
+                // A biblioteca lê só 8 caracteres: o código de conexão, não o começo do serial.
+                DataSourceType.SIBIONICS_NACIONAL -> SibionicsV110Protocol.create(
+                    customerId.ifBlank { SibionicsQrParser.connectionCodeFrom(serial) }.trim(), appLogger, oracle)
+                    .also { codeRefused = it == null }
                 // Sensor Chinês (Sugar Joy, família LT25xx) = protocolo v1.1.2, NÃO v1.2.0.
                 // Confirmado por RE: o app oficial com.sugarjoy.plus usa libnative-algorithm-jni-v112.so.
                 // O caminho v1.2.0 (libdata-handle-lib.so) era de outro app (Sijoy) e travava o processo.
@@ -188,9 +196,12 @@ class SibionicsBleSource @Inject constructor(
                     } else {
                         SibionicsGS3Protocol.DEFAULT_ACCOUNT_ID
                     }
-                    val savedIdx = preferences.sibionicsAlgoIdx.first()
+                    // Último minuto deste sensor já gravado (o índice salvo nas preferências é do algoritmo da
+                    // China): a reconexão pede só o que falta, em vez do histórico inteiro.
                     val savedStartMs = preferences.sibionicsSensorStartMs.first()
-                    val savedTimeSecs = if (savedStartMs > 0L) (savedStartMs / 1000L) + (savedIdx.coerceAtLeast(0) * 60L) else 0L
+                    val savedIdx = if (savedStartMs > 0L)
+                        repository.storedSensorMinutes(mac, savedStartMs, System.currentTimeMillis()).maxOrNull() ?: -1 else -1
+                    val savedTimeSecs = if (savedIdx >= 0) (savedStartMs / 1000L) + (savedIdx * 60L) else 0L
                     SibionicsGS3Protocol(
                         mac = mac,
                         accountIdBytes = accountBytes,
@@ -203,8 +214,9 @@ class SibionicsBleSource @Inject constructor(
             }
 
             if (protocol == null) {
-                appLogger.error(LOG, "Protocolo indisponível (.so ausente?)",
+                appLogger.error(LOG, "Protocolo indisponível (biblioteca ausente ou código do sensor recusado)",
                     mapOf("fonte" to dataSourceType.label, "serial" to serial))
+                if (codeRefused) warnCodeRefused()
                 return@launch
             }
 
@@ -224,13 +236,15 @@ class SibionicsBleSource @Inject constructor(
         reconnectJob = null
         ble.setListener(null)
         ble.disconnect()
-        protocol?.release()
-        protocol = null
+        synchronized(protocolLock) {
+            protocol?.release()
+            protocol = null
+        }
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel()
         scope = null
-        lastSgv = -1
+        packets = null
         currentMac = null
     }
 
@@ -287,7 +301,14 @@ class SibionicsBleSource @Inject constructor(
 
         // O protocolo loga internamente cada passo (auth, decode, JSON).
         // Aqui registramos só o envelope de entrada e o resultado final.
-        val readings = p.onPacket(raw) { bytes -> ble.writeCommand(bytes) }
+        val readings = synchronized(protocolLock) {
+            val decoded = p.onPacket(raw) { bytes -> ble.writeCommand(bytes) }
+            if (decoded.isNotEmpty()) {
+                queued.incrementAndGet()
+                packets?.trySend(Packet(decoded, System.currentTimeMillis(), p.sensorStartMs))
+            }
+            decoded
+        }
 
         if (readings.isEmpty()) {
             // Normal durante auth v1.2.0; inesperado no v1.1.0 após READY
@@ -297,7 +318,6 @@ class SibionicsBleSource @Inject constructor(
         }
 
         appLogger.usage(LOG, "Leituras prontas para persistir", mapOf("n" to readings.size))
-        scope?.launch { persist(readings) }
     }
 
     // ── Reconexão com tiered backoff ───────────────────────────────────────────
@@ -424,128 +444,52 @@ class SibionicsBleSource @Inject constructor(
 
     // ── Persistência ───────────────────────────────────────────────────────────
 
-    private suspend fun persist(readings: List<SibionicsProtocol.Reading>) {
-        val now      = System.currentTimeMillis()
-        val maxIndex = readings.maxOf { it.index }
-        val existingStartMs = statusHolder.status.value.sensorStartMs
-        // `index` do sensor = minutos desde a ativação; o horário de cada leitura é
-        // `startMs + index·60s`. Como o índice `maxIndex` já foi GERADO pelo sensor (chegou
-        // agora, com latência ≥ 0), a ativação foi no máximo em `now - maxIndex·60s` — esse é
-        // um teto rígido para `startMs`.
-        val impliedStartMs = now - maxIndex.toLong() * 60_000L
-        val startMs = when {
-            // 1ª leitura desta vida do sensor: sem âncora em memória NEM persistida.
-            existingStartMs <= 0L -> impliedStartMs.also { preferences.saveSibionicsSensorStart(it) }
+    /** Leituras de um pacote, com a hora em que ele chegou (a gravação pode vir bem depois). */
+    private class Packet(val readings: List<SibionicsProtocol.Reading>, val atMs: Long, val sensorStartMs: Long)
 
-            // Âncora ficou DEPOIS do teto → a leitura mais nova sai datada no futuro e some do
-            // gráfico (o render corta timestamp > agora) enquanto o card ainda a mostra. Causa:
-            // a âncora foi cravada cedo demais (1º pacote pós-scan era backfill, com maxIndex
-            // atrasado) ou o relógio do sensor deriva do relógio do aparelho ao longo dos dias
-            // de vida. Corrige monotonicamente (só puxa para TRÁS), no máx. 90 s por pacote para
-            // um pico de latência BLE / ajuste de fuso não arrastar todo o histórico de uma vez.
-            // Pacotes de backfill têm maxIndex antigo → impliedStartMs > existingStartMs → cai
-            // no `else` e nada muda.
-            impliedStartMs < existingStartMs -> {
-                val corrected = maxOf(existingStartMs - 90_000L, impliedStartMs)
-                preferences.saveSibionicsSensorStart(corrected)
-                appLogger.usage(LOG, "Âncora do sensor corrigida (leitura estava no futuro)",
-                    mapOf("ajusteSeg" to (existingStartMs - corrected) / 1000, "maxIndex" to maxIndex))
-                corrected
-            }
-
-            else -> existingStartMs
-        }
-
-        val mac    = currentMac ?: ""
-        val latest = readings.maxBy { it.index }
-
-        // Glicemia bruta = saída do algoritmo de fábrica (mmol/L). O 连接码 injeta a calibração
-        // de fábrica (dia 0) em initAlgorithmContext. Num sensor JÁ USADO o GluView não tem o
-        // histórico de deriva que o Sugar Joy acumulou desde a ativação → aplicamos uma ÂNCORA
-        // de ponto único (ponta de dedo): fator = ref / bruto. Num sensor NOVO rastreado desde o
-        // índice 1 o fator fica 1.0 (precisão nativa, sem âncora).
-        val anchor = preferences.sibionicsCalFactor.first().takeIf { it > 0.0 } ?: 1.0
-        statusHolder.onRawMmol(latest.mmol)
-
-        // Modo de exibição (Ajustes > Sensor): no modo CONFIRMED_ONLY, só leituras confirmadas
-        // (a .so mudou de valor) viram a leitura atual/disparam alerta — ver GlucoseDisplayMode.
-        // Nada deixa de ser GRAVADO (savedCount/Room abaixo são os mesmos em qualquer modo).
-        val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-
-        var savedCount = 0
-        var lastSavedMgdl = -1
-        readings.sortedBy { it.index }.forEach { r ->
-            val mmolDisp = r.mmol * anchor
-            val mgdl = Math.round(mmolDisp * MMOL_TO_MGDL).toInt()
-            if (mgdl !in PLAUSIBLE_MGDL) {
-                appLogger.usage(LOG, "Leitura descartada (fora da faixa)", mapOf("mgdl" to mgdl, "index" to r.index))
-                return@forEach
-            }
-            val dateMs = startMs + r.index.toLong() * 60_000L
-            val delta  = if (lastSgv >= 0) mgdl - lastSgv else 0
-            // Piso de estabilização: nos primeiros minutos do sensor o algoritmo ainda está
-            // assentando e pode devolver valor positivo porém incoerente — o caso observado foi
-            // 36 mg/dL com seta dupla para CIMA no minuto 5, valor e tendência se contradizendo.
-            // A leitura continua sendo GRAVADA (entra no gráfico e no histórico, como você pediu),
-            // mas não vira a leitura atual nem dispara alerta antes do piso. O app oficial é ainda
-            // mais restritivo: não exibe valor nenhum antes do índice 60.
-            val estabilizado = r.index >= STABILIZATION_MIN_INDEX
-            val effectiveMakeCurrent = (r.index == maxIndex) && estabilizado &&
-                (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || r.confirmed)
-            if (!estabilizado) {
-                appLogger.usage(LOG, "Leitura gravada sem promover (sensor estabilizando)",
-                    mapOf("index" to r.index, "mgdl" to mgdl, "pisoMin" to STABILIZATION_MIN_INDEX))
-            }
-            repository.storeExternalReading(
-                dateMs       = dateMs,
-                sgvMgDl      = mgdl.toDouble(),
-                arrow        = trendToArrow(r.trend),
-                delta        = delta,
-                makeCurrent  = effectiveMakeCurrent,
-                rawMmol      = r.mmol,
-                calibFactor  = anchor,
-                sensorMac    = mac,
-                sensorAgeMin = r.index,
-                confirmed    = r.confirmed
-            )
-            lastSgv = mgdl
-            lastSavedMgdl = mgdl
-            savedCount++
-        }
-
-        // T27: atualizar status com bateria do pacote mais recente
-        val latestBatteryMv = readings.maxByOrNull { it.index }?.batteryMv ?: 0
-        statusHolder.onReading(maxIndex, startMs, now, latestBatteryMv)
-
-        // Persiste o estado do algoritmo JNI (código + JSON + último índice) para manter o filtro
-        // quente entre reinícios do processo. Usa o índice REAL alimentado ao algoritmo.
-        val p = protocol
-        if (p != null && sensorCode.isNotBlank()) {
-            p.getContextJson()?.takeIf { it.isNotBlank() }?.let { ctxJson ->
-                preferences.saveAlgoContext(sensorCode, ctxJson, p.lastProcessedIndex)
-            }
-        }
-
-        if (savedCount > 0) {
-            appLogger.usage(LOG, "Leituras salvas",
-                mapOf(
-                    "n"          to savedCount,
-                    "mgdl"       to lastSavedMgdl,
-                    "ancora"     to "%.4f".format(anchor),
-                    "index"      to maxIndex,
-                    "sensorDias" to "%.1f".format((now - startMs) / 86_400_000.0),
-                    "bateriaMv"  to latestBatteryMv
-                ))
+    /** Grava um pacote por vez, na ordem de chegada: a data de um depende do início acertado pelo anterior. */
+    private suspend fun recordPackets(packets: Channel<Packet>, recorder: SibionicsRecorder) {
+        for (packet in packets) {
+            runCatching { recorder.record(packet.readings, packet.atMs, currentMac.orEmpty(), packet.sensorStartMs) }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    appLogger.error(LOG, "Falha ao gravar leituras",
+                        mapOf("n" to packet.readings.size, "erro" to (e.message ?: e::class.simpleName.orEmpty())))
+                }
+            saveAlgorithmState(recorder)
         }
     }
 
+    /**
+     * Persiste o estado do algoritmo JNI (código + JSON + último índice) para manter o filtro
+     * quente entre reinícios do processo. Usa o índice REAL alimentado ao algoritmo — e por isso só
+     * depois que tudo o que ele já leu está gravado: senão, ao reiniciar no meio do histórico, o app
+     * pediria a partir de um minuto adiante e perderia os que estavam na fila.
+     */
+    private suspend fun saveAlgorithmState(recorder: SibionicsRecorder) {
+        val (json, index) = synchronized(protocolLock) {
+            if (queued.decrementAndGet() > 0 || recorder.isWaiting || sensorCode.isBlank()) return
+            val p = protocol ?: return
+            (p.getContextJson()?.takeIf { it.isNotBlank() } ?: return) to p.lastProcessedIndex
+        }
+        preferences.saveAlgoContext(sensorCode, json, index)
+    }
+
     // ── Loop de aviso de saúde ─────────────────────────────────────────────────
+
+    /** Segue a chave "avisos do sensor", como os outros avisos daqui. */
+    private suspend fun warnCodeRefused() {
+        if (preferences.sensorWarnEnabled.first())
+            notificationHelper.showSensorWarning(R.string.sensor_warn_code_title, R.string.sensor_warn_code_body)
+    }
 
     private suspend fun warningLoop() {
         while (true) {
             runCatching {
                 if (!preferences.sensorWarnEnabled.first()) {
                     notificationHelper.cancelSensorWarning()
+                } else if (codeRefused) {
+                    warnCodeRefused()
                 } else {
                     val agingDays   = preferences.sensorAgingDays.first()
                     val noSignalMin = preferences.sensorNoSignalMin.first()
@@ -603,21 +547,5 @@ class SibionicsBleSource @Inject constructor(
             }
             delay(60_000L)
         }
-    }
-
-    // ── Helpers ────────────────────────────────────────────────────────────────
-
-    /**
-     * Mapeia ig_trend (campo da .so) para seta Unicode.
-     * TODO(SB01): confirmar mapeamento no device — valores negativos/positivos podem variar.
-     */
-    private fun trendToArrow(trend: Int): String = when {
-        trend >= 3  -> "↑↑"
-        trend == 2  -> "↑"
-        trend == 1  -> "↗"
-        trend == 0  -> "→"
-        trend == -1 -> "↘"
-        trend == -2 -> "↓"
-        else        -> "↓↓"
     }
 }

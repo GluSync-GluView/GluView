@@ -53,6 +53,11 @@ fetches it by itself from GluSync (requires a cloud account) with its own **read
 renewed by the phone automatically. It appears in your list of keys as "Wear OS watch" and can be revoked there; requesting a
 new one (when changing watches, for example) cancels the previous one. In local-only mode, the watch depends on the phone.
 
+**Changing accounts:** when you sign out, sign in to another account or start following someone else, the watch erases the
+previous glucose, cloud access and day summary. If it is far away or off, it erases them as soon as it reaches the phone
+again. In **follower mode**, the watch shows the name of the person you follow and depends on the phone: it does not fetch
+from the cloud by itself.
+
 **Alerts:** GluView's glucose alerts reach the watch as a phone notification, mirrored by the system itself (Pixel Watch or
 Galaxy Wearable app), and vibrate on your wrist. In Galaxy Wearable, check under **Notifications** that GluView is on. The
 alarm sound keeps playing on the phone; the watch vibrates according to its own settings. Not yet tested on a real watch.

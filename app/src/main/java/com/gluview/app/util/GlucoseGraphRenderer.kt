@@ -22,7 +22,9 @@ data class GraphReading(
     // ("confirmada"); false = repetiu o valor anterior ("provisória", desenhada menor/translúcida
     // no modo "Todas + distinção no gráfico"); null = fonte sem o conceito ou modo não distingue —
     // desenhada igual a `true` (aparência de sempre). Ver GraphReadingMapper.applyDisplayMode.
-    val confirmed: Boolean? = null
+    val confirmed: Boolean? = null,
+    /** "LO"/"HI": o sensor não mediu um número; o balão mostra a marca, não o valor de apoio. */
+    val mark: com.gluview.app.domain.model.SensorRangeMark? = null
 )
 
 /**

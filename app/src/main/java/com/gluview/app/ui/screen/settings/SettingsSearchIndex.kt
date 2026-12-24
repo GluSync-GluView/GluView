@@ -166,6 +166,8 @@ internal object SettingsSearchIndex {
         i(R.string.alertsettings_predictive_minutes_label, SearchScreen.ALERTS),
         i(R.string.alertsettings_realarm_toggle, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alertsettings_realarm_toggle),
         i(R.string.alertsettings_realarm_interval_label, SearchScreen.ALERTS),
+        i(R.string.alertsettings_after_snooze_toggle, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alertsettings_after_snooze_toggle),
+        i(R.string.alertsettings_keep_low_toggle, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alertsettings_keep_low_toggle),
         i(R.string.alertsettings_tts_toggle, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alertsettings_tts_toggle),
         i(R.string.alertsettings_quiet_toggle, SearchScreen.ALERTS, SearchGate.ALL, R.string.search_kw_alertsettings_quiet_toggle),
         i(R.string.alertsettings_quiet_start, SearchScreen.ALERTS),

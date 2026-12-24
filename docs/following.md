@@ -26,10 +26,15 @@ In **Settings › Following**:
 A follower can follow several people. On the **home screen**, tap the chip with the patient's name to switch
 or, if you haven't chosen anyone yet, tap **Select patient**.
 
+The app follows **one person at a time**: the glucose on the home screen, notification, widgets, alerts and watch
+is that person's, always with the name next to it. Each person's readings are kept apart; when you switch,
+nothing from the previous person stays on screen, and alerts are only about the person you chose.
+
 ## Real time
 
 The reading of the patient you follow arrives live (the same technology as the reading of your own sensor).
-There is no need to refresh by hand.
+There is no need to refresh by hand. Following continues with the app closed, and the "No signal" alert also
+works for the person you follow.
 
 ## Revoking access
 

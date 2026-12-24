@@ -15,10 +15,10 @@ import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.epochMsToTimeOfDay
 import com.gluview.app.util.withAppLanguage
 import com.gluview.app.util.toGraphReading
+import com.gluview.app.util.personLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -117,11 +117,11 @@ class MiBandWatchFacePusher @Inject constructor(
             }
 
             val reading = repository.currentReading.value
-                ?: repository.latestFromDb.firstOrNull()
+                ?: repository.getLatestOnce()
                 ?: run { logger("Nenhuma leitura de glicemia disponível ainda."); return false }
 
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
-            val bgValue = with(unit) { reading.sgvMgDl.toDisplay() }
+            val bgValue = with(unit) { reading.valueText() }
             val delta = staleOverrideText ?: with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) }
             val arrowName = ArrowMapper.toAssetName(reading.arrow)
             val isHigh = reading.zone == GlucoseZone.HIGH || reading.zone == GlucoseZone.URGENT_HIGH
@@ -164,7 +164,7 @@ class MiBandWatchFacePusher @Inject constructor(
                     MiBandWatchData(
                         bgValue = bgValue, delta = delta, timeText = timeText,
                         arrowName = arrowName, isHigh = isHigh, isLow = isLow, isStale = isStale,
-                        graph = graphBitmap
+                        graph = graphBitmap, person = reading.personLabel(12)
                     )
                 )
             }

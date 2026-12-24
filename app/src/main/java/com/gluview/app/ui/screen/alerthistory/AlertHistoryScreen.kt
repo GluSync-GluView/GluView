@@ -206,7 +206,9 @@ private fun AlertRow(alert: AlertLogEntity, unit: GlucoseUnit, timeFormat: TimeF
             }
         }
         val detail = when (alert.kind) {
-            "glucose" -> if (alert.sgvMgDl > 0) "${formatGlucoseWithUnit(alert.sgvMgDl, unit)} · ${typeLabel(alert.alertType)}" else null
+            // title = de quem é (modo seguidor); message = "LO"/"HI" quando o sensor não mediu um número.
+            "glucose" -> if (alert.sgvMgDl > 0) listOfNotNull(alert.title, alert.message ?: formatGlucoseWithUnit(alert.sgvMgDl, unit),
+                typeLabel(alert.alertType)).joinToString(" · ") else null
             else -> alert.message
         }
         detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }

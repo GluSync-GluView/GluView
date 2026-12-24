@@ -33,6 +33,14 @@ class WatchFaceSnapshotTest {
         assertEquals("-3", s.deltaText(now, ptBr))
     }
 
+    @Test fun abaixoDoQueOSensorMede_mostraLO_eChegaAoRelogio() {
+        val s = snap(sgv = 39).copy(rangeMark = "LO")
+        assertEquals("LO", s.displayValue(now, ptBr))
+        assertEquals("velho continua sem valor", WatchFaceSnapshot.PLACEHOLDER, s.displayValue(now + 60 * 60_000, ptBr))
+        assertEquals(s, WatchFaceSnapshot.fromMap(s.toMap()))
+        assertEquals("marca desconhecida é ignorada", null, WatchFaceSnapshot.fromMap(s.toMap() + ("rangeMark" to "??"))!!.rangeMark)
+    }
+
     @Test fun limiteDe15Min_aindaVale_umMsDepoisJaEhVelho() {
         val s = snap(measuredAt = now - 15 * 60_000)
         assertFalse(s.isStale(now))
@@ -123,6 +131,9 @@ class WatchFaceSnapshotTest {
         assertEquals(SnapshotZone.HIGH, z(180))
         assertEquals(SnapshotZone.URGENT_HIGH, z(250))
         assertEquals(SnapshotZone.QUICK_DROP, z(150, "DoubleDown"))
+        // Já baixo: a baixa vem antes da queda rápida, como no celular.
+        assertEquals(SnapshotZone.URGENT_LOW, z(45, "DoubleDown"))
+        assertEquals(SnapshotZone.LOW, z(62, "DoubleDown"))
     }
 
     @Test fun caminhos_naoMudam() {

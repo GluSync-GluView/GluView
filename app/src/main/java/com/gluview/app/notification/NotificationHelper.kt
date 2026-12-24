@@ -68,6 +68,11 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_ALARM_TEST           = 14 // botão “Testar alarme”
         const val NOTIF_ID_BEDSIDE_RETURN       = 15 // a cabeceira não conseguiu reabrir sozinha
         const val NOTIF_ID_SENSOR_END           = 16 // prazo do sensor chegando
+        // "Sem sinal" durante uma baixa que segue alarmando: ids próprios, para não substituir o alarme dela.
+        const val NOTIF_ID_STALE_BESIDE_NOTIFICATION = 17
+        const val NOTIF_ID_STALE_BESIDE_ALARM        = 18
+        const val NOTIF_ID_STALE_BESIDE_DND          = 19
+        const val NOTIF_ID_SERVICE_STOPPED      = 20 // o Android não deixou o serviço rodar
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
@@ -521,6 +526,14 @@ class NotificationHelper @Inject constructor(
         manager.cancel(NOTIF_ID_ALERT_ALARM)
         manager.cancel(NOTIF_ID_ALERT_DND)
         manager.cancel(NOTIF_ID_PREDICTIVE)
+        cancelStaleBesideLow()
+    }
+
+    /** O sinal voltou: some o "sem sinal" e o alarme da baixa segue como estava. */
+    fun cancelStaleBesideLow() {
+        manager.cancel(NOTIF_ID_STALE_BESIDE_NOTIFICATION)
+        manager.cancel(NOTIF_ID_STALE_BESIDE_ALARM)
+        manager.cancel(NOTIF_ID_STALE_BESIDE_DND)
     }
 
     fun showErrorNotification(sessionExpired: Boolean = false) {
@@ -544,6 +557,30 @@ class NotificationHelper @Inject constructor(
     }
 
     fun cancelError() = manager.cancel(NOTIF_ID_ERROR)
+
+    /**
+     * O Android não deixou o serviço rodar: não chegam leituras nem alertas até abrir o app. Sem som nem
+     * vibração (não é alarme), para valer também para quem desligou todos os alertas.
+     */
+    fun showServiceStopped() {
+        val open = PendingIntent.getActivity(
+            context, NOTIF_ID_SERVICE_STOPPED,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = res.getString(R.string.notif_service_stopped_text)
+        manager.notify(NOTIF_ID_SERVICE_STOPPED, NotificationCompat.Builder(context, CHANNEL_ERROR)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(res.getString(R.string.notif_service_stopped_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build())
+    }
+
+    fun cancelServiceStopped() = manager.cancel(NOTIF_ID_SERVICE_STOPPED)
 
     /**
      * Aviso de saúde do sensor (Frente B), estilo "bateria fraca". É só informativo —

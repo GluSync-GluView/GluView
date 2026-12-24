@@ -47,7 +47,6 @@ class DexcomG6Source @Inject constructor(
     private companion object {
         const val LOG = "DEXCOM_G6_SRC"
         const val MMOL_TO_MGDL = 18.0182
-        val PLAUSIBLE_MGDL = 40..400 // faixa que o G6 informa (abaixo/acima disso ele manda LOW/HIGH)
         /** O xDrip pergunta a hora a cada 2 h (e sempre no aquecimento ou sem sessão conhecida). */
         const val TIME_QUERY_EVERY_MS = 2 * 60 * 60_000L
         const val WARMUP_MS = 2 * 60 * 60_000L
@@ -261,30 +260,33 @@ class DexcomG6Source @Inject constructor(
     // ── Persistência ─────────────────────────────────────────────────────────────────────────
 
     private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean) {
-        if (mgdl !in PLAUSIBLE_MGDL) {
+        val mark = DexcomRange.markOf(mgdl)
+        if (mgdl !in DexcomRange.MEASURABLE && mark == null) {
             appLogger.usage(LOG, "Leitura descartada (fora da faixa)", mapOf("mgdl" to mgdl))
             return
         }
         val sessionStart = statusHolder.status.value.sensorStartMs
         val ageMin = if (sessionStart > 0L) ((atMs - sessionStart) / 60_000L).toInt().coerceAtLeast(0) else 0
-        val delta = if (current && lastSgv >= 0) mgdl - lastSgv else 0
+        // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
+        val delta = if (current && lastSgv >= 0 && mark == null) mgdl - lastSgv else 0
         val mmol = mgdl / MMOL_TO_MGDL
         repository.storeExternalReading(
             dateMs       = atMs,
-            sgvMgDl      = mgdl.toDouble(),
+            sgvMgDl      = (mark?.storedMgDl ?: mgdl).toDouble(),
             // Sem tendência do transmissor (127): pela variação desde a última leitura (5 min).
-            arrow        = SmartGuideRules.arrowFor(trendPerMin) ?: SmartGuideRules.arrowFor(delta / 5f) ?: "→",
+            arrow        = SmartGuideRules.arrowFor(trendPerMin) ?: if (mark != null) "" else SmartGuideRules.arrowFor(delta / 5f) ?: "→",
             delta        = delta,
             makeCurrent  = current,
-            rawMmol      = mmol,
+            rawMmol      = mmol.takeIf { mark == null },
             calibFactor  = 1.0, // algoritmo do próprio transmissor (calibração de fábrica)
             sensorMac    = currentMac ?: "",
             sensorAgeMin = ageMin,
-            confirmed    = null
+            confirmed    = null,
+            rangeMark    = mark
         )
         if (current) {
-            lastSgv = mgdl
-            statusHolder.onRawMmol(mmol)
+            lastSgv = if (mark == null) mgdl else -1
+            if (mark == null) statusHolder.onRawMmol(mmol)
             statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, atMs)
         }
         if (atMs > lastStoredMs) lastStoredMs = atMs

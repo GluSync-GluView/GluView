@@ -1,5 +1,6 @@
 package com.gluview.app.data.broadcast
 
+import com.gluview.app.domain.model.SensorRangeMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -27,8 +28,16 @@ class XdripBroadcastIncomingTest {
     @Test fun invalid_values_are_dropped() {
         assertNull(XdripBroadcastIncoming.parse(null, now, null, null, now))
         assertNull(XdripBroadcastIncoming.parse(Double.NaN, now, null, null, now))
-        assertNull(XdripBroadcastIncoming.parse(20.0, now, null, null, now))
+        assertNull(XdripBroadcastIncoming.parse(12.0, now, null, null, now))   // código de erro do sensor
         assertNull(XdripBroadcastIncoming.parse(650.0, now, null, null, now))
+    }
+
+    @Test fun `abaixo e acima do que o sensor mede viram LO e HI`() {
+        fun p(v: Double) = XdripBroadcastIncoming.parse(v, now, "SingleDown", null, now)!!
+        for (v in listOf(13.0, 20.0, 38.0)) assertEquals("$v", SensorRangeMark.LO to 39.0, p(v).mark to p(v).mgDl)
+        for (v in listOf(501.0, 600.0)) assertEquals("$v", SensorRangeMark.HI to 401.0, p(v).mark to p(v).mgDl)
+        for (v in listOf(39.0, 40.0, 500.0)) assertEquals("medido: sem marca", null to v, p(v).mark to p(v).mgDl)
+        assertEquals("↓", p(38.0).trend)
     }
 
     @Test fun time_rules() {

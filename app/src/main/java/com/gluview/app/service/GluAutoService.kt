@@ -157,7 +157,7 @@ private class GluAutoScreen(
         return run {
             val pane = Pane.Builder().addRow(readingRow(carContext, reading, unit, timeFormat)).build()
 
-            val builder = PaneTemplate.Builder(pane).setTitle(screenTitle)
+            val builder = PaneTemplate.Builder(pane).setTitle(reading.patientName ?: screenTitle)
 
             val stripBuilder = ActionStrip.Builder()
             var hasActions = false
@@ -205,7 +205,7 @@ private fun readingRow(carContext: CarContext, reading: GlucoseReading, unit: Gl
                 .build()
         } else {
             Row.Builder()
-                .setTitle("${reading.sgvMgDl.toDisplay()} ${unit.label}  ${reading.arrow}")
+                .setTitle("${reading.valueText()} ${unit.label}  ${reading.arrow}")
                 .addText(listOfNotNull(reading.sgvMgDl.deltaToDisplay(reading.delta), time).joinToString("  ·  "))
                 .build()
         }

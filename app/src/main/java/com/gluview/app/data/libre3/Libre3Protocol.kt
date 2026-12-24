@@ -2,6 +2,7 @@ package com.gluview.app.data.libre3
 
 import java.util.UUID
 import kotlin.math.roundToInt
+import com.gluview.app.domain.model.SensorRangeMark
 
 /**
  * Protocolo do FreeStyle Libre 3 em Kotlin puro — porte do Juggluco 11.5.x (GPLv3):
@@ -92,6 +93,9 @@ object Libre3Protocol {
         /** Valor exibido: `UNCAPPED` do Juggluco (save3current) — 1..38 vira 39 (LO), 502..999 vira 501 (HI). */
         val currentMgDl: Int? get() = clampValid(uncappedCurrentMgDl)
         val historicMgDl: Int? get() = clampValid(uncappedHistoricMgDl)
+        /** Fora do que o sensor mede: a tela mostra "LO"/"HI" em vez do valor de apoio. */
+        val currentMark: SensorRangeMark? get() = markOf(uncappedCurrentMgDl)
+        val historicMark: SensorRangeMark? get() = markOf(uncappedHistoricMgDl)
 
         /** mg/dL por minuto: `rateOfChange/100`; sem medida (-32768) usa a seta (`trend2rate`). */
         val rateMgDlPerMin: Double?
@@ -281,6 +285,12 @@ object Libre3Protocol {
     }
 
     // ---------------------------------------------------------------- utilidades
+    private fun markOf(v: Int): SensorRangeMark? = when (clampValid(v)) {
+        null, v -> null
+        MIN_VALID_MGDL -> SensorRangeMark.LO
+        else -> SensorRangeMark.HI
+    }
+
     private fun clampValid(v: Int): Int? {
         var x = v
         if (x in 1..38) x = MIN_VALID_MGDL

@@ -324,7 +324,7 @@ private fun ChartCanvas(
                 point = Offset(geo.xOf(r.timestampMs), geo.yOf(r.sgvMgDl)),
                 title = text.title,
                 timeText = text.time,
-                valueText = with(appearance.unit) { r.sgvMgDl.toDouble().toDisplay() },
+                valueText = r.mark?.label ?: with(appearance.unit) { r.sgvMgDl.toDouble().toDisplay() },
                 unitLabel = appearance.unit.label,
                 accentColor = Color(GlucoseGraphRenderer.zoneColor(r.sgvMgDl, appearance.hipo, appearance.hiper,
                     appearance.urgentLow, appearance.urgentHigh)),
@@ -347,7 +347,7 @@ private fun chartDescription(readings: List<GraphReading>, window: GraphWindow, 
         )
     }
     if (readings.isEmpty()) return stringResource(R.string.chart_a11y_no_data, period)
-    fun v(r: GraphReading) = with(appearance.unit) { r.sgvMgDl.toDouble().toDisplay() } + " " + appearance.unit.label
+    fun v(r: GraphReading) = r.mark?.label ?: (with(appearance.unit) { r.sgvMgDl.toDouble().toDisplay() } + " " + appearance.unit.label)
     val last = readings.maxBy { it.timestampMs }
     return stringResource(R.string.chart_a11y, period, v(last), v(readings.minBy { it.sgvMgDl }), v(readings.maxBy { it.sgvMgDl }))
 }

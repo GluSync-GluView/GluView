@@ -29,7 +29,11 @@ interface SibionicsProtocol {
          * janela de observação interna do algoritmo — ver modos "Todas"/"Precisas a cada 5min" em
          * Ajustes > Sensor). Default `true` para protocolos sem esse conceito (v1.1.0/Libre2).
          */
-        val confirmed: Boolean = true
+        val confirmed: Boolean = true,
+        /** Quantos minutos o sensor ainda tem para mandar depois deste (v1.1.2 e GS3). null = não informa. */
+        val remaining: Int? = null,
+        /** Seta já traduzida, para protocolo com tabela própria de tendência (GS3). null = usa [trend]. */
+        val arrow: String? = null
     ) {
         /** Reconstrói o timestamp do início do sensor a partir do index. */
         fun sensorStartMs(nowMs: Long = System.currentTimeMillis()): Long =
@@ -59,4 +63,7 @@ interface SibionicsProtocol {
 
     /** Último índice alimentado ao algoritmo, para persistência (v1.1.2). -1 = n/d. */
     val lastProcessedIndex: Int get() = -1
+
+    /** Início do sensor (epoch ms) quando o protocolo o confirma sozinho (GS3). 0 = descobrir pelo índice. */
+    val sensorStartMs: Long get() = 0L
 }

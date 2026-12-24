@@ -20,7 +20,6 @@ import com.gluview.app.watchface.miband.WatchFaceDesignGenerator
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -85,7 +84,7 @@ class MiBand6WatchFaceApplier @Inject constructor(
     /** Snapshot único dos dados ao vivo (espelha o que WatchFaceEditorViewModel/WatchFaceManagerViewModel
      *  já expõem ao preview em StateFlow) — aqui é sob demanda, no momento de aplicar. */
     private suspend fun snapshotRuntime(): WatchFaceRuntimeData {
-        val reading = glucoseRepository.currentReading.value ?: glucoseRepository.latestFromDb.firstOrNull()
+        val reading = glucoseRepository.currentReading.value ?: glucoseRepository.getLatestOnce()
         val calFactor = preferences.sibionicsCalFactor.first()
         val fromMs = System.currentTimeMillis() - 3 * 3_600_000L
         // L11: modo de exibição do Sibionics também no visor.

@@ -8,6 +8,34 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 
 "Sem teste real" quer dizer que o recurso foi testado só em simulador, nunca com o aparelho de verdade.
 
+## Próxima versão
+
+**Novo**
+- Dois ajustes em Configurar alertas, ligados de fábrica e que podem ser desligados: **Avisar quando a soneca
+  acabar** e **Manter o alarme de baixa sem sinal**. Os dois usam só os tipos de alerta que você deixou ligados
+  em cada faixa: com os alertas desligados, nada toca.
+- Quando o sensor mostra **LO** ou **HI** (abaixo ou acima do que ele mede), o GluView mostra LO ou HI e trata
+  como baixa ou alta urgente. Antes a leitura era descartada.
+- Modo seguidor: a notificação, os widgets, os alertas, o relógio e as pulseiras dizem de quem é a glicemia.
+
+**Corrigido**
+- Baixa que começa durante a soneca avisa quando ela termina, se a glicemia ainda estiver fora da faixa.
+- Modo seguidor: as leituras de cada pessoa ficam separadas. Trocar de pessoa não mistura mais histórico,
+  variação, gráfico nem alertas.
+- Modo seguidor: o acompanhamento continua com o app fechado, e o "Sem sinal" vale para a pessoa acompanhada.
+- Baixa com queda rápida (↓↓) é tratada como baixa: usa o alarme, a ligação e o SMS da faixa da baixa.
+- Sibionics: conectar um sensor já em uso não desloca mais as leituras no tempo. O histórico entra na hora certa
+  e só a leitura atual aparece como atual.
+- Sibionics GS1 SA (em teste): o código da calibração sai da parte certa do número de série. Se ele não for
+  aceito, o app avisa e não mostra glicemia.
+- Sibionics GS3 (sem teste com sensor real): o valor e a seta estavam errados.
+- Perfil terapêutico: digitar 2,5 guarda 2,5. Antes podia guardar 2,0 e aumentar a dose de correção. Com valor
+  incompleto ou horário repetido, o app marca o campo e não salva. **Se você usa casas decimais no perfil,
+  confira os valores.**
+- Relógio Wear OS: ao trocar de conta, sair dela ou acompanhar outra pessoa, o relógio apaga a glicemia, o
+  acesso à nuvem e o resumo do dia anteriores. Precisa atualizar também o app do relógio (sem teste de verdade).
+- Visor das pulseiras Xiaomi: sem leitura nova, a glicemia velha dá lugar a "--".
+
 ## 1.8.11 (23/12/2026)
 
 **Novo**

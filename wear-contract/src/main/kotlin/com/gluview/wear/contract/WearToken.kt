@@ -8,22 +8,26 @@ package com.gluview.wear.contract
  * Normalmente é a credencial própria do relógio: uma API Key do GluSync só de leitura (prefixo
  * `glsk_`, 30 dias, renovada pelo celular). Com GluSync antigo, é o token de acesso do app do celular
  * (curto, 1 h). O celular reenvia a cada leitura; com o celular desligado o plano B dura até
- * [expiresAtMs]. Em modo só-local (ou sem login) o celular manda [CLEARED] e o relógio apaga o que tinha.
+ * [expiresAtMs]. Em modo só-local, sem login ou acompanhando outra pessoa (a credencial busca a glicemia da
+ * própria conta), o celular manda [CLEARED] e o relógio apaga o que tinha.
  */
 data class WearToken(
     val accessToken: String,
     val baseUrl: String,
     val expiresAtMs: Long,
+    /** De quem é a glicemia que ela busca ([WearOwner]); null = celular antigo. */
+    val owner: String? = null,
 ) {
     fun isUsable(nowMs: Long): Boolean =
         accessToken.isNotBlank() && baseUrl.isNotBlank() && expiresAtMs - nowMs > MIN_REMAINING_MS
 
-    fun toMap(): Map<String, Any> = mapOf(
-        K_VERSION to VERSION,
-        K_TOKEN to accessToken,
-        K_BASE_URL to baseUrl,
-        K_EXPIRES to expiresAtMs,
-    )
+    fun toMap(): Map<String, Any> = buildMap {
+        put(K_VERSION, VERSION)
+        put(K_TOKEN, accessToken)
+        put(K_BASE_URL, baseUrl)
+        put(K_EXPIRES, expiresAtMs)
+        owner?.let { put(WearOwner.KEY, it) }
+    }
 
     companion object {
         const val VERSION = 1
@@ -45,7 +49,7 @@ data class WearToken(
             val baseUrl = (map[K_BASE_URL] as? String)?.trimEnd('/') ?: return null
             val expires = (map[K_EXPIRES] as? Number)?.toLong() ?: return null
             if (token.isNotEmpty() && !(baseUrl.startsWith("https://") || baseUrl.startsWith("http://"))) return null
-            return WearToken(token, baseUrl, expires)
+            return WearToken(token, baseUrl, expires, WearOwner.parse(map[WearOwner.KEY]))
         }
 
         /**
@@ -64,6 +68,7 @@ data class WearToken(
                 K_TOKEN to pairs[K_TOKEN],
                 K_BASE_URL to pairs[K_BASE_URL],
                 K_EXPIRES to pairs[K_EXPIRES]?.toLongOrNull(),
+                WearOwner.KEY to pairs[WearOwner.KEY],
             ))
         }
     }

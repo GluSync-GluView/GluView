@@ -62,6 +62,8 @@ data class BedsideUiState(
     val loaded: Boolean = false,
     val nowMs: Long = 0L,
     val valueMgDl: Double? = null,
+    /** "LO"/"HI" no lugar do número (só na fonte própria; as outras mandam só o valor). */
+    val mark: com.gluview.app.domain.model.SensorRangeMark? = null,
     val arrow: String = "",
     val delta: Int? = null,
     val readingAtMs: Long = 0L,
@@ -194,9 +196,9 @@ class BedsideViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
-            preferences.activeFollowedPatientId.collect { id ->
+            preferences.activeFollowedPatient.collectLatest { patient ->
                 followerThresholds = null
-                if (id.isNotBlank()) followerThresholds = runCatching { caregiverRepository.patientThresholds(id) }.getOrNull()
+                if (patient != null) followerThresholds = runCatching { caregiverRepository.patientThresholds(patient.id) }.getOrNull()
                 recompute()
             }
         }
@@ -304,6 +306,7 @@ class BedsideViewModel @Inject constructor(
             else -> deviceThresholds
         }
         val value: Double?; val arrow: String; val delta: Int?; val atMs: Long; val zone: GlucoseZone?
+        var mark: com.gluview.app.domain.model.SensorRangeMark? = null
         if (direct != null) {
             val e = directState.entries.firstOrNull()
             value = e?.sgvMgDl; arrow = e?.let { directionToArrow(it.direction) }.orEmpty()
@@ -316,7 +319,7 @@ class BedsideViewModel @Inject constructor(
             zone = m?.let { thresholds.classify(it.sgvMgDl, arrow) }
         } else {
             val r = reading
-            value = r?.sgvMgDl; arrow = r?.arrow.orEmpty(); delta = r?.delta; atMs = r?.epochMs ?: 0L
+            value = r?.sgvMgDl; mark = r?.rangeMark; arrow = r?.arrow.orEmpty(); delta = r?.delta; atMs = r?.epochMs ?: 0L
             // A faixa da leitura (com os limites de quem é acompanhado); "sem sinal" é a idade que diz.
             zone = r?.let { thresholds.classify(it.sgvMgDl, it.arrow) }
         }
@@ -337,7 +340,8 @@ class BedsideViewModel @Inject constructor(
         }
         // Espelho e fonte direta: a glicemia é de outra pessoa; os alertas deste celular não valem para ela.
         val allowed = if (source == BedsideSource.MIRROR || source == BedsideSource.DIRECT) GLUCOSE_ZONES else zonesAllowed
-        val input = BedsideInput(now, atMs, zone, allowed, link, openedAtMs, charging, batteryPct, night)
+        val input = BedsideInput(now, atMs, zone, allowed, link, openedAtMs, charging, batteryPct, night,
+            fastDrop = arrow == GlucoseThresholds.FAST_DROP_ARROW)
         val alarm = BedsideRules.evaluate(input, cfg)
         if (ack != null && (alarm != ack!!.alarm || now >= ack!!.untilMs)) ack = null
         val ringing = BedsideRules.shouldRing(alarm, now, silencedUntilMs, ack)
@@ -350,7 +354,7 @@ class BedsideViewModel @Inject constructor(
         }
 
         _ui.value = BedsideUiState(
-            loaded = true, nowMs = now, valueMgDl = value, arrow = arrow, delta = delta, readingAtMs = atMs,
+            loaded = true, nowMs = now, valueMgDl = value, mark = mark, arrow = arrow, delta = delta, readingAtMs = atMs,
             zone = zone, history = history, thresholds = thresholds, unit = unit, timeFormat = timeFormat,
             source = source,
             patientName = when (source) {

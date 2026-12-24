@@ -36,6 +36,12 @@ internal object AlarmStore {
             credentialWarned = p.getBoolean("credentialWarned", false))
     }
 
+    /** Outra pessoa: o que já foi avisado sobre a anterior não vale para ela. */
+    @Synchronized
+    fun resetState(context: Context) {
+        context.applicationContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     @Synchronized
     fun update(context: Context, change: (WearAlarmState) -> WearAlarmState): WearAlarmState {
         val old = state(context)

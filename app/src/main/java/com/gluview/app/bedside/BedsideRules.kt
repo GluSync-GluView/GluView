@@ -56,7 +56,9 @@ data class BedsideInput(
     val openedAtMs: Long,
     val charging: Boolean?,
     val batteryPct: Int?,
-    val night: Boolean
+    val night: Boolean,
+    /** Seta ↓↓: já baixo e caindo rápido, a faixa "Queda rápida" também vale. */
+    val fastDrop: Boolean = false
 )
 
 object BedsideRules {
@@ -87,7 +89,8 @@ object BedsideRules {
         val fresh = input.readingAtMs > 0 && age < cfg.noDataMin
         // Faixa só com leitura recente: uma hipo de 40 min atrás não é a glicemia de agora.
         if (cfg.alarmGlucose && fresh) {
-            input.zone?.takeIf { it in input.zonesAllowed }?.let(BedsideAlarm::ofZone)?.let(found::add)
+            val bands = listOfNotNull(input.zone, GlucoseZone.QUICK_DROP.takeIf { input.fastDrop })
+            bands.firstOrNull { it in input.zonesAllowed }?.let(BedsideAlarm::ofZone)?.let(found::add)
         }
         if (cfg.alarmNoLink && input.link == LinkHealth.DOWN) found += BedsideAlarm.NO_LINK
         if (cfg.alarmNoData && age >= cfg.noDataMin) found += BedsideAlarm.NO_DATA

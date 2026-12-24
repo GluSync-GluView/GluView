@@ -73,6 +73,24 @@ class VoiceGlucoseTextTest {
             "Puede estar sin señal; revisa el sensor.", speak("es", r(120.0, "Flat", 150)))
     }
 
+    @Test fun seguidorOuveDeQuemE() {
+        val ana = r(132.0, "FortyFiveUp", 2).copy(patientId = "p1", patientName = "Ana")
+        assertEquals("A glicose de Ana está em 132 miligramas por decilitro, subindo devagar, medida há 2 minutos.", speak("pt", ana))
+        assertEquals("Ana’s glucose is 132 milligrams per deciliter, rising slowly, measured 2 minutes ago.", speak("en", ana))
+        assertEquals("La glucosa de Ana está en 132 miligramos por decilitro, subiendo despacio, medida hace 2 minutos.", speak("es", ana))
+        assertEquals("A glicose de Ana está em 65 miligramas por decilitro, medida agora há pouco. Abaixo da faixa.",
+            speak("pt", ana.copy(sgvMgDl = 65.0, direction = "", arrow = "", epochMs = now)))
+        assertEquals("Ana: A última leitura do GluView foi há 35 minutos: 132 miligramas por decilitro. Pode estar sem sinal; confira o sensor.",
+            speak("pt", ana.copy(epochMs = now - 35 * 60_000L)))
+    }
+
+    @Test fun abaixoDoQueOSensorMede() {
+        val lo = r(39.0, "", 1).copy(rangeMark = com.gluview.app.domain.model.SensorRangeMark.LO)
+        assertEquals("Sua glicose está abaixo do que o sensor mede, medida há 1 minuto. Abaixo da sua faixa.", speak("pt", lo))
+        assertEquals("Your glucose is below what the sensor can measure, measured 1 minute ago. Below your range.", speak("en", lo))
+        assertEquals("Tu glucosa está por debajo de lo que mide el sensor, medida hace 1 minuto. Por debajo de tu rango.", speak("es", lo))
+    }
+
     @Test fun semLeitura() {
         assertEquals("Ainda não há leitura de glicose no GluView.", speak("pt", null))
         assertEquals("There is no glucose reading in GluView yet.", speak("en", null))

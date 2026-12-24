@@ -1,6 +1,7 @@
 package com.gluview.app.data.libre3
 
 import com.gluview.app.data.libre3.Libre3Protocol.hex
+import com.gluview.app.domain.model.SensorRangeMark
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -124,6 +125,7 @@ class Libre3ProtocolTest {
         assertEquals(-1.5, m.rateMgDlPerMin!!, 1e-9)
         assertEquals(39, m.currentMgDl)
         assertEquals(501, m.historicMgDl)
+        assertEquals(SensorRangeMark.LO to SensorRangeMark.HI, m.currentMark to m.historicMark)
         put16(4, -32768)
         assertEquals((2 - 3.0) * 1.3, Libre3Protocol.parseOneMinute(b)!!.rateMgDlPerMin!!, 1e-9)
         put16(15, 0)

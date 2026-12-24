@@ -71,10 +71,9 @@ class FollowerHomeViewModel @Inject constructor(
     init {
         viewModelScope.launch { loadFollowing() }
         viewModelScope.launch {
-            preferences.activeFollowedPatientId.collect { id ->
-                val name = preferences.activeFollowedPatientName.first()
-                picker.update { it.copy(patientId = id, patientName = name) }
-                feed.watch(id)
+            preferences.activeFollowedPatient.collect { patient ->
+                picker.update { it.copy(patientId = patient?.id.orEmpty(), patientName = patient?.name.orEmpty()) }
+                feed.watch(patient?.id.orEmpty())
             }
         }
     }

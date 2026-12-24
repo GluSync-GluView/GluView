@@ -15,6 +15,12 @@ object WearPaths {
     /** celular → relógio: token de acesso ao GluSync para o relógio buscar sozinho (Fase 7). */
     const val TOKEN = "/gluview/token"
 
+    /**
+     * celular → relógio: [WearOwner], de quem são os dados (DataItem: chega na volta, mesmo que o relógio
+     * estivesse desligado na troca de conta).
+     */
+    const val ACCOUNT = "/gluview/account"
+
     /** relógio → celular: resultado da aplicação de um design. */
     const val ACK = "/gluview/ack"
 

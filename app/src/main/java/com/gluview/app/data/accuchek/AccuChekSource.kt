@@ -27,6 +27,7 @@ import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
+import com.gluview.app.domain.model.SensorRangeMark
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -362,23 +363,26 @@ class AccuChekSource @Inject constructor(
             }
             val isCurrent = live && m.timeOffsetMinutes == newestMinute
             val prev = previous
-            val delta = if (prev != null) mgdl - prev.mgdl else 0
+            // Aceito sem número: o registro era "LO"/"HI". Não há variação para ele nem a partir dele.
+            val mark = if (m.hasValue) null else if (m.isLow) SensorRangeMark.LO else SensorRangeMark.HI
+            val delta = if (prev != null && mark == null && !prev.marked) mgdl - prev.mgdl else 0
             val mmol = mgdl / MMOL_TO_MGDL
             repository.storeExternalReading(
                 dateMs       = atMs,
                 sgvMgDl      = mgdl.toDouble(),
-                arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: arrowFromDelta(delta),
+                arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: if (mark != null) "" else arrowFromDelta(delta),
                 delta        = delta,
                 makeCurrent  = isCurrent,
-                rawMmol      = mmol,
+                rawMmol      = mmol.takeIf { mark == null },
                 calibFactor  = 1.0,
                 sensorMac    = address,
                 sensorAgeMin = m.timeOffsetMinutes,
-                confirmed    = null
+                confirmed    = null,
+                rangeMark    = mark
             )
-            previous = SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes)
+            previous = SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes, marked = mark != null)
             if (isCurrent) {
-                statusHolder.onRawMmol(mmol)
+                if (mark == null) statusHolder.onRawMmol(mmol)
                 statusHolder.onReading(m.timeOffsetMinutes, startMs, atMs)
             }
             appLogger.usage(LOG, "Glicemia salva", mapOf(

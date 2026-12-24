@@ -94,17 +94,32 @@ class SibionicsDecoder private constructor(
         const val TARGET_LOW   = 3.9
         const val TARGET_HIGH  = 10.0
 
-        fun create(serial: String, logger: AppLogger? = null): SibionicsDecoder? {
+        /** A biblioteca copia exatamente 8 caracteres: menos que isso ela lê lixo, mais que isso ela ignora. */
+        const val CODE_LENGTH = 8
+
+        /**
+         * [code] = código de conexão de 8 caracteres (não o serial inteiro): é dele que sai a
+         * sensibilidade de fábrica. Null se o código não servir — nunca segue com calibração errada.
+         */
+        fun create(code: String, logger: AppLogger? = null): SibionicsDecoder? {
+            if (code.length != CODE_LENGTH) {
+                logger?.error("SIBIONICS_V110", "Código do sensor precisa ter 8 caracteres", mapOf("codigo" to code))
+                return null
+            }
             val result = runCatching {
                 val ctx = Alg.getAlgorithmContextFromNative()
                 if (ctx == null) {
                     logger?.error("SIBIONICS_V110", "getAlgorithmContextFromNative() retornou null")
                     return null
                 }
-                // TODO(SB01): confirmar modo (0?) e interpretar o código de retorno no device.
-                val rc = Alg.initEncryptAlgorithmContext(ctx, 0, serial)
-                logger?.usage("SIBIONICS_V110", "Contexto v1.1.0 inicializado",
-                    mapOf("serial" to serial, "initRc" to rc))
+                // TODO(SB01): confirmar modo (0?) no device. Retorno (visto na biblioteca): 1 = aceito, negativo = recusado.
+                val rc = Alg.initEncryptAlgorithmContext(ctx, 0, code)
+                if (rc != 1) {
+                    logger?.error("SIBIONICS_V110", "Código do sensor recusado", mapOf("codigo" to code, "initRc" to rc))
+                    runCatching { Alg.releaseAlgorithmContext(ctx) }
+                    return null
+                }
+                logger?.usage("SIBIONICS_V110", "Contexto v1.1.0 inicializado", mapOf("codigo" to code))
                 SibionicsDecoder(ctx, logger)
             }
 

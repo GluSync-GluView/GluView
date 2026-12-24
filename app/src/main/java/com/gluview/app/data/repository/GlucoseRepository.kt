@@ -9,6 +9,7 @@ import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
+import com.gluview.app.domain.model.SensorRangeMark
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +60,8 @@ class GlucoseRepository @Inject constructor(
 
     /** Consulta única de [latestConfirmedFromDb] (null com o banco vazio). */
     suspend fun getLatestConfirmedOnce(): GlucoseReading? =
-        dao.getLatestConfirmed(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+        if (preferences.isFollowerOnly.first()) followedLatest()
+        else dao.getLatestConfirmed(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
 
     // S27 — estatísticas do dia para o HomeScreen
     fun observeDayStats(startMs: Long): Flow<DayStats> =
@@ -71,9 +73,19 @@ class GlucoseRepository @Inject constructor(
     suspend fun getRecentReadings(fromMs: Long): List<GlucoseEntity> =
         dao.getFrom(preferences.userEmail.first(), fromMs)
 
-    /** A leitura mais nova do banco, ou null se não há nenhuma (consulta única; L5). */
+    /**
+     * A leitura mais nova guardada no aparelho, ou null se não há nenhuma (consulta única; L5). No modo
+     * seguidor é a do paciente acompanhado: o banco só tem leituras do próprio usuário, que podem ter
+     * sobrado de quando ele usava um sensor e não podem aparecer no lugar das de quem ele segue.
+     */
     suspend fun getLatestOnce(): GlucoseReading? =
-        dao.getLatest(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+        if (preferences.isFollowerOnly.first()) followedLatest()
+        else dao.getLatest(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+
+    private suspend fun followedLatest(): GlucoseReading? {
+        val patient = preferences.activeFollowedPatient.first() ?: return null
+        return preferences.followedLastReading.first()?.takeIf { it.patientId == patient.id }?.toReading(patient.name)
+    }
 
     /** Leituras locais em [fromMs, toMs) (Histórico › Gráfico, L17). */
     suspend fun getReadingsBetween(fromMs: Long, toMs: Long): List<GlucoseEntity> =
@@ -83,8 +95,11 @@ class GlucoseRepository @Inject constructor(
      *  mostrando a última leitura da conta anterior até a 1ª leitura nova sobrescrever. */
     fun clearCurrentReadingCache() {
         _currentReading.value = null
-        followerRecentReadings.clear()
+        followedReadings.clear()
     }
+
+    /** A leitura atual deixou de valer (o seguidor trocou de paciente): ninguém mostra a do anterior. */
+    fun clearCurrentReading() { _currentReading.value = null }
 
     /** Reclama o histórico local gravado antes do isolamento por conta existir (migration
      *  12→13) para a conta que acabou de logar. Idempotente — chamar em todo login é seguro. */
@@ -97,46 +112,44 @@ class GlucoseRepository @Inject constructor(
 
     // ── Modo Seguidor ─────────────────────────────────────────────────────────
     // As leituras do paciente acompanhado NÃO vão pro Room local (que é só do sensor próprio)
-    // — ficam num buffer em memória, usado pela notificação persistente e pelo Mi Band pra
-    // desenhar o mini-gráfico sem precisar misturar dado de terceiro no banco local.
-    private val followerRecentReadings = java.util.Collections.synchronizedList(mutableListOf<GlucoseEntity>())
+    // — ficam em memória, usadas pela notificação persistente e pelo Mi Band pra desenhar o
+    // mini-gráfico sem precisar misturar dado de terceiro no banco local. Uma lista por paciente:
+    // com mais de uma pessoa acompanhada, a curva de uma nunca recebe pontos da outra.
+    private val followedReadings = java.util.concurrent.ConcurrentHashMap<String, List<GlucoseEntity>>()
 
-    /** Preenche o buffer com o histórico já conhecido (evita gráfico vazio logo após conectar). */
-    fun seedFollowerReadings(entries: List<GlucoseEntryDto>) {
-        followerRecentReadings.clear()
-        followerRecentReadings.addAll(entries.map {
-            GlucoseEntity(
-                dateMs = it.date, sgvMgDl = it.sgv, direction = it.direction, arrow = it.direction,
-                status = "", delta = 0, isStale = false, minutesAgo = 0
-            )
-        })
-    }
-
-    /** Chamado a cada NovaMedicao do paciente acompanhado — mantém só as últimas 24h. */
-    fun recordFollowerReading(reading: GlucoseReading) {
-        val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        followerRecentReadings.removeAll { it.dateMs == dateMs }
-        followerRecentReadings.add(
-            GlucoseEntity(
-                dateMs = dateMs, sgvMgDl = reading.sgvMgDl, direction = reading.direction,
-                arrow = reading.arrow, status = reading.zone.name, delta = reading.delta,
-                isStale = reading.isStale, minutesAgo = reading.minutesAgo
-            )
+    /** Junta o histórico vindo do GluSync ao que já chegou ao vivo de [patientId] (últimas 24 h). */
+    fun seedFollowerReadings(patientId: String, entries: List<GlucoseEntryDto>) = addFollowed(patientId, entries.map {
+        GlucoseEntity(
+            dateMs = it.date, sgvMgDl = it.sgv, direction = it.direction, arrow = it.direction,
+            status = "", delta = 0, isStale = false, minutesAgo = 0
         )
+    })
+
+    /** Chamado a cada leitura nova de [patientId]. */
+    fun recordFollowerReading(patientId: String, reading: GlucoseReading) = addFollowed(patientId, listOf(
+        GlucoseEntity(
+            dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis(), sgvMgDl = reading.sgvMgDl,
+            direction = reading.direction, arrow = reading.arrow, status = reading.zone.name, delta = reading.delta,
+            isStale = reading.isStale, minutesAgo = reading.minutesAgo
+        )
+    ))
+
+    private fun addFollowed(patientId: String, new: List<GlucoseEntity>) {
         val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24)
-        followerRecentReadings.removeAll { it.dateMs < cutoff }
+        followedReadings.compute(patientId) { _, old ->
+            (new + old.orEmpty()).filter { it.dateMs >= cutoff }.distinctBy { it.dateMs }.sortedBy { it.dateMs }
+        }
     }
 
-    fun clearFollowerReadings() = followerRecentReadings.clear()
+    /** Glicemia da última leitura de [patientId] antes de [ms] e no máximo [maxGapMs] antes (para a variação). */
+    fun lastFollowerSgvBefore(patientId: String, ms: Long, maxGapMs: Long = TimeUnit.MINUTES.toMillis(16)): Double? =
+        followedReadings[patientId]?.lastOrNull { it.dateMs < ms && ms - it.dateMs <= maxGapMs }?.sgvMgDl
 
-    /** Glicemia da última leitura do buffer do seguidor antes de [ms] (delta da 1ª leitura ao conectar). */
-    fun lastFollowerSgvBefore(ms: Long): Double? =
-        synchronized(followerRecentReadings) { followerRecentReadings.filter { it.dateMs < ms }.maxByOrNull { it.dateMs }?.sgvMgDl }
-
-    /** Como [getRecentReadings], mas usa o buffer do paciente acompanhado quando ele tem dado —
+    /** Como [getRecentReadings], mas no modo seguidor usa as leituras do paciente acompanhado —
      *  notificação, widgets, Auto, Dream e Mi Band (L9: no seguidor eles ficavam sem gráfico). */
     suspend fun getRecentReadingsForNotification(fromMs: Long): List<GlucoseEntity> =
-        if (followerRecentReadings.isNotEmpty()) followerRecentReadings.filter { it.dateMs >= fromMs }
+        if (preferences.isFollowerOnly.first())
+            preferences.activeFollowedPatient.first()?.let { followedReadings[it.id] }.orEmpty().filter { it.dateMs >= fromMs }
         else getRecentReadings(fromMs)
 
     suspend fun fetchAndStore(): GlucoseReading? = runCatching {
@@ -195,10 +208,12 @@ class GlucoseRepository @Inject constructor(
         confirmed: Boolean? = null,
         // Libre 2 europeu com a calibração do Juggluco ligada: o valor já vem calibrado e este é o sem
         // calibração; a calibração do usuário (abaixo) não entra por cima. Null nos outros casos.
-        uncalibratedMgDl: Double? = null
+        uncalibratedMgDl: Double? = null,
+        // O sensor só disse "LO"/"HI": sgvMgDl é o valor de apoio e não passa pela calibração.
+        rangeMark: SensorRangeMark? = null
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
-        val model = if (uncalibratedMgDl != null) null else runCatching { calibration.modelFor(sensorMac) }.getOrNull()
+        val model = if (uncalibratedMgDl != null || rangeMark != null) null else runCatching { calibration.modelFor(sensorMac) }.getOrNull()
         val uncalibrated = uncalibratedMgDl ?: sgvMgDl
         @Suppress("NAME_SHADOWING")
         val sgvMgDl = model?.apply(sgvMgDl) ?: sgvMgDl
@@ -224,7 +239,8 @@ class GlucoseRepository @Inject constructor(
                 sensorAgeMin = sensorAgeMin,
                 confirmed    = confirmed,
                 ownerEmail   = preferences.userEmail.first(),
-                uncalibratedMgDl = if (model != null || uncalibratedMgDl != null) uncalibrated else null
+                uncalibratedMgDl = if (model != null || uncalibratedMgDl != null) uncalibrated else null,
+                rangeMark    = rangeMark?.code
             )
         )
         val reading = GlucoseReading(
@@ -237,7 +253,8 @@ class GlucoseRepository @Inject constructor(
             isStale    = false,
             minutesAgo = 0,
             epochMs    = dateMs,
-            confirmed  = confirmed
+            confirmed  = confirmed,
+            rangeMark  = rangeMark
         )
         if (makeCurrent) _currentReading.value = reading
         return reading
@@ -265,6 +282,17 @@ class GlucoseRepository @Inject constructor(
         dao.deleteSensorReadingsAfter(sensorMac, afterMs)
         return moved
     }
+
+    /**
+     * O início do sensor [sensorMac] é [startMs]: reacerta as leituras gravadas com início mais de
+     * [toleranceMs] depois dele e, se vier, as gravadas com [oldStartMs]. Devolve quantas mudaram.
+     */
+    suspend fun realignSensorReadings(sensorMac: String, startMs: Long, toleranceMs: Long, oldStartMs: Long?): Int =
+        if (sensorMac.isBlank()) 0 else dao.realignSensorReadings(sensorMac, startMs, toleranceMs, oldStartMs ?: Long.MIN_VALUE)
+
+    /** Minutos de vida do sensor [sensorMac] já gravados com data em [fromMs, toMs]. */
+    suspend fun storedSensorMinutes(sensorMac: String, fromMs: Long, toMs: Long): Set<Int> =
+        if (sensorMac.isBlank()) emptySet() else dao.sensorMinutesBetween(sensorMac, fromMs, toMs).toHashSet()
 
     // ── Backfill ──────────────────────────────────────────────────────────────
     //
@@ -383,6 +411,7 @@ class GlucoseRepository @Inject constructor(
         isStale    = isStale,
         minutesAgo = minutesAgo,
         epochMs    = dateMs,
-        confirmed  = confirmed
+        confirmed  = confirmed,
+        rangeMark  = SensorRangeMark.of(rangeMark)
     )
 }

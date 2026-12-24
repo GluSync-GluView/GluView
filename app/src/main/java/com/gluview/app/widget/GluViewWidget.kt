@@ -48,6 +48,10 @@ class GluViewWidget : GlanceAppWidget() {
         val KEY_LAST_MS     = stringPreferencesKey("w_last_ms")
         val KEY_TIME_FORMAT = stringPreferencesKey("w_time_format")
         val KEY_LANG        = stringPreferencesKey("w_lang")
+        /** De quem é (modo seguidor); vazio = do próprio usuário. */
+        val KEY_PERSON      = stringPreferencesKey("w_person")
+        /** "LO"/"HI" no lugar do número, quando o sensor não mediu um. */
+        val KEY_MARK        = stringPreferencesKey("w_mark")
     }
 
     override val stateDefinition = PreferencesGlanceStateDefinition
@@ -63,7 +67,9 @@ class GluViewWidget : GlanceAppWidget() {
                 unitStr       = prefs[KEY_UNIT]    ?: "MG_DL",
                 lastMsStr     = prefs[KEY_LAST_MS] ?: "0",
                 timeFormatStr = prefs[KEY_TIME_FORMAT] ?: "H24",
-                lang          = prefs[KEY_LANG]
+                lang          = prefs[KEY_LANG],
+                person        = prefs[KEY_PERSON].orEmpty(),
+                mark          = prefs[KEY_MARK].orEmpty()
             )
         }
     }
@@ -82,7 +88,9 @@ internal fun WidgetContent(
     timeFormatStr: String,
     lang: String? = null,
     /** O Android aceita UM fundo de widget por layout: false quando este conteúdo vai dentro de outro (GluView + diário). */
-    asBackground: Boolean = true
+    asBackground: Boolean = true,
+    person: String = "",
+    mark: String = ""
 ) {
     val ctx = LocalContext.current.widgetContext(lang)
     val noData = isStale || sgv == 0f
@@ -91,6 +99,7 @@ internal fun WidgetContent(
 
     val displaySgv = when {
         noData              -> "–"
+        mark.isNotEmpty()   -> mark
         unitStr == "MMOL_L" -> String.format(java.util.Locale.getDefault(), "%.1f", sgv / 18f)
         else                -> sgv.toInt().toString()
     }
@@ -112,6 +121,11 @@ internal fun WidgetContent(
             modifier            = GlanceModifier.padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (person.isNotEmpty()) Text(
+                text     = person,
+                style    = TextStyle(color = ColorProvider(Color.White), fontSize = 11.sp, textAlign = TextAlign.Center),
+                maxLines = 1
+            )
             Text(
                 text  = displaySgv,
                 style = TextStyle(

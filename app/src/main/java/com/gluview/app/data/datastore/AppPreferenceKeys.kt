@@ -64,6 +64,9 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_PREDICTIVE_MINUTES    = intPreferencesKey("predictive_threshold_minutes")
     val KEY_REALARM_ENABLED       = booleanPreferencesKey("realarm_enabled")
     val KEY_REALARM_INTERVAL      = intPreferencesKey("realarm_interval_minutes")
+    // Auditoria 24/12/2026: cada comportamento de alarme tem a sua chave, para quem não quer.
+    val KEY_ALERT_AFTER_SNOOZE    = booleanPreferencesKey("alert_after_snooze")
+    val KEY_KEEP_LOW_NO_SIGNAL    = booleanPreferencesKey("keep_low_alarm_without_signal")
 
     // ── S15 — TTS + silêncio noturno ──────────────────────────────────────
     val KEY_TTS_ENABLED           = booleanPreferencesKey("tts_enabled")
@@ -184,6 +187,8 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_MY_ROLES                      = stringPreferencesKey("my_roles")
     val KEY_ACTIVE_FOLLOWED_PATIENT_ID    = stringPreferencesKey("active_followed_patient_id")
     val KEY_ACTIVE_FOLLOWED_PATIENT_NAME  = stringPreferencesKey("active_followed_patient_name")
+    // Última leitura recebida do paciente acompanhado (FollowedReading). Fora do backup: é dado de outra pessoa.
+    val KEY_FOLLOWED_LAST_READING         = stringPreferencesKey("followed_last_reading")
 
     // ── Fase 3 — Fonte de dados + saúde do sensor ─────────────────────────
     val KEY_DATA_SOURCE           = stringPreferencesKey("data_source")

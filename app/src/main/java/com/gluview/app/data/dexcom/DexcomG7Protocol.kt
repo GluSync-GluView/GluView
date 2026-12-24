@@ -2,6 +2,7 @@ package com.gluview.app.data.dexcom
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import com.gluview.app.domain.model.SensorRangeMark
 
 /**
  * PT-3 — Dexcom G7, parte pura (sem Bluetooth). Porte do caminho G7 do driver nativo do xDrip
@@ -78,7 +79,9 @@ data class G7Reading(
     val sequence: Int,
     val predictedMgdl: Int?
 ) {
-    val valid: Boolean get() = state.usable && mgdl in 40..400
+    /** "LO"/"HI": o G7 não mediu um número (ver [DexcomRange]). */
+    val mark: SensorRangeMark? get() = DexcomRange.markOf(mgdl)
+    val valid: Boolean get() = state.usable && (mgdl in DexcomRange.MEASURABLE || mark != null)
 }
 
 object DexcomG7Data {

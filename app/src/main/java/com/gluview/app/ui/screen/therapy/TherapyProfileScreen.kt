@@ -16,12 +16,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -38,7 +40,6 @@ import com.gluview.app.ui.components.kit.SliderRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.GlucoseUnit
-import com.gluview.therapy.Block
 import com.gluview.therapy.InsulinPreset
 import com.gluview.therapy.PersonType
 import com.gluview.therapy.ProfileProblem
@@ -68,9 +69,9 @@ fun TherapyProfileScreen(onBack: () -> Unit, vm: TherapyProfileViewModel = hiltV
     var draft by remember { mutableStateOf<TherapyProfile?>(null) }
     var unit by remember { mutableStateOf(GlucoseUnit.MG_DL) }
     var savedMsg by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.load().let { (p, u) -> draft = p; unit = u } }
+    LaunchedEffect(Unit) { vm.load().let { (p, u) -> unit = u; draft = p } }
     val p = draft ?: return
-    TherapyProfileContent(p, unit, savedMsg, onBack, onChange = { draft = it }, onSave = { vm.save(p); savedMsg = true })
+    TherapyProfileContent(p, unit, savedMsg, onBack, onChange = { draft = it; savedMsg = false }, onSave = { vm.save(p); savedMsg = true })
 }
 
 /** Sem ViewModel: o harness visual (auditoria 28, A7) passa o perfil fixo. */
@@ -86,6 +87,13 @@ internal fun TherapyProfileContent(
     val problems = p.problems()
     val mmol = unit == GlucoseUnit.MMOL_L
     val gluFactor = if (mmol) 18.0 else 1.0
+    val locale = LocalConfiguration.current.locales[0]
+    // O texto dos campos vive aqui, separado do perfil: o perfil só recebe o que está completo.
+    val isf = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.isf, gluFactor, locale)) }
+    val ic = remember { mutableStateOf(ScheduleDraft.of(p.ic, 1.0, locale)) }
+    val low = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.targetLow, gluFactor, locale)) }
+    val high = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.targetHigh, gluFactor, locale)) }
+    val complete = listOf(isf, ic, low, high).all { it.value.schedule != null }
 
     Page(title = stringResource(R.string.therapy_profile_title), onBack = onBack) {
         Text(stringResource(R.string.therapy_profile_intro), style = MaterialTheme.typography.bodyMedium,
@@ -114,16 +122,17 @@ internal fun TherapyProfileContent(
             Text(stringResource(R.string.therapy_concentration), style = MaterialTheme.typography.titleSmall)
             ChipRow(listOf(1, 2, 5), p.concentration, { "U${it * 100}" }) { onChange(p.copy(concentration = it)) }
         }
-        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), p.isf, gluFactor) { onChange(p.copy(isf = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_ic), p.ic, 1.0) { onChange(p.copy(ic = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), p.targetLow, gluFactor) { onChange(p.copy(targetLow = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), p.targetHigh, gluFactor) { onChange(p.copy(targetHigh = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), isf, gluFactor) { onChange(p.copy(isf = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_ic), ic, 1.0) { onChange(p.copy(ic = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), low, gluFactor) { onChange(p.copy(targetLow = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), high, gluFactor) { onChange(p.copy(targetHigh = it)) }
 
         problems.forEach { GluCallout(stringResource(problemText(it)), tone = Tone.Danger) }
-        Button(onClick = onSave, enabled = problems.isEmpty(), modifier = Modifier.fillMaxWidth()) {
+        if (!complete) GluCallout(stringResource(R.string.therapy_p_incomplete), tone = Tone.Danger)
+        Button(onClick = onSave, enabled = problems.isEmpty() && complete, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.therapy_save))
         }
-        if (savedMsg) GluCallout(stringResource(R.string.therapy_saved), tone = Tone.Success)
+        if (savedMsg && complete) GluCallout(stringResource(R.string.therapy_saved), tone = Tone.Success)
     }
 }
 
@@ -139,43 +148,30 @@ private fun <T> ChipRow(items: List<T>, selected: T, label: @Composable (T) -> S
 
 /**
  * Horários de um valor (ex.: ISF). [factor] converte para a unidade mostrada (18 em mmol/L).
- * O primeiro horário é sempre 00:00; dá para acrescentar e tirar os outros.
+ * O primeiro horário é sempre 00:00; dá para acrescentar e tirar os outros. [onChange] só recebe
+ * horários completos ([ScheduleDraft]).
  */
 @Composable
-private fun ScheduleEditor(title: String, schedule: Schedule, factor: Double, onChange: (Schedule) -> Unit) {
+private fun ScheduleEditor(title: String, state: MutableState<ScheduleDraft>, factor: Double, onChange: (Schedule) -> Unit) {
+    val draft = state.value
+    fun edit(new: ScheduleDraft) { state.value = new; new.schedule?.let(onChange) }
     GluSection(title) {
         GluCard {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                schedule.blocks.forEachIndexed { i, b ->
-                    var timeText by remember(b.startMin, i) { mutableStateOf(String.format(Locale.US, "%02d:%02d", b.startMin / 60, b.startMin % 60)) }
-                    var valueText by remember(b.value, i) { mutableStateOf(fmt(b.value / factor, if (factor > 1) 1 else 0).replace(",", ".")) }
+                draft.rows.forEachIndexed { i, row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        OutlinedTextField(timeText, { t ->
-                            timeText = t
-                            parseTime(t)?.takeIf { i > 0 }?.let { m -> runCatching { onChange(Schedule(schedule.blocks.toMutableList().also { l -> l[i] = b.copy(startMin = m) }.sortedBy { it.startMin })) } }
-                        }, enabled = i > 0, singleLine = true, label = { Text(stringResource(R.string.therapy_from)) }, modifier = Modifier.width(110.dp))
-                        OutlinedTextField(valueText, { t ->
-                            valueText = t
-                            t.replace(',', '.').toDoubleOrNull()?.let { v -> onChange(Schedule(schedule.blocks.toMutableList().also { l -> l[i] = b.copy(value = v * factor) })) }
-                        }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        OutlinedTextField(row.timeText, { edit(draft.withTime(i, it)) }, enabled = i > 0, singleLine = true,
+                            isError = draft.isTimeWrong(i), label = { Text(stringResource(R.string.therapy_from)) }, modifier = Modifier.width(110.dp))
+                        OutlinedTextField(row.valueText, { edit(draft.withValue(i, it, factor)) }, singleLine = true,
+                            isError = draft.isValueWrong(i), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             label = { Text(stringResource(R.string.therapy_value)) }, modifier = Modifier.weight(1f))
-                        if (i > 0) TextButton(onClick = { onChange(Schedule(schedule.blocks.filterIndexed { j, _ -> j != i })) }) { Text("✕") }
+                        if (i > 0) TextButton(onClick = { edit(draft.without(i)) }) { Text("✕") }
                     }
                 }
-                TextButton(onClick = {
-                    val last = schedule.blocks.last()
-                    val next = (last.startMin + 180).coerceAtMost(1380)
-                    if (next > last.startMin) onChange(Schedule(schedule.blocks + Block(next, last.value)))
-                }) { Text(stringResource(R.string.therapy_add_time)) }
+                TextButton(onClick = { edit(draft.plusTime()) }) { Text(stringResource(R.string.therapy_add_time)) }
             }
         }
     }
-}
-
-private fun parseTime(t: String): Int? {
-    val m = Regex("^(\\d{1,2}):(\\d{2})$").find(t.trim()) ?: return null
-    val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
-    return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
 }
 
 private fun personLabel(p: PersonType) = when (p) {

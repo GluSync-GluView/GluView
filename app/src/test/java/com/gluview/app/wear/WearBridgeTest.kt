@@ -68,6 +68,14 @@ class WearBridgeTest {
         assertEquals(null, vazio.phoneBatteryPct)
     }
 
+    @Test fun levaDeQuemEh_eONomeDaPessoaAcompanhada() {
+        val s = WearBridge.buildSnapshot(reading().copy(patientId = "p1", patientName = " Ana "), limits, GlucoseUnit.MG_DL, true, 20, owner = "marca")
+        assertEquals("marca", s.owner)
+        assertEquals("Ana", s.subject)
+        assertEquals(s, WatchFaceSnapshot.fromMap(s.toMap()))
+        assertEquals("a própria glicemia não leva nome", null, WearBridge.buildSnapshot(reading(), limits, GlucoseUnit.MG_DL, true, 20).subject)
+    }
+
     // ── Avisos próprios do relógio ──
     private val rules = com.gluview.wearables.core.WearableAlertSettings.defaults(false)
     private fun alarmConfig(zones: Map<GlucoseZone, Set<com.gluview.app.alert.AlertType>>, quiet: Pair<Int, Int>? = 23 to 7) =

@@ -65,7 +65,9 @@ class GluViewDiaryWidget : GlanceAppWidget() {
                         lastMsStr     = prefs[GluViewWidget.KEY_LAST_MS] ?: "0",
                         timeFormatStr = prefs[GluViewWidget.KEY_TIME_FORMAT] ?: "H24",
                         lang          = lang,
-                        asBackground  = false
+                        asBackground  = false,
+                        person        = prefs[GluViewWidget.KEY_PERSON].orEmpty(),
+                        mark          = prefs[GluViewWidget.KEY_MARK].orEmpty()
                     )
                 }
                 Box(GlanceModifier.width(4.dp)) {}

@@ -40,7 +40,7 @@ object CloudFetcher {
     suspend fun fetch(context: Context, nowMs: Long = System.currentTimeMillis(),
                       connectTimeoutMs: Int = 10_000, readTimeoutMs: Int = 15_000): Result = withContext(Dispatchers.IO) {
         val token = TokenStore.load(context)
-        if (token == null || !token.isUsable(nowMs)) return@withContext Result.NoToken
+        if (token == null || !token.isUsable(nowMs) || !WatchOwner.accepts(context, token.owner)) return@withContext Result.NoToken
 
         val apiKey = token.accessToken.startsWith(API_KEY_PREFIX)
         val url = if (apiKey) "${token.baseUrl}/api/glusync/v1/glucose/range?order=desc&pageSize=2"
@@ -63,8 +63,11 @@ object CloudFetcher {
             val body = if (apiKey) JSONObject(raw).optJSONArray("data")?.toString() ?: "[]" else raw
             val previous = SnapshotStore.load(context)
             val snapshot = parse(body, previous) ?: return@withContext Result.Failed("resposta vazia")
+            // Trocou de conta (ou saiu dela) enquanto a resposta vinha: ela é da conta anterior.
+            val still = TokenStore.load(context)
+            if (still == null || still.owner != token.owner) return@withContext Result.NoToken
             if (previous != null && previous.measuredAtMs >= snapshot.measuredAtMs) return@withContext Result.NotNewer
-            SnapshotStore.save(context, snapshot, graphPng = null)
+            if (!SnapshotStore.save(context, snapshot.copy(owner = token.owner), graphPng = null)) return@withContext Result.NoToken
             Log.i(TAG, "Leitura buscada na nuvem: ${snapshot.sgvMgdl}")
             Result.Updated
         } catch (e: Exception) {

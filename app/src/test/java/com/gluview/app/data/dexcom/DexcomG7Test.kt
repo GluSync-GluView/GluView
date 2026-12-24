@@ -55,8 +55,10 @@ class DexcomG7Test {
         assertEquals(G7SensorState.ENDED, G7SensorState.fromByte(0x0f))
         listOf(0x0b, 0x0c, 0x10, 0x16, 0x19, 0x1e, 0x03).forEach { assertEquals(G7SensorState.FAILED, G7SensorState.fromByte(it)) }
         listOf(0x00, 0x04, 0x0e, 0xC1).forEach { assertFalse(G7SensorState.fromByte(it).usable) }
-        // Valor fora de 40–400 não vale.
-        assertFalse(DexcomG7Data.reading(egv(86_400, 2, 10, 30, 0x06, 0), now)!!.valid)
+        // Abaixo de 40 e acima de 400 o G7 está dizendo LO/HI; código de erro e "sem valor" não valem.
+        assertTrue(DexcomG7Data.reading(egv(86_400, 2, 10, 39, 0x06, 0), now)!!.valid)
+        for (v in listOf(0, 12, 0xFFF)) assertFalse(DexcomG7Data.reading(egv(86_400, 2, 10, v, 0x06, 0), now)!!.valid)
+        assertFalse("LO no aquecimento não vale", DexcomG7Data.reading(egv(600, 2, 10, 39, 0x06, 0), now)!!.valid)
     }
 
     @Test fun `tendencia invalida e setas`() {

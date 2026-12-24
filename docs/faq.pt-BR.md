@@ -60,6 +60,15 @@ A hipoglicemia urgente já vem marcada para ignorar o Não Perturbe; se você de
 um aviso permanente. No modo **Silêncio total** o Android não deixa nenhum app tocar. O histórico
 de alertas registra quando um alerta foi silenciado, só vibrou ou não conseguiu furar o Não Perturbe.
 
+**Não quero nenhum alarme. Como desligo tudo?**
+Em **Configurar alertas**, desligue os tipos de alerta de cada faixa (inclusive **Sem sinal**) e a opção **Antecipar
+hipo**. **Avisar quando a soneca acabar** e **Manter o alarme de baixa sem sinal** não tocam por cima disso: só usam os
+tipos que você deixou ligados.
+
+**O que acontece quando a soneca acaba?**
+Se a glicemia ainda estiver fora da faixa, o alerta toca. Para não ser avisado, desligue **Avisar quando a soneca
+acabar** em **Configurar alertas**.
+
 **Como sei se os alarmes vão tocar mesmo?**
 Em **Configurar alertas › Saúde dos alarmes** o app lista o que, neste celular, pode impedir um alerta
 de ser ouvido: notificações desligadas, canal silenciado, volume de alarme baixo, Não perturbe, economia

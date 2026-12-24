@@ -45,9 +45,20 @@ object DiaryStore {
         loaded = true
     }
 
+    /** Apaga o resumo do dia se ele não for de [owner]. */
+    @Synchronized
+    fun clearDayUnless(context: Context, owner: String) {
+        val app = context.applicationContext
+        if (loadDay(app)?.owner == owner) return
+        app.getSharedPreferences(PREFS_DAY, Context.MODE_PRIVATE).edit().clear().commit()
+        _day.value = null
+        refreshSurfaces(app)
+    }
+
     @Synchronized
     fun saveDay(context: Context, info: WearDayInfo) {
         val app = context.applicationContext
+        if (!WatchOwner.accepts(app, info.owner)) return
         app.getSharedPreferences(PREFS_DAY, Context.MODE_PRIVATE).edit().apply {
             clear()
             info.toMap().forEach { (k, v) ->

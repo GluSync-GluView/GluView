@@ -15,6 +15,7 @@ import com.gluview.app.util.GluSyncConstants
 import com.gluview.app.util.GlucoseGraphRenderer
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.applyDisplayMode
+import com.gluview.app.util.personLabel
 import com.gluview.app.util.toGraphReading
 import com.gluview.wear.contract.FaceAck
 import com.gluview.wear.contract.SnapshotSource
@@ -22,6 +23,7 @@ import com.gluview.wear.contract.SnapshotUnit
 import com.gluview.wear.contract.SnapshotZone
 import com.gluview.wear.contract.WatchFaceSnapshot
 import com.gluview.wear.contract.WearAlarmConfig
+import com.gluview.wear.contract.WearOwner
 import com.gluview.wear.contract.WearPaths
 import com.gluview.wear.contract.WearToken
 import com.gluview.wearables.core.WearableAlertSettings
@@ -59,7 +61,8 @@ sealed interface WearStatus {
  * minigráfico AQUI no celular (mesmo [GlucoseGraphRenderer] do visor da Mi Band, variante WATCH — o
  * relógio não roda o renderizador, poupa bateria) e publica em [WearPaths.READING] como DataItem
  * urgente. Junto, entrega o token de acesso em [WearPaths.TOKEN] por mensagem direta (plano B da
- * Fase 7) — ou [WearToken.CLEARED] em modo só-local/sem conta.
+ * Fase 7) — ou [WearToken.CLEARED] em modo só-local, sem conta ou acompanhando outra pessoa. Tudo leva a
+ * marca de quem é ([WearOwner]), e o relógio apaga o que for de outra conta ou pessoa.
  *
  * Tudo é "melhor esforço": sem Play Services, sem relógio ou com falha de rede, nada quebra no
  * celular — só registra no log. O relógio decide sozinho quando o dado ficou velho.
@@ -70,12 +73,16 @@ class WearBridge @Inject constructor(
     private val prefs: AppPreferences,
     private val repository: GlucoseRepository,
     private val wearCredential: WearCredentialProvider,
+    private val daySync: WearDaySync,
     // Mesma fonte do visor da Mi Band (MiBand6WatchFaceApplier.snapshotRuntime): sensor e bateria.
     private val sensorStatus: com.gluview.app.data.sibionics.SibionicsStatusHolder,
 ) {
     private val tag = "WearBridge"
     private val mutex = Mutex()
-    @Volatile private var lastSentEpochMs = 0L
+    /** Última leitura enviada (hora da medição e de quem é). */
+    @Volatile private var lastSent: Pair<Long, String>? = null
+    /** De quem o relógio já sabe que são os dados. */
+    @Volatile private var sentOwner: String? = null
 
     private val dataClient by lazy { Wearable.getDataClient(context) }
     private val messageClient by lazy { Wearable.getMessageClient(context) }
@@ -87,14 +94,18 @@ class WearBridge @Inject constructor(
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (reading.epochMs <= 0L) return
         mutex.withLock {
-            if (reading.epochMs == lastSentEpochMs) return
             runCatching {
+                val source = prefs.wearSource()
+                // Ainda em memória a de quem se acompanhava antes: não vai com a marca de outra pessoa.
+                if (reading.patientId != source.followedId) return
+                if (lastSent == reading.epochMs to source.owner) return
                 // Sem relógio com o app, não gasta nada (nem desenha o gráfico).
                 val nodes = watchNodesWithApp() ?: return
                 if (nodes.isEmpty()) return
-                sendReading(reading)
-                sendToken(nodes)
-                lastSentEpochMs = reading.epochMs
+                announceOwner(source.owner)
+                sendReading(reading, source.owner)
+                sendToken(nodes, source)
+                lastSent = reading.epochMs to source.owner
             }.onFailure { Log.w(tag, "Falha ao enviar ao relógio: ${it.message}") }
         }
     }
@@ -103,9 +114,43 @@ class WearBridge @Inject constructor(
     suspend fun resendCurrent(): Boolean {
         if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         val reading = repository.currentReading.value ?: return false
-        lastSentEpochMs = 0L
+        lastSent = null
         onNewReading(reading)
-        return lastSentEpochMs == reading.epochMs
+        return lastSent?.first == reading.epochMs
+    }
+
+    /**
+     * Conta ao relógio de quem são os dados agora. Quando muda (outra conta, ninguém na conta, outra pessoa
+     * acompanhada), ele apaga o que era de antes. Repetir a mesma marca não gera tráfego.
+     */
+    suspend fun syncOwner() {
+        if (com.gluview.app.demo.DemoMode.active) return
+        mutex.withLock {
+            runCatching { announceOwner(prefs.wearSource().owner) }
+                .onFailure { Log.i(tag, "Troca de conta não enviada ao relógio: ${it.message}") }
+        }
+    }
+
+    /** A pessoa saiu da conta: o relógio apaga a leitura e para de buscar na nuvem. Chamar com a sessão já encerrada. */
+    suspend fun onSignedOut() {
+        wearCredential.clear()
+        syncOwner()
+        syncAlarmConfig()
+    }
+
+    private suspend fun announceOwner(owner: String) {
+        val before = sentOwner
+        if (owner == before) return
+        lastSent = null
+        val request = PutDataMapRequest.create(WearPaths.ACCOUNT).apply { dataMap.putString(WearOwner.KEY, owner) }
+            .asPutDataRequest().setUrgent()
+        withTimeoutOrNull(5_000) { dataClient.putDataItem(request).await() } ?: error("sem resposta do Data Layer")
+        sentOwner = owner
+        // Também por mensagem: chega na hora e um relógio com a versão anterior do app só entende esta.
+        if (before != null || owner == WearOwner.NOBODY) watchNodesWithApp(nearbyOnly = false).orEmpty().forEach { (id, _) ->
+            runCatching { withTimeoutOrNull(5_000) { messageClient.sendMessage(id, WearPaths.TOKEN, WearToken.encode(WearToken.CLEARED)).await() } }
+        }
+        if (before != null) daySync.request()
     }
 
     suspend fun status(): WearStatus = runCatching {
@@ -168,7 +213,7 @@ class WearBridge @Inject constructor(
             val rules = com.gluview.app.wearables.hub.WearablesHub.decode(com.gluview.app.wearables.hub.WearableFamily.WEAR_OS,
                 prefs.wearableAlerts(com.gluview.app.wearables.hub.WearableFamily.WEAR_OS.id).first(), false)
             val zones = GlucoseZone.entries.associateWith { z -> OWN_ALARM_TYPES.filter { prefs.isAlertEnabled(z, it) }.toSet() }
-            val cloud = !prefs.localOnlyMode.first() && prefs.accessToken.first().isNotBlank()
+            val cloud = prefs.wearSource().cloud
             val config = buildAlarmConfig(
                 noSignal = prefs.wearOwnNoSignal.first(), lowHigh = prefs.wearOwnLowHigh.first() && cloud,
                 limits = prefs.glucoseThresholds.first(), rules = rules, zones = zones,
@@ -234,7 +279,7 @@ class WearBridge @Inject constructor(
         info.nodes.filter { !nearbyOnly || it.isNearby }.map { it.id to it.displayName }
     }.onFailure { Log.w(tag, "Capacidade do relógio: ${it.message}") }.getOrNull()
 
-    private suspend fun sendReading(reading: GlucoseReading) {
+    private suspend fun sendReading(reading: GlucoseReading, owner: String) {
         val limits = prefs.glucoseThresholds.first()
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
         val snapshot = buildSnapshot(
@@ -243,6 +288,7 @@ class WearBridge @Inject constructor(
             staleAfterMin = prefs.sensorNoSignalMin.first(),
             sensor = sensorStatus.status.value,
             phoneBatteryPct = com.gluview.app.util.PhoneBattery.currentPercent(context),
+            owner = owner,
         )
         val graphPng = renderGraph(limits, unit)
 
@@ -260,22 +306,23 @@ class WearBridge @Inject constructor(
         dataClient.putDataItem(request).await()
     }
 
-    private suspend fun sendToken(nodes: List<Pair<String, String>>) {
-        val token = currentToken()
+    private suspend fun sendToken(nodes: List<Pair<String, String>>, source: WearSource) {
+        val token = currentToken(source)
         val bytes = WearToken.encode(token)
         nodes.forEach { (id, _) -> messageClient.sendMessage(id, WearPaths.TOKEN, bytes).await() }
     }
 
-    private suspend fun currentToken(): WearToken {
-        if (prefs.localOnlyMode.first()) { wearCredential.clear(); return WearToken.CLEARED }
+    private suspend fun currentToken(source: WearSource): WearToken {
+        // Acompanhando outra pessoa, também não: a credencial busca a glicemia da própria conta.
+        if (!source.cloud) { wearCredential.clear(); return WearToken.CLEARED }
         val token = prefs.accessToken.first()
         val expires = prefs.accessTokenExpiresAtMs.first()
         if (token.isBlank() || expires <= 0L) { wearCredential.clear(); return WearToken.CLEARED }
         val baseUrl = prefs.baseUrl.first().ifBlank { GluSyncConstants.BASE_URL }.trimEnd('/')
         // Credencial própria do relógio (só leitura, 30 dias): o relógio segue buscando na nuvem com o
         // celular longe. Sem ela (servidor antigo, sem rede), o token curto do celular, como antes.
-        wearCredential.current()?.let { (key, keyExpires) -> return WearToken(key, baseUrl, keyExpires) }
-        return WearToken(token, baseUrl, expires)
+        wearCredential.current(source.owner)?.let { (key, keyExpires) -> return WearToken(key, baseUrl, keyExpires, source.owner) }
+        return WearToken(token, baseUrl, expires, source.owner)
     }
 
     /** Minigráfico das últimas 3 h, 400×160, fundo preto (variante WATCH). Falha → sem gráfico. */
@@ -337,6 +384,7 @@ class WearBridge @Inject constructor(
             staleAfterMin: Int,
             sensor: com.gluview.app.data.sibionics.SibionicsSensorStatus? = null,
             phoneBatteryPct: Int? = null,
+            owner: String? = null,
         ) = WatchFaceSnapshot(
             sgvMgdl = reading.sgvMgDl.roundToInt(),
             deltaMgdl = reading.delta,
@@ -354,6 +402,9 @@ class WearBridge @Inject constructor(
             sensorStartMs = sensor?.sensorStartMs?.takeIf { it > 0 },
             sensorConnected = sensor?.connected,
             phoneBatteryPct = phoneBatteryPct?.takeIf { it in 0..100 },
+            rangeMark = reading.rangeMark?.label,
+            owner = owner,
+            subject = reading.personLabel(),
         )
 
         /**

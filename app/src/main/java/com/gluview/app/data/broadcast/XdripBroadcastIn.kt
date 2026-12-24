@@ -10,6 +10,7 @@ import com.gluview.app.data.notificationsource.NotificationReadingGate
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.util.AppLogger
+import com.gluview.app.domain.model.SensorRangeMark
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,11 @@ import javax.inject.Singleton
 import kotlin.math.roundToInt
 
 /** Leitura que chegou pelo broadcast `BgEstimate` (já validada). */
-data class IncomingXdripReading(val mgDl: Double, val atMs: Long, val trend: String?, val sourceDesc: String?)
+data class IncomingXdripReading(
+    val mgDl: Double, val atMs: Long, val trend: String?, val sourceDesc: String?,
+    /** Abaixo ou acima do que o sensor mede: [mgDl] é só o valor de apoio. */
+    val mark: SensorRangeMark? = null
+)
 
 /**
  * Plano 27, A7 — RECEBER o broadcast `com.eveningoutpost.dexdrip.BgEstimate` (Juggluco, xDrip+ e
@@ -39,8 +44,11 @@ object XdripBroadcastIncoming {
         val bg = bgEstimate?.takeIf { it.isFinite() } ?: return null
         // Eco do próprio GluView (alguém mandou de volta o que enviamos): ignora.
         if (sourceDesc.equals("GluView", ignoreCase = true)) return null
-        val mgdl = bg.roundToInt().toDouble()
-        if (mgdl !in 39.0..500.0) return null
+        val sent = bg.roundToInt()
+        // O xDrip+ manda 38 quando mostra "LOW" (até 12 são códigos de erro do sensor).
+        val mark = SensorRangeMark.outside(sent, 39..500)
+        if (sent !in 39..500 && mark == null) return null
+        val mgdl = (mark?.storedMgDl ?: sent).toDouble()
         val at = when {
             timeMs == null || timeMs <= 0 -> nowMs
             timeMs > nowMs + MAX_FUTURE_MS -> return null
@@ -48,7 +56,7 @@ object XdripBroadcastIncoming {
             timeMs < nowMs - MAX_AGE_MS -> return null
             else -> timeMs
         }
-        return IncomingXdripReading(mgdl, at, arrowOf(slopeName), sourceDesc)
+        return IncomingXdripReading(mgdl, at, arrowOf(slopeName), sourceDesc, mark)
     }
 
     /** Nome de tendência do xDrip (`BgSlopeName`) → seta do GluView; "NONE"/desconhecido = calcular. */
@@ -92,7 +100,7 @@ class XdripBroadcastSource @Inject constructor(
             return
         }
         if (lastAtMs > 0 && reading.atMs - lastAtMs < NotificationReadingGate.MIN_GAP_MS) return
-        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "xdrip:${reading.sourceDesc ?: "?"}")
+        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "xdrip:${reading.sourceDesc ?: "?"}", reading.mark)
         lastAtMs = maxOf(lastAtMs, reading.atMs)
         status.onReading(reading.atMs, null, null)
         appLogger.usage(LOG, "Leitura pelo broadcast gravada", mapOf("mgdl" to reading.mgDl, "origem" to (reading.sourceDesc ?: "?"), "atual" to current))

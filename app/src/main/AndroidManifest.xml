@@ -78,6 +78,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Necessário para BLE background no Android 14+ (Frente B) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Nuvem e modo seguidor no Android 14+: o dataSync para depois de 6 h por dia (ver ForegroundType) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Notificações (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -243,8 +245,12 @@
         <!-- Foreground Service de polling + SignalR + BLE (Frente B) -->
         <service
             android:name=".service.GluSyncService"
-            android:foregroundServiceType="dataSync|connectedDevice"
-            android:exported="false" />
+            android:foregroundServiceType="dataSync|connectedDevice|specialUse"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuous glucose monitoring: receives readings from the user's own cloud account and rings low, high and signal-loss alerts day and night" />
+        </service>
 
         <!-- S18 — Quick Settings Tile -->
         <service

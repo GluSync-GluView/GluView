@@ -114,4 +114,14 @@ class NotificationReadingGateTest {
         g.reset()
         assertTrue(g.offer(dexcom, 120.0, t0, t0, t0, true).accepted)
     }
+
+    @Test fun lo_repeated_for_an_hour_is_a_long_low_not_a_stuck_app() {
+        val g = NotificationReadingGate()
+        fun accepted(marked: Boolean) = (0 until 40).count { i ->
+            val t = t0 + i * 5 * min
+            g.offer(if (marked) dexcom else "com.dexcom.g7", 39.0, t, t, t, true, marked).accepted
+        }
+        assertEquals("LO: 2 h", 25, accepted(marked = true))
+        assertEquals("número repetido: 30 min, como antes", 7, accepted(marked = false))
+    }
 }

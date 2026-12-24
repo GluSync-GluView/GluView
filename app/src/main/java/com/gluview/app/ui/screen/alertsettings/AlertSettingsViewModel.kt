@@ -35,6 +35,10 @@ data class AlertSettingsUiState(
     val predictiveMinutes: Int     = 15,
     val reAlarmEnabled: Boolean    = false,
     val reAlarmInterval: Int       = 5,
+    /** Fim da soneca com a glicemia ainda fora da faixa: o alerta toca. */
+    val alertAfterSnooze: Boolean  = true,
+    /** Sinal caiu durante uma baixa: o alarme da baixa continua. */
+    val keepLowWithoutSignal: Boolean = true,
     // S15
     val ttsEnabled: Boolean        = false,
     val quietEnabled: Boolean      = false,
@@ -155,6 +159,10 @@ class AlertSettingsViewModel @Inject constructor(
             reAlarmInterval   = reInterval
         )
     }.combine(
+        combine(prefs.alertAfterSnooze, prefs.keepLowAlarmWithoutSignal) { snooze, keepLow -> snooze to keepLow }
+    ) { state, (snooze, keepLow) ->
+        state.copy(alertAfterSnooze = snooze, keepLowWithoutSignal = keepLow)
+    }.combine(
         combine(
             prefs.ttsEnabled, prefs.quietPeriodEnabled,
             prefs.quietStartHour, prefs.quietEndHour
@@ -261,6 +269,14 @@ class AlertSettingsViewModel @Inject constructor(
 
     fun saveReAlarm(enabled: Boolean, interval: Int) {
         viewModelScope.launch { prefs.saveReAlarm(enabled, interval); syncToServer() }
+    }
+
+    fun saveAlertAfterSnooze(enabled: Boolean) {
+        viewModelScope.launch { prefs.saveAlertAfterSnooze(enabled) }
+    }
+
+    fun saveKeepLowWithoutSignal(enabled: Boolean) {
+        viewModelScope.launch { prefs.saveKeepLowAlarmWithoutSignal(enabled) }
     }
 
     fun saveTts(enabled: Boolean) {

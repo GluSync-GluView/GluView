@@ -8,15 +8,18 @@ enum class SnapshotZone {
     URGENT_LOW, LOW, NORMAL, HIGH, URGENT_HIGH, QUICK_DROP;
 
     companion object {
+        /** Direção de queda rápida no formato da rede (↓↓). */
+        const val FAST_DROP = "DoubleDown"
+
         /**
-         * Mesma regra do GlucoseThresholds.classify do :app (limites inclusivos, ordem do GluSync):
+         * Mesma regra do GlucoseThresholds.classify do :app (limites inclusivos, a baixa antes da seta):
          * usada pelo relógio quando ele mesmo busca a leitura na nuvem (plano B), para nunca
          * divergir da cor que o celular daria ao mesmo valor.
          */
         fun classify(sgvMgdl: Int, urgentLow: Int, low: Int, high: Int, urgentHigh: Int, direction: String = ""): SnapshotZone = when {
-            direction == "DoubleDown" -> QUICK_DROP
             sgvMgdl <= urgentLow -> URGENT_LOW
             sgvMgdl <= low -> LOW
+            direction == FAST_DROP -> QUICK_DROP
             sgvMgdl >= urgentHigh -> URGENT_HIGH
             sgvMgdl >= high -> HIGH
             else -> NORMAL
@@ -59,6 +62,12 @@ data class WatchFaceSnapshot(
     val sensorConnected: Boolean? = null,
     /** Bateria do celular (0–100). */
     val phoneBatteryPct: Int? = null,
+    /** "LO"/"HI": o sensor não mediu um número; [sgvMgdl] é só o valor de apoio (39/401). */
+    val rangeMark: String? = null,
+    /** De quem é ([WearOwner]); null = celular antigo. */
+    val owner: String? = null,
+    /** Nome da pessoa acompanhada (modo seguidor), para o relógio dizer de quem é; null = de quem usa. */
+    val subject: String? = null,
 ) {
     /** Dias de uso do sensor, ou null se o início não veio. */
     fun sensorAgeDays(nowMs: Long): Int? =
@@ -72,7 +81,7 @@ data class WatchFaceSnapshot(
 
     /** Valor para tela; [PLACEHOLDER] quando velho — dado velho nunca aparece como valor atual. */
     fun displayValue(nowMs: Long, locale: Locale = Locale.getDefault()): String =
-        if (isStale(nowMs)) PLACEHOLDER else formatGlucose(sgvMgdl, unit, locale)
+        if (isStale(nowMs)) PLACEHOLDER else rangeMark ?: formatGlucose(sgvMgdl, unit, locale)
 
     /** Seta de tendência; vazia quando velho (uma seta sobre "--" daria a falsa ideia de dado vivo). */
     fun arrow(nowMs: Long): String = if (isStale(nowMs)) "" else arrowFor(direction)
@@ -113,6 +122,9 @@ data class WatchFaceSnapshot(
         sensorStartMs?.let { put(K_SENSOR_START, it) }
         sensorConnected?.let { put(K_SENSOR_ON, it) }
         phoneBatteryPct?.let { put(K_PHONE_BATTERY, it) }
+        rangeMark?.let { put(K_RANGE_MARK, it) }
+        owner?.let { put(WearOwner.KEY, it) }
+        subject?.let { put(K_SUBJECT, it) }
     }
 
     companion object {
@@ -143,6 +155,10 @@ data class WatchFaceSnapshot(
         const val K_SENSOR_START = "sensorStart"
         const val K_SENSOR_ON = "sensorOn"
         const val K_PHONE_BATTERY = "phoneBattery"
+        const val K_RANGE_MARK = "rangeMark"
+        const val K_SUBJECT = "subject"
+        private const val SUBJECT_MAX = 40
+        private val RANGE_MARKS = setOf("LO", "HI")
 
         /**
          * Lê o que veio do Data Layer. Qualquer campo faltando, de tipo errado ou fora de faixa →
@@ -179,6 +195,9 @@ data class WatchFaceSnapshot(
                 sensorStartMs = (map[K_SENSOR_START] as? Number)?.toLong()?.takeIf { it > 0 },
                 sensorConnected = map[K_SENSOR_ON] as? Boolean,
                 phoneBatteryPct = (map[K_PHONE_BATTERY] as? Int)?.takeIf { it in 0..100 },
+                rangeMark = (map[K_RANGE_MARK] as? String)?.takeIf { it in RANGE_MARKS },
+                owner = WearOwner.parse(map[WearOwner.KEY]),
+                subject = (map[K_SUBJECT] as? String)?.trim()?.take(SUBJECT_MAX)?.ifEmpty { null },
             )
         }
 

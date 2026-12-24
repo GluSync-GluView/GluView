@@ -8,6 +8,7 @@ import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.withAppLanguage
+import com.gluview.app.util.personLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -67,7 +68,7 @@ class IftttWebhookClient @Inject constructor(
         if (key.isBlank()) return
         val prefix = prefs.iftttEventPrefix.first().trim().ifBlank { "gluview_" }
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
-        val v1 = with(unit) { "${reading.sgvMgDl.toDisplay()} $label" }
+        val v1 = with(unit) { listOfNotNull(reading.personLabel(), "${reading.valueText()} $label").joinToString(" · ") }
         val v2 = "${reading.arrow} ${with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) }}"
         post("$prefix${zoneSlug(zone)}", key, v1, v2, zoneLabelRes(zone)?.let { localized().getString(it) }.orEmpty())
     }
@@ -81,7 +82,7 @@ class IftttWebhookClient @Inject constructor(
         if (key.isBlank()) return
         val prefix = prefs.iftttEventPrefix.first().trim().ifBlank { "gluview_" }
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
-        val v1 = with(unit) { "${reading.sgvMgDl.toDisplay()} $label" }
+        val v1 = with(unit) { listOfNotNull(reading.personLabel(), "${reading.valueText()} $label").joinToString(" · ") }
         val res = localized()
         val v2 = res.getString(R.string.ifttt_predictive_value, reading.arrow, minutesToHypo)
         post("${prefix}predictive", key, v1, v2, res.getString(R.string.alerthistory_zone_predictive))

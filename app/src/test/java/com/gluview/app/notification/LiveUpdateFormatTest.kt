@@ -1,5 +1,6 @@
 package com.gluview.app.notification
 
+import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.util.GlucoseUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,6 +20,15 @@ class LiveUpdateFormatTest {
         assertEquals("135 ↗ mg/dL", t.title)
         assertEquals("+3 mg/dL · 14:05", t.text)
         assertEquals(LiveUpdateFormat.position(135.0), t.progress)
+    }
+
+    @Test fun `modo seguidor diz de quem e, tambem sem sinal`() {
+        fun ana(stale: Boolean, mark: SensorRangeMark? = null) = LiveUpdateFormat.format(39.0, "↘", -3, stale, "14:05",
+            GlucoseUnit.MG_DL, 70f, 180f, "Sem sinal", person = "Ana", mark = mark) { "Última leitura $it" }
+        assertEquals("Ana · -3 mg/dL · 14:05", ana(false).text)
+        assertEquals("Ana · Última leitura 14:05", ana(true).text)
+        assertEquals("LO ↘ mg/dL", ana(false, SensorRangeMark.LO).title)
+        assertEquals("LO↘", ana(false, SensorRangeMark.LO).chip)
     }
 
     @Test fun `delta negativo e zero`() {

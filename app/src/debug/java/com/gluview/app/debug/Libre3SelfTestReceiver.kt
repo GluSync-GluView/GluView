@@ -230,7 +230,7 @@ class Libre3SelfTestReceiver : BroadcastReceiver() {
                             com.gluview.app.util.GraphReading(now - (59 - i) * 180_000L, (140 + 60 * kotlin.math.sin(i / 8.0)).toFloat())
                         }
                         val pusher = deps.xiaomiFacePusher()
-                        val data = com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher.FaceData("132", "+3", 2, "↗", false, com.gluview.app.util.graph.GraphPalette.ZONE_IN_RANGE)
+                        val data = com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher.FaceData("132", "+3", "14:05", "↗", false, com.gluview.app.util.graph.GraphPalette.ZONE_IN_RANGE)
                         val id = intent.getStringExtra("id") ?: "167210065"
                         val ok = deps.xiaomiBandClient().installWatchface(mac, key, id, intent.getStringExtra("old"), { isV2 ->
                             val fam = if (isV2) com.gluview.wearables.xiaomi.watchface.XiaomiWatchfaceBuilder.Family.MI_BAND_9_ACTIVE else model.family

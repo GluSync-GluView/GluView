@@ -1,5 +1,6 @@
 package com.gluview.app.data.notificationsource
 
+import com.gluview.app.domain.model.SensorRangeMark
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -47,7 +48,7 @@ class NotificationGlucoseParserTest {
     @Test fun clamp_signs_keep_the_boundary_value() {
         assertEquals(mmol(3.9), mg("≤3,9"))
         assertEquals(mmol(3.9), mg("≥3.9"))
-        assertEquals(40.0, mg("<40"))
+        assertEquals(39.0, mg("<40"))   // piso do sensor: "LO", não uma medida de 40
     }
 
     @Test fun empty_blank_arrow_only_and_words_give_nothing() {
@@ -57,8 +58,29 @@ class NotificationGlucoseParserTest {
         assertNull(mg("Strimma"))
         assertNull(mg("CamAPS FX"))
         assertNull(mg("---"))
-        assertNull(mg("HI"))
-        assertNull(mg("LO"))
+    }
+
+    private fun mark(vararg t: String?, hint: GlucoseTextUnit? = null) = NotificationGlucoseParser.parse(t.toList(), hint)?.mark
+
+    @Test fun lo_and_hi_are_never_dropped() {
+        for (t in listOf("LO", "LOW", "BAIXO", "BAJO", "LO ↓", "LO mg/dL", "<40", "< 40 mg/dL", "≤40", "35 mg/dL", "1,9 mmol/L", "<2.2 mmol/L"))
+            assertEquals("$t", SensorRangeMark.LO to 39.0, NotificationGlucoseParser.parse(listOf(t))?.let { it.mark to it.mgDl })
+        for (t in listOf("HI", "HIGH", "ALTO", "HI ↑", ">400", "≥ 400 mg/dL", "520 mg/dL", "29,1 mmol/L"))
+            assertEquals("$t", SensorRangeMark.HI to 401.0, NotificationGlucoseParser.parse(listOf(t))?.let { it.mark to it.mgDl })
+        assertEquals("a seta que o app mostrou vale", "↓", NotificationGlucoseParser.parse(listOf("LO ↓"))!!.trend)
+    }
+
+    @Test fun a_number_in_any_text_wins_over_lo_and_hi() {
+        for (texts in listOf(listOf("LOW", "82"), listOf("HIGH", "Glicose 240 mg/dL"), listOf("BAIXO", "65 mg/dL ↓"))) {
+            assertNull("$texts", NotificationGlucoseParser.parse(texts)!!.mark)
+        }
+        assertEquals(82.0, mg("LOW", "82"))
+        assertNull("um número medido não vira marca", mark("40")); assertNull(mark("400")); assertNull(mark("<120"))
+    }
+
+    @Test fun words_and_small_numbers_that_are_not_glucose_stay_ignored() {
+        for (t in listOf("Low", "Baixo", "Hi", "Bateria BAIXO", "LOW battery", "Nivel ALTO de alerta", "15 mg/dL", "3 mg/dL", "-25 mg/dL", "35", "1,9", "35 min"))
+            assertNull(t, NotificationGlucoseParser.parse(listOf(t)))
     }
 
     @Test fun mgdl_range_is_39_to_500() {

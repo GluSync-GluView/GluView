@@ -4,7 +4,6 @@ import androidx.annotation.RequiresApi
 import com.gluview.app.util.smoothed
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -42,8 +41,8 @@ import com.gluview.app.data.source.SensorSourceRegistry
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
-import com.gluview.app.util.directionToArrow
 import com.gluview.app.util.liveArrow
+import com.gluview.app.util.personLabel
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.notification.NotificationHelper.Companion.NOTIF_ID_PERSISTENT
 import com.gluview.app.util.GlucoseUnit
@@ -64,6 +63,8 @@ import io.reactivex.rxjava3.core.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
@@ -78,6 +79,9 @@ import javax.inject.Inject
 class GluSyncService : LifecycleService() {
 
     companion object {
+        /** O serviço está vivo neste processo (o vigia não deve dizer que parou). */
+        @Volatile var alive = false
+            private set
         /** Botão do alerta "upload_error" no sino: força fechar a conexão de upload e reenviar pendências. */
         const val ACTION_FORCE_UPLOAD_RECONNECT = "com.gluview.app.action.FORCE_UPLOAD_RECONNECT"
         /** Ícone Bluetooth da Home: reinicia apenas a fonte BLE selecionada pelo usuário. */
@@ -124,6 +128,7 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var networkMonitor: NetworkMonitor
     @Inject lateinit var tokenRefresher: TokenRefresher
     @Inject lateinit var caregiverRepository: CaregiverRepository
+    @Inject lateinit var followed: FollowedPatientMonitor
 
     private var pollingJob: Job? = null
     private var miBandAutoSendJob: Job? = null
@@ -134,7 +139,6 @@ class GluSyncService : LifecycleService() {
     private var mobileUploadCatchupJob: Job? = null
     private var wifiUploadCatchupJob: Job? = null
     private var caregiverWatchJob: Job? = null
-    private var followerPatientJob: Job? = null
     private var tokenRefreshJob: Job? = null
     private var visualRefreshTickJob: Job? = null
     // Serializa a inicialização/troca manual da fonte para não sobrepor dois ciclos BLE.
@@ -157,6 +161,7 @@ class GluSyncService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        alive = true
         serviceMonitor.recordStarted()
         // Limites atuais para classificar as leituras que chegam pelo SignalR (callback síncrono).
         lifecycleScope.launch { preferences.glucoseThresholds.collect { thresholds = it } }
@@ -188,10 +193,7 @@ class GluSyncService : LifecycleService() {
         val initialNotif = notificationHelper.buildPersistentNotification(
             inAppLanguage().getString(com.gluview.app.R.string.notif_service_text)
         )
-        // Escolhe o tipo de FGS conforme a fonte de dados configurada. Para a fonte BLE
-        // Sibionics usamos CONNECTED_DEVICE, que NÃO tem limite diário de tempo. O tipo
-        // DATA_SYNC tem teto diário (6 h) no Android 15+ com targetSdk >= 35 e, ao esgotá-lo, o startForeground lança
-        // ForegroundServiceStartNotAllowedException e derruba o serviço (crash em onCreate).
+        // Escolhe o tipo de FGS conforme a fonte de dados configurada (ver ForegroundType).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForegroundSafely(initialNotif, resolveInitialFgsType())
         } else {
@@ -230,21 +232,13 @@ class GluSyncService : LifecycleService() {
         }
     }
 
-    /**
-     * Resolve o tipo de Foreground Service inicial a partir da fonte de dados persistida.
-     * - Fonte BLE Sibionics (+ BLUETOOTH_CONNECT concedido) → CONNECTED_DEVICE (sem limite diário).
-     * - Caso contrário → DATA_SYNC (polling/SignalR na nuvem).
-     * Leitura síncrona de uma única chave do DataStore; em falha, assume DATA_SYNC.
-     */
+    /** Leitura síncrona de uma única chave do DataStore; em falha, assume fonte da nuvem. */
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun resolveInitialFgsType(): Int {
         val isLocalSensor = runCatching {
-            runBlocking { DataSourceType.fromId(preferences.dataSource.first()).isLocalSensor }
+            runBlocking { !preferences.isFollowerOnly.first() && DataSourceType.fromId(preferences.dataSource.first()).isLocalSensor }
         }.getOrDefault(false)
-        return if (isLocalSensor && hasBtConnect())
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        else
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        return ForegroundType.of(Build.VERSION.SDK_INT, isLocalSensor, hasBtConnect())
     }
 
     private fun hasBtConnect(): Boolean =
@@ -253,28 +247,35 @@ class GluSyncService : LifecycleService() {
                 PackageManager.PERMISSION_GRANTED
 
     /**
-     * Inicia o FGS tolerando restrições do Android 14+ (limite diário do dataSync, início
-     * em background bloqueado, etc.). Em vez de deixar o app crashar, registra o erro e tenta
-     * CONNECTED_DEVICE como fallback; se ainda falhar, encerra graciosamente — o
-     * ServiceWatchdogWorker reinicia o serviço mais tarde.
+     * Inicia o FGS tolerando as recusas do Android (início em segundo plano bloqueado, permissão que
+     * falta). Em vez de deixar o app fechar, registra o erro e tenta os outros tipos possíveis; se
+     * nenhum subir, avisa e encerra — o ServiceWatchdogWorker tenta de novo mais tarde.
      */
     @RequiresApi(Build.VERSION_CODES.Q) // os dois chamadores conferem SDK_INT >= Q
     private fun startForegroundSafely(notif: android.app.Notification, type: Int) {
-        try {
-            startForeground(NOTIF_ID_PERSISTENT, notif, type)
-        } catch (e: Exception) {
-            appLogger.error("SERVICE", "Falha ao iniciar FGS", mapOf(
-                "erro" to e.javaClass.simpleName,
-                "tipo" to type
-            ))
-            val fallback = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            if (type != fallback && hasBtConnect()) {
-                runCatching { startForeground(NOTIF_ID_PERSISTENT, notif, fallback) }
-                    .onSuccess { return }
+        for (t in listOf(type) + ForegroundType.fallbacks(Build.VERSION.SDK_INT, hasBtConnect()).filter { it != type }) {
+            try {
+                startForeground(NOTIF_ID_PERSISTENT, notif, t)
+                notificationHelper.cancelServiceStopped()
+                return
+            } catch (e: Exception) {
+                appLogger.error("SERVICE", "Falha ao iniciar FGS", mapOf("erro" to e.javaClass.simpleName, "tipo" to t))
             }
-            // Não foi possível subir como FGS agora — encerra; o watchdog tentará de novo.
-            stopSelf()
         }
+        // Não foi possível subir como FGS agora — encerra; o watchdog tentará de novo.
+        notificationHelper.showServiceStopped()
+        stopSelf()
+    }
+
+    /**
+     * Android 15+: acabou o tempo diário de um tipo com limite. O GluView não usa esses tipos lá (ver
+     * [ForegroundType]); se um dia chegar aqui, sair em segundos evita que o Android derrube o app.
+     */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        appLogger.error("SERVICE", "Tempo do serviço esgotado", mapOf("tipo" to fgsType))
+        notificationHelper.showServiceStopped()
+        stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -307,9 +308,10 @@ class GluSyncService : LifecycleService() {
             // própria a sincronizar — em vez do pipeline de paciente, assina ao vivo o
             // paciente ativo (notificação persistente + Mi Band passam a mostrar ele).
             if (preferences.isFollowerOnly.first()) {
-                startFollowerPatientWatch()
+                startFollowing()
                 return@launch
             }
+            followed.stop()
             val localOnly = preferences.localOnlyMode.first()
             val source = DataSourceType.fromId(preferences.dataSource.first())
             // Sensor de biblioteca nativa salvo num aparelho 32 bits (NativeSensorSupport): não há
@@ -339,6 +341,11 @@ class GluSyncService : LifecycleService() {
         // um com o GluView). Melhor esforço — sem Play Services ou sem relógio, não faz nada.
         wearSendJob?.cancel()
         wearSendJob = lifecycleScope.launch {
+            // Troca de conta ou de pessoa acompanhada: o relógio apaga a anterior sem esperar a próxima leitura.
+            launch {
+                combine(preferences.userEmail, preferences.isFollowerOnly, preferences.activeFollowedPatient) { a, b, c -> Triple(a, b, c?.id) }
+                    .distinctUntilChanged().collect { wearBridge.syncOwner() }
+            }
             repository.currentReading.filterNotNull().collect { wearBridge.onNewReading(it) }
         }
         // PT-7 Fase A: envio local no formato do xDrip (AndroidAPS etc.), só para os apps escolhidos.
@@ -427,6 +434,8 @@ class GluSyncService : LifecycleService() {
                     .onFailure { e -> appLogger.error("SERVICE", "Falha no tick de atualização visual",
                         mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
                 runCatching { miBandPusher.maybeAutoSend() }
+                // Em paralelo: o envio leva minutos, e este tique também confere o "Sem sinal".
+                launch { runCatching { xiaomiFacePusher.maybeSendStale() } }
             }
         }
     }
@@ -462,17 +471,11 @@ class GluSyncService : LifecycleService() {
             source == DataSourceType.XDRIP_BROADCAST_IN -> "GluView-xDripIn"
             else -> "GluView-Sibionics"
         }
-        // FGS da fonte BLE: usa CONNECTED_DEVICE (sem limite diário de tempo). Evitamos
-        // DATA_SYNC aqui de propósito — seu teto diário no Android 14+ derrubava o serviço.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = if (hasBtConnect())
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            else
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             startForegroundSafely(
                 notificationHelper.buildPersistentNotification(
                     getString(com.gluview.app.R.string.notif_service_text)),
-                type
+                ForegroundType.of(Build.VERSION.SDK_INT, localSensor = true, bluetoothAllowed = hasBtConnect())
             )
         }
         sensor.start(source)
@@ -607,7 +610,8 @@ class GluSyncService : LifecycleService() {
             notificationHelper.buildLiveUpdateNotification(
                 com.gluview.app.notification.LiveUpdateFormat.format(
                     reading.sgvMgDl, reading.arrow, reading.delta, reading.isStale, time, unit, limits.low, limits.high,
-                    localized.getString(com.gluview.app.R.string.zone_stale)
+                    localized.getString(com.gluview.app.R.string.zone_stale),
+                    person = reading.personLabel(), mark = reading.rangeMark
                 ) { localized.getString(com.gluview.app.R.string.notif_last_reading, it) },
                 quickAddLabel
             )
@@ -619,7 +623,7 @@ class GluSyncService : LifecycleService() {
         val mgr = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
         mgr.notify(NOTIF_ID_PERSISTENT, notif)
         updateWidget(reading, unit, dark)
-        floatingWindow.update(reading, floatingLabel())
+        floatingWindow.update(reading, reading.patientName)
         // Espelho: só a glicemia deste celular (nunca repassa a de quem se segue pelo GluSync).
         if (!preferences.isFollowerOnly.first()) mirrorManager.publish(reading)
     }
@@ -686,6 +690,7 @@ class GluSyncService : LifecycleService() {
         if (reading.isStale) return
         if (!networkMonitor.isWifi()) return
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
+        dropFutureUploadCursor()
         if (dateMs <= lastUploadedMs) return
         if (uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow)))
             markUploaded(dateMs)
@@ -745,6 +750,17 @@ class GluSyncService : LifecycleService() {
         lifecycleScope.launch { flushPendingUploads() }
     }
 
+    /**
+     * Uma leitura datada no futuro deixava o cursor adiantado e nada mais subia até a data chegar.
+     * Volta 24 h (a janela do reenvio); mandar de novo não duplica, o servidor junta pela data.
+     */
+    private suspend fun dropFutureUploadCursor() {
+        val now = System.currentTimeMillis()
+        if (lastUploadedMs <= now + 60_000L) return
+        lastUploadedMs = now - TimeUnit.HOURS.toMillis(24)
+        preferences.saveWsLastUploadedMs(lastUploadedMs)
+    }
+
     private suspend fun markUploaded(dateMs: Long) {
         if (dateMs > lastUploadedMs) {
             lastUploadedMs = dateMs
@@ -761,8 +777,9 @@ class GluSyncService : LifecycleService() {
     private suspend fun flushPendingUploads() {
         if (preferences.localOnlyMode.first()) return
         val now = System.currentTimeMillis()
-        val cursor = preferences.wsLastUploadedMs.first()
-        lastUploadedMs = maxOf(lastUploadedMs, cursor)
+        lastUploadedMs = maxOf(lastUploadedMs, preferences.wsLastUploadedMs.first())
+        dropFutureUploadCursor()
+        val cursor = lastUploadedMs
         val fromMs = maxOf(cursor + 1, now - TimeUnit.HOURS.toMillis(24))
         val pending = repository.getRecentReadings(fromMs)
             .filter { it.dateMs > cursor && it.dateMs <= now }
@@ -836,120 +853,26 @@ class GluSyncService : LifecycleService() {
         }
     }
 
-    // ── Modo Seguidor — leitura ao vivo do paciente acompanhado ─────────────────
+    // ── Modo Seguidor — leitura do paciente acompanhado ─────────────────────────
 
-    /**
-     * Observa o paciente ativo (trocado na Home) e mantém a assinatura SignalR nele — a
-     * notificação persistente e o Mi Band reagem sozinhos, pois ambos já escutam
-     * `repository.currentReading`/`getRecentReadingsForNotification`, alimentados aqui.
-     */
-    private fun startFollowerPatientWatch() {
-        followerPatientJob?.cancel()
-        followerPatientJob = lifecycleScope.launch {
-            preferences.activeFollowedPatientId.collect { patientId -> connectFollowerSignalR(patientId) }
-        }
-    }
-
-    /** Limites do paciente acompanhado (L1): zona, alerta e notificação do seguidor. */
-    @Volatile private var followerThresholds = GlucoseThresholds.DEFAULT
-
-    /**
-     * Aplica uma leitura do paciente acompanhado (SignalR ou consulta): mesma trilha de antes
-     * (leitura atual, buffer, alerta, notificação), datada pela MEDIÇÃO (L8) e classificada
-     * pelos limites do paciente (L1). Leitura igual ou mais velha que a atual é ignorada.
-     */
-    private fun applyFollowerReading(sgv: Double, direction: String, arrow: String, measuredAtMs: Long) {
-        val previous = repository.currentReading.value
-        if (previous != null && measuredAtMs <= previous.epochMs) return
-        val reading = GlucoseReading(
-            sgvMgDl    = sgv,
-            direction  = direction,
-            arrow      = arrow,
-            timestamp  = "",
-            zone       = followerThresholds.classify(sgv, arrow),
-            // Delta = esta menos a anterior (antes repetia o delta da leitura anterior); na 1ª
-            // leitura após conectar, a anterior vem do histórico já carregado.
-            delta      = (previous?.sgvMgDl ?: repository.lastFollowerSgvBefore(measuredAtMs))
-                ?.let { (sgv - it).toInt() } ?: 0,
-            isStale    = false,
-            minutesAgo = 0,
-            epochMs    = measuredAtMs
-        )
-        repository.updateReading(reading)
-        repository.recordFollowerReading(reading)
-        // Seguidor não envia: "última sincronização" = último dado recebido da nuvem (L32).
-        serviceMonitor.recordSync()
-        alertManager.evaluate(reading)
-        lifecycleScope.launch { updateNotificationForReading(reading) }
-    }
-
-    private var followerPollJob: Job? = null
-
-    private fun connectFollowerSignalR(patientId: String) {
+    /** Conta que só segue outras pessoas: nada de sensor, consulta ou tempo real próprios ao mesmo tempo. */
+    private fun startFollowing() {
+        pollingJob?.cancel()
+        localReadingJob?.cancel()
+        activeSource?.stop()
+        activeSource = null
         hubConnection?.stop()
         hubConnection = null
-        followerPollJob?.cancel()
-        repository.clearFollowerReadings()
-        repository.clearCurrentReadingCache()
-        followerThresholds = GlucoseThresholds.DEFAULT
-        if (patientId.isBlank()) return // sem paciente selecionado — nada pra assinar ainda
+        followed.start(lifecycleScope) { reading -> if (reading != null) updateNotificationForReading(reading) else showNoReading() }
+    }
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            val baseUrl = preferences.baseUrl.first().trimEnd('/')
-            if (baseUrl.isBlank()) return@launch
-
-            caregiverRepository.patientThresholds(patientId)?.let { followerThresholds = it }
-
-            // Semeia o buffer com o histórico já existente — evita gráfico vazio no início.
-            runCatching {
-                val now = System.currentTimeMillis()
-                val hours = preferences.notifGraphHours.first()
-                caregiverRepository.patientRange(patientId, now - hours * 3_600_000L, now)
-            }.onSuccess { repository.seedFollowerReadings(it); serviceMonitor.recordSync() }
-
-            // L31: a leitura atual já na conexão (antes a notificação ficava em "Monitorando
-            // glicemia…" até o 1º evento ao vivo) e a cada minuto, como rede de segurança se o
-            // SignalR cair (ele não reconecta sozinho no modo seguidor).
-            followerPollJob = lifecycleScope.launch(Dispatchers.IO) {
-                while (true) {
-                    runCatching { caregiverRepository.patientCurrent(patientId) }.onSuccess { e ->
-                        applyFollowerReading(e.sgv, e.direction, directionToArrow(e.direction), e.date)
-                    }
-                    delay(60_000L)
-                }
-            }
-
-            val connection = HubConnectionBuilder
-                .create("$baseUrl/ws/live")
-                .withServerTimeout(300_000)
-                .withKeepAliveInterval(15_000)
-                .withAccessTokenProvider(Single.fromCallable {
-                    runBlocking { preferences.accessToken.first() }
-                })
-                .build()
-
-            connection.on("NovaMedicao", { dto: NovaMedicaoDto ->
-                applyFollowerReading(dto.sgv, dto.direction, liveArrow(dto.arrow, dto.direction),
-                    dto.date.takeIf { it > 0 } ?: System.currentTimeMillis())
-            }, NovaMedicaoDto::class.java)
-
-            hubConnection = connection
-            connection.onClosed { e ->
-                serviceMonitor.recordSignalR(false)
-                appLogger.error("SIGNALR", "Conexão (seguidor) encerrada", mapOf("erro" to (e?.message ?: "desconhecido")))
-            }
-            connection.start().subscribe(
-                {
-                    serviceMonitor.recordSignalR(true)
-                    runCatching { connection.send("SubscribePatient", patientId) }
-                    appLogger.usage("SIGNALR", "Seguidor conectado ao paciente ativo", mapOf("patientId" to patientId))
-                },
-                { err ->
-                    serviceMonitor.recordSignalR(false)
-                    appLogger.error("SIGNALR", "Falha ao conectar (seguidor)", mapOf("erro" to (err?.message ?: "desconhecido")))
-                }
-            )
-        }
+    /** Ninguém escolhido, ou paciente recém-trocado: o número do anterior sai de todo lugar. */
+    private suspend fun showNoReading() {
+        val mgr = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        mgr.notify(NOTIF_ID_PERSISTENT, notificationHelper.buildPersistentNotification(
+            withAppLanguage(preferences.appLanguage.first()).getString(com.gluview.app.R.string.notif_service_text)))
+        widgetUpdater.clear()
+        floatingWindow.update(null, floatingLabel())
     }
 
     // ── SignalR ───────────────────────────────────────────────────────────────
@@ -1147,6 +1070,7 @@ class GluSyncService : LifecycleService() {
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     override fun onDestroy() {
+        alive = false
         appLogger.usage("SERVICE", "Serviço encerrado")
         runCatching { unregisterReceiver(bedsidePowerReceiver) }
         floatingWindow.shutdown()
@@ -1157,8 +1081,7 @@ class GluSyncService : LifecycleService() {
         mobileUploadCatchupJob?.cancel()
         wifiUploadCatchupJob?.cancel()
         caregiverWatchJob?.cancel()
-        followerPatientJob?.cancel()
-        followerPollJob?.cancel()
+        followed.stop()
         tokenRefreshJob?.cancel()
         visualRefreshTickJob?.cancel()
         hubConnection?.stop()

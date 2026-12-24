@@ -1,5 +1,6 @@
 package com.gluview.app.data.notificationsource
 
+import com.gluview.app.domain.model.SensorRangeMark
 import kotlin.math.roundToInt
 
 /**
@@ -13,7 +14,9 @@ data class ParsedReading(
     val iobUnits: Double? = null,
     val cobGrams: Double? = null,
     /** O texto de onde o número saiu (para o log de diagnóstico). */
-    val sourceText: String = ""
+    val sourceText: String = "",
+    /** O app mostrou "LO"/"HI" (ou o equivalente): [mgDl] é só o valor de apoio. */
+    val mark: SensorRangeMark? = null
 )
 
 /**
@@ -35,6 +38,9 @@ data class ParsedReading(
  *
  * Nunca é glicemia: número com sinal (+5, −0,3: é a variação), decimal com 3 dígitos antes da
  * vírgula, texto de IOB/COB, e qualquer coisa fora de 39–500 mg/dL.
+ *
+ * **"LO" e "HI"** ([rangeMarkOf]): só quando nenhum texto trouxe um número. É a leitura mais importante
+ * de não perder: o sensor está dizendo que a glicemia caiu abaixo do que ele mede.
  */
 object NotificationGlucoseParser {
 
@@ -56,15 +62,59 @@ object NotificationGlucoseParser {
                 found = v to t; break
             }
         }
-        val (mgdl, src) = found ?: return null
+        // "<40" é o piso do sensor, não uma medida de 40.
+        val hit = found
+        val marked = if (hit != null) null else texts.firstNotNullOfOrNull { t -> rangeMarkOf(t)?.let { it to t } }
+        val mark = hit?.let { boundMark(it.second, it.first) } ?: marked?.first
+        val (mgdl, src) = hit ?: marked?.let { it.first.storedMgDl.toDouble() to it.second } ?: return null
         val trend = trendOf(src) ?: texts.firstNotNullOfOrNull { trendOf(it) }
         return ParsedReading(
-            mgDl = mgdl,
+            mgDl = mark?.storedMgDl?.toDouble() ?: mgdl,
+            mark = mark,
             trend = trend,
             iobUnits = texts.firstNotNullOfOrNull { iobOf(it) },
             cobGrams = texts.firstNotNullOfOrNull { cobOf(it) },
             sourceText = src
         )
+    }
+
+    // ── "LO" / "HI" ─────────────────────────────────────────────────────────────
+
+    /** Como os apps escrevem no lugar do número (Libre "LO"/"HI"; Dexcom "LOW"/"HIGH" e as traduções). */
+    private val LO_WORDS = setOf("LO", "LOW", "BAIXO", "BAJO")
+    private val HI_WORDS = setOf("HI", "HIGH", "ALTO")
+
+    /**
+     * O texto inteiro é "LO"/"HI" em maiúsculas (é assim que os apps escrevem o valor; "Low" ou "Baixo"
+     * no meio de um aviso não conta), ou um número com unidade fora da faixa ("35 mg/dL", "1,9 mmol/L").
+     * Sem unidade, 35 pode ser minuto, dia ou bateria: continua ignorado.
+     */
+    internal fun rangeMarkOf(text: String): SensorRangeMark? {
+        val s = clean(text)
+        val unit = UNIT_SUFFIX.find(s)
+        val body = if (unit != null) s.substring(0, unit.range.first).trim() else s
+        if (body in LO_WORDS) return SensorRangeMark.LO
+        if (body in HI_WORDS) return SensorRangeMark.HI
+        if (unit == null) return null
+        val number = body.replace(',', '.').takeIf { NUMBER.matches(it) }?.toDouble() ?: return null
+        val mgdl = if (unit.groupValues[1].lowercase().startsWith("mg")) number.takeIf { '.' !in body && ',' !in body } ?: return null
+                   else number * MGDL_PER_MMOL
+        return SensorRangeMark.outside(mgdl.roundToInt(), MIN_MGDL.toInt()..MAX_MGDL.toInt())
+            // Perto de zero o texto costuma ser a variação ("15 mg/dL"), não a glicemia.
+            ?.takeIf { it == SensorRangeMark.HI || mgdl >= MIN_LO_MGDL }
+    }
+
+    private val NUMBER = Regex("""^\d{1,3}(\.\d)?$""")
+    private const val MIN_LO_MGDL = 20.0
+
+    /** "<40", "≤2,2": o app está mostrando o limite do sensor. Só vale colado ao número e no limite. */
+    private fun boundMark(text: String, mgdl: Double): SensorRangeMark? {
+        val sign = Regex("""([<≤>≥])\s*\d""").find(text)?.groupValues?.get(1) ?: return null
+        return when {
+            sign in "<≤" && mgdl <= 40.0 -> SensorRangeMark.LO
+            sign in ">≥" && mgdl >= 400.0 -> SensorRangeMark.HI
+            else -> null
+        }
     }
 
     // ── Passada 1: o texto é só o número ────────────────────────────────────────

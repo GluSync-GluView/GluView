@@ -22,6 +22,8 @@
     <!-- Notificações do serviço: gravação na nuvem e convites de acompanhamento -->
     <string name="notif_upload_error_title">Error al guardar la glucosa</string>
     <string name="notif_upload_error_text">No se guardó ninguna lectura en la nube desde hace más de 1 hora.</string>
+    <string name="notif_service_stopped_title">GluView detenido</string>
+    <string name="notif_service_stopped_text">Android no dejó que GluView siguiera en segundo plano. Toca para abrirlo: hasta entonces no llegan lecturas ni alertas.</string>
     <string name="notif_caregiver_invite_title">Nueva invitación de seguimiento</string>
     <string name="notif_caregiver_invite_share">%1$s quiere compartir su glucosa contigo.</string>
     <string name="notif_caregiver_invite_follow">%1$s pidió seguir tu glucosa.</string>
@@ -472,6 +474,10 @@
     <string name="alertsettings_predictive_minutes_label">Minutos de anticipación</string>
     <string name="alertsettings_realarm_toggle">Volver a alarmar si no se resuelve</string>
     <string name="alertsettings_realarm_interval_label">Intervalo entre alarmas</string>
+    <string name="alertsettings_after_snooze_toggle">Avisar cuando termine el silencio</string>
+    <string name="alertsettings_after_snooze_desc">Si la glucosa sigue fuera de rango cuando termina el tiempo de silencio, suena la alerta. Solo usa los tipos activados en cada rango.</string>
+    <string name="alertsettings_keep_low_toggle">Mantener la alarma de baja sin señal</string>
+    <string name="alertsettings_keep_low_desc">Si se pierde la señal durante una baja, la alarma, las repeticiones y la llamada siguen hasta 2 horas. Solo usa los tipos activados en el rango de la baja.</string>
     <string name="alertsettings_tts">Lee el valor y la zona en voz alta</string>
     <string name="alertsettings_tts_toggle">Decir valor y zona</string>
     <string name="alertsettings_quiet_toggle">Suprimir notificaciones leves</string>
@@ -494,6 +500,9 @@
     <string name="alert_title_stale">Sensor sin señal</string>
     <string name="alert_title_quick_drop">Descenso rápido</string>
     <string name="alert_stale_body">Sin lectura nueva desde hace %1$d min.</string>
+    <string name="alert_held_low_age">lectura de hace %1$d\u00A0min, sin señal ahora</string>
+    <string name="glucose_lo_spoken">por debajo de lo que mide el sensor</string>
+    <string name="glucose_hi_spoken">por encima de lo que mide el sensor</string>
     <string name="alert_tts">Glucosa %1$s, %2$s</string>
     <string name="alert_predictive_title">Baja prevista en ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, bajando %2$s %3$s/min</string>
@@ -1586,6 +1595,8 @@
     <string name="sensor_warn_expired_body">Este sensor llegó al final de su vida útil (%1$d días) y ya no envía mediciones. Coloca un sensor nuevo para volver a medir.</string>
     <string name="sensor_warn_check_title">Revisa el sensor</string>
     <string name="sensor_warn_check_body">Sensor sin datos desde hace %1$d min. Puede estar vencido, despegado o sin Bluetooth.</string>
+    <string name="sensor_warn_code_title">Código del sensor no aceptado</string>
+    <string name="sensor_warn_code_body">Sin el código correcto la glucosa saldría mal, por eso la app no lee este sensor. Revisa los 8 caracteres del código en Ajustes &gt; Sensor.</string>
     <string name="sensor_maturity_works">Funciona</string>
     <string name="sensor_maturity_testing">En prueba</string>
     <string name="sensor_maturity_untested">Sin prueba con sensor real</string>
@@ -1989,6 +2000,7 @@
     <string name="therapy_p_step">Paso de la pluma no válido.</string>
     <string name="therapy_p_max">El bolo máximo debe ser mayor que cero.</string>
     <string name="therapy_p_conc">Concentración no válida.</string>
+    <string name="therapy_p_incomplete">Hay un valor u horario incompleto o repetido, marcado en rojo. Corrígelo para poder guardar.</string>
     <!-- Plano 21, F3: calibração com glicemia capilar e suavização -->
     <string name="cal_title">Calibración y suavizado</string>
     <string name="cal_subtitle">Punción en el dedo y curva más suave</string>
@@ -2140,13 +2152,18 @@
     </string-array>
     <!-- Fala do atalho do Assistente (lida em voz alta: unidade por extenso) -->
     <string name="voice_no_reading">Todavía no hay lecturas de glucosa en GluView.</string>
-    <string name="voice_stale">La última lectura de GluView fue %1$s: %2$s %3$s. Puede estar sin señal; revisa el sensor.</string>
-    <string name="voice_current">Tu glucosa está en %1$s %2$s, medida %3$s.</string>
-    <string name="voice_current_trend">Tu glucosa está en %1$s %2$s, %3$s, medida %4$s.</string>
+    <string name="voice_stale">La última lectura de GluView fue %1$s: %2$s. Puede estar sin señal; revisa el sensor.</string>
+    <string name="voice_current">Tu glucosa está %1$s, medida %2$s.</string>
+    <string name="voice_current_trend">Tu glucosa está %1$s, %2$s, medida %3$s.</string>
     <string name="voice_below_range">Por debajo de tu rango.</string>
     <string name="voice_above_range">Por encima de tu rango.</string>
+    <string name="voice_followed">La glucosa de %1$s está %2$s, medida %3$s.</string>
+    <string name="voice_followed_trend">La glucosa de %1$s está %2$s, %3$s, medida %4$s.</string>
+    <string name="voice_below_range_followed">Por debajo del rango.</string>
+    <string name="voice_above_range_followed">Por encima del rango.</string>
     <string name="voice_unit_mgdl">miligramos por decilitro</string>
     <string name="voice_unit_mmol">milimoles por litro</string>
+    <string name="voice_value_with_unit">en %1$s</string>
     <string name="voice_age_now">hace un momento</string>
     <plurals name="voice_age_minutes">
         <item quantity="one">hace %1$d minuto</item>
@@ -2192,6 +2209,8 @@
     <string name="search_kw_alertsettings_glucose_zones">alarma, sonido, vibrar, no molestar</string>
     <string name="search_kw_alertsettings_predictive_toggle">predicción, predictivo</string>
     <string name="search_kw_alertsettings_realarm_toggle">repetir, posponer</string>
+    <string name="search_kw_alertsettings_after_snooze_toggle">posponer, silenciar, fin</string>
+    <string name="search_kw_alertsettings_keep_low_toggle">sin señal, hipo, desconectado</string>
     <string name="search_kw_alertsettings_tts_toggle">voz, hablar, tts</string>
     <string name="search_kw_alertsettings_quiet_toggle">silencio, noche, dormir</string>
     <string name="search_kw_alertsettings_emergency_section">emergencia, contacto</string>

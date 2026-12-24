@@ -8,6 +8,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.gluview.app.alert.AlarmHealth
 import com.gluview.app.alert.AlertType
+import com.gluview.app.domain.model.FollowedPatient
+import com.gluview.app.domain.model.FollowedReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.util.GraphTheme
@@ -16,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -329,6 +332,12 @@ class AppPreferences @Inject constructor(
     val predictiveMinutes: Flow<Int>     = dataStore.data.safeMap(15)    { it[KEY_PREDICTIVE_MINUTES] ?: 15 }
     val reAlarmEnabled: Flow<Boolean>    = dataStore.data.safeMap(false) { it[KEY_REALARM_ENABLED] ?: false }
     val reAlarmInterval: Flow<Int>       = dataStore.data.safeMap(5)     { it[KEY_REALARM_INTERVAL] ?: 5 }
+    /** Acabou a soneca e a glicemia segue fora da faixa: o alerta da faixa toca de novo. */
+    val alertAfterSnooze: Flow<Boolean>  = dataStore.data.safeMap(true)  { it[KEY_ALERT_AFTER_SNOOZE] ?: true }
+    suspend fun saveAlertAfterSnooze(enabled: Boolean) = dataStore.edit { it[KEY_ALERT_AFTER_SNOOZE] = enabled }
+    /** O sinal caiu durante uma baixa: o alarme da baixa continua em vez de dar lugar ao "sem sinal". */
+    val keepLowAlarmWithoutSignal: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_KEEP_LOW_NO_SIGNAL] ?: true }
+    suspend fun saveKeepLowAlarmWithoutSignal(enabled: Boolean) = dataStore.edit { it[KEY_KEEP_LOW_NO_SIGNAL] = enabled }
 
     // ── S15 — TTS + silêncio noturno ──────────────────────────────────────────
     val ttsEnabled: Flow<Boolean>         = dataStore.data.safeMap(false) { it[KEY_TTS_ENABLED] ?: false }
@@ -399,6 +408,20 @@ class AppPreferences @Inject constructor(
     val isFollowerOnly: Flow<Boolean> = myRoles.map { it.isNotEmpty() && "patient" !in it }
     val activeFollowedPatientId: Flow<String>   = dataStore.data.safeMap("") { it[KEY_ACTIVE_FOLLOWED_PATIENT_ID]   ?: "" }
     val activeFollowedPatientName: Flow<String> = dataStore.data.safeMap("") { it[KEY_ACTIVE_FOLLOWED_PATIENT_NAME] ?: "" }
+    /** Id e nome lidos juntos, e só quando mudam (o DataStore reemite tudo a cada ajuste salvo). Null = ninguém. */
+    val activeFollowedPatient: Flow<FollowedPatient?> = dataStore.data.safeMap<FollowedPatient?>(null) { p ->
+        p[KEY_ACTIVE_FOLLOWED_PATIENT_ID]?.takeIf { it.isNotBlank() }
+            ?.let { FollowedPatient(it, p[KEY_ACTIVE_FOLLOWED_PATIENT_NAME] ?: "") }
+    }.distinctUntilChanged()
+    /** A última leitura guardada do paciente acompanhado AGORA (a de outro paciente nunca sai daqui). */
+    val followedLastReading: Flow<FollowedReading?> = dataStore.data.safeMap<FollowedReading?>(null) { p ->
+        p[KEY_FOLLOWED_LAST_READING]?.let { FollowedReading.fromJson(it) }
+            ?.takeIf { it.patientId == p[KEY_ACTIVE_FOLLOWED_PATIENT_ID] }
+    }
+    /** Guarda só se ela for de quem ainda está sendo acompanhado. */
+    suspend fun saveFollowedLastReading(r: FollowedReading) = dataStore.edit {
+        if (it[KEY_ACTIVE_FOLLOWED_PATIENT_ID] == r.patientId) it[KEY_FOLLOWED_LAST_READING] = r.toJson()
+    }
 
     // ── Fase 3 — Fonte de dados + saúde do sensor ──────────────────────────────
     val dataSource: Flow<String>          = dataStore.data.safeMap("GLUSYNC") { it[KEY_DATA_SOURCE] ?: "GLUSYNC" }
@@ -789,11 +812,13 @@ class AppPreferences @Inject constructor(
     suspend fun saveMyRoles(roles: List<String>) = dataStore.edit { it[KEY_MY_ROLES] = roles.joinToString(",") }
 
     suspend fun saveActiveFollowedPatient(id: String, name: String) = dataStore.edit {
+        if (it[KEY_ACTIVE_FOLLOWED_PATIENT_ID] != id) it.remove(KEY_FOLLOWED_LAST_READING)
         it[KEY_ACTIVE_FOLLOWED_PATIENT_ID]   = id
         it[KEY_ACTIVE_FOLLOWED_PATIENT_NAME] = name
     }
 
     suspend fun clearActiveFollowedPatient() = dataStore.edit {
+        it.remove(KEY_FOLLOWED_LAST_READING)
         it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_ID)
         it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_NAME)
     }
@@ -1260,6 +1285,7 @@ class AppPreferences @Inject constructor(
         }
         dataStore.edit {
             it.remove(KEY_MY_ROLES)
+            it.remove(KEY_FOLLOWED_LAST_READING)
             it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_ID)
             it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_NAME)
             it.remove(KEY_LOCAL_ONLY_MODE)
@@ -1295,6 +1321,8 @@ class AppPreferences @Inject constructor(
         o.put("predictive_minutes",        p[KEY_PREDICTIVE_MINUTES]    ?: 15)
         o.put("realarm_enabled",           p[KEY_REALARM_ENABLED]       ?: false)
         o.put("realarm_interval",          p[KEY_REALARM_INTERVAL]      ?: 5)
+        o.put("alert_after_snooze",        p[KEY_ALERT_AFTER_SNOOZE]    ?: true)
+        o.put("keep_low_alarm_no_signal",  p[KEY_KEEP_LOW_NO_SIGNAL]    ?: true)
         // TTS + silêncio noturno
         o.put("tts_enabled",               p[KEY_TTS_ENABLED]           ?: false)
         o.put("quiet_period_enabled",      p[KEY_QUIET_PERIOD_ENABLED]  ?: false)
@@ -1374,6 +1402,8 @@ class AppPreferences @Inject constructor(
             if (o.has("predictive_minutes"))        p[KEY_PREDICTIVE_MINUTES]    = o.getInt("predictive_minutes")
             if (o.has("realarm_enabled"))           p[KEY_REALARM_ENABLED]       = o.getBoolean("realarm_enabled")
             if (o.has("realarm_interval"))          p[KEY_REALARM_INTERVAL]      = o.getInt("realarm_interval")
+            if (o.has("alert_after_snooze"))        p[KEY_ALERT_AFTER_SNOOZE]    = o.getBoolean("alert_after_snooze")
+            if (o.has("keep_low_alarm_no_signal"))  p[KEY_KEEP_LOW_NO_SIGNAL]    = o.getBoolean("keep_low_alarm_no_signal")
             if (o.has("tts_enabled"))               p[KEY_TTS_ENABLED]           = o.getBoolean("tts_enabled")
             if (o.has("quiet_period_enabled"))      p[KEY_QUIET_PERIOD_ENABLED]  = o.getBoolean("quiet_period_enabled")
             if (o.has("quiet_start_hour"))          p[KEY_QUIET_START_HOUR]      = o.getInt("quiet_start_hour")

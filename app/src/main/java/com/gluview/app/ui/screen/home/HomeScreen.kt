@@ -725,7 +725,7 @@ private fun GlucoseCard(
     val noSignal = reading.isStale || signalAgeSec >= NO_SIGNAL_MIN * 60
 
     GlucoseHeroCard(
-        valueText = with(unit) { reading.sgvMgDl.toDisplay() },
+        valueText = with(unit) { reading.valueText() },
         arrow = reading.arrow,
         unitLabel = unit.label,
         zone = reading.zone,

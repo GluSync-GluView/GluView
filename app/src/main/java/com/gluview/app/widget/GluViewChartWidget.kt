@@ -83,6 +83,10 @@ class GluViewChartWidget : GlanceAppWidget() {
         val KEY_URGENT_LOW  = floatPreferencesKey("cw_urgent_low")
         val KEY_URGENT_HIGH = floatPreferencesKey("cw_urgent_high")
         val KEY_LANG        = stringPreferencesKey("cw_lang")
+        /** De quem é (modo seguidor); vazio = do próprio usuário. */
+        val KEY_PERSON      = stringPreferencesKey("cw_person")
+        /** "LO"/"HI" no lugar do número, quando o sensor não mediu um. */
+        val KEY_MARK        = stringPreferencesKey("cw_mark")
     }
 
     override val sizeMode = SizeMode.Exact
@@ -110,7 +114,9 @@ internal data class ChartWidgetData(
     val hiper: Float,
     val lang: String?,
     val urgentLow: Float = 55f,
-    val urgentHigh: Float = 250f
+    val urgentHigh: Float = 250f,
+    val person: String = "",
+    val mark: String = ""
 ) {
     companion object {
         fun from(prefs: Preferences) = ChartWidgetData(
@@ -129,7 +135,9 @@ internal data class ChartWidgetData(
             hiper      = prefs[GluViewChartWidget.KEY_HIPER] ?: 180f,
             lang       = prefs[GluViewChartWidget.KEY_LANG],
             urgentLow  = prefs[GluViewChartWidget.KEY_URGENT_LOW] ?: 55f,
-            urgentHigh = prefs[GluViewChartWidget.KEY_URGENT_HIGH] ?: 250f
+            urgentHigh = prefs[GluViewChartWidget.KEY_URGENT_HIGH] ?: 250f,
+            person     = prefs[GluViewChartWidget.KEY_PERSON].orEmpty(),
+            mark       = prefs[GluViewChartWidget.KEY_MARK].orEmpty()
         )
     }
 }
@@ -162,7 +170,7 @@ internal fun ChartWidgetBody(d: ChartWidgetData, nowMs: Long = System.currentTim
     val strip = size.height < COMPACT_MAX_HEIGHT
 
     val noData = d.isStale || d.sgv == 0f
-    val value = with(d.unit) { d.sgv.toDouble().toDisplay() }
+    val value = d.mark.ifEmpty { with(d.unit) { d.sgv.toDouble().toDisplay() } }
     val time = if (d.lastMs <= 0L) null else epochMsToTimeOfDay(d.lastMs, d.timeFormat)
     // Sem sinal escrito no lugar do valor (antes "–" solto), com a hora da última leitura.
     val title = when {
@@ -170,8 +178,9 @@ internal fun ChartWidgetBody(d: ChartWidgetData, nowMs: Long = System.currentTim
         d.arrow.isBlank() -> value
         else -> "$value ${d.arrow}"
     }
-    val detail = if (noData) time?.let { ctx.getString(R.string.notif_last_reading, it) }.orEmpty()
-                 else listOfNotNull(d.delta.ifBlank { null }?.let { "$it ${d.unit.label}" } ?: d.unit.label, time).joinToString(" · ")
+    val person = d.person.ifEmpty { null }
+    val detail = if (noData) listOfNotNull(person, time?.let { ctx.getString(R.string.notif_last_reading, it) }).joinToString(" · ")
+                 else listOfNotNull(person, d.delta.ifBlank { null }?.let { "$it ${d.unit.label}" } ?: d.unit.label, time).joinToString(" · ")
 
     val pad = if (strip) STRIP_PAD_DP else PAD_DP
     val header = if (strip) STRIP_HEADER_DP else HEADER_DP

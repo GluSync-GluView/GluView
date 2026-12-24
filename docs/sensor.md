@@ -56,6 +56,12 @@ available on this device".
    ID and Dexcom G7 asks for the 4-digit pairing code on the applicator.
 3. Once paired, the home screen shows live glucose and the sensor status (connected, days in use, battery).
 
+**Sensor already in use:** you can connect a Sibionics that was already applied. The app downloads the history stored
+in the sensor, gives each reading its right time and only then shows the current glucose; this can take a few minutes.
+
+**LO and HI:** when glucose is below or above what the sensor can measure, the app shows **LO** or **HI** instead of
+the number and treats it as an urgent low or high. Check with your meter.
+
 **Warn before the sensor ends** (on the Sensor tab, on by default): one notification 24 hours before, another 2 hours
 before and another at the end of the period set by the manufacturer. It works for sensors whose period GluView knows.
 When reading through the official app, Juggluco/xDrip+ or the cloud there is no warning, because GluView does not know

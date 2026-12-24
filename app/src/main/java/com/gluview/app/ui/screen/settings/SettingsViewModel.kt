@@ -32,9 +32,11 @@ import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.withAppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -65,7 +67,9 @@ class SettingsViewModel @Inject constructor(
     // Plano 17 (F1.7/F2.5) — o backup leva diário, cadastros e lembretes.
     private val diaryBackup: com.gluview.app.data.diary.DiaryBackup,
     private val diarySync: com.gluview.app.data.diary.DiarySyncScheduler,
-    private val sensorHistoryRepository: com.gluview.app.data.repository.SensorHistoryRepository
+    private val sensorHistoryRepository: com.gluview.app.data.repository.SensorHistoryRepository,
+    private val alertManager: com.gluview.app.alert.AlertManager,
+    private val wearBridge: com.gluview.app.wear.WearBridge
 ) : ViewModel() {
 
     /** Serial do Accu-Chek SmartGuide configurado ("" = nenhum) — seção "Sensor atual". */
@@ -323,8 +327,11 @@ class SettingsViewModel @Inject constructor(
             ServiceWatchdogWorker.cancel(context)
             GapBackfillWorker.cancel(context)
             context.stopService(Intent(context, GluSyncService::class.java))
+            alertManager.onSignedOut()
             authRepository.logout()
             onDone()
+            // Depois de sair da tela, para não segurar a pessoa. Com o relógio longe, o aviso fica guardado e chega na volta.
+            withContext(NonCancellable) { wearBridge.onSignedOut() }
         }
     }
 

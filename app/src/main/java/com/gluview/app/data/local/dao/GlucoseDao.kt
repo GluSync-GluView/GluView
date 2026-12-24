@@ -67,6 +67,28 @@ interface GlucoseDao {
     @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND dateMs > :afterMs")
     suspend fun deleteSensorReadingsAfter(mac: String, afterMs: Long): Int
 
+    // Sibionics: a hora de cada leitura é "início do sensor + minuto do sensor". Uma leitura cujo
+    // início implícito fica DEPOIS do início verdadeiro foi datada errado (um sensor anterior no mesmo
+    // endereço sempre começou antes). [exactStartMs] pega também as gravadas com o início anterior.
+    @Query("SELECT * FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND (dateMs - sensorAgeMin * 60000 > :latestStartMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)")
+    suspend fun sensorReadingsStartedAfter(mac: String, latestStartMs: Long, exactStartMs: Long): List<GlucoseEntity>
+
+    @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND (dateMs - sensorAgeMin * 60000 > :latestStartMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)")
+    suspend fun deleteSensorReadingsStartedAfter(mac: String, latestStartMs: Long, exactStartMs: Long): Int
+
+    /** Leva as leituras mal datadas de [mac] para a hora certa; a que já existir na hora certa vence. */
+    @Transaction
+    suspend fun realignSensorReadings(mac: String, startMs: Long, toleranceMs: Long, exactStartMs: Long): Int {
+        val rows = sensorReadingsStartedAfter(mac, startMs + toleranceMs, exactStartMs)
+        if (rows.isEmpty()) return 0
+        deleteSensorReadingsStartedAfter(mac, startMs + toleranceMs, exactStartMs)
+        rows.forEach { insertIfNotExists(it.copy(dateMs = startMs + it.sensorAgeMin!! * 60_000L)) }
+        return rows.size
+    }
+
+    @Query("SELECT sensorAgeMin FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND dateMs BETWEEN :fromMs AND :toMs")
+    suspend fun sensorMinutesBetween(mac: String, fromMs: Long, toMs: Long): List<Int>
+
     // S27 — estatísticas do dia (min, max, avg, contagem) desde :startMs
     @Query("SELECT MIN(sgvMgDl) AS min_sgv, MAX(sgvMgDl) AS max_sgv, AVG(sgvMgDl) AS avg_sgv, COUNT(*) AS count FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :startMs")
     fun observeDayStats(owner: String, startMs: Long): Flow<DayStats>

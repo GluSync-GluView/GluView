@@ -157,24 +157,9 @@ class SibionicsV112Protocol private constructor(
             logger?.error(LOG, "Pacote AA5509 sem contexto inicializado — ignorado")
             return emptyList()
         }
-        fun be16(hi: Int, lo: Int) = ((raw[hi].toInt() and 0xFF) shl 8) or (raw[lo].toInt() and 0xFF)
 
         // 1) Extrai TODOS os registros do pacote (pode trazer backfill, bArr[3] registros).
-        val count = (raw[3].toInt() and 0xFF).coerceAtLeast(1)
-        val records = ArrayList<Rec>(count)
-        for (r in 0 until count) {
-            val base = r * 14
-            if (4 + base + 13 >= raw.size) break
-            val index = be16(4 + base, 5 + base)
-            if (index <= 0) continue
-            records.add(Rec(
-                index       = index,
-                temperature = be16(6 + base, 7 + base) / 10.0,
-                batteryMv   = be16(8 + base, 9 + base),
-                current     = be16(10 + base, 11 + base) / 10.0,
-                rawCurrent  = be16(10 + base, 11 + base)
-            ))
-        }
+        val records = parseRecords(raw)
         if (records.isEmpty()) return emptyList()
 
         // 2) Gate de ordem estrita (replica LocalBleService.e.run do SugarJoy+):
@@ -246,7 +231,8 @@ class SibionicsV112Protocol private constructor(
                     trend      = trend,
                     rawCurrent = rec.rawCurrent,
                     batteryMv  = rec.batteryMv,
-                    confirmed  = confirmed
+                    confirmed  = confirmed,
+                    remaining  = rec.remaining
                 ))
             }
         }
@@ -304,12 +290,14 @@ class SibionicsV112Protocol private constructor(
     }
 
     /** Registro cru extraído de um pacote, antes do gate de ordem. */
-    private data class Rec(
+    internal data class Rec(
         val index: Int,
         val temperature: Double,
         val batteryMv: Int,
         val current: Double,
-        val rawCurrent: Int
+        val rawCurrent: Int,
+        /** Minutos que o sensor ainda tem para mandar depois deste: 0 = ao vivo. */
+        val remaining: Int
     )
 
     /**
@@ -343,6 +331,28 @@ class SibionicsV112Protocol private constructor(
         private const val GAP_THROTTLE_MS = 15_000L
         /** Primeiro índice que existe no sensor — a contagem começa em 1, não em 0. */
         private const val FIRST_SENSOR_INDEX = 1
+
+        /** Registros de um pacote AA 55 09 (layout no topo da classe), na ordem em que vieram. */
+        internal fun parseRecords(raw: ByteArray): MutableList<Rec> {
+            fun be16(at: Int) = ((raw[at].toInt() and 0xFF) shl 8) or (raw[at + 1].toInt() and 0xFF)
+            val count = (raw[3].toInt() and 0xFF).coerceAtLeast(1)
+            val records = ArrayList<Rec>(count)
+            for (r in 0 until count) {
+                val at = 4 + r * 14
+                if (at + 13 >= raw.size) break
+                val index = be16(at)
+                if (index <= 0) continue
+                records.add(Rec(
+                    index       = index,
+                    temperature = be16(at + 2) / 10.0,
+                    batteryMv   = be16(at + 4),
+                    current     = be16(at + 6) / 10.0,
+                    rawCurrent  = be16(at + 6),
+                    remaining   = be16(at + 10)
+                ))
+            }
+            return records
+        }
 
         /**
          * Reset do transmissor GS2 (Juggluco handleData.cpp:49-56 / SiGattCallback.java:266-307):

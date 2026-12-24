@@ -59,6 +59,7 @@ class GlucoseTileService : TileService() {
             column.addContent(text(getString(R.string.no_data), 14f, Display.COLOR_TEXT_DIM))
         } else {
             val stale = snapshot.isStale(now)
+            Display.shortSubject(snapshot, 18)?.let { column.addContent(text(it, 14f, 0xFFFFFFFF.toInt(), bold = true)) }
             column.addContent(text(snapshot.displayValue(now), 44f, color, bold = true))
             val trend = listOf(snapshot.arrow(now), snapshot.deltaText(now)).filter { it.isNotEmpty() }.joinToString("  ")
             column.addContent(text(if (stale) getString(R.string.stale) else trend.ifEmpty { Display.unitLabel(snapshot) }, 16f, if (stale) Display.COLOR_STALE else 0xFFFFFFFF.toInt()))
@@ -158,7 +159,7 @@ class GlucoseTileService : TileService() {
 
         /** Versão muda quando muda a leitura ou some o gráfico → o sistema pede a imagem nova. */
         private fun resourcesVersion(s: WatchFaceSnapshot?, hasGraph: Boolean) =
-            "${s?.measuredAtMs ?: 0}-${if (hasGraph) 1 else 0}"
+            "${s?.owner.orEmpty()}-${s?.measuredAtMs ?: 0}-${if (hasGraph) 1 else 0}"
 
         /** PNG → RGB_565 cru (formato que o ProtoLayout aceita sem decodificar), reduzido para 200×80. */
         private fun rgb565Image(src: Bitmap): ResourceBuilders.ImageResource {

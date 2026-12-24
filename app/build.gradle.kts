@@ -366,6 +366,8 @@ dependencies {
 
     // Harness visual (Fase 0 do redesign) — só teste/debug, nada entra no APK de release.
     testImplementation(libs.robolectric)
+    // Alarmes: os testes andam no tempo (soneca, repetição, ligação) sem esperar de verdade.
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)

@@ -25,8 +25,8 @@ object SmartGuideRules {
     /** Valor gravado para "HI" — simétrico ao LO (39/401 é a convenção de LO/HI em CGM). */
     const val HIGH_MGDL = 401
 
-    /** Leitura anterior usada para validar LO/HI. */
-    data class Previous(val mgdl: Int, val minute: Int)
+    /** Leitura anterior usada para validar LO/HI. [marked]: ela mesma era um LO/HI, não um número. */
+    data class Previous(val mgdl: Int, val minute: Int, val marked: Boolean = false)
 
     /**
      * Glicemia a gravar (mg/dL inteiro) ou null para não gravar.

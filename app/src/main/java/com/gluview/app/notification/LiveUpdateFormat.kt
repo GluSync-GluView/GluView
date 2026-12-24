@@ -1,5 +1,6 @@
 package com.gluview.app.notification
 
+import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.util.GlucoseUnit
 
 /**
@@ -46,6 +47,8 @@ object LiveUpdateFormat {
         low: Float,
         high: Float,
         noSignalText: String,
+        person: String? = null,
+        mark: SensorRangeMark? = null,
         lastReadingText: (String) -> String
     ): LiveUpdateText {
         val segments = segments(low.toDouble(), high.toDouble())
@@ -53,18 +56,18 @@ object LiveUpdateFormat {
             return LiveUpdateText(
                 chip = "--",
                 title = noSignalText,
-                text = timeText?.let(lastReadingText) ?: noSignalText,
+                text = listOfNotNull(person, timeText?.let(lastReadingText) ?: noSignalText).joinToString(" · "),
                 progress = null,
                 segments = segments
             )
         }
         return with(unit) {
-            val value = sgvMgDl.toDisplay()
+            val value = mark?.label ?: sgvMgDl.toDisplay()
             val d = sgvMgDl.deltaToDisplay(delta)
             LiveUpdateText(
                 chip = (value + arrow.trim()).take(CHIP_MAX_CHARS),
                 title = "$value ${arrow.trim()} ${unit.label}".replace("  ", " "),
-                text = listOfNotNull("$d ${unit.label}", timeText).joinToString(" · "),
+                text = listOfNotNull(person, "$d ${unit.label}", timeText).joinToString(" · "),
                 progress = position(sgvMgDl),
                 segments = segments
             )

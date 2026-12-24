@@ -196,9 +196,9 @@ class SibionicsGS3ProtocolTest {
         recBuf.putShort(5, 360) // temp
         recBuf.putShort(7, 0) // dump
         recBuf.putShort(9, 1500) // current
-        recBuf.putShort(11, 125) // display_glucose = 125 mg/dL
+        recBuf.putShort(11, 55) // display_glucose = 5,5 mmol/L × 10 = 99 mg/dL
         recBuf.putShort(13, 0) // algo wire
-        liveRecordPlain[15] = 0 // trend
+        liveRecordPlain[15] = 3 // trend: desce
         liveRecordPlain[16] = 0
         recBuf.putShort(17, 3000) // ce_voltage
         recBuf.putShort(19, 1500) // re_voltage
@@ -217,8 +217,28 @@ class SibionicsGS3ProtocolTest {
         // Agora sim a leitura deve ser emitida!
         assertEquals(1, readingsAfterHistDone.size)
         assertEquals(101, readingsAfterHistDone[0].index)
-        assertEquals(125, readingsAfterHistDone[0].mgdl)
+        assertEquals(99, readingsAfterHistDone[0].mgdl)
+        assertEquals(5.5, readingsAfterHistDone[0].mmol, 0.0)
+        assertEquals("↘", readingsAfterHistDone[0].arrow)
+        // O relógio foi acertado pelo registro ao vivo: agora − 101 min.
+        assertTrue(kotlin.math.abs(System.currentTimeMillis() - 101 * 60_000L - protocol.sensorStartMs) < 5_000L)
+
+        // Reconexão: a sessão recomeça do zero e só pede o que falta (depois do 101).
+        var auth: ByteArray? = null
+        protocol.onReady { auth = it }
+        assertNotNull(auth)
+        assertTrue("sem autenticar de novo, nada passa",
+            protocol.onPacket(SibionicsGS3Protocol.ofbCrypt(SibionicsGS3Protocol.TRANSPORT_KEY, iv, liveRecordPlain)) {}.isEmpty())
+        var next: ByteArray? = null
+        protocol.onPacket(authReplyWire) { next = it }
+        assertArrayEquals("volta à primeira consulta", sentQuery, next)
         assertEquals(3000, readingsAfterHistDone[0].batteryMv)
         assertEquals(1500, readingsAfterHistDone[0].rawCurrent)
+    }
+
+    @Test
+    fun arrowsFollowTheGs3TableAndNotTheSignedOne() {
+        // interpretgs3.cpp:345-366: 1/2 sobem, 3/4 descem; antes 3 e 4 viravam "↑↑".
+        assertEquals(listOf("→", "↗", "↑", "↘", "↓", "", "", ""), (0..7).map(SibionicsGS3Protocol::arrowOf))
     }
 }

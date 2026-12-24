@@ -55,7 +55,7 @@ object FloatingFormat {
         if (stale) return FloatingState(null, "", null, ageMin, stale = true, tone = FloatingTone.STALE)
         return with(unit) {
             FloatingState(
-                value = reading.sgvMgDl.toDisplay(),
+                value = reading.valueText(),
                 arrow = if (showArrow) reading.arrow else "",
                 delta = if (showDelta) reading.sgvMgDl.deltaToDisplay(reading.delta) else null,
                 ageMinutes = ageMin,

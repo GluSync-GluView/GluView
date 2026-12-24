@@ -9,8 +9,10 @@ import com.gluview.app.alert.ttsLocale
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.domain.model.GlucoseReading
+import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.withAppLanguage
+import com.gluview.app.util.personLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import java.util.Locale
@@ -32,19 +34,30 @@ object VoiceGlucoseText {
      */
     fun speak(res: Context, reading: GlucoseReading?, mmol: Boolean, low: Float, high: Float, nowMs: Long): String {
         if (reading == null || reading.epochMs <= 0L) return res.getString(R.string.voice_no_reading)
+        // Modo seguidor: diz de quem é; "sua glicose" faria o cuidador pensar que é a dele.
+        val person = reading.personLabel(40)
         val ageMin = ((nowMs - reading.epochMs).coerceAtLeast(0L) / 60_000L).toInt()
         val locale = res.resources.configuration.locales[0] ?: Locale.getDefault()
-        val value = if (mmol) String.format(locale, "%.1f", reading.sgvMgDl / 18.0)
+        val value = if (reading.rangeMark != null) res.getString(
+                        if (reading.rangeMark == SensorRangeMark.LO) R.string.glucose_lo_spoken else R.string.glucose_hi_spoken)
+                    else if (mmol) String.format(locale, "%.1f", reading.sgvMgDl / 18.0)
                     else Math.round(reading.sgvMgDl).toString()
-        val unit = res.getString(if (mmol) R.string.voice_unit_mmol else R.string.voice_unit_mgdl)
+        // "abaixo do que o sensor mede" não leva unidade.
+        val unit = if (reading.rangeMark != null) null else res.getString(if (mmol) R.string.voice_unit_mmol else R.string.voice_unit_mgdl)
+        val amount = listOfNotNull(value, unit).joinToString(" ")
         val age = ageText(res, ageMin)
-        if (ageMin >= STALE_MIN) return res.getString(R.string.voice_stale, age, value, unit)
+        val level = if (unit == null) amount else res.getString(R.string.voice_value_with_unit, amount)
+        if (ageMin >= STALE_MIN) return listOfNotNull(person, res.getString(R.string.voice_stale, age, amount)).joinToString(": ")
         val trend = trendRes(reading.direction.ifBlank { reading.arrow })
-        val sentence = if (trend == null) res.getString(R.string.voice_current, value, unit, age)
-                       else res.getString(R.string.voice_current_trend, value, unit, res.getString(trend), age)
+        val sentence = when {
+            person != null && trend == null -> res.getString(R.string.voice_followed, person, level, age)
+            person != null && trend != null -> res.getString(R.string.voice_followed_trend, person, level, res.getString(trend), age)
+            trend == null -> res.getString(R.string.voice_current, level, age)
+            else -> res.getString(R.string.voice_current_trend, level, res.getString(trend), age)
+        }
         val range = when {
-            reading.sgvMgDl <= low -> R.string.voice_below_range
-            reading.sgvMgDl >= high -> R.string.voice_above_range
+            reading.sgvMgDl <= low -> if (person == null) R.string.voice_below_range else R.string.voice_below_range_followed
+            reading.sgvMgDl >= high -> if (person == null) R.string.voice_above_range else R.string.voice_above_range_followed
             else -> null
         }
         return if (range == null) sentence else "$sentence ${res.getString(range)}"
@@ -86,8 +99,11 @@ class VoiceGlucoseSpeaker @Inject constructor(
         val res = context.withAppLanguage(lang)
         // P5: o atalho de voz não fala valor fictício.
         if (com.gluview.app.demo.DemoMode.isRuntime) { speak(com.gluview.app.demo.DemoMode.blockedMessage(res), lang); return }
-        val th = preferences.glucoseThresholds.first()
-        val text = VoiceGlucoseText.speak(res, repository.getLatestOnce(), preferences.glucoseUnit.first() == "MMOL_L",
+        val reading = repository.getLatestOnce()
+        // Modo seguidor: faixa do paciente, não a de quem pergunta.
+        val th = preferences.followedLastReading.first()?.takeIf { it.patientId == reading?.patientId }?.limits
+            ?: preferences.glucoseThresholds.first()
+        val text = VoiceGlucoseText.speak(res, reading, preferences.glucoseUnit.first() == "MMOL_L",
             th.low, th.high, System.currentTimeMillis())
         appLogger.usage("ASSISTANT", "Glicemia falada pelo atalho do Assistente")
         speak(text, lang)

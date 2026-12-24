@@ -51,7 +51,7 @@ import com.gluview.app.data.local.entity.WatchFaceEntity
         HealthRecordEntity::class,
         OwnNsTreatmentEntity::class
     ],
-    version   = 17,
+    version   = 18,
     // E8 do plano OTA: esquema exportado em app/schemas (versionado) para testar migrações futuras
     // com MigrationTestHelper. Os esquemas 1–12 não foram guardados na época; daqui pra frente sim.
     exportSchema = true
@@ -304,6 +304,13 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `own_ns_treatment` (`uuid` TEXT NOT NULL, `nsId` TEXT, " +
                         "`sentUpdatedAt` INTEGER NOT NULL, `occurredAt` INTEGER NOT NULL, PRIMARY KEY(`uuid`))"
                 )
+            }
+        }
+
+        /** "LO"/"HI" guardado junto da leitura, para a tela não mostrar 39 ou 401 como se fossem medidos. */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE glucose_readings ADD COLUMN rangeMark INTEGER")
             }
         }
     }

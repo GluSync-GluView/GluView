@@ -22,6 +22,8 @@
     <!-- Notificações do serviço: gravação na nuvem e convites de acompanhamento -->
     <string name="notif_upload_error_title">Couldn\'t save glucose</string>
     <string name="notif_upload_error_text">No reading has been saved to the cloud for over an hour.</string>
+    <string name="notif_service_stopped_title">GluView stopped</string>
+    <string name="notif_service_stopped_text">Android did not let GluView keep running in the background. Tap to open it: until then no readings or alerts arrive.</string>
     <string name="notif_caregiver_invite_title">New follow invite</string>
     <string name="notif_caregiver_invite_share">%1$s wants to share their glucose with you.</string>
     <string name="notif_caregiver_invite_follow">%1$s asked to follow your glucose.</string>
@@ -465,6 +467,10 @@
     <string name="alertsettings_predictive_minutes_label">Minutes ahead</string>
     <string name="alertsettings_realarm_toggle">Re-alarm if unresolved</string>
     <string name="alertsettings_realarm_interval_label">Interval between alarms</string>
+    <string name="alertsettings_after_snooze_toggle">Alert when the snooze ends</string>
+    <string name="alertsettings_after_snooze_desc">If glucose is still out of range when the snooze ends, the alert goes off. It only uses the types turned on for each range.</string>
+    <string name="alertsettings_keep_low_toggle">Keep the low alarm when signal is lost</string>
+    <string name="alertsettings_keep_low_desc">If signal is lost during a low, the alarm, its repeats and the phone call go on for up to 2 hours. It only uses the types turned on for that low range.</string>
     <string name="alertsettings_tts">Reads the value and zone aloud</string>
     <string name="alertsettings_tts_toggle">Speak value and zone</string>
     <string name="alertsettings_quiet_toggle">Suppress mild notifications</string>
@@ -487,6 +493,9 @@
     <string name="alert_title_stale">No sensor signal</string>
     <string name="alert_title_quick_drop">Falling fast</string>
     <string name="alert_stale_body">No new reading for %1$d min.</string>
+    <string name="alert_held_low_age">reading from %1$d\u00A0min ago, no signal now</string>
+    <string name="glucose_lo_spoken">below what the sensor can measure</string>
+    <string name="glucose_hi_spoken">above what the sensor can measure</string>
     <string name="alert_tts">Glucose %1$s, %2$s</string>
     <string name="alert_predictive_title">Predicted low in ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, falling %2$s %3$s/min</string>
@@ -1579,6 +1588,8 @@
     <string name="sensor_warn_expired_body">This sensor reached the end of its life (%1$d days) and no longer sends readings. Apply a new sensor to measure again.</string>
     <string name="sensor_warn_check_title">Check the sensor</string>
     <string name="sensor_warn_check_body">No sensor data for %1$d min. It may be expired, detached or out of Bluetooth range.</string>
+    <string name="sensor_warn_code_title">Sensor code not accepted</string>
+    <string name="sensor_warn_code_body">Without the right code the glucose would be wrong, so the app does not read this sensor. Check the 8-character code in Settings &gt; Sensor.</string>
     <string name="sensor_maturity_works">Works</string>
     <string name="sensor_maturity_testing">In testing</string>
     <string name="sensor_maturity_untested">Not tested with a real sensor</string>
@@ -1982,6 +1993,7 @@
     <string name="therapy_p_step">Invalid pen step.</string>
     <string name="therapy_p_max">Maximum bolus must be greater than zero.</string>
     <string name="therapy_p_conc">Invalid concentration.</string>
+    <string name="therapy_p_incomplete">A value or time marked in red is incomplete or repeated. Fix it to be able to save.</string>
     <!-- Plan 21, F3: fingerstick calibration and smoothing -->
     <string name="cal_title">Calibration and smoothing</string>
     <string name="cal_subtitle">Fingerstick and a smoother curve</string>
@@ -2132,13 +2144,18 @@
     </string-array>
     <!-- Fala do atalho do Assistente (lida em voz alta: unidade por extenso) -->
     <string name="voice_no_reading">There is no glucose reading in GluView yet.</string>
-    <string name="voice_stale">The last GluView reading was %1$s: %2$s %3$s. The sensor may have lost signal; check it.</string>
-    <string name="voice_current">Your glucose is %1$s %2$s, measured %3$s.</string>
-    <string name="voice_current_trend">Your glucose is %1$s %2$s, %3$s, measured %4$s.</string>
+    <string name="voice_stale">The last GluView reading was %1$s: %2$s. The sensor may have lost signal; check it.</string>
+    <string name="voice_current">Your glucose is %1$s, measured %2$s.</string>
+    <string name="voice_current_trend">Your glucose is %1$s, %2$s, measured %3$s.</string>
     <string name="voice_below_range">Below your range.</string>
     <string name="voice_above_range">Above your range.</string>
+    <string name="voice_followed">%1$s’s glucose is %2$s, measured %3$s.</string>
+    <string name="voice_followed_trend">%1$s’s glucose is %2$s, %3$s, measured %4$s.</string>
+    <string name="voice_below_range_followed">Below range.</string>
+    <string name="voice_above_range_followed">Above range.</string>
     <string name="voice_unit_mgdl">milligrams per deciliter</string>
     <string name="voice_unit_mmol">millimoles per liter</string>
+    <string name="voice_value_with_unit">%1$s</string>
     <string name="voice_age_now">just now</string>
     <plurals name="voice_age_minutes">
         <item quantity="one">%1$d minute ago</item>
@@ -2184,6 +2201,8 @@
     <string name="search_kw_alertsettings_glucose_zones">alarm, sound, vibrate, do not disturb</string>
     <string name="search_kw_alertsettings_predictive_toggle">prediction, predictive</string>
     <string name="search_kw_alertsettings_realarm_toggle">repeat, snooze</string>
+    <string name="search_kw_alertsettings_after_snooze_toggle">snooze, silence, end</string>
+    <string name="search_kw_alertsettings_keep_low_toggle">no signal, hypo, disconnected</string>
     <string name="search_kw_alertsettings_tts_toggle">voice, speak, tts</string>
     <string name="search_kw_alertsettings_quiet_toggle">quiet, night, sleep</string>
     <string name="search_kw_alertsettings_emergency_section">emergency, contact</string>

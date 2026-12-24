@@ -23,6 +23,7 @@ import com.gluview.app.util.formatTime
 import com.gluview.app.util.withAppLanguage
 import com.gluview.wear.contract.WearDayInfo
 import com.gluview.wear.contract.WearDiaryEntry
+import com.gluview.wear.contract.WearOwner
 import com.gluview.wear.contract.WearPaths
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -102,7 +103,9 @@ class WearDiaryBridge @Inject constructor(
     suspend fun publishDayInfo() {
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         runCatching {
-            val info = buildDayInfo()
+            // Fora da conta, o diário guardado aqui ainda é o de quem saiu: não volta para o relógio.
+            val owner = preferences.wearSource().owner.takeIf { it != WearOwner.NOBODY } ?: return
+            val info = buildDayInfo().copy(owner = owner)
             val request = PutDataMapRequest.create(WearPaths.DAY_INFO).apply {
                 info.toMap().forEach { (k, v) ->
                     when (v) {

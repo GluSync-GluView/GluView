@@ -58,6 +58,12 @@ como "indisponível neste aparelho".
 3. Depois de pareado, a Home mostra a glicemia ao vivo e o status do sensor (conectado, dias de
    uso, bateria).
 
+**Sensor já em uso:** dá para conectar um Sibionics que já estava colocado. O app baixa o histórico guardado no
+sensor, põe cada leitura na hora certa e só então mostra a glicemia atual; isso pode levar alguns minutos.
+
+**LO e HI:** quando a glicemia está abaixo ou acima do que o sensor mede, o app mostra **LO** ou **HI** no lugar do
+número e trata como baixa ou alta urgente. Confira com o glicosímetro.
+
 **Avisar antes do fim do sensor** (na aba Sensor, vem ligado): uma notificação 24 horas antes, outra 2
 horas antes e outra no fim do prazo previsto pelo fabricante. Vale para os sensores cujo prazo o GluView
 conhece. Na leitura pelo app oficial, por Juggluco/xDrip+ ou pela nuvem não há aviso, porque o GluView
