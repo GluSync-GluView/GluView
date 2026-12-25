@@ -115,6 +115,6 @@ dependencies {
     implementation(libs.androidx.security.crypto)
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303") // org.json real nos testes JVM (o android.jar só tem stubs)
+    testImplementation("org.json:json:20260719") // org.json real nos testes JVM (o android.jar só tem stubs)
     testImplementation(libs.robolectric)         // o que o relógio guarda e apaga na troca de conta
 }

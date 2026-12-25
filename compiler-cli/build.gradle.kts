@@ -59,7 +59,7 @@ sourceSets {
 }
 
 dependencies {
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20260719")
     implementation("com.google.code.gson:gson:2.11.0")
     testImplementation(kotlin("test"))
 }

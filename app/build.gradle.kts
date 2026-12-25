@@ -362,7 +362,7 @@ dependencies {
     // org.json real (não o stub do android.jar, que lança RuntimeException em teste JVM puro sem
     // Robolectric) — necessário pra testar WatchFaceJson.encode/decodeComponents (Fase 5 do plano
     // 06_watchfaces_v2_arquitetura.md: round-trip de compatibleWearableIds via WatchFaceEntity).
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260719")
 
     // Harness visual (Fase 0 do redesign) — só teste/debug, nada entra no APK de release.
     testImplementation(libs.robolectric)
