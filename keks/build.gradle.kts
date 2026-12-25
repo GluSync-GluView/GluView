@@ -13,7 +13,7 @@ java {
 
 dependencies {
     // A curva P-256 e a aritmética de pontos vêm do BouncyCastle (o xDrip usa bcpkix 1.68).
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80.2")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.85")
     // O código original usa Lombok (val, @Getter...): só em tempo de compilação, não vai no APK.
     compileOnly("org.projectlombok:lombok:1.18.42")
     annotationProcessor("org.projectlombok:lombok:1.18.42")
