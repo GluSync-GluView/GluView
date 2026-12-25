@@ -131,6 +131,13 @@ class Libre3SelfTestReceiver : BroadcastReceiver() {
             }
             // GS1 Eco virtual (tools/virtual-sensors/eco.py): entrega os dois códigos da caixa como se a câmera
             // tivesse lido, porque o emulador não tem como. Dali em diante é o mesmo caminho do app.
+            // Responde à tela do transmissor ocupado: action=end encerra o sensor anterior, action=cancel desiste.
+            "ecoanswer" -> {
+                val setup = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DebugDeps::class.java).sensorSetup()
+                when (intent.getStringExtra("action")) { "end" -> setup.ecoEndOld(); "cancel" -> setup.cancel() }
+                resultData = setup.state.value.toString()
+                return
+            }
             "ecobox" -> {
                 val setup = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DebugDeps::class.java).sensorSetup()
                 val codes = listOf("sensor", "transmitter").map { intent.getStringExtra(it) ?: return }
@@ -139,6 +146,9 @@ class Libre3SelfTestReceiver : BroadcastReceiver() {
                     try {
                         setup.chooseSensor(com.gluview.app.data.source.DataSourceType.SIBIONICS_GS1_ECO)
                         codes.forEach { setup.onPackageScanned(it); kotlinx.coroutines.delay(500) }
+                        // mode=new inicia o sensor, mode=inuse só lê; sem mode, para na pergunta.
+                        when (intent.getStringExtra("mode")) { "new" -> setup.ecoStartNew(); "inuse" -> setup.ecoAlreadyInUse() }
+                        kotlinx.coroutines.delay(300)
                         pending.resultData = setup.state.value.toString()
                     } finally { pending.finish() }
                 }

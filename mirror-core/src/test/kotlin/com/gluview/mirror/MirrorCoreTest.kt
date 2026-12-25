@@ -152,6 +152,7 @@ class LocalHttpServerTest {
             val lista = (0..1000).map { MirrorReading(now - it * 60_000L, 120.0, "Flat", 1) }
             override fun readings(count: Int, sinceMs: Long?) =
                 lista.filter { sinceMs == null || it.epochMs > sinceMs }.take(count)
+            override fun displayReadings(count: Int, sinceMs: Long?) = readings(count, sinceMs)
         }
         return LocalHttpServer(0, localOnly = true, secret = null, data = historico) { now }
     }
@@ -204,6 +205,21 @@ class LocalHttpServerTest {
             val m = respostaJson(s, target) as Map<*, *>
             assertEquals(target, count, (m["bgs"] as List<*>).size)
         }
+    }
+
+    /** Glicemia em teste (GS1 Eco): aparece no relógio e na página, mas não no formato que app de insulina lê. */
+    @Test fun leituraEmTesteSoParaMostrar() {
+        val emTeste = object : LocalHttpServer.DataSource by data {
+            override fun readings(count: Int, sinceMs: Long?) = emptyList<MirrorReading>()
+            override fun displayReadings(count: Int, sinceMs: Long?) = data.readings(count, sinceMs)
+        }
+        val s = LocalHttpServer(0, true, null, emTeste) { now }
+        for (path in listOf("/sgv.json", "/api/v1/entries", "/api/v1/entries.json", "/api/v1/entries/sgv", "/api/v1/entries/sgv.json",
+            "/api/v1/entries/current", "/api/v1/entries/current.json"))
+            assertEquals(path, "[]", s.route("GET", path, emptyMap()).body)
+        assertEquals(emptyList<Any>(), (Json.parse(s.route("GET", "/pebble", emptyMap()).body) as Map<*, *>)["bgs"])
+        assertEquals(100L, (Json.parse(s.route("GET", "/watch.json", emptyMap()).body) as Map<*, *>)["sgv"])
+        assertTrue("100 mg/dL" in s.route("GET", "/", emptyMap()).body)
     }
 
     @Test fun watchJsonLevaOAlertaSoParaQuemPede() {

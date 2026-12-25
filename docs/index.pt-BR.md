@@ -25,7 +25,7 @@ diabetes (seguidor). Ele **não substitui o aplicativo oficial do fabricante do 
 - [Arquitetura](dev/architecture.pt-BR.md) — o que há em cada pasta e o caminho de uma leitura
 - [Planos e decisões citados no código](dev/plans-and-decisions.pt-BR.md)
 - [Bibliotecas nativas dos sensores](build-native-libs.pt-BR.md)
-- [Gravar a conversa do Sibionics GS1 Eco](dev/sibionics-eco-capture.pt-BR.md) — o suporte está em desenvolvimento e precisa de gravações
+- [Gravar a conversa do Sibionics GS1 Eco](dev/sibionics-eco-capture.pt-BR.md) — opcional, para ajudar a conferir o cálculo da glicemia
 - [Conferir o APK](verify-apk.pt-BR.md) — comparar o app publicado com o código público
 - [Como contribuir](../CONTRIBUTING.pt-BR.md)
 

@@ -143,6 +143,14 @@ class BolusCalculatorTest {
         assertEquals(0.0, trend.fromTrend, 0.0)
     }
 
+    @Test fun sensorEmTesteTiraACorrecaoETendencia() {
+        val r = BolusCalculator.calculate(BolusInput(30.0, CurrentGlucose(220.0, 2, 50.0), useTrend = true, sensorUnproven = true),
+            p, emptyList(), emptyList(), now, 600)
+        assertEquals(0.0, r.fromCorrection, 0.0); assertEquals(0.0, r.fromTrend, 0.0)
+        assertEquals(3.0, r.suggestedUnits, 0.0)
+        assertEquals(setOf(BolusWarning.SENSOR_UNPROVEN), r.warnings)
+    }
+
     @Test fun aquecendoComGlicemiaBaixaTambemNaoSugereInsulina() {
         val r = calc(60.0, 65.0, warm = true)
         assertEquals(0.0, r.suggestedUnits, 0.0)

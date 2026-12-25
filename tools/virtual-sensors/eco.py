@@ -4,8 +4,8 @@ Lado do transmissor escrito a partir do que o GluView sabe do protocolo (ver doc
 sem usar o código do app: se os dois discordarem, um deles está errado. Ainda NÃO foi comparado com um GS1 Eco real.
 
 Comporta-se como o transmissor: aceita a apresentação mesmo com a chave errada (só não manda dados e desliga),
-derruba a conexão a cada página do histórico e some da busca enquanto está conectado. Comandos que iniciam ou
-encerram sensor são só registrados em maiúsculas: a leitura passiva nunca deve enviá-los.
+derruba a conexão a cada página do histórico e some da busca enquanto está conectado. Inicia sensor (0x07) só se não
+houver um em uso, e encerra (0x10) quando a conexão cai, como o SibionicsKit viu em um transmissor real.
 
 Só dados sintéticos. GPLv3 (como o GluView).
 """
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import math
 import os
 import struct
 import time
@@ -25,7 +26,6 @@ from base import log, run_peripheral, setup_logging
 P = Characteristic.Properties
 RC4_KEY = bytes.fromhex("01380b9a005b025dcd9ec3990937aae8")
 APP_KEYS = {"int": b"THE544U0TYITE461", "cn": b"GKSHGDU0TYA456G4", "ru": b"LQSS54U0RURUA99J"}
-CHANGES_SENSOR = {0x03: "ACERTAR A HORA", 0x07: "INICIAR SENSOR", 0x10: "ENCERRAR SENSOR"}
 
 
 def uuid16(short: str) -> str:
@@ -59,7 +59,10 @@ class EcoTransmitter:
         self.state_file = f"eco-{name}-inicio.txt"
         if new or not os.path.exists(self.state_file):
             self.set_start(time.time() - minutes * 60)
-        self.start = float(open(self.state_file, encoding="ascii").read())
+        self.start = float(open(self.state_file, encoding="ascii").read())  # 0 = sem sensor
+        self.ending = False
+        self.refuse_start = False
+        self.loose_from = 0  # minuto em que o transmissor saiu do sensor; 0 = encaixado
         self.device = None
         self.connection: Connection | None = None
         self.live = False
@@ -81,7 +84,7 @@ class EcoTransmitter:
         return [Service(uuid16("ff30"), [self.notify, self.write])]
 
     def newest(self) -> int:
-        return int((time.time() - self.start) / 60)
+        return int((time.time() - self.start) / 60) if self.start else 0
 
     def on_connection(self, connection: Connection) -> None:
         self.connection, self.live, self.accepted = connection, False, False
@@ -89,6 +92,10 @@ class EcoTransmitter:
 
     def on_gone(self) -> None:
         self.connection, self.live = None, False
+        if self.ending:
+            self.ending = False
+            self.set_start(0)
+            log.info("Sensor anterior ENCERRADO")
 
     async def send(self, body: bytes) -> None:
         if self.connection is None:
@@ -127,12 +134,26 @@ class EcoTransmitter:
         elif command == 0x08:
             start = struct.unpack_from("<H", plain, 2)[0]
             log.info("Pedido de registros a partir de %d (o mais novo é %d)", start, self.newest())
-            if self.accepted:
+            if self.accepted and not self.newest():
+                self.live, self.sent = True, 0
+                await self.send(bytes([0x08, 0, 3]))
+            elif self.accepted:
                 asyncio.ensure_future(self.history(max(start, 1)))
         elif command == 0xF0 and plain[2] == 7:
             log.info("Continuar a sessão")
-        elif command in CHANGES_SENSOR or command == 0xF0 and plain[2] == 2:
-            log.info("!!! %s !!! A leitura passiva não pode enviar isto", CHANGES_SENSOR.get(command, "SESSÃO NOVA"))
+        elif command == 0x07:
+            when = struct.unpack_from("<I", plain, 2)[0]
+            busy = bool(self.start)
+            log.info("INICIAR SENSOR: %s", "recusado, há um em uso" if busy else "recusado de propósito" if self.refuse_start else "iniciado")
+            if not busy and not self.refuse_start:
+                self.set_start(when)
+            await self.send(bytes([0x07, 0, 4]) if busy else bytes([0x07, 0, 3]) if self.refuse_start else bytes([0x07, 1, 0]))
+        elif command == 0x10:
+            self.ending = bool(self.start)
+            log.info("ENCERRAR SENSOR: %s", "vale quando a conexão cair" if self.ending else "não há sensor")
+            await self.send(bytes([0x10, 1 if self.ending else 0, 0]))
+        elif command == 0x03 or command == 0xF0 and plain[2] == 2:
+            log.info("!!! O GluView não pode enviar isto: 0x%02x !!!", command)
         else:
             log.info("Pedido desconhecido 0x%02x", command)
 
@@ -158,8 +179,13 @@ class EcoTransmitter:
         when = int(self.start) + first * 60
         body = bytes([0x08, last - first + 1]) + struct.pack("<HI", first, when)
         for i in range(first, last + 1):
-            body += struct.pack("<HHHH", 320 + i % 7, i % 5, 50 + i % 90, 0)
+            body += struct.pack("<HHHH", 320 + i % 7, i % 5, 0 if 0 < self.loose_from <= i else self.signal(i), 0)
         await self.send(body + struct.pack("<H", newest - last))
+
+    @staticmethod
+    def signal(i: int) -> int:
+        """Sinal inventado, em décimos: sobe e desce entre 3 e 11, para a glicemia calculada variar."""
+        return round((7 + 3 * math.sin(i / 95) + math.sin(i / 37 + 1)) * 10)
 
     async def live_loop(self) -> None:
         while True:
@@ -199,9 +225,17 @@ class EcoTransmitter:
             self.wrong_key = True
             await self.disconnect()
         elif parts[0] == "newsensor":
-            self.set_start(time.time())
+            self.set_start(time.time() - (number or 0) * 60)
             await self.disconnect()
+        elif parts[0] == "nosensor":
+            self.set_start(0)
+            await self.disconnect()
+        elif parts[0] == "loose":
+            self.loose_from = self.newest() + 1
+        elif parts[0] == "refusestart":
+            self.refuse_start = True
         elif parts[0] == "normal":
+            self.refuse_start, self.loose_from = False, 0
             self.wrong_key, self.bad_sums, self.lost = False, 0, 0
         else:
             log.info("Cenário desconhecido")
@@ -232,7 +266,7 @@ async def main() -> None:
         device.on("connection", eco.on_connection)
         asyncio.ensure_future(eco.live_loop())
         asyncio.ensure_future(eco.control_loop(args.control))
-        log.info("Sensor no minuto %d", eco.newest())
+        log.info("Sensor no minuto %d", eco.newest() if eco.start else -1)
 
     await run_peripheral(args.name, args.address, eco.services(), 0xFF30, None, on_ready, args.transport)
 

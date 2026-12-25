@@ -14,6 +14,8 @@ import com.gluview.app.data.medlevensohn.MedLevensohnBleManager
 import com.gluview.app.data.medlevensohn.MedLevensohnGatt
 import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.sibionics.EcoBleManager
+import com.gluview.app.data.sibionics.EcoSensorCode
+import com.gluview.app.data.sibionics.EcoStartRequest
 import com.gluview.app.data.sibionics.EcoStatus
 import com.gluview.app.data.sibionics.SibionicsEcoSource
 import com.gluview.app.data.sibionics.SibionicsQrParser
@@ -26,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -80,6 +84,15 @@ sealed interface SetupState {
         val invalid: Boolean = false
     ) : SetupState
 
+    /** GS1 Eco com os dois códigos lidos: o sensor é novo (o GluView inicia) ou já está em uso (só lê)? */
+    data class EcoNewOrInUse(val type: DataSourceType, val code: SensorCode) : SetupState
+
+    /**
+     * GS1 Eco: o transmissor ainda está com outro sensor, iniciado em [oldStartSecs] (0 = ele não disse). Encerrar não
+     * tem volta, então a pessoa confirma aqui.
+     */
+    data class EcoEndOld(val type: DataSourceType, val code: SensorCode, val oldStartSecs: Long) : SetupState
+
     /** Procurando no ar o sensor que corresponde à embalagem. */
     data class Searching(val type: DataSourceType, val code: SensorCode) : SetupState
 
@@ -91,9 +104,11 @@ sealed interface SetupState {
 
     /**
      * Pronto — serviço reiniciado com o sensor novo. [connectedOnly] = a sessão abriu mas nenhuma leitura
-     * chegou ainda (Smart 2.0 aquecendo, sem prazo conhecido): a tela não promete minutos.
+     * chegou ainda (Smart 2.0 aquecendo, sem prazo conhecido): a tela não promete minutos. [noGlucose] = GS1 Eco com
+     * etiqueta sem a sensibilidade: lê os registros, mas nunca vai mostrar glicemia.
      */
-    data class Ready(val type: DataSourceType, val warmupMinutes: Int, val connectedOnly: Boolean = false) : SetupState
+    data class Ready(val type: DataSourceType, val warmupMinutes: Int, val connectedOnly: Boolean = false,
+        val noGlucose: Boolean = false) : SetupState
 
     /** Falhas, cada uma com sua saída. [code] = a caixa já lida (tentar de novo não pede outra leitura, L19). */
     data class Failed(val reason: FailureReason, val type: DataSourceType?, val code: SensorCode? = null) : SetupState
@@ -104,6 +119,15 @@ sealed interface SetupState {
      * do aparelho, lido pela própria tela) e termina em [SensorSetupCoordinator.finishAppSource].
      */
     data class AppSource(val type: DataSourceType) : SetupState
+}
+
+/** O assistente está em uma etapa do GS1 Eco que pode iniciar ou já está iniciando um sensor. */
+val SetupState.isEco: Boolean get() = when (this) {
+    is SetupState.EcoNewOrInUse, is SetupState.EcoEndOld -> true
+    is SetupState.Searching -> type.isSibionicsEco
+    is SetupState.Pairing -> type.isSibionicsEco
+    is SetupState.Failed -> type?.isSibionicsEco == true
+    else -> false
 }
 
 /** Por que a leitura da caixa não aconteceu e o assistente voltou ao passo da caixa (L19). */
@@ -145,6 +169,15 @@ enum class FailureReason {
 
     /** GS1 Eco: conectou, mas o transmissor não mandou nenhum registro. */
     ECO_REFUSED,
+
+    /** GS1 Eco: o transmissor não aceitou iniciar o sensor novo. */
+    ECO_START_REFUSED,
+
+    /** GS1 Eco: o sensor anterior já foi encerrado, mas o novo não começou. */
+    ECO_OLD_ENDED,
+
+    /** GS1 Eco: passou tempo demais desde a confirmação, e o sensor novo não foi iniciado. */
+    ECO_START_EXPIRED,
 
     /** Qualquer outra falha inesperada. */
     UNKNOWN
@@ -189,6 +222,9 @@ class SensorSetupCoordinator @Inject constructor(
     /** Códigos do GS1 Eco já lidos nesta configuração. */
     @Volatile private var ecoBox = EcoBox()
 
+    /** GS1 Eco: o sensor novo que a pessoa mandou iniciar; null = só ler. */
+    @Volatile private var ecoStart: EcoStartRequest? = null
+
     // ── Transições dirigidas pela UI ───────────────────────────────────────────
 
     fun startSensorChange() {
@@ -199,6 +235,7 @@ class SensorSetupCoordinator @Inject constructor(
 
     fun chooseSensor(type: DataSourceType) {
         ecoBox = EcoBox()
+        ecoStart = null
         // Dexcom não tem caixa para ler: vai direto ao código (G6: Transmitter ID; G7: código de
         // pareamento de 4 dígitos, PT-3).
         _state.value = when {
@@ -242,12 +279,73 @@ class SensorSetupCoordinator @Inject constructor(
 
     /** Cancela o que estiver em andamento e volta ao repouso. */
     fun cancel() {
-        runningJob?.cancel()
+        val running = runningJob
+        running?.cancel()
         runningJob = null
         pendingPin = null
         ecoBox = EcoBox()
+        ecoStart = null
         _state.value = SetupState.Idle
+        if (ecoSource.wizard != null) {
+            ecoSource.wizard = null
+            scope.launch { running?.join(); undoEco() }
+        }
     }
+
+    // ── GS1 Eco: novo ou em uso ────────────────────────────────────────────────
+
+    /** O sensor já está em uso: só ler, sem mudar nada nele. */
+    fun ecoAlreadyInUse() {
+        val s = _state.value as? SetupState.EcoNewOrInUse ?: return
+        ecoStart = null
+        search(s.type, s.code)
+    }
+
+    /** O sensor é novo e já está no corpo: iniciar agora. */
+    fun ecoStartNew() {
+        val s = _state.value as? SetupState.EcoNewOrInUse ?: return
+        appLogger.usage(LOG, "Início de sensor novo do Eco confirmado")
+        ecoStart = EcoStartRequest(askedSecs = nowSecs())
+        search(s.type, s.code)
+    }
+
+    /** A pessoa aceitou encerrar o sensor que está no transmissor. Vale só para aquele. */
+    fun ecoEndOld() {
+        val s = _state.value as? SetupState.EcoEndOld ?: return
+        val asked = ecoStart ?: return
+        appLogger.usage(LOG, "Encerrar o sensor anterior do Eco confirmado", mapOf("inicio" to s.oldStartSecs))
+        ecoStart = asked.copy(confirmedSecs = nowSecs(), endSessionStart = s.oldStartSecs)
+        search(s.type, s.code)
+    }
+
+    /** O sensor novo não começou: volta ao que estava configurado. Se ele já começou, não há o que desfazer. */
+    private suspend fun undoEco() {
+        if (!preferences.ecoStartUnfinished.first()) return
+        // O sensor novo pode ter começado sem a resposta chegar: a leitura confere sozinha, sem enviar comando nenhum, e
+        // só então volta ao anterior (SibionicsEcoSource).
+        val unsure = ecoSource.stopAndWait()
+        val undone = if (unsure) { preferences.expireEcoStart(); false } else preferences.undoEcoStart()
+        appLogger.usage(LOG, "Início do Eco cancelado", mapOf("conferindo" to unsure, "voltouAoAnterior" to undone, "fonte" to preferences.dataSource.first()))
+        // Desistir logo depois de iniciar pega o serviço ligando, e pará-lo antes de ele aparecer derruba o app.
+        delay(SERVICE_RESTART_DELAY_MS)
+        restartService()
+    }
+
+    /** O pedido venceu com o assistente aberto: a leitura já está voltando ao sensor anterior; a tela diz o que houve. */
+    private fun onEcoExpired(endedOld: Boolean) {
+        val code = when (val s = _state.value) {
+            is SetupState.EcoEndOld -> s.code
+            is SetupState.Pairing -> s.code
+            is SetupState.Failed -> s.code
+            else -> return
+        }
+        runningJob?.cancel()
+        runningJob = null
+        _state.value = SetupState.Failed(if (endedOld) FailureReason.ECO_OLD_ENDED else FailureReason.ECO_START_EXPIRED,
+            DataSourceType.SIBIONICS_GS1_ECO, code)
+    }
+
+    private fun nowSecs() = System.currentTimeMillis() / 1000
 
     /** SmartGuide: digitar o número de série em vez de ler a embalagem. */
     fun enterSerialManually() {
@@ -353,7 +451,15 @@ class SensorSetupCoordinator @Inject constructor(
             type == DataSourceType.DEXCOM_G7 -> { _state.value = SetupState.EnteringSerial(type); false }
             code != null && type == DataSourceType.ACCU_CHEK_SMARTGUIDE && pendingPin == null ->
                 { _state.value = SetupState.EnteringPin(type, code); false }
-            code != null -> { search(type, code); false }
+            code != null -> {
+                if (type.isSibionicsEco) {
+                    // Ainda pode estar esperando um sensor atrasado (runEcoSearch). O toque renova o pedido, mas nunca a
+                    // autorização de encerrar: para isso a tela pergunta de novo.
+                    runningJob?.cancel(); runningJob = null
+                    ecoStart = ecoStart?.copy(confirmedSecs = nowSecs(), endSessionStart = null)
+                }
+                search(type, code); false
+            }
             else -> { _state.value = SetupState.ReadingPackage(type); true }
         }
     }
@@ -383,7 +489,7 @@ class SensorSetupCoordinator @Inject constructor(
                 ecoBox = box
                 appLogger.usage(LOG, "Código do Eco lido", mapOf("aviso" to (notice?.name ?: "completo")))
                 val code = box.code
-                if (code == null || notice != null) _state.value = SetupState.Instructions(type, notice) else runSearch(type, code)
+                _state.value = if (code == null || notice != null) SetupState.Instructions(type, notice) else SetupState.EcoNewOrInUse(type, code)
                 return@launch
             }
             val parsed = SibionicsQrParser.parse(rawValue)
@@ -595,17 +701,43 @@ class SensorSetupCoordinator @Inject constructor(
             _state.value = SetupState.Failed(FailureReason.ECO_NOT_FOUND, type, code)
             return
         }
-        preferences.saveEcoSensor(transmitter, mac, code.serial)
-        if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
+        val start = ecoStart
+        ecoSource.wizard = if (start != null) ::onEcoExpired else null
         _state.value = SetupState.Pairing(type, code)
-        restartService()
-        val end = withTimeoutOrNull(ECO_FIRST_RECORD_MS) {
-            ecoSource.status.first { it.phase == EcoStatus.Phase.RECEIVING || it.phase == EcoStatus.Phase.REFUSED }
-        } ?: ecoSource.status.value
-        _state.value = when {
-            end.phase == EcoStatus.Phase.RECEIVING -> SetupState.Ready(type, 0, connectedOnly = true)
-            end.silentLinks > 0 || end.phase == EcoStatus.Phase.REFUSED -> SetupState.Failed(FailureReason.ECO_REFUSED, type, code)
-            else -> SetupState.Failed(FailureReason.ECO_NOT_FOUND, type, code)
+        // Inteiro, mesmo se a pessoa cancelar agora: parar no meio deixaria o serviço sem ler sensor nenhum.
+        withContext(NonCancellable) {
+            // Para já, antes de gravar: a situação da leitura anterior não pode valer como resposta desta.
+            ecoSource.stopAndWait()
+            preferences.saveEcoSensor(transmitter, mac, code.serial, start)
+            if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
+            restartService()
+        }
+        val inTime = withTimeoutOrNull(ECO_FIRST_RECORD_MS) { ecoSource.status.first { it.phase in ECO_ANSWERS } }
+        if (inTime == null) {
+            val now = ecoSource.status.value
+            appLogger.usage(LOG, "Configuração do Eco demorou", mapOf("situacao" to now.phase.name, "novo" to (start != null)))
+            _state.value = SetupState.Failed(when {
+                now.endedOld -> FailureReason.ECO_OLD_ENDED
+                now.silentLinks > 0 -> FailureReason.ECO_REFUSED
+                else -> FailureReason.ECO_NOT_FOUND
+            }, type, code)
+        }
+        // O leitor segue tentando: se o sensor responder com a tela de erro aberta, ela passa a dizer a verdade.
+        val end = inTime ?: ecoSource.status.first { it.phase in ECO_ANSWERS }
+        appLogger.usage(LOG, "Configuração do Eco terminou", mapOf("situacao" to end.phase.name, "novo" to (start != null)))
+        _state.value = when (end.phase) {
+            EcoStatus.Phase.RECEIVING, EcoStatus.Phase.STARTED -> {
+                ecoSource.wizard = null
+                val ageMin = if (end.startSecs > 0) (nowSecs() - end.startSecs) / 60 else 0L
+                SetupState.Ready(type, (WARMUP_MINUTES - ageMin).coerceIn(0L, WARMUP_MINUTES.toLong()).toInt(),
+                    noGlucose = EcoSensorCode.sensitivity(code.serial) == null)
+            }
+            EcoStatus.Phase.BUSY -> SetupState.EcoEndOld(type, code, end.busySince)
+            else -> SetupState.Failed(when {
+                end.endedOld -> FailureReason.ECO_OLD_ENDED
+                end.phase == EcoStatus.Phase.START_REFUSED -> FailureReason.ECO_START_REFUSED
+                else -> FailureReason.ECO_REFUSED
+            }, type, code)
         }
     }
 
@@ -724,11 +856,12 @@ class SensorSetupCoordinator @Inject constructor(
             context.stopService(Intent(context, GluSyncService::class.java))
             delay(SERVICE_RESTART_DELAY_MS)
             context.startForegroundService(Intent(context, GluSyncService::class.java))
-            ServiceWatchdogWorker.schedule(context)
         }.onFailure { e ->
             appLogger.error(LOG, "Falha ao reiniciar o serviço após configurar o sensor",
                 mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
         }
+        // Também na falha: se a pessoa saiu do app no meio, o Android nega a partida, e é o vigia quem liga depois.
+        ServiceWatchdogWorker.schedule(context)
     }
 
     /**
@@ -755,6 +888,8 @@ class SensorSetupCoordinator @Inject constructor(
         is SetupState.ReadingPackage -> s.type
         is SetupState.EnteringSerial -> s.type
         is SetupState.EnteringPin   -> s.type
+        is SetupState.EcoNewOrInUse -> s.type
+        is SetupState.EcoEndOld     -> s.type
         is SetupState.Searching     -> s.type
         is SetupState.Connecting    -> s.type
         is SetupState.Pairing       -> s.type
@@ -781,6 +916,8 @@ class SensorSetupCoordinator @Inject constructor(
         const val ECO_SCAN_WINDOW_MS = 45_000L
         /** Cobre as três conexões que o leitor tenta antes de concluir que o transmissor recusou. */
         const val ECO_FIRST_RECORD_MS = 240_000L
+        val ECO_ANSWERS = setOf(EcoStatus.Phase.RECEIVING, EcoStatus.Phase.STARTED, EcoStatus.Phase.BUSY,
+            EcoStatus.Phase.START_REFUSED, EcoStatus.Phase.REFUSED)
         const val MEDLEV_SETTLE_MS = 1_500L
         /** Código de "qualquer sensor da família" (busca sem serial). */
         const val ANY_SERIAL = "****"

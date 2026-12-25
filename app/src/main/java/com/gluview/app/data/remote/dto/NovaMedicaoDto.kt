@@ -18,5 +18,7 @@ data class NovaMedicaoDto(
     val arrow: String? = null,
     val timestamp: String = "",
     /** Hora da medição (GlucoseEntry.date, epoch ms) quando a origem manda; 0 = não veio (L8). */
-    val date: Long = 0L
+    val date: Long = 0L,
+    /** Quem mandou (GlucoseEntry.device), quando a origem diz. */
+    val device: String? = null
 )

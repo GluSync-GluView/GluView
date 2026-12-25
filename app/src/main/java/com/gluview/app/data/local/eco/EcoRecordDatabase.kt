@@ -25,7 +25,7 @@ data class EcoSessionEntity(
     val nextIndex: Int = 1
 )
 
-/** Um minuto do sensor, exatamente como veio no pacote. O algoritmo de glicemia vai precisar de todos. */
+/** Um minuto do sensor, exatamente como veio no pacote. O cálculo da glicemia precisa de todos. */
 @Entity(
     tableName = "eco_record", primaryKeys = ["sessionId", "idx"],
     foreignKeys = [ForeignKey(EcoSessionEntity::class, ["id"], ["sessionId"], onDelete = ForeignKey.CASCADE)]
@@ -55,11 +55,20 @@ abstract class EcoRecordDao {
         (SELECT 1 FROM eco_session WHERE transmitter = :transmitter AND sensorCode = :sensorCode)""")
     abstract suspend fun nameSession(sessionId: Long, transmitter: String, sensorCode: String)
 
+    @Query("UPDATE eco_session SET sensorCode = :sensorCode WHERE id = :sessionId")
+    abstract suspend fun setSensorCode(sessionId: Long, sensorCode: String)
+
+    @Query("DELETE FROM eco_session WHERE transmitter = :transmitter AND startSecs BETWEEN :fromSecs AND :toSecs")
+    abstract suspend fun deleteStartedBetween(transmitter: String, fromSecs: Long, toSecs: Long)
+
     @Query("SELECT idx FROM eco_record WHERE sessionId = :sessionId ORDER BY idx")
     abstract suspend fun indexes(sessionId: Long): List<Int>
 
     @Query("SELECT * FROM eco_record WHERE sessionId = :sessionId ORDER BY idx")
     abstract suspend fun records(sessionId: Long): List<EcoRawRecordEntity>
+
+    @Query("SELECT * FROM eco_record WHERE sessionId = :sessionId AND idx BETWEEN :from AND :to ORDER BY idx LIMIT :limit")
+    abstract suspend fun records(sessionId: Long, from: Int, to: Int, limit: Int): List<EcoRawRecordEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insert(records: List<EcoRawRecordEntity>): List<Long>
@@ -78,7 +87,7 @@ abstract class EcoRecordDao {
 
 /**
  * Registros crus do GS1 Eco, em um arquivo separado do banco principal: enquanto a leitura é experimental, nada
- * aqui muda o banco de quem usa os outros sensores.
+ * aqui muda o banco de quem usa os outros sensores. A glicemia calculada vai para o banco principal.
  */
 @Database(entities = [EcoSessionEntity::class, EcoRawRecordEntity::class], version = 1, exportSchema = true)
 abstract class EcoRecordDatabase : RoomDatabase() {

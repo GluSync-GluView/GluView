@@ -7,6 +7,7 @@ import com.gluview.app.data.sensor.FailureReason
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SetupState
+import com.gluview.app.data.sibionics.EcoGlucoseState
 import com.gluview.app.data.sibionics.EcoStatus
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.ui.screen.libre2.Libre2ActivationContent
@@ -75,22 +76,35 @@ class SensorFlowCaptureTest {
         fun setup(state: SetupState) = @Composable { _: Variant ->
             SensorSetupContent(state, options, {}, {}, {}, {}, {}, {}, {})
         }
-        // Sibionics GS1 Eco: dois códigos na caixa e leitura só de registros crus.
+        // Sibionics GS1 Eco: dois códigos na caixa, sensor novo ou em uso, e a glicemia calculada no GluView.
         val eco = DataSourceType.SIBIONICS_GS1_ECO
         val ecoCode = SensorCode("P225043KMM", "2FNN4KKV1DG74N")
         shoot("eco-caixa", setup(SetupState.Instructions(eco)))
         shoot("eco-falta-transmissor", setup(SetupState.Instructions(eco, ScanNotice.ECO_NEEDS_TRANSMITTER)))
         shoot("eco-outro-modelo", setup(SetupState.Instructions(eco, ScanNotice.ECO_IS_GS1)))
+        shoot("eco-novo-ou-em-uso", setup(SetupState.EcoNewOrInUse(eco, ecoCode)))
+        shoot("eco-sem-sensibilidade", setup(SetupState.EcoNewOrInUse(eco, SensorCode("P225043KMM", "ABCDEFGHJKLMNP"))))
+        shoot("eco-encerrar-anterior", setup(SetupState.EcoEndOld(eco, ecoCode, now / 1000 - 13 * 86_400)))
+        shoot("eco-encerrar-sem-data", setup(SetupState.EcoEndOld(eco, ecoCode, 0)))
         shoot("eco-conectando", setup(SetupState.Pairing(eco, ecoCode)))
         shoot("eco-nao-achou", setup(SetupState.Failed(FailureReason.ECO_NOT_FOUND, eco, ecoCode)))
         shoot("eco-recusou", setup(SetupState.Failed(FailureReason.ECO_REFUSED, eco, ecoCode)))
-        shoot("eco-pronto", setup(SetupState.Ready(eco, 0, connectedOnly = true)))
-        val reading = EcoStatus(EcoStatus.Phase.RECEIVING, stored = 8_412, lastIndex = 8_450, lastRecordSecs = now / 1000 - 40)
+        shoot("eco-nao-iniciou", setup(SetupState.Failed(FailureReason.ECO_START_REFUSED, eco, ecoCode)))
+        shoot("eco-encerrado-sem-iniciar", setup(SetupState.Failed(FailureReason.ECO_OLD_ENDED, eco, ecoCode)))
+        shoot("eco-pedido-vencido", setup(SetupState.Failed(FailureReason.ECO_START_EXPIRED, eco, ecoCode)))
+        shoot("eco-pronto-sem-glicemia", setup(SetupState.Ready(eco, 60, noGlucose = true)))
+        shoot("eco-pronto", setup(SetupState.Ready(eco, 0)))
+        shoot("eco-pronto-aquecendo", setup(SetupState.Ready(eco, 60)))
+        val reading = EcoStatus(EcoStatus.Phase.RECEIVING, stored = 8_412, lastIndex = 8_450, lastRecordSecs = now / 1000 - 40, glucose = EcoGlucoseState.READING)
         fun tab(status: EcoStatus) = @Composable { _: Variant ->
             SensorContent(SensorUi(eco.id, true, 14, 20, currentSerial = ecoCode.serial, eco = status), SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
         }
         shoot("eco-aba-lendo", tab(reading))
         shoot("eco-aba-historico", tab(reading.copy(stored = 1_000, lastIndex = 1_000, pending = 7_450)))
+        shoot("eco-aba-sem-historico", tab(reading.copy(glucose = EcoGlucoseState.NO_HISTORY)))
+        shoot("eco-aba-ocupado", tab(EcoStatus(EcoStatus.Phase.BUSY)))
+        shoot("eco-aba-vencido", tab(EcoStatus(EcoStatus.Phase.START_EXPIRED)))
+        shoot("eco-aba-erro-calculo", tab(reading.copy(glucose = EcoGlucoseState.FAILED)))
         shoot("eco-aba-parada", tab(EcoStatus()))
     }
 

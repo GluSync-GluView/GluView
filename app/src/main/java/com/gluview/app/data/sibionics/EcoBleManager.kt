@@ -117,8 +117,17 @@ class EcoBleManager @Inject constructor(
     }
 
     override fun send(command: V120Command) {
-        // Última barreira: nada que inicie, acerte ou encerre o sensor sai daqui.
+        // Última barreira: nada que inicie, acerte ou encerre o sensor sai por aqui.
         check(!command.changesSensor) { "leitura passiva não pode ${command.name}" }
+        enqueue(command)
+    }
+
+    override fun changeSensor(command: V120Command) {
+        check(command.changesSensor)
+        enqueue(command)
+    }
+
+    private fun enqueue(command: V120Command) {
         val id = link
         handler.post { if (id == link) queue.add(command.name) { write(command.wire) } }
     }

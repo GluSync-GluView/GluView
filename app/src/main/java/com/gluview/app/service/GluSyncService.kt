@@ -38,6 +38,7 @@ import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.data.source.SensorSourceRegistry
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
@@ -322,11 +323,7 @@ class GluSyncService : LifecycleService() {
             }
             if (source.isLocalSensor && source.isUsableOnThisDevice) {
                 startLocalSensor(source)
-            } else if (!localOnly) {
-                withContext(Dispatchers.IO) { repository.backfillIfNeeded() }
-                startPolling()
-                startSignalR()
-            }
+            } else if (!localOnly) startCloud()
         }
         // F8 — visor da Mi Band: a cada leitura nova (qualquer fonte), tenta reenviar o visor;
         // o pusher aplica o toggle das preferências e o intervalo mínimo de 5 min.
@@ -366,7 +363,8 @@ class GluSyncService : LifecycleService() {
         dexcomShareJob = lifecycleScope.launch {
             repository.currentReading.filterNotNull().collect { reading ->
                 val source = com.gluview.app.data.source.DataSourceType.fromId(preferences.dataSource.first())
-                if (source != com.gluview.app.data.source.DataSourceType.GLUSYNC) {
+                // A do GS1 Eco está em teste: não vira dado da Dexcom, de onde outros apps leem para calcular dose.
+                if (source != com.gluview.app.data.source.DataSourceType.GLUSYNC && !reading.unproven) {
                     runCatching { dexcomShareUploader.onNewReading(reading) }
                 }
             }
@@ -501,6 +499,13 @@ class GluSyncService : LifecycleService() {
         }
     }
 
+    /** Leituras vindas do GluSync: o que faltou, a consulta periódica e o tempo real. */
+    private suspend fun startCloud() {
+        withContext(Dispatchers.IO) { repository.backfillIfNeeded() }
+        startPolling()
+        startSignalR()
+    }
+
     /**
      * Reconexão manual do ícone Bluetooth. A seleção vem sempre da fonte salva no DataStore,
      * portanto Libre 2 Plus e os dois protocolos Sibionics passam pelo mesmo comando, mas cada
@@ -513,6 +518,17 @@ class GluSyncService : LifecycleService() {
         }
         val source = DataSourceType.fromId(preferences.dataSource.first())
         if (!source.isLocalSensor) {
+            // Fonte trocada com o serviço ligado (início do GS1 Eco desfeito): larga o sensor e volta à nuvem.
+            if (activeSource != null) {
+                appLogger.usage("SERVICE", "Voltando ao GluSync", mapOf("fonte" to source.id))
+                localReadingJob?.cancel(); localReadingJob = null
+                mobileUploadCatchupJob?.cancel()
+                wifiUploadCatchupJob?.cancel()
+                activeSource?.stop()
+                activeSource = null
+                if (!preferences.localOnlyMode.first()) startCloud()
+                return
+            }
             appLogger.usage("SERVICE", "Reconexão de sensor ignorada para fonte não BLE",
                 mapOf("fonte" to source.id))
             return
@@ -692,7 +708,7 @@ class GluSyncService : LifecycleService() {
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
         dropFutureUploadCursor()
         if (dateMs <= lastUploadedMs) return
-        if (uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow)))
+        if (uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven))
             markUploaded(dateMs)
     }
 
@@ -701,12 +717,12 @@ class GluSyncService : LifecycleService() {
      * gravação persistente (>1h). Ponto único usado pelos 3 caminhos de envio (ao vivo,
      * reenvio em lote e prévia por dados móveis).
      */
-    private suspend fun uploadAndTrack(dateMs: Long, sgvMgDl: Double, arrow: String): Boolean {
+    private suspend fun uploadAndTrack(dateMs: Long, sgvMgDl: Double, arrow: String, unproven: Boolean): Boolean {
         // ADR-0030 — conta sem a nuvem liberada: as leituras ficam só no aparelho. Não é falha
         // (não conta para o alerta de erro de gravação) e o cursor não avança: se a liberação
         // vier depois, o reenvio em lote manda o que estiver dentro da janela dele.
         if (!preferences.cloudUploadAllowed.first()) return false
-        val ok = gluSyncUploader.uploadReading(dateMs, sgvMgDl, arrow, uploadDevice)
+        val ok = gluSyncUploader.uploadReading(dateMs, sgvMgDl, arrow, if (unproven) EcoGlucoseEngine.DEVICE else uploadDevice)
         recordUploadResult(ok)
         return ok
     }
@@ -788,7 +804,7 @@ class GluSyncService : LifecycleService() {
         if (pending.isEmpty()) return
         appLogger.usage("WS_UP", "Reenvio em lote", mapOf("qtd" to pending.size))
         for (e in pending) {
-            val ok = uploadAndTrack(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow))
+            val ok = uploadAndTrack(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), EcoGlucoseEngine.isEcoSensor(e.sensorMac))
             if (ok) markUploaded(e.dateMs) else break
         }
     }
@@ -815,7 +831,7 @@ class GluSyncService : LifecycleService() {
         val reading = repository.currentReading.value ?: return
         if (reading.isStale) return
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow))
+        uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven)
     }
 
     /**
@@ -916,7 +932,8 @@ class GluSyncService : LifecycleService() {
                     delta      = previous?.let { (dto.sgv - it.sgvMgDl).toInt() } ?: 0,
                     isStale    = false,
                     minutesAgo = ((System.currentTimeMillis() - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
-                    epochMs    = measuredAtMs
+                    epochMs    = measuredAtMs,
+                    unproven   = EcoGlucoseEngine.isEcoSensor(dto.device)
                 )
                 repository.updateReading(reading)
                 alertManager.evaluate(reading)

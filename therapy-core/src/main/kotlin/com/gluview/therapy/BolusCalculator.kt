@@ -17,11 +17,13 @@ data class BolusInput(
     val useCob: Boolean = false,
     val useTrend: Boolean = false,
     /** Sensor em aquecimento (as primeiras horas): a correção pela glicemia fica de fora. */
-    val sensorWarmup: Boolean = false
+    val sensorWarmup: Boolean = false,
+    /** Sensor cuja glicemia ainda está em teste no GluView: a correção também fica de fora. */
+    val sensorUnproven: Boolean = false
 )
 
 enum class BolusWarning {
-    PROFILE_INVALID, NO_GLUCOSE, GLUCOSE_OLD, LOW_GLUCOSE_NO_INSULIN, SENSOR_WARMUP,
+    PROFILE_INVALID, NO_GLUCOSE, GLUCOSE_OLD, LOW_GLUCOSE_NO_INSULIN, SENSOR_WARMUP, SENSOR_UNPROVEN,
     CAPPED_AT_MAX, MORE_CARBS_SUGGESTED, HIGH_IOB, ROUNDED_DOWN
 }
 
@@ -77,6 +79,7 @@ object BolusCalculator {
             g == null -> { w += BolusWarning.NO_GLUCOSE; false }
             g.ageMin > MAX_GLUCOSE_AGE_MIN -> { w += BolusWarning.GLUCOSE_OLD; false }
             input.sensorWarmup -> { w += BolusWarning.SENSOR_WARMUP; false }
+            input.sensorUnproven -> { w += BolusWarning.SENSOR_UNPROVEN; false }
             else -> true
         }
         var target = (tLow + tHigh) / 2

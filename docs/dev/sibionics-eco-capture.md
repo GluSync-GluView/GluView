@@ -2,12 +2,12 @@
 
 # Record the Sibionics GS1 Eco conversation
 
-GS1 Eco support is under development and does not show glucose yet. The protocol in the code comes from open
-projects; this recording shows what the official app does with a real sensor. It answers three questions:
+**You do not need this to use the GS1 Eco with GluView.** It is only for people who want to help check the support, which
+comes from open projects: the recording shows what the official app does with a real sensor. It answers three questions:
 
 1. Which key the app uses with the transmitter sold in your country.
 2. In what order it sends the commands.
-3. Which raw values become each glucose value. This is what we need to pick the right calculation.
+3. Which raw values become each glucose value, to compare with GluView's calculation.
 
 You just use the official app, as you do every day. GluView takes no part and nothing is sent to the sensor.
 

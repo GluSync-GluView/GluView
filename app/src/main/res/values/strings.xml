@@ -1394,7 +1394,24 @@
     <!-- Sibionics GS1 Eco: dois códigos na caixa e leitura só de registros crus -->
     <string name="setup_package_title_eco">Leia os dois códigos do GS1 Eco</string>
     <string name="setup_package_body_eco" tools:ignore="Typos">O GS1 Eco tem um código para o sensor e outro para o transmissor. Escaneie os dois, em qualquer ordem.</string>
-    <string name="setup_eco_no_glucose" tools:ignore="Typos">Leitura em teste: o GluView guarda os registros do GS1 Eco, mas ainda não mostra glicemia nem dá alertas com ele. Enquanto o GluView estiver conectado, o app oficial também não recebe leituras nem avisa. Acompanhe com o glicosímetro.</string>
+    <string name="setup_eco_unproven" tools:ignore="Typos">Glicemia em teste: o GluView calcula a glicemia do GS1 Eco sozinho, e essa conta ainda não foi comparada com a ponta de dedo. Confirme com o glicosímetro. Ela não vai para o AndroidAPS, para o seu Nightscout nem para o Dexcom Share. Na calculadora de dose, fica fora da correção, mas um valor baixo ainda suspende a sugestão de insulina. Não use o GluSync como fonte de glicemia do AndroidAPS com este sensor. Enquanto o GluView estiver conectado, o app oficial não recebe leituras nem avisa.</string>
+    <string name="setup_eco_which_title">O sensor é novo ou já está em uso?</string>
+    <string name="setup_eco_which_body">Código do sensor: %1$s. Se é novo, aplique no corpo e encaixe o transmissor antes de continuar. O GluView inicia o sensor, e o aquecimento leva 60 minutos.</string>
+    <string name="setup_eco_start_new">É novo: iniciar agora</string>
+    <string name="setup_eco_in_use">Já está em uso: só ler</string>
+    <string name="setup_eco_in_use_hint">“Só ler” não muda nada no sensor. O código precisa ser o do sensor que está no corpo: com o de outro, a glicemia sai errada.</string>
+    <string name="setup_eco_no_sensitivity">Esta etiqueta não traz a sensibilidade do sensor. O GluView guarda os registros, mas não consegue calcular a glicemia.</string>
+    <string name="setup_eco_end_title">O transmissor ainda está com outro sensor</string>
+    <string name="setup_eco_end_body">Esse sensor começou em %1$s. Para iniciar o novo, o GluView precisa encerrar o anterior. Não tem volta: o anterior para de medir, mesmo que ainda esteja no corpo.</string>
+    <string name="setup_eco_end_body_unknown">O transmissor não disse quando esse sensor começou. Para iniciar o novo, o GluView precisa encerrar o anterior. Não tem volta: o anterior para de medir, mesmo que ainda esteja no corpo.</string>
+    <string name="setup_eco_end_confirm">Encerrar o anterior e iniciar o novo</string>
+    <string name="setup_eco_end_keep">Não encerrar</string>
+    <string name="setup_error_eco_start_title">O sensor não foi iniciado</string>
+    <string name="setup_error_eco_start_body">O transmissor recusou o início. Confira se ele está encaixado no sensor e tente de novo. Se o transmissor nunca foi usado, a primeira ativação pode precisar do app oficial: isso ainda não foi confirmado.</string>
+    <string name="setup_error_eco_ended_title">O sensor anterior foi encerrado, mas o novo não iniciou</string>
+    <string name="setup_error_eco_ended_body">Nenhum sensor está medindo agora: use o glicosímetro. Confira se o transmissor está encaixado no sensor novo e tente de novo.</string>
+    <string name="setup_error_eco_expired_title">O início do sensor não terminou</string>
+    <string name="setup_error_eco_expired_body">O transmissor demorou demais para responder, e o GluView desistiu do pedido. Deixe o celular perto do sensor e tente de novo.</string>
     <string name="setup_notice_eco_needs_transmitter">Código do sensor lido. Agora escaneie o do transmissor.</string>
     <string name="setup_notice_eco_needs_sensor">Código do transmissor lido. Agora escaneie o do sensor.</string>
     <string name="setup_notice_eco_sensor_again">Este é o código do sensor. Falta o do transmissor, que tem 10 caracteres e começa com P.</string>
@@ -1402,12 +1419,13 @@
     <string name="setup_notice_eco_is_gs1">Este código é de um Sibionics GS1, não do GS1 Eco. Volte e escolha Sibionics GS1.</string>
     <string name="setup_notice_eco_is_sibionics2">Este código é de um Sibionics 2, não do GS1 Eco.</string>
     <string name="setup_notice_eco_unreadable">Este código não é do sensor nem do transmissor do GS1 Eco. Procure o código quadrado de cada um na embalagem.</string>
-    <string name="setup_pairing_body_eco">Deixe o celular perto do sensor. O GluView está pedindo os registros ao transmissor; isso pode levar alguns minutos.</string>
-    <string name="setup_ready_body_eco">O GluView está recebendo e guardando os registros do sensor. A glicemia ainda não aparece aqui.</string>
+    <string name="setup_pairing_body_eco">Deixe o celular perto do sensor. O GluView está conversando com o transmissor; isso pode levar alguns minutos.</string>
+    <string name="setup_ready_body_eco">O GluView está recebendo os registros do sensor. A glicemia aparece quando o histórico terminar de chegar, uma a cada 5 minutos.</string>
+    <string name="setup_ready_body_eco_no_glucose">O GluView está guardando os registros do sensor, mas não vai mostrar a glicemia: a etiqueta não traz a sensibilidade dele.</string>
     <string name="setup_error_eco_notfound_title">Não encontramos o transmissor</string>
-    <string name="setup_error_eco_notfound_body">Feche o app oficial da Sibionics: enquanto ele está conectado, o transmissor não aparece para o GluView. Depois, deixe o celular perto do sensor e tente de novo.</string>
+    <string name="setup_error_eco_notfound_body">Confira se o transmissor está encaixado no sensor e perto do celular. Se o app oficial da Sibionics estiver aberto em algum celular, feche-o: conectado a ele, o transmissor não aparece para o GluView.</string>
     <string name="setup_error_eco_refused_title">O transmissor não enviou registros</string>
-    <string name="setup_error_eco_refused_body">O GluView se conectou, mas o transmissor não respondeu ao pedido. Nada foi alterado no sensor, e você pode voltar a usar o app oficial.</string>
+    <string name="setup_error_eco_refused_body">O GluView se conectou, mas o transmissor não respondeu ao pedido. Nada foi alterado no sensor. Se o sensor é novo, configure de novo e escolha iniciar agora.</string>
     <string name="eco_section" tools:ignore="Typos">Leitura do GS1 Eco</string>
     <string name="eco_state">Situação</string>
     <string name="eco_state_idle">Parada</string>
@@ -1417,6 +1435,19 @@
     <string name="eco_state_history">Recebendo o histórico</string>
     <string name="eco_state_refused">O transmissor não enviou registros</string>
     <string name="eco_state_wrong_clock">Hora errada no celular ou no transmissor</string>
+    <string name="eco_state_started">Sensor iniciado, esperando o primeiro registro</string>
+    <string name="eco_state_busy">O transmissor está com outro sensor. Configure o sensor de novo</string>
+    <string name="eco_state_start_refused">O transmissor recusou iniciar o sensor</string>
+    <string name="eco_state_start_expired">O início do sensor não terminou. Configure o sensor de novo</string>
+    <string name="eco_glucose">Glicemia</string>
+    <string name="eco_glucose_waiting">Esperando os registros</string>
+    <string name="eco_glucose_preparing">Aparece depois de 60 minutos do sensor</string>
+    <string name="eco_glucose_reading">Uma a cada 5 minutos</string>
+    <string name="eco_glucose_bad_signal">Sem sinal bom do sensor. Confira o encaixe do transmissor</string>
+    <string name="eco_glucose_no_history">Não calculada: falta parte do histórico deste sensor</string>
+    <string name="eco_glucose_no_code">Não calculada: leia o código do sensor que está no corpo</string>
+    <string name="eco_glucose_no_sensitivity">Não calculada: a etiqueta não traz a sensibilidade do sensor</string>
+    <string name="eco_glucose_failed">Erro no cálculo. O GluView tenta de novo sozinho</string>
     <string name="eco_stored">Registros guardados</string>
     <string name="eco_missing">Registros que faltam</string>
     <string name="eco_last_record">Último registro</string>
@@ -1987,6 +2018,7 @@
     <string name="bolus_w_old">A última glicemia tem mais de 15 min: a correção ficou de fora.</string>
     <string name="bolus_w_low">Glicemia baixa: nenhuma insulina é sugerida. Trate a hipoglicemia primeiro.</string>
     <string name="bolus_w_warmup">Sensor em aquecimento: a correção ficou de fora.</string>
+    <string name="bolus_w_unproven">A glicemia deste sensor ainda está em teste: a correção ficou de fora.</string>
     <string name="bolus_w_capped">A conta passou do bolus máximo: a sugestão parou no máximo.</string>
     <string name="bolus_w_carbs">A insulina ativa já cobre mais do que o necessário.</string>
     <string name="bolus_w_high_iob">Muita insulina ativa. Confira o diário antes de aplicar mais.</string>

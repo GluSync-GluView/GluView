@@ -3,6 +3,7 @@ package com.gluview.app.ui.screen.sensorsetup
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -77,11 +79,15 @@ import com.gluview.app.R
 import com.gluview.app.data.sensor.FailureReason
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SetupState
+import com.gluview.app.data.sensor.isEco
+import com.gluview.app.data.sibionics.EcoSensorCode
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.SensorMaturity
 import com.gluview.app.data.source.SensorVariantCatalog
 import com.gluview.app.ui.components.label
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import com.gluview.app.ui.components.kit.GluCallout
@@ -195,6 +201,9 @@ fun SensorSetupScreen(
 
     LaunchedEffect(Unit) { viewModel.start() }
 
+    // GS1 Eco: sair pelo "voltar" do Android no meio do início desfaz o pedido, como a seta da tela.
+    BackHandler(enabled = state.isEco) { viewModel.cancel(); onDone() }
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     SensorSetupContent(
@@ -238,7 +247,10 @@ fun SensorSetupScreen(
         },
         onOpenAppInfo = { runCatching { context.startActivity(NotificationAccess.appInfoIntent(context)) } },
         onSelectApp = viewModel::selectApp,
-        onFinishAppSource = viewModel::finishAppSource
+        onFinishAppSource = viewModel::finishAppSource,
+        onEcoStartNew = viewModel::ecoStartNew,
+        onEcoInUse = viewModel::ecoAlreadyInUse,
+        onEcoEndOld = viewModel::ecoEndOld
     )
 }
 
@@ -271,6 +283,9 @@ internal fun SensorSetupContent(
     onOpenAppInfo: () -> Unit = {},
     onSelectApp: (String) -> Unit = {},
     onFinishAppSource: (DataSourceType) -> Unit = {},
+    onEcoStartNew: () -> Unit = {},
+    onEcoInUse: () -> Unit = {},
+    onEcoEndOld: () -> Unit = {},
     /** Pacote do GluView, citado nas instruções do broadcast (o harness passa um fixo). */
     ownPackage: String = LocalContext.current.packageName
 ) {
@@ -288,6 +303,8 @@ internal fun SensorSetupContent(
                 else SerialStep(state.invalid, onSerialEntered, onCancel,
                     medLev = state.type == DataSourceType.MEDLEVENSOHN_SMART2, dexcom = state.type == DataSourceType.DEXCOM_G6)
             is SetupState.EnteringPin -> PinStep(state, onPinEntered, onCancel)
+            is SetupState.EcoNewOrInUse -> EcoNewOrInUseStep(state.code.serial, onEcoStartNew, onEcoInUse)
+            is SetupState.EcoEndOld -> EcoEndOldStep(state.oldStartSecs, onEcoEndOld, onCancel)
             is SetupState.Searching -> WaitingStep(Icons.Default.BluetoothSearching,
                 stringResource(R.string.setup_searching_title), stringResource(R.string.setup_searching_body), onCancel)
             is SetupState.Pairing -> WaitingStep(Icons.Default.BluetoothConnected,
@@ -301,7 +318,7 @@ internal fun SensorSetupContent(
                 stringResource(R.string.setup_connecting_title), stringResource(R.string.setup_connecting_body), null)
             is SetupState.Ready -> ReadyStep(state.warmupMinutes, onDone, connectedOnly = state.connectedOnly,
                 measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2, viaApp = state.type.isAppBridge,
-                rawOnly = state.type.isSibionicsEco)
+                eco = state.type.isSibionicsEco, noGlucose = state.noGlucose)
             is SetupState.AppSource ->
                 if (state.type == DataSourceType.NOTIFICATION_APP)
                     NotificationAppStep(appBridge, onOpenNotificationAccess, onOpenAppInfo, onSelectApp,
@@ -318,6 +335,7 @@ internal fun SensorSetupContent(
 private fun stepOf(state: SetupState): Int? = when (state) {
     is SetupState.Idle, is SetupState.ChoosingSensor -> 1
     is SetupState.Instructions, is SetupState.ReadingPackage, is SetupState.EnteringSerial -> 2
+    is SetupState.EcoNewOrInUse, is SetupState.EcoEndOld,
     is SetupState.EnteringPin, is SetupState.Searching, is SetupState.Connecting, is SetupState.Pairing -> 3
     is SetupState.Failed -> if (state.reason == FailureReason.INVALID_CODE) 2 else 3
     is SetupState.Ready -> null
@@ -469,7 +487,7 @@ private fun ColumnScope.InstructionsStep(
     )
     // Sensor ainda não validado em sensor real: dizer antes de parear, não depois (regra 6).
     if (eco) {
-        GluCallout(stringResource(R.string.setup_eco_no_glucose), tone = Tone.Warning)
+        GluCallout(stringResource(R.string.setup_eco_unproven), tone = Tone.Warning)
     } else if (SensorVariantCatalog.defaultFor(type).maturity != SensorMaturity.WORKS) {
         GluCallout(stringResource(R.string.setup_unvalidated_warning), tone = Tone.Warning)
     }
@@ -609,6 +627,39 @@ private fun ColumnScope.WaitingStep(icon: ImageVector, title: String, body: Stri
     }
 }
 
+/** GS1 Eco: iniciar um sensor novo ou só ler o que já está em uso. */
+@Composable
+private fun ColumnScope.EcoNewOrInUseStep(sensorCode: String, onStartNew: () -> Unit, onInUse: () -> Unit) {
+    StepIcon(Icons.Outlined.Sensors)
+    StepHeader(stringResource(R.string.setup_eco_which_title), stringResource(R.string.setup_eco_which_body, sensorCode))
+    if (EcoSensorCode.sensitivity(sensorCode) == null) GluCallout(stringResource(R.string.setup_eco_no_sensitivity), tone = Tone.Warning)
+    Button(onClick = onStartNew, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_eco_start_new), textAlign = TextAlign.Center)
+    }
+    OutlinedButton(onClick = onInUse, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_eco_in_use), textAlign = TextAlign.Center)
+    }
+    Text(stringResource(R.string.setup_eco_in_use_hint), style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** GS1 Eco: encerrar o sensor anterior não tem volta, então o botão diz exatamente o que faz. */
+@Composable
+private fun ColumnScope.EcoEndOldStep(oldStartSecs: Long, onEnd: () -> Unit, onKeep: () -> Unit) {
+    StepIcon(Icons.Default.ErrorOutline, tone = Tone.Warning)
+    StepHeader(stringResource(R.string.setup_eco_end_title),
+        if (oldStartSecs > 0) stringResource(R.string.setup_eco_end_body, Instant.ofEpochSecond(oldStartSecs)
+            .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)))
+        else stringResource(R.string.setup_eco_end_body_unknown))
+    Button(onClick = onEnd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
+        Text(stringResource(R.string.setup_eco_end_confirm), textAlign = TextAlign.Center)
+    }
+    OutlinedButton(onClick = onKeep, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_eco_end_keep), textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun ColumnScope.ReadyStep(
     warmupMinutes: Int, onDone: () -> Unit, connectedOnly: Boolean = false,
@@ -616,14 +667,17 @@ private fun ColumnScope.ReadyStep(
     measuringNoInterval: Boolean = false,
     /** Plano 27: a leitura vem de outro app — chega quando ele atualizar. */
     viaApp: Boolean = false,
-    /** GS1 Eco: os registros chegam, mas ainda não há glicemia para mostrar. */
-    rawOnly: Boolean = false
+    /** GS1 Eco: a glicemia só aparece depois do histórico inteiro. */
+    eco: Boolean = false,
+    /** A etiqueta não deixa calcular: não prometer glicemia. */
+    noGlucose: Boolean = false
 ) {
     StepIcon(Icons.Default.CheckCircle, tone = Tone.Success)
     StepHeader(stringResource(R.string.setup_ready_title),
         when {
             viaApp -> stringResource(R.string.setup_ready_body_app)
-            rawOnly -> stringResource(R.string.setup_ready_body_eco)
+            noGlucose -> stringResource(R.string.setup_ready_body_eco_no_glucose)
+            eco && warmupMinutes == 0 -> stringResource(R.string.setup_ready_body_eco)
             connectedOnly -> stringResource(R.string.setup_ready_body_connected)
             warmupMinutes > 0 -> stringResource(R.string.setup_ready_body, warmupMinutes)
             measuringNoInterval -> stringResource(R.string.setup_ready_body_measuring)
@@ -648,6 +702,9 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_title
             FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_title
             FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_title
+            FailureReason.ECO_START_REFUSED     -> R.string.setup_error_eco_start_title
+            FailureReason.ECO_OLD_ENDED         -> R.string.setup_error_eco_ended_title
+            FailureReason.ECO_START_EXPIRED     -> R.string.setup_error_eco_expired_title
             FailureReason.G7_NOT_PAIRED         -> R.string.setup_g7_not_paired_title
             FailureReason.UNKNOWN               -> R.string.setup_error_unknown_title
         }),
@@ -661,6 +718,9 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_body
             FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_body
             FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_body
+            FailureReason.ECO_START_REFUSED     -> R.string.setup_error_eco_start_body
+            FailureReason.ECO_OLD_ENDED         -> R.string.setup_error_eco_ended_body
+            FailureReason.ECO_START_EXPIRED     -> R.string.setup_error_eco_expired_body
             FailureReason.G7_NOT_PAIRED         -> R.string.setup_g7_not_paired_body
             FailureReason.UNKNOWN               -> R.string.setup_error_unknown_body
         })

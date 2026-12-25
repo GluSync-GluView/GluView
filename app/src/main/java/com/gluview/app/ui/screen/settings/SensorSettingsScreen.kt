@@ -33,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
+import com.gluview.app.data.sibionics.EcoGlucoseState
 import com.gluview.app.data.sibionics.EcoStatus
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.source.DataSourceType
@@ -334,7 +335,7 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
 @Composable
 private fun EcoReadingSection(eco: EcoStatus, timeFormat: TimeFormat) {
     GluSection(stringResource(R.string.eco_section)) {
-        GluCallout(stringResource(R.string.setup_eco_no_glucose), tone = Tone.Warning)
+        GluCallout(stringResource(R.string.setup_eco_unproven), tone = Tone.Warning)
         GluCard {
             FactList(listOf(
                 Fact(stringResource(R.string.eco_state), stringResource(when (eco.phase) {
@@ -344,6 +345,20 @@ private fun EcoReadingSection(eco: EcoStatus, timeFormat: TimeFormat) {
                     EcoStatus.Phase.RECEIVING -> if (eco.pending > 0) R.string.eco_state_history else R.string.eco_state_receiving
                     EcoStatus.Phase.REFUSED -> R.string.eco_state_refused
                     EcoStatus.Phase.WRONG_CLOCK -> R.string.eco_state_wrong_clock
+                    EcoStatus.Phase.STARTED -> R.string.eco_state_started
+                    EcoStatus.Phase.BUSY -> R.string.eco_state_busy
+                    EcoStatus.Phase.START_REFUSED -> R.string.eco_state_start_refused
+                    EcoStatus.Phase.START_EXPIRED -> R.string.eco_state_start_expired
+                })),
+                Fact(stringResource(R.string.eco_glucose), stringResource(when (eco.glucose) {
+                    EcoGlucoseState.WAITING -> R.string.eco_glucose_waiting
+                    EcoGlucoseState.PREPARING -> R.string.eco_glucose_preparing
+                    EcoGlucoseState.READING -> R.string.eco_glucose_reading
+                    EcoGlucoseState.BAD_SIGNAL -> R.string.eco_glucose_bad_signal
+                    EcoGlucoseState.NO_HISTORY -> R.string.eco_glucose_no_history
+                    EcoGlucoseState.NO_CODE -> R.string.eco_glucose_no_code
+                    EcoGlucoseState.NO_SENSITIVITY -> R.string.eco_glucose_no_sensitivity
+                    EcoGlucoseState.FAILED -> R.string.eco_glucose_failed
                 })),
                 Fact(stringResource(R.string.eco_stored), eco.stored.toString()),
                 Fact(stringResource(R.string.eco_missing), maxOf(eco.pending, eco.missing).toString()),

@@ -17,10 +17,11 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - When the sensor shows **LO** or **HI** (below or above what it can measure), GluView shows LO or HI and treats
   it as an urgent low or high. The reading used to be discarded.
 - Follower mode: the notification, widgets, alerts, watch and bands say whose glucose it is.
-- **Sibionics GS1 Eco, in testing and without glucose yet** (not tested on real hardware): you can choose the
-  sensor, scan the two codes on the box and connect. GluView stores the transmitter's records and recovers the ones
-  it missed, but shows no glucose and gives no alerts from it. While GluView is connected, the official app does not
-  receive readings either.
+- **Sibionics GS1 Eco, in testing** (not tested on real hardware): GluView starts the sensor, reads it and works out
+  the glucose without the official app. Before ending a sensor that is still on the transmitter, it asks you to
+  confirm. This glucose has never been checked against a fingerstick, so it is not sent to AndroidAPS, your own
+  Nightscout or Dexcom Share, and the dose calculator leaves it out of the correction. Do not use GluSync as the
+  AndroidAPS glucose source with this sensor. While GluView is connected, the official app does not receive readings.
 
 **Fixed**
 - A low that starts during a snooze alerts when the snooze ends, if glucose is still out of range.

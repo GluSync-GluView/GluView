@@ -32,7 +32,7 @@ Cada sensor aparece na lista com um rótulo honesto:
 | Sibionics GS1 **CN** (China) | Funciona — caixa chinesa 硅基动感 |
 | Sibionics GS1 **SA** (América do Sul) | Em teste |
 | Sibionics GS3 | Sem teste com sensor real |
-| Sibionics GS1 Eco | Sem teste com sensor real — conecta e guarda os registros, **ainda não mostra glicemia**; veja [abaixo](#sibionics-gs1-eco) |
+| Sibionics GS1 Eco | Sem teste com sensor real — inicia, lê e calcula a glicemia sem o app oficial, **ainda em teste**; veja [abaixo](#sibionics-gs1-eco) |
 | Accu-Chek SmartGuide | Funciona — testado com sensor real |
 | Smart 2.0 Medlevensohn | Sem teste com sensor real |
 | Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
@@ -85,20 +85,42 @@ europeus.
 
 ## Sibionics GS1 Eco
 
-**O GluView ainda não mostra glicemia nem dá alertas com o GS1 Eco.** Ele conecta, guarda os registros do
-transmissor e recupera os que perdeu. O cálculo que transforma esses registros em glicemia ainda não foi
-confirmado. Acompanhe com o glicosímetro.
+O GluView inicia o sensor, lê e calcula a glicemia sozinho, **sem o app oficial em nenhuma etapa**.
 
-1. Inicie o sensor pelo app oficial da Sibionics. O GluView só lê: não inicia nem encerra sensor.
-2. Feche o app oficial por completo. Enquanto ele está conectado, o transmissor não aparece para o GluView.
-3. No GluView, escolha **Sibionics GS1 Eco** e escaneie os dois códigos, em qualquer ordem: o do sensor
+> **A glicemia do GS1 Eco está em teste.** Nunca foi conferida em um sensor real nem com ponta de dedo. Confirme com o
+> glicosímetro antes de agir. Ela não vai para o AndroidAPS, para o seu Nightscout, para o Dexcom Share nem para apps que
+> leem o servidor web do GluView no formato Nightscout ou xDrip. Na calculadora de dose, fica fora da correção e da
+> previsão, mas um valor baixo ainda suspende a sugestão de insulina. No GluSync e no Health Connect ela aparece como a
+> de qualquer sensor: **não use o GluSync como fonte de glicemia do AndroidAPS com o Eco**.
+
+1. Sensor novo: aplique no corpo e **encaixe o transmissor antes de iniciar**. O transmissor não percebe se está solto.
+2. No GluView, escolha **Sibionics GS1 Eco** e escaneie os dois códigos, em qualquer ordem: o do sensor
    (14 caracteres) e o do transmissor (10 caracteres, começa com P).
-4. Veja o andamento na aba Sensor: situação, registros guardados e o último registro.
+3. Responda se o sensor é novo ou já está em uso:
+   - **É novo: iniciar agora.** O GluView inicia o sensor. O aquecimento leva 60 minutos.
+   - **Já está em uso: só ler.** Nada muda no sensor. O GluView baixa o histórico e continua dali. O código escaneado
+     precisa ser o do sensor que está no corpo: com o de outro, a glicemia sai errada.
+4. Se o transmissor ainda estiver com o sensor anterior, o GluView mostra quando ele começou e pergunta se pode
+   encerrá-lo. **Encerrar não tem volta.** Sem a sua confirmação, nada é encerrado.
+
+A confirmação vale por 15 minutos e serve uma vez. Depois disso, o GluView não envia mais nada ao transmissor e volta a
+ler o sensor que estava configurado antes.
+
+Depois disso sai uma glicemia a cada 5 minutos. A aba Sensor mostra a situação, os registros guardados e o último.
+
+**Quando a glicemia não aparece.** O cálculo precisa do histórico do sensor desde o primeiro minuto:
+
+- **Falta parte do histórico:** com mais de 30 minutos perdidos no total, o GluView para de mostrar glicemia daquele
+  sensor, porque o erro ficaria grande. Tempo longe do celular não conta: o transmissor guarda os registros.
+  Transmissor solto conta. O primeiro registro também precisa ser de até 5 minutos depois do início.
+- **Falta o código do sensor:** o sensor foi trocado sem escanear a caixa nova, ou a caixa escaneada é de um sensor
+  anterior. Escaneie o código do sensor que está no corpo.
+
+**Transmissor nunca usado:** ainda não se sabe se a primeira ativação dele funciona sem o app oficial. Se o GluView
+avisar que o transmissor recusou o início, pode ser isso.
 
 Enquanto o GluView estiver conectado, **o app oficial não recebe leituras nem avisa**. Para voltar a ele, toque em
 **Parar de usar este sensor** no GluView e abra o app oficial.
-
-Você pode ajudar a liberar a glicemia [gravando a conversa do app oficial](dev/sibionics-eco-capture.pt-BR.md).
 
 ## Pelo app oficial do sensor
 

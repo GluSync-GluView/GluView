@@ -229,6 +229,16 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_ECO_TRANSMITTER       = stringPreferencesKey("eco_transmitter")
     val KEY_ECO_MAC               = stringPreferencesKey("eco_mac")
     val KEY_ECO_SENSOR_CODE       = stringPreferencesKey("eco_sensor_code")
+    // Sensor novo a iniciar (EcoStartRequest): quando a pessoa pediu, quando confirmou por último e o início do antigo
+    // que ela aceitou encerrar. eco_before = o que estava em uso antes (fonte e sensor), até o novo começar;
+    // eco_ended_old = o comando de encerrar já saiu nesta tentativa.
+    val KEY_ECO_START_ASKED       = longPreferencesKey("eco_start_asked")
+    val KEY_ECO_START_CONFIRMED   = longPreferencesKey("eco_start_confirmed")
+    val KEY_ECO_END_ALLOWED       = longPreferencesKey("eco_end_allowed")
+    val KEY_ECO_BEFORE            = stringPreferencesKey("eco_before")
+    val KEY_ECO_ENDED_OLD         = booleanPreferencesKey("eco_ended_old")
+    // Código do sensor corrigido: a glicemia desde esta hora (ms) foi recalculada e precisa subir de novo.
+    val KEY_ECO_RESEND_FROM       = longPreferencesKey("eco_resend_from")
     // BLE FreeStyle Libre 2 Plus — sessão derivada na ativação por NFC + âncora de calibração.
     // A sessão (UID + patchInfo + chave BLE + params de calibração da FRAM) é lida UMA vez ao
     // encostar o sensor no celular; depois o streaming BLE roda headless (como o Sibionics).

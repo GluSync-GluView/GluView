@@ -2,12 +2,12 @@
 
 # Gravar a conversa do Sibionics GS1 Eco
 
-O suporte ao GS1 Eco está em desenvolvimento e ainda não mostra glicemia. O protocolo implementado vem de projetos
-abertos; esta gravação mostra o que o app oficial faz com um sensor de verdade. Ela responde três perguntas:
+**Você não precisa disto para usar o GS1 Eco no GluView.** É só para quem quiser ajudar a conferir o suporte, que vem de
+projetos abertos: a gravação mostra o que o app oficial faz com um sensor de verdade. Ela responde três perguntas:
 
 1. Qual chave o app usa com o transmissor vendido no seu país.
 2. Em que ordem ele manda os comandos.
-3. Quais valores crus viram cada glicemia. É o que falta para escolher o cálculo certo.
+3. Quais valores crus viram cada glicemia, para comparar com o cálculo do GluView.
 
 Você só usa o app oficial, como todo dia. O GluView não participa e nada é enviado ao sensor.
 

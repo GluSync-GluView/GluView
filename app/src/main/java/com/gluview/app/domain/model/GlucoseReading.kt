@@ -16,6 +16,8 @@ data class GlucoseReading(
     val confirmed: Boolean? = null,
     /** "LO"/"HI": o sensor não mediu um número (ver [SensorRangeMark]). Null = leitura comum. */
     val rangeMark: SensorRangeMark? = null,
+    /** Cálculo ainda em teste (GS1 Eco): não pode chegar a nada que decida insulina, mesmo depois de trocar de sensor. */
+    val unproven: Boolean = false,
     /** Modo seguidor: de quem é esta glicemia. Null = a do próprio usuário deste celular. */
     val patientId: String? = null,
     val patientName: String? = null

@@ -165,7 +165,7 @@ class RoutesCaptureTest {
         val snap = TherapySnapshot(
             nowMs = now, minuteOfDay = 12 * 60 + 30,
             doses = listOf(Dose(now - 100 * min, 4.0)), carbs = listOf(Carbs(now - 100 * min, 45.0)),
-            glucose = CurrentGlucose(212.0, 3, 18.0), delta5 = 4.0, iob = null, cob = null, sensorWarmup = false
+            glucose = CurrentGlucose(212.0, 3, 18.0), delta5 = 4.0, iob = null, cob = null, sensorWarmup = false, sensorUnproven = false
         )
         fun content(v: Variant, aaps: Boolean = false, enabled: Boolean = true, profile: TherapyProfile? = this.profile, saved: Boolean = false) =
             @Composable { BolusContent(aaps, enabled, true, profile, snap, unit(v), saved, {}, {}, {}, { _, _ -> }, {}, {}) }

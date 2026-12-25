@@ -17,10 +17,11 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Quando o sensor mostra **LO** ou **HI** (abaixo ou acima do que ele mede), o GluView mostra LO ou HI e trata
   como baixa ou alta urgente. Antes a leitura era descartada.
 - Modo seguidor: a notificação, os widgets, os alertas, o relógio e as pulseiras dizem de quem é a glicemia.
-- **Sibionics GS1 Eco, em teste e ainda sem glicemia** (sem teste real): dá para escolher o sensor, escanear os
-  dois códigos da caixa e conectar. O GluView guarda os registros do transmissor e recupera os que perdeu, mas não
-  mostra glicemia nem dá alertas com ele. Enquanto o GluView estiver conectado, o app oficial também não recebe
-  leituras.
+- **Sibionics GS1 Eco, em teste** (sem teste real): o GluView inicia o sensor, lê e calcula a glicemia sem o app
+  oficial. Antes de encerrar um sensor que ainda está no transmissor, ele pede confirmação. A glicemia nunca foi
+  conferida com ponta de dedo, por isso não vai para o AndroidAPS, o Nightscout próprio nem o Dexcom Share, e fica fora
+  da correção na calculadora de dose. Não use o GluSync como fonte de glicemia do AndroidAPS com esse sensor. Enquanto
+  o GluView estiver conectado, o app oficial não recebe leituras.
 
 **Corrigido**
 - Baixa que começa durante a soneca avisa quando ela termina, se a glicemia ainda estiver fora da faixa.

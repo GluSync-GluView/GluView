@@ -31,7 +31,7 @@ Each sensor appears on the list with an honest label:
 | Sibionics GS1 **CN** (China) | Works: Chinese box 硅基动感 |
 | Sibionics GS1 **SA** (South America) | In testing |
 | Sibionics GS3 | Not tested with a real sensor |
-| Sibionics GS1 Eco | Not tested with a real sensor: connects and stores the records, **does not show glucose yet**; see [below](#sibionics-gs1-eco) |
+| Sibionics GS1 Eco | Not tested with a real sensor: starts it, reads it and works out the glucose without the official app, **still under test**; see [below](#sibionics-gs1-eco) |
 | Accu-Chek SmartGuide | Works: tested with a real sensor |
 | Smart 2.0 Medlevensohn | Not tested with a real sensor |
 | Dexcom G6 | Not tested with a real sensor: asks for the transmitter ID (6 characters) |
@@ -82,20 +82,43 @@ Diary becomes a calibration, and its effect fades over the days. It exists only 
 
 ## Sibionics GS1 Eco
 
-**GluView does not show glucose or give alerts from the GS1 Eco yet.** It connects, stores the transmitter's
-records and recovers the ones it missed. The calculation that turns those records into glucose has not been
-confirmed yet. Keep checking with your meter.
+GluView starts the sensor, reads it and works out the glucose on its own, **without the official app at any step**.
 
-1. Start the sensor with the official Sibionics app. GluView only reads: it does not start or end a sensor.
-2. Close the official app completely. While it is connected, GluView cannot see the transmitter.
-3. In GluView, choose **Sibionics GS1 Eco** and scan the two codes, in any order: the sensor's (14 characters) and
+> **GS1 Eco glucose is under test.** It has never been checked on a real sensor or against a fingerstick. Confirm with
+> your glucose meter before acting on it. It is not sent to AndroidAPS, your own Nightscout, Dexcom Share or apps that
+> read GluView's web server in the Nightscout or xDrip format. The dose calculator leaves it out of the correction and
+> the prediction, but a low value still holds back the insulin suggestion. In GluSync and Health Connect it looks like
+> glucose from any other sensor: **do not use GluSync as the AndroidAPS glucose source with the Eco**.
+
+1. New sensor: apply it and **snap the transmitter on before starting**. The transmitter cannot tell when it is loose.
+2. In GluView, choose **Sibionics GS1 Eco** and scan the two codes, in any order: the sensor's (14 characters) and
    the transmitter's (10 characters, starts with P).
-4. Follow the progress on the Sensor tab: status, stored records and the latest record.
+3. Say whether the sensor is new or already in use:
+   - **It is new: start now.** GluView starts the sensor. The warm-up takes 60 minutes.
+   - **Already in use: just read.** Nothing changes on the sensor. GluView downloads the history and carries on from
+     there. The scanned code must belong to the sensor on your body: with another one, the glucose will be wrong.
+4. If the transmitter still has the previous sensor, GluView shows when it started and asks whether it may end it.
+   **Ending a sensor cannot be undone.** Nothing is ended without your confirmation.
+
+Your confirmation lasts 15 minutes and works once. After that, GluView sends nothing else to the transmitter and goes
+back to reading the sensor that was set up before.
+
+After that you get one glucose value every 5 minutes. The Sensor tab shows the status, the stored records and the
+latest record.
+
+**When glucose does not appear.** The calculation needs the sensor's history from its first minute:
+
+- **Part of the history is missing:** once more than 30 minutes in total are lost, GluView stops showing glucose for
+  that sensor, because the error would be large. Time away from the phone does not count: the transmitter keeps the
+  records. Time with the transmitter loose does. The first record must also be from the first 5 minutes.
+- **The sensor code is missing:** the sensor was changed without scanning the new box, or the scanned box belongs to an
+  earlier sensor. Scan the code of the sensor on your body.
+
+**Brand-new transmitter:** it is not known yet whether its first activation works without the official app. If GluView
+says the transmitter refused to start, this may be why.
 
 While GluView is connected, **the official app does not receive readings or alert you**. To go back to it, tap
 **Stop using this sensor** in GluView and open the official app.
-
-You can help unlock glucose by [recording the official app's conversation](dev/sibionics-eco-capture.md).
 
 ## Through the sensor's official app
 

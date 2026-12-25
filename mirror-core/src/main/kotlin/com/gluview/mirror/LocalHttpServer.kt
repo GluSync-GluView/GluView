@@ -34,6 +34,8 @@ class LocalHttpServer(
     interface DataSource {
         /** Leituras mais novas primeiro, no máximo [count]. */
         fun readings(count: Int, sinceMs: Long?): List<MirrorReading>
+        /** As que só serão vistas por alguém (relógio e página): podem incluir as que outros apps não devem usar. */
+        fun displayReadings(count: Int, sinceMs: Long?): List<MirrorReading> = readings(count, sinceMs)
         fun treatments(count: Int): List<Map<String, Any?>> = emptyList()
         fun deviceStatus(count: Int): List<Map<String, Any?>> = emptyList()
         fun thresholds(): MirrorThresholds
@@ -192,7 +194,7 @@ class LocalHttpServer(
     private fun watch(minutes: Int, step: Int, app: String? = null): Map<String, Any?> {
         val now = clock()
         val since = now - minutes * 60_000L
-        val list = data.readings(1000, since).filter { it.epochMs in (since + 1)..(now + 60_000L) }.sortedByDescending { it.epochMs }
+        val list = data.displayReadings(1000, since).filter { it.epochMs in (since + 1)..(now + 60_000L) }.sortedByDescending { it.epochMs }
         val latest = list.firstOrNull()
         val prev = list.getOrNull(1)
         val mmol = data.unit() == "MMOL_L"
@@ -235,7 +237,7 @@ class LocalHttpServer(
     }
 
     private fun page(): String {
-        val r = data.readings(1, null).firstOrNull()
+        val r = data.displayReadings(1, null).firstOrNull()
         val v = r?.let { "${Math.round(it.sgvMgDl)} mg/dL ${directionToArrow(it.direction)}" } ?: "—"
         val age = r?.let { "${(clock() - it.epochMs) / 60_000} min" } ?: ""
         return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +

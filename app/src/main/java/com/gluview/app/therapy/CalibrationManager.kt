@@ -3,6 +3,7 @@ package com.gluview.app.therapy
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.GlucoseDao
 import com.gluview.app.data.local.dao.SensorHistoryDao
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.therapy.CalFitProblem
 import com.gluview.therapy.CalPair
 import com.gluview.therapy.CalRejection
@@ -56,7 +57,7 @@ class CalibrationManager @Inject constructor(
     /** Sensor atual: o MAC da leitura mais nova gravada por sensor local. */
     suspend fun currentSensorKey(): String? =
         glucoseDao.getFrom(preferences.userEmail.first(), System.currentTimeMillis() - 30 * 60_000L)
-            .filter { !it.sensorMac.isNullOrBlank() }.maxByOrNull { it.dateMs }?.sensorMac
+            .filter { !it.sensorMac.isNullOrBlank() && it.sensorMac != EcoGlucoseEngine.DEVICE }.maxByOrNull { it.dateMs }?.sensorMac
 
     /** Acrescenta uma ponta de dedo, se passar nas travas. */
     suspend fun add(fingerstickMgDl: Double, atMs: Long = System.currentTimeMillis()): CalAddResult {

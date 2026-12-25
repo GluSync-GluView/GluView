@@ -7,6 +7,8 @@ import com.gluview.app.data.diary.InsulinKind
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.SensorWarmupState
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.data.source.DataSourceType
 import com.gluview.therapy.Carbs
 import com.gluview.therapy.CurrentGlucose
 import com.gluview.therapy.Dose
@@ -30,7 +32,9 @@ data class TherapySnapshot(
     val iob: Double?,
     val cob: Double?,
     /** Sensor em aquecimento. Sem valor padrão de propósito: esquecido, a correção voltaria calada. */
-    val sensorWarmup: Boolean
+    val sensorWarmup: Boolean,
+    /** Glicemia de um sensor ainda em teste no GluView. Também sem valor padrão. */
+    val sensorUnproven: Boolean
 )
 
 /**
@@ -49,9 +53,12 @@ class TherapyRepository @Inject constructor(
         val events = diary.getBetween(nowMs - WINDOW_MS, nowMs + 5 * 60_000L).filter { !it.deleted }
         val doses = events.toDoses()
         val carbs = events.filter { it.type == DiaryType.MEAL.key && it.value > 0.0 }.map { Carbs(it.occurredAt, it.value) }
-        val recent = glucose.getRecentReadings(nowMs - 25 * 60_000L).filter { !it.isStale && it.dateMs <= nowMs + 60_000L }
+        val all = glucose.getRecentReadings(nowMs - 25 * 60_000L).filter { !it.isStale && it.dateMs <= nowMs + 60_000L }
             .sortedBy { it.dateMs }
-        val last = recent.lastOrNull()
+        val last = all.lastOrNull()
+        val unproven = EcoGlucoseEngine.isEcoSensor(last?.sensorMac)
+        // A variação só compara leituras do mesmo tipo: a do Eco, em teste, não vira tendência do sensor novo.
+        val recent = all.filter { EcoGlucoseEngine.isEcoSensor(it.sensorMac) == unproven }
         val current = last?.let {
             val age = ((nowMs - it.dateMs) / 60_000L).toInt().coerceAtLeast(0)
             CurrentGlucose(it.sgvMgDl, age, deltaOver(recent, 15))
@@ -62,7 +69,9 @@ class TherapyRepository @Inject constructor(
         return TherapySnapshot(nowMs, minute, doses, carbs, current, deltaOver(recent, 5),
             usable?.let { OnBoard.iob(doses, nowMs, it.curve).iob },
             usable?.let { OnBoard.cob(carbs, nowMs, it.carbAbsorptionMin) },
-            sensorWarmup = warmup.isWarmingUp(nowMs))
+            sensorWarmup = warmup.isWarmingUp(nowMs),
+            sensorUnproven = unproven || !preferences.isFollowerOnly.first() &&
+                !DataSourceType.fromId(preferences.dataSource.first()).isTrustedForDosing)
     }
 
     private fun List<EventLogEntity>.toDoses() = filter {

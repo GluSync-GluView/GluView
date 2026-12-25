@@ -1,6 +1,8 @@
 package com.gluview.app.therapy
 
 import android.app.Application
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,6 +10,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gluview.app.R
+import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.diary.DiaryRepository
 import com.gluview.app.data.diary.DiarySyncScheduler
@@ -22,6 +25,8 @@ import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.domain.model.GlucoseReading
+import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.ui.screen.therapy.BolusContent
 import com.gluview.app.ui.theme.GluViewTheme
 import com.gluview.app.util.AppLogger
@@ -96,9 +101,9 @@ class BolusWarmupTest {
     @After fun tearDown() { db.close(); scope.cancel() }
 
     /** Uma leitura de 1 min atrás gravada pelo caminho comum dos sensores, no minuto [sensorMinute] do sensor. */
-    private fun reading(source: DataSourceType, sensorMinute: Int, mgDl: Double) = runBlocking {
+    private fun reading(source: DataSourceType, sensorMinute: Int, mgDl: Double, sensor: String? = null) = runBlocking {
         preferences.saveDataSource(source.id)
-        glucose.storeExternalReading(now - min, mgDl, "→", 0, makeCurrent = false, sensorAgeMin = sensorMinute)
+        glucose.storeExternalReading(now - min, mgDl, "→", 0, makeCurrent = false, sensorAgeMin = sensorMinute, sensorMac = sensor)
         status.onReading(sensorMinute, now - sensorMinute * min, now - min)
     }
 
@@ -128,6 +133,50 @@ class BolusWarmupTest {
         show(snap)
         count(aviso, 0)
         count(sugestao(fmt(2.0)), 1)
+    }
+
+    @Test fun `glicemia do GS1 Eco, em teste, nao entra na correcao nem vai para o AndroidAPS`() = runBlocking {
+        val eco = "2FNN4KKV1DG74N" // código de um sensor do Eco
+        reading(DataSourceType.SIBIONICS_GS1_ECO, sensorMinute = 600, mgDl = 220.0, sensor = eco)
+        val snap = therapy.snapshot(now)
+        assertTrue(snap.sensorUnproven); assertFalse(snap.sensorWarmup)
+        show(snap)
+        count(context.getString(R.string.bolus_w_unproven), 1)
+        count(sugestao(fmt(0.0)), 1)
+
+        preferences.saveLocalBroadcastEnabled(true)
+        preferences.saveLocalBroadcastPackages(setOf("info.nightscout.androidaps"))
+        val sentTo = mutableListOf<String?>()
+        val counting = object : ContextWrapper(context) { override fun sendBroadcast(intent: Intent) { sentTo += intent.`package` } }
+        val broadcaster = XdripBroadcaster(counting, preferences, AppLogger(context, db.appLogDao()))
+        suspend fun sent(source: DataSourceType, reading: GlucoseReading): Int {
+            preferences.saveDataSource(source.id)
+            broadcaster.onNewReading(reading, 0, source.id)
+            return sentTo.count { it == "info.nightscout.androidaps" }
+        }
+        val fromEco = glucose.storeExternalReading(now - min, 220.0, "→", 0, makeCurrent = false, sensorMac = eco)
+        val fromGs1 = GlucoseReading(220.0, "Flat", "→", "", GlucoseZone.HIGH, 0, isStale = false, epochMs = now)
+        assertTrue(fromEco.unproven)
+        assertEquals("GS1 Eco", 0, sent(DataSourceType.SIBIONICS_GS1_ECO, fromEco))
+        assertEquals("a última do Eco, já com outro sensor escolhido", 0, sent(DataSourceType.SIBIONICS_CHINES, fromEco))
+        assertTrue("a calculadora também segue desconfiando dela", therapy.snapshot(now).sensorUnproven)
+        assertEquals("os outros continuam indo", 1, sent(DataSourceType.SIBIONICS_CHINES, fromGs1))
+        assertTrue(broadcaster.lastSentAtMs > 0)
+        sent(DataSourceType.SIBIONICS_GS1_ECO, fromEco)
+        assertEquals("nada recebido do GluView: a aba do AndroidAPS não diz que está em dia", 0L, broadcaster.lastSentAtMs)
+        assertEquals("só o Eco fica de fora", listOf(DataSourceType.SIBIONICS_GS1_ECO), DataSourceType.entries.filter { !it.isTrustedForDosing })
+    }
+
+    @Test fun `depois do Eco, a leitura de outro sensor volta a valer e nao herda a tendencia`() = runBlocking {
+        preferences.saveDataSource(DataSourceType.SIBIONICS_CHINES.id)
+        glucose.storeExternalReading(now - 6 * min, 100.0, "→", 0, makeCurrent = false, sensorMac = "2FNN4KKV1DG74N")
+        glucose.storeExternalReading(now - min, 220.0, "→", 0, makeCurrent = false, sensorMac = "AA:BB:CC:DD:EE:FF")
+        val snap = therapy.snapshot(now)
+        assertFalse(snap.sensorUnproven)
+        assertEquals(null, snap.delta5)
+        // Vinda do GluSync, de outro celular com o Eco: chega marcada pelo nome de quem enviou.
+        glucose.storeExternalReading(now, 220.0, "→", 0, makeCurrent = false, sensorMac = "GluView-Eco")
+        assertTrue(therapy.snapshot(now).sensorUnproven)
     }
 
     @Test fun `aquecendo com glicemia baixa a tela segue sem sugerir insulina`() {

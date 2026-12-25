@@ -8,6 +8,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.gluview.app.alert.AlarmHealth
 import com.gluview.app.alert.AlertType
+import com.gluview.app.data.sibionics.EcoStartRequest
+import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.FollowedPatient
 import com.gluview.app.domain.model.FollowedReading
 import com.gluview.app.domain.model.GlucoseThresholds
@@ -452,6 +454,10 @@ class AppPreferences @Inject constructor(
     val ecoTransmitter: Flow<String>        = dataStore.data.safeMap("") { it[KEY_ECO_TRANSMITTER] ?: "" }
     val ecoMac: Flow<String>                = dataStore.data.safeMap("") { it[KEY_ECO_MAC] ?: "" }
     val ecoSensorCode: Flow<String>         = dataStore.data.safeMap("") { it[KEY_ECO_SENSOR_CODE] ?: "" }
+    /** Sensor novo que ainda falta iniciar; null = só ler. */
+    val ecoStart: Flow<EcoStartRequest?>    = dataStore.data.safeMap(null) { p ->
+        p[KEY_ECO_START_ASKED]?.let { EcoStartRequest(it, p[KEY_ECO_START_CONFIRMED] ?: it, p[KEY_ECO_END_ALLOWED], p[KEY_ECO_ENDED_OLD] ?: false) }
+    }
     val sibionicsBleName: Flow<String>      = dataStore.data.safeMap("") { it[KEY_SIBIONICS_BLE_NAME]     ?: "" }
     val sibionicsReuseTransmitter: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_SIBIONICS_REUSE_TRANSMITTER] ?: false }
     val sibionicsGs3AccountId: Flow<String> = dataStore.data.safeMap("") { it[KEY_SIBIONICS_GS3_ACCOUNT_ID] ?: "" }
@@ -925,11 +931,80 @@ class AppPreferences @Inject constructor(
      *  encontra o mesmo sensor num endereço diferente do memorizado. */
     suspend fun saveSibionicsMac(mac: String) = dataStore.edit { it[KEY_SIBIONICS_MAC] = mac }
 
-    /** GS1 Eco: os dois códigos da caixa e o endereço achado na busca, sempre juntos. */
-    suspend fun saveEcoSensor(transmitter: String, mac: String, sensorCode: String) = dataStore.edit {
+    /**
+     * GS1 Eco: os dois códigos da caixa, o endereço achado na busca e o pedido de início, sempre juntos. Com pedido,
+     * guarda também o que estava em uso, para [undoEcoStart]; tentar de novo não troca o que já estava guardado, senão
+     * um sensor que nunca começou passaria por "o anterior", e o antigo seria lido com o código dele.
+     */
+    suspend fun saveEcoSensor(transmitter: String, mac: String, sensorCode: String, start: EcoStartRequest?) = dataStore.edit {
+        val source = it[KEY_DATA_SOURCE] ?: DataSourceType.GLUSYNC.id
+        val retrying = start != null && it.canUndoEcoStart()
+        if (!retrying) it.remove(KEY_ECO_BEFORE)
+        // Autorização nova para encerrar = o transmissor acabou de mostrar um sensor em uso: o comando anterior não valeu.
+        if (!retrying || start?.endSessionStart != null) it.remove(KEY_ECO_ENDED_OLD)
+        if (start != null && !retrying) it[KEY_ECO_BEFORE] =
+            listOf(source, it[KEY_ECO_TRANSMITTER].orEmpty(), it[KEY_ECO_MAC].orEmpty(), it[KEY_ECO_SENSOR_CODE].orEmpty()).joinToString("\n")
         it[KEY_ECO_TRANSMITTER] = transmitter
         it[KEY_ECO_MAC]         = mac
         it[KEY_ECO_SENSOR_CODE] = sensorCode
+        it.forgetEcoStart()
+        start?.let { s ->
+            it[KEY_ECO_START_ASKED] = s.askedSecs
+            it[KEY_ECO_START_CONFIRMED] = s.confirmedSecs
+            s.endSessionStart?.let { old -> it[KEY_ECO_END_ALLOWED] = old }
+        }
+    }
+
+    private fun MutablePreferences.forgetEcoStart() {
+        remove(KEY_ECO_START_ASKED); remove(KEY_ECO_START_CONFIRMED); remove(KEY_ECO_END_ALLOWED)
+    }
+
+    /** O comando de encerrar o sensor antigo vai sair agora: a autorização não vale de novo, nem se o app fechar já. */
+    suspend fun useEcoEndAllowed() = dataStore.edit { it.remove(KEY_ECO_END_ALLOWED); it[KEY_ECO_ENDED_OLD] = true }
+
+    /** O sensor novo começou: dali em diante é só ler, e não há mais volta ao anterior. */
+    suspend fun clearEcoStart() = dataStore.edit { it.forgetEcoStart(); it.remove(KEY_ECO_BEFORE); it.remove(KEY_ECO_ENDED_OLD) }
+
+    /** Há um início de sensor do Eco que ainda não deu certo e pode ser desfeito. */
+    val ecoStartUnfinished: Flow<Boolean> = dataStore.data.safeMap(false) { it.canUndoEcoStart() }
+
+    private fun Preferences.canUndoEcoStart() = this[KEY_ECO_BEFORE] != null && this[KEY_ECO_START_ASKED] != null &&
+        this[KEY_DATA_SOURCE] == DataSourceType.SIBIONICS_GS1_ECO.id
+
+    /** A pessoa desistiu, mas o sensor novo pode já ter começado: o pedido passa a só conferir, sem enviar nada. */
+    suspend fun expireEcoStart() = dataStore.edit {
+        if (it[KEY_ECO_START_ASKED] != null) { it[KEY_ECO_START_CONFIRMED] = 0L; it.remove(KEY_ECO_END_ALLOWED) }
+    }
+
+    /**
+     * Volta à fonte e ao sensor de antes do pedido de início. False = o novo já começou, ou não há o que desfazer.
+     * Vale mesmo se o antigo foi encerrado: sem sensor, o transmissor não manda nada, e a tela diz isso.
+     */
+    suspend fun undoEcoStart(): Boolean {
+        var undone = false
+        dataStore.edit {
+            undone = it.canUndoEcoStart()
+            if (!undone) return@edit
+            val (source, transmitter, mac, code) = it[KEY_ECO_BEFORE]!!.split("\n")
+            it[KEY_DATA_SOURCE] = source
+            it[KEY_ECO_TRANSMITTER] = transmitter
+            it[KEY_ECO_MAC] = mac
+            it[KEY_ECO_SENSOR_CODE] = code
+            it.forgetEcoStart()
+            it.remove(KEY_ECO_BEFORE)
+            it.remove(KEY_ECO_ENDED_OLD)
+        }
+        return undone
+    }
+
+    /** Desde quando (ms) a glicemia do Eco foi recalculada e ainda não subiu de novo; 0 = nada a reenviar. */
+    val ecoResendFrom: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_ECO_RESEND_FROM] ?: 0L }
+    suspend fun clearEcoResend() = dataStore.edit { it.remove(KEY_ECO_RESEND_FROM) }
+
+    /** O código do sensor estava errado: o que já foi ao GluSync e ao Health Connect desde [fromMs] precisa ser trocado. */
+    suspend fun markEcoRecalculated(fromMs: Long) = dataStore.edit {
+        it[KEY_ECO_RESEND_FROM] = minOf(it[KEY_ECO_RESEND_FROM] ?: fromMs, fromMs)
+        if ((it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] ?: 0L) > fromMs) it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] = fromMs
     }
 
     /** Esquece o sensor BLE configurado (MAC + serial + código + calibração + contexto algo). */

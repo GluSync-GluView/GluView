@@ -77,17 +77,21 @@ Scenarios in `control-dexcom.txt`:
 
 Transmitter `P225043KMM` at `F0:A1:B2:C3:D4:EC`, sensor already in use for 2500 min (`--start-minute`). Written from the protocol notes, not from the
 app's code, and **not yet compared with a real GS1 Eco**. It accepts the introduction even with the wrong key (it just sends no data and disconnects after
-30 s), drops the connection on every history page (`--page 1000`) and stops advertising while connected. A command that starts or ends a sensor shows up in
-the log between `!!!`: passive reading must never send one. The sensor start is saved in `eco-<name>-inicio.txt`; `--novo` starts over.
+30 s), drops the connection on every history page (`--page 1000`) and stops advertising while connected. It starts a sensor only if
+none is running and ends one when the connection drops; `INICIAR` and `ENCERRAR` show up in the log. The sensor start is saved in `eco-<name>-inicio.txt`; `--novo` starts over.
 
 The emulator has no camera for the box codes, so the debug build takes them over adb:
 
 ```
 adb -s emulator-5554 shell am broadcast -n com.gluview.app.eco/com.gluview.app.debug.Libre3SelfTestReceiver \
-  --es op ecobox --es transmitter P225043KMM --es sensor <14-character code>
+  --es op ecobox --es transmitter P225043KMM --es sensor <14-character code> --es mode new
 ```
 
-Scenarios in `control-eco.txt`: `drop`, `away N` (minutes), `badsum N` and `lose N` (packets), `wrongkey`, `newsensor`, `normal`.
+`mode`: `new` starts the sensor, `inuse` only reads, and without it the app stops at the question. If the transmitter is busy, answer with
+`--es op ecoanswer --es action end` (ends the previous sensor) or `cancel`.
+
+Scenarios in `control-eco.txt`: `drop`, `away N` (minutes), `badsum N` and `lose N` (packets), `wrongkey`, `newsensor N` (in use for N
+minutes), `nosensor` (transmitter without a sensor), `loose` (transmitter off the sensor), `refusestart`, `normal`.
 
 ## Virtual Huami band (Mi Band 6 and family) — `huami.py` (plan 21, F7.1/F7.2, 2026-11-21)
 

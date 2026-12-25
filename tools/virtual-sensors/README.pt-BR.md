@@ -84,17 +84,21 @@ Cenários em `control-dexcom.txt`:
 Transmissor `P225043KMM` em `F0:A1:B2:C3:D4:EC`, com o sensor em uso há 2500 min (`--start-minute`). Escrito a partir
 das anotações do protocolo, não do código do app, e **ainda sem comparação com um GS1 Eco real**. Aceita a apresentação
 mesmo com a chave errada (só não manda dados e desliga em 30 s), derruba a conexão a cada página do histórico
-(`--page 1000`) e para de anunciar enquanto está conectado. Um comando que inicie ou encerre sensor aparece no log entre
-`!!!`: a leitura passiva nunca pode enviar um. O início do sensor fica em `eco-<nome>-inicio.txt`; `--novo` recomeça.
+(`--page 1000`) e para de anunciar enquanto está conectado. Inicia um sensor só se não
+houver outro em uso e encerra quando a conexão cai; `INICIAR` e `ENCERRAR` aparecem no log. O início do sensor fica em `eco-<nome>-inicio.txt`; `--novo` recomeça.
 
 O emulador não tem câmera para os códigos da caixa, então o build de depuração os recebe pelo adb:
 
 ```
 adb -s emulator-5554 shell am broadcast -n com.gluview.app.eco/com.gluview.app.debug.Libre3SelfTestReceiver \
-  --es op ecobox --es transmitter P225043KMM --es sensor <código de 14 letras>
+  --es op ecobox --es transmitter P225043KMM --es sensor <código de 14 letras> --es mode new
 ```
 
-Cenários em `control-eco.txt`: `drop`, `away N` (minutos), `badsum N` e `lose N` (pacotes), `wrongkey`, `newsensor`, `normal`.
+`mode`: `new` inicia o sensor, `inuse` só lê, e sem ele o app para na pergunta. Com o transmissor ocupado, responda com
+`--es op ecoanswer --es action end` (encerra o anterior) ou `cancel`.
+
+Cenários em `control-eco.txt`: `drop`, `away N` (minutos), `badsum N` e `lose N` (pacotes), `wrongkey`, `newsensor N` (em uso há N
+minutos), `nosensor` (transmissor sem sensor), `loose` (transmissor solto), `refusestart`, `normal`.
 
 ## Pulseira Huami virtual (Mi Band 6 e família) — `huami.py` (plano 21, F7.1/F7.2, 21/11/2026)
 

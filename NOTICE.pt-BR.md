@@ -24,7 +24,7 @@ PROPÓSITO ESPECÍFICO. Veja o arquivo [`LICENSE`](LICENSE).
 | [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation e colaboradores | Leitor de notificações: lista `UiBasedCollector.coOptedPackages`/`coOptedPackagesAll`, a trava de valor repetido (`isJammed`: 6 iguais, Medtronic 9) e o formato do broadcast `BgEstimate` recebido do Juggluco/xDrip+. Reescrito em Kotlin | `data/notificationsource/`, `data/broadcast/XdripBroadcastIn.kt` |
 | [T1DMDROID](https://github.com/0xdeadf1sh/T1DMDROID) — 0xdeadf1sh (GPL-3) | Segunda opinião do protocolo AiDEX X/LinX (Smart 2.0): vetores de `aidex_session.rs`/`AidexSessionCodec` (IV, pedido de chave, chave de sessão, quadro cifrado, tabela de comandos, respostas 0x110–0x123), usados só nos testes, e a regra de nunca reativar um sensor em uso (0x31/0x20). Sem cópia de código | `app/src/test/java/com/gluview/app/data/medlevensohn/MedLevensohnCrossCheckTest.kt`, `app/src/main/java/com/gluview/app/data/medlevensohn/MedLevensohnSession.kt` |
 | [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes | Sibionics GS1 Eco (V120): formato dos pacotes, comandos, ordem da conversa e chaves de autenticação (`Common/src/main/cpp/sibionics/`). Reescrito em Kotlin | `app/src/main/java/com/gluview/app/data/sibionics/SibionicsV120Frames.kt`, `SibionicsV120Session.kt` |
-| [JugglucoNG / Glucy](https://github.com/ctqvva/JugglucoNG) — ctqvva (GPL-3) | Sibionics GS1 Eco: leitura da sensibilidade no código de 14 letras do sensor (`SibionicsProbeSensitivity.kt`, commit `62afd53`) | `app/src/main/java/com/gluview/app/data/sibionics/EcoSensorCode.kt` |
+| [JugglucoNG / Glucy](https://github.com/ctqvva/JugglucoNG) — ctqvva (GPL-3) | Sibionics GS1 Eco: leitura da sensibilidade no código de 14 letras do sensor (`SibionicsProbeSensitivity.kt`) e o cálculo da glicemia, uma tradução para Kotlin do algoritmo V1.1.6A da Sibionics (`SibionicsExactV116A.kt`), com 130 linhas de referência nos testes; commit `62afd53`. O algoritmo original é da Sibionics; quem o traduziu publicou a tradução sob a GPL-3 | `app/src/main/java/com/gluview/app/data/sibionics/EcoSensorCode.kt`, `v116a/SibionicsV116A.kt`, `app/src/test/resources/sibionics/v116a_startup.csv` |
 
 Também com base no [GlucoDataHandler](https://github.com/pachi81/GlucoDataHandler) — Michael Pach
 (MIT): lista de pacotes por prefixo de `PackageUtils.getReceiverFilter()`, intervalo de cada app,
@@ -33,7 +33,8 @@ em Kotlin em `data/notificationsource/`. Aviso de copyright da licença MIT: "Co
 Michael Pach".
 
 A chave do Sibionics GS1 Eco internacional e o formato do nome do transmissor vêm do
-[SibionicsKit](https://github.com/ETolboom/SibionicsKit) (MIT, commit `4c64138`), e parte dos códigos da caixa, do
+[SibionicsKit](https://github.com/ETolboom/SibionicsKit) (MIT, commit `4c64138`), assim como a ordem dos comandos que
+iniciam e encerram um sensor. Parte dos códigos da caixa e a multiplicação por 1,035 depois do cálculo vêm do
 [gs1-p2-bridge](https://github.com/igorsatsyuk/gs1-p2-bridge) (MIT, commit `76ca138`). Avisos de copyright da
 licença MIT: "Copyright (c) 2026 Nightscout Foundation" e "Copyright (c) 2026 igorsatsyuk".
 

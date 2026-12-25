@@ -106,6 +106,11 @@ class XdripBroadcaster @Inject constructor(
         // Modo seguidor: a glicemia é de outra pessoa. Nunca vai para o AndroidAPS deste celular.
         if (reading.patientId != null) return
         if (!preferences.localBroadcastEnabled.first()) return
+        // Conferido pela leitura e pela fonte: depois de trocar de sensor, a última leitura ainda pode ser do Eco.
+        if (reading.unproven || !com.gluview.app.data.source.DataSourceType.fromId(preferences.dataSource.first()).isTrustedForDosing) {
+            lastSentMs = 0L; lastSentMgdl = null // a tela do AndroidAPS não pode dizer que ele está em dia com o GluView
+            return
+        }
         val targets = preferences.localBroadcastPackages.first()
         if (targets.isEmpty() || !XdripBroadcastFormat.shouldSend(reading, lastSentMs)) return
         val rate = XdripBroadcastFormat.rate(lastSentMgdl, lastSentMs.takeIf { it > 0 }, reading.sgvMgDl, reading.epochMs)

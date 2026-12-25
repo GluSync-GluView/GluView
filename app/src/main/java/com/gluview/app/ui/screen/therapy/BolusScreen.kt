@@ -180,7 +180,7 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
     var useTrend by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<BolusResult?>(null) }
     val carbs = carbsText.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 500.0) ?: 0.0
-    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.sensorWarmup),
+    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.sensorWarmup, s.sensorUnproven),
         p, s.doses, s.carbs, s.nowMs, s.minuteOfDay)
 
     GluCard {
@@ -245,6 +245,7 @@ private fun warningText(w: BolusWarning) = when (w) {
     BolusWarning.GLUCOSE_OLD -> R.string.bolus_w_old
     BolusWarning.LOW_GLUCOSE_NO_INSULIN -> R.string.bolus_w_low
     BolusWarning.SENSOR_WARMUP -> R.string.bolus_w_warmup
+    BolusWarning.SENSOR_UNPROVEN -> R.string.bolus_w_unproven
     BolusWarning.CAPPED_AT_MAX -> R.string.bolus_w_capped
     BolusWarning.MORE_CARBS_SUGGESTED -> R.string.bolus_w_carbs
     BolusWarning.HIGH_IOB -> R.string.bolus_w_high_iob
@@ -256,7 +257,7 @@ private fun warningText(w: BolusWarning) = when (w) {
 private fun PredictionCard(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit) {
     val g = s.glucose
     GluSection(stringResource(R.string.prediction_title), description = stringResource(R.string.prediction_desc)) {
-        if (g == null || g.ageMin > BolusCalculator.MAX_GLUCOSE_AGE_MIN || s.delta5 == null) {
+        if (g == null || g.ageMin > BolusCalculator.MAX_GLUCOSE_AGE_MIN || s.delta5 == null || s.sensorUnproven) {
             Text(stringResource(R.string.prediction_unavailable), style = MaterialTheme.typography.bodyMedium); return@GluSection
         }
         val pred = remember(s, p) { Prediction.predict(s.nowMs, g.mgDl, s.delta5, p, s.minuteOfDay, s.doses, s.carbs) }

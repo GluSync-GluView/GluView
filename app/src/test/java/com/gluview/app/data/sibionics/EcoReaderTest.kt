@@ -50,6 +50,18 @@ class EcoReaderTest {
         var pageSize = 1000
         /** O transmissor aceita a conexão, mas a derruba logo depois da apresentação. */
         var dropsAfterAuth = false
+        /** Há um sensor em andamento no transmissor. */
+        var running = true
+        /** Recebeu o 0x10: o sensor só termina quando a conexão cai. */
+        var ending = false
+        /** O transmissor recusa iniciar, sem estar ocupado. */
+        var refusesStart = false
+        /** Aceita o 0x10, mas o sensor continua lá. */
+        var ignoresEnd = false
+        /** Diz que há um sensor a encerrar logo antes de responder ao 0x07. */
+        var asksResetFirst = false
+        /** Derruba a conexão a cada pedido de dados: é o que uma chave errada faz. */
+        var dropsOnRequest = false
         /** Pedido adiante do registro mais novo fica sem resposta, e nada ao vivo vem depois. */
         var ignoresFuture = false
 
@@ -68,10 +80,11 @@ class EcoReaderTest {
         val newest get() = ((realSecs - startSecs) / 60).toInt()
 
         override fun open(mac: String, name: String, how: EcoConnect): Int {
+            ended()
             link++; opened += how; open = false; live = false
             return link
         }
-        override fun close() { link++; open = false; live = false }
+        override fun close() { ended(); link++; open = false; live = false }
 
         override fun send(command: V120Command) {
             sent += command
@@ -81,9 +94,31 @@ class EcoReaderTest {
                     emit(byteArrayOf(4, 1, 1, 0))
                     if (dropsAfterAuth) drop()
                 }
-                8 -> if (key == V120AppKey.INTERNATIONAL) history(maxOf((plain[2].toInt() and 0xFF) or ((plain[3].toInt() and 0xFF) shl 8), firstAvailable))
+                7 -> error("só pelo changeSensor")
+                8 -> if (dropsOnRequest) drop() else if (!running) emit(byteArrayOf(4, 8, 0, 3)) else if (key == V120AppKey.INTERNATIONAL) history(maxOf((plain[2].toInt() and 0xFF) or ((plain[3].toInt() and 0xFF) shl 8), firstAvailable))
             }
         }
+
+        override fun changeSensor(command: V120Command) {
+            sent += command
+            when (command.plain[1].toInt() and 0xFF) {
+                0x07 -> when {
+                    refusesStart -> emit(byteArrayOf(4, 7, 0, 3))
+                    asksResetFirst -> {
+                        running = true; startSecs = nowSecs(); asksResetFirst = false
+                        emit(byteArrayOf(4, 0xF0.toByte(), 4, 0)); emit(byteArrayOf(4, 7, 1, 0))
+                    }
+                    running -> emit(byteArrayOf(4, 7, 0, 4))
+                    else -> { running = true; startSecs = (0..3).sumOf { (command.plain[2 + it].toLong() and 0xFF) shl (8 * it) }; emit(byteArrayOf(4, 7, 1, 0)) }
+                }
+                0x10 -> {
+                    assertEquals("a autorização é gasta antes do envio", 1, endUsed)
+                    ending = running && !ignoresEnd; emit(byteArrayOf(4, 0x10, if (running) 1 else 0, 0)) }
+                else -> error("comando que o GluView não deveria enviar: ${command.name}")
+            }
+        }
+
+        private fun ended() { if (ending) { ending = false; running = false } }
 
         private fun history(from: Int) {
             val end = newest
@@ -112,7 +147,7 @@ class EcoReaderTest {
             air(SibionicsV120Frames.crypt(frame + sum))?.let { events += EcoEvent.Packet(link, it) }
         }
 
-        fun drop() { if (open) { events += EcoEvent.Lost(link); open = false; live = false } }
+        fun drop() { ended(); if (open) { events += EcoEvent.Lost(link); open = false; live = false } }
 
         private fun reachable() = inRange && bluetooth
 
@@ -127,8 +162,15 @@ class EcoReaderTest {
         }
         private var pendingOpen = 0
         val logged = mutableListOf<Pair<String, Map<String, Any>>>()
-        fun reader(code: String = "SENSORAAAAAAAA") = EcoReader(MAC, "P225043KMM", code, this, store, this,
-            onStatus = { statuses += it.phase }, logger = { message, extras -> logged += message to extras })
+        var endUsed = 0
+        var started = 0
+        /** Registro mais antigo no banco nas primeiras vezes em que quem calcula a glicemia foi avisado. */
+        val oldestSeen = mutableListOf<Int>()
+        private fun seen(s: EcoStoredSession) {
+            if (s.nextIndex > 1 && oldestSeen.size < 3) oldestSeen += runBlocking { store.records(s.id, 1, s.nextIndex, 1) }.first().index
+        }
+        fun reader(code: String = "SENSORAAAAAAAA", request: EcoStartRequest? = null) = EcoReader(MAC, "P225043KMM", code, this, store, this,
+            request = request, onEndUsed = { endUsed++ }, onStarted = { started++ }, onStored = ::seen, onStatus = { statuses += it.phase }, logger = { message, extras -> logged += message to extras })
         val statuses = mutableListOf<EcoStatus.Phase>()
 
         private fun le(v: Int, size: Int) = ByteArray(size) { (v shr (8 * it)).toByte() }
@@ -337,19 +379,311 @@ class EcoReaderTest {
         assertEquals(w.newest + 1, db.dao().latest("P225043KMM")!!.nextIndex)
     }
 
-    @Test fun `caixa nova lida antes de o sensor novo comecar - cada sessao com o seu codigo`() = runBlocking {
+    @Test fun `caixa errada lida primeiro - ler a certa corrige o codigo do sensor em uso`() = runBlocking {
         val w = World().apply { elapsed = 7_200_000 }
-        val old = w.reader(code = "SENSORAAAAAAAA"); old.start()
-        w.run(old, 120)
+        val wrong = w.reader(code = "SENSORAAAAAAAA"); wrong.start()
+        w.run(wrong, 120)
         w.close(); w.events.clear()
         val r = w.reader(code = "SENSORBBBBBBBB"); r.start()
         w.run(r, 300)
-        assertEquals("ainda é o sensor antigo", 1L, db.dao().latest("P225043KMM")!!.id)
-        assertComplete(records(1), w.newest)
-        w.startSecs = w.realSecs; w.drop()
-        w.run(r, 600)
         val now = db.dao().latest("P225043KMM")!!
-        assertEquals(2L to "SENSORBBBBBBBB", now.id to now.sensorCode)
+        assertEquals("o mesmo sensor, com o código certo", 1L to "SENSORBBBBBBBB", now.id to now.sensorCode)
+        assertComplete(records(1), w.newest)
+        assertTrue(w.sent.none { it.changesSensor })
+    }
+
+    // ── Iniciar sensor ─────────────────────────────────────────────────────────
+
+    private fun World.changes() = sent.filter { it.changesSensor }.map { it.name }
+
+    @Test fun `sensor novo em transmissor livre - inicia, e le desde o primeiro minuto`() = runBlocking {
+        val w = World().apply { elapsed = 7_200_000; running = false }
+        val r = w.reader(request = EcoStartRequest(w.nowSecs())); r.start()
+        w.run(r, 20)
+        assertEquals(EcoStatus.Phase.STARTED, r.status.phase)
+        assertEquals(1, w.started)
+        w.run(r, 600)
+        assertEquals(listOf("iniciar sensor"), w.changes())
+        assertEquals(1, w.started)
+        assertTrue(w.newest in 9..11)
+        assertEquals((1..w.newest).toList(), records().map { it.idx })
+        assertEquals("SENSORAAAAAAAA", db.dao().latest("P225043KMM")!!.sensorCode)
+    }
+
+    @Test fun `transmissor com o sensor antigo - nao encerra sozinho, para e diz qual e`() = runBlocking {
+        val w = World().apply { elapsed = 5 * 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs())); r.start()
+        w.run(r, 600)
+        assertEquals(EcoStatus.Phase.BUSY, r.status.phase)
+        assertEquals(START, r.status.busySince)
+        w.run(r, 3600)
+        assertEquals("sem resposta da pessoa, o pedido vence e o sensor de antes volta a ser lido", EcoStatus.Phase.START_EXPIRED, r.status.phase)
+        assertEquals("só tentou iniciar, o que o transmissor recusa sem mudar nada", listOf("iniciar sensor"), w.changes())
+        assertTrue(w.running && w.startSecs == START)
+        assertTrue("o antigo não pode ficar com o código do novo", records().isEmpty())
+        assertEquals(Long.MAX_VALUE, r.waitMs())
+        assertEquals(0, w.started)
+    }
+
+    @Test fun `com a autorizacao da pessoa - encerra o antigo e inicia o novo`() = runBlocking {
+        val w = World().apply { elapsed = 14 * 86_400_000L }
+        val old = w.reader(); old.start(); w.run(old, 1800)
+        val oldCount = records(1).size
+        w.close(); w.events.clear()
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 900)
+        assertEquals(listOf("iniciar sensor", "encerrar sensor", "iniciar sensor"), w.changes())
+        assertEquals("o histórico do antigo fica como estava", oldCount, records(1).size)
+        assertEquals((1..w.newest).toList(), records(2).map { it.idx })
+        assertEquals("SENSORBBBBBBBB", db.dao().latest("P225043KMM")!!.sensorCode)
+        assertEquals(w.startSecs, r.status.startSecs)
+    }
+
+    @Test fun `autorizacao de encerrar vale so para aquele sensor`() = runBlocking {
+        val w = World(startSecs = START + 86_400).apply { elapsed = 5 * 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 600)
+        assertEquals(EcoStatus.Phase.BUSY, r.status.phase)
+        assertEquals(START + 86_400, r.status.busySince)
+        assertFalse("encerrar sensor" in w.changes())
+    }
+
+    @Test fun `app fechado logo depois de iniciar - reconhece o sensor novo e nao encerra`() = runBlocking {
+        for (seconds in listOf(12, 200)) {
+            db.clearAllTables()
+            val w = World().apply { elapsed = 7_200_000; running = false }
+            // A resposta do início se perde no ar: o app nem sabe que o sensor começou.
+            w.air = { p -> if (SibionicsV120Frames.crypt(p)[1].toInt() == 7) null else p }
+            val request = EcoStartRequest(w.nowSecs(), endSessionStart = START)
+            val first = w.reader(request = request); first.start()
+            w.run(first, seconds)
+            assertTrue(w.running)
+            val began = w.startSecs
+            w.air = { it }; w.close(); w.events.clear()
+            val r = w.reader(request = request); r.start()
+            w.run(r, 400)
+            assertFalse("aos $seconds s", "encerrar sensor" in w.changes())
+            assertEquals(began, w.startSecs)
+            assertEquals(1, w.started)
+            assertEquals("a glicemia depende dos primeiros registros", setOf(1), w.oldestSeen.toSet())
+            assertEquals((1..w.newest).toList(), db.dao().records(db.dao().latest("P225043KMM")!!.id).map { it.idx })
+        }
+    }
+
+    @Test fun `transmissor recusa iniciar - tenta tres vezes, para e avisa`() = runBlocking {
+        val w = World().apply { elapsed = 7_200_000; running = false; refusesStart = true }
+        val r = w.reader(request = EcoStartRequest(w.nowSecs())); r.start()
+        w.run(r, 600)
+        assertEquals(EcoStatus.Phase.START_REFUSED, r.status.phase)
+        assertEquals(List(3) { "iniciar sensor" }, w.changes())
+    }
+
+    // Encerrar um sensor não tem volta: nada pode sair sem um toque recente da pessoa, nem valer duas vezes.
+
+    @Test fun `pedido vencido - nada e enviado, nem com autorizacao de encerrar`() = runBlocking {
+        for (busy in listOf(true, false)) {
+            val w = World().apply { elapsed = 5 * 86_400_000L; running = busy }
+            val asked = w.nowSecs() - EcoStartFlow.VALID_SECS - 1
+            val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(asked, endSessionStart = if (busy) START else 0L)); r.start()
+            w.run(r, 3600)
+            assertEquals("com sensor no transmissor: $busy", EcoStatus.Phase.START_EXPIRED, r.status.phase)
+            assertTrue(w.changes().isEmpty())
+            assertEquals(busy, w.running)
+            assertEquals(Long.MAX_VALUE, r.waitMs())
+        }
+    }
+
+    @Test fun `transmissor nao aparece - o pedido vence sozinho e o sensor antigo segue vivo`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L; inRange = false }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 890)
+        assertEquals(EcoStatus.Phase.CONNECTING, r.status.phase)
+        w.run(r, 15)
+        assertEquals(EcoStatus.Phase.START_EXPIRED, r.status.phase)
+        w.inRange = true
+        w.run(r, 600)
+        assertEquals(EcoStatus.Phase.START_EXPIRED, r.status.phase)
+        assertTrue(w.changes().isEmpty() && w.running)
+    }
+
+    @Test fun `celular dormiu esperando o registro - a hora e conferida antes de encerrar`() = runBlocking {
+        for (known in listOf(true, false)) {
+            val w = World().apply { elapsed = 86_400_000L; pageSize = 5000 } // sem fim de página: mudo, mas conectado
+            // O registro (ou o fim do prazo, se ele nunca chega) só é tratado uma hora depois.
+            w.air = { p -> if (SibionicsV120Frames.crypt(p)[1].toInt() != 8) p else { w.phoneClockOffset = 3600; p.takeIf { known } } }
+            val r = w.reader(code = "SENSORBBBBBBBB",
+                request = EcoStartRequest(w.nowSecs(), endSessionStart = if (known) START else EcoStartRequest.UNKNOWN_START)); r.start()
+            w.run(r, 300)
+            assertEquals("com data: $known", EcoStatus.Phase.START_EXPIRED, r.status.phase)
+            assertFalse("encerrar sensor" in w.changes())
+            assertTrue(w.running)
+        }
+    }
+
+    @Test fun `desistir com o inicio em duvida - so confere, e le o sensor novo se ele comecou`() = runBlocking {
+        for (began in listOf(true, false)) {
+            db.clearAllTables()
+            val w = World().apply { elapsed = 86_400_000L; running = false; refusesStart = !began }
+            w.air = { p -> if (SibionicsV120Frames.crypt(p)[1].toInt() == 7) null else p }
+            val asked = w.nowSecs()
+            val r = w.reader(request = EcoStartRequest(asked)); r.start()
+            assertFalse(r.startUnsure)
+            w.run(r, 12)
+            assertTrue("0x07 enviado, resposta perdida", r.startUnsure)
+            w.close(); w.events.clear(); w.sent.clear()
+            val again = w.reader(request = EcoStartRequest(asked, confirmedSecs = 0)); again.start()
+            w.run(again, 400)
+            assertTrue("nenhum comando depois de desistir", w.changes().isEmpty())
+            assertEquals(if (began) EcoStatus.Phase.RECEIVING else EcoStatus.Phase.START_EXPIRED, again.status.phase)
+            assertFalse(again.startUnsure)
+        }
+        // Tentar de novo não esquece a dúvida: desistir antes de reconectar também precisa conferir.
+        assertTrue(World().reader(request = EcoStartRequest(100, confirmedSecs = 300)).startUnsure)
+        assertFalse(World().reader(request = EcoStartRequest(100, confirmedSecs = 300, endSessionStart = 7)).startUnsure)
+    }
+
+    @Test fun `relogio do celular voltou - o pedido tambem vence`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs() + 3600, endSessionStart = START)); r.start()
+        w.run(r, 300)
+        assertEquals(EcoStatus.Phase.START_EXPIRED, r.status.phase)
+        assertTrue(w.changes().isEmpty())
+    }
+
+    @Test fun `pedido vencido, mas o sensor novo ja tinha comecado - so le`() = runBlocking {
+        val w = World(startSecs = START + 86_400).apply { elapsed = 86_400_000L + 3_600_000 }
+        val r = w.reader(request = EcoStartRequest(START + 86_400 - 5, endSessionStart = START)); r.start()
+        w.run(r, 120)
+        assertEquals(EcoStatus.Phase.RECEIVING, r.status.phase)
+        assertTrue(w.changes().isEmpty())
+        assertEquals(1, w.started)
+        assertEquals("nunca começa do meio: sem os primeiros não há glicemia", setOf(1), w.oldestSeen.toSet())
+        assertEquals((1..w.newest).toList(), records().map { it.idx })
+    }
+
+    @Test fun `autorizacao serve uma vez so - transmissor que nao encerra volta a perguntar`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L; ignoresEnd = true }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 800)
+        assertEquals(EcoStatus.Phase.BUSY, r.status.phase)
+        assertFalse("ele segue lá: a tela não pode dizer que foi encerrado", r.status.endedOld)
+        assertEquals(1, w.changes().count { it == "encerrar sensor" })
+        assertEquals(1, w.endUsed)
+        assertEquals(0, w.started)
+    }
+
+    @Test fun `autorizacao para um sensor sem data nao encerra um com data`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB",
+            request = EcoStartRequest(w.nowSecs(), endSessionStart = EcoStartRequest.UNKNOWN_START)); r.start()
+        w.run(r, 300)
+        assertEquals(EcoStatus.Phase.BUSY, r.status.phase)
+        assertEquals(START, r.status.busySince)
+        assertFalse("encerrar sensor" in w.changes())
+    }
+
+    @Test fun `aviso de encerrar antes da confirmacao do inicio - o sensor novo vale`() = runBlocking {
+        val w = World().apply { elapsed = 7_200_000; running = false; asksResetFirst = true }
+        val r = w.reader(request = EcoStartRequest(w.nowSecs())); r.start()
+        w.run(r, 300)
+        assertEquals(EcoStatus.Phase.RECEIVING, r.status.phase)
+        assertEquals(listOf("iniciar sensor"), w.changes())
+        assertEquals(1, w.started)
+    }
+
+    @Test fun `chave errada ao iniciar - para depois de tres conexoes sem encerrar nada`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L; dropsOnRequest = true }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 800)
+        assertEquals(EcoStatus.Phase.REFUSED, r.status.phase)
+        assertEquals(3, w.opened.size)
+        assertFalse("encerrar sensor" in w.changes())
+    }
+
+    @Test fun `some depois de encerrar - volta a procurar, e o novo comeca se der tempo`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 600) { if ("encerrar sensor" in w.changes()) w.inRange = false }
+        assertFalse(w.running)
+        assertEquals("uma tentativa direta, e o resto com o Android", listOf(EcoConnect.SCAN, EcoConnect.DIRECT, EcoConnect.WAIT), w.opened.take(3))
+        w.inRange = true
+        w.run(r, 250)
+        assertEquals(EcoStatus.Phase.RECEIVING, r.status.phase)
+        assertEquals(listOf("iniciar sensor", "encerrar sensor", "iniciar sensor"), w.changes())
+    }
+
+    @Test fun `antigo encerrado e novo recusado - a situacao diz as duas coisas`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L }
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = START)); r.start()
+        w.run(r, 600) { if ("encerrar sensor" in w.changes()) w.refusesStart = true }
+        assertEquals(EcoStatus.Phase.START_REFUSED, r.status.phase)
+        assertTrue(r.status.endedOld)
+        // Tentar de novo não esquece que o antigo já foi encerrado, até o novo começar.
+        w.close(); w.events.clear(); w.sent.clear()
+        val again = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endedOld = true)); again.start()
+        w.run(again, 100)
+        assertTrue(again.status.phase == EcoStatus.Phase.START_REFUSED && again.status.endedOld)
+        w.refusesStart = false; w.close(); w.events.clear()
+        val last = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endedOld = true)); last.start()
+        w.run(last, 100)
+        assertTrue(last.status.phase == EcoStatus.Phase.RECEIVING && !last.status.endedOld)
+    }
+
+    @Test fun `sensor novo so apaga o comeco repetido, e corrigir o codigo avisa qual glicemia nao vale`() = runBlocking {
+        val replaced = mutableListOf<Pair<String, Long>>()
+        val s = RoomEcoRecordStore(db.dao()) { code, start -> replaced += code to start }
+        for (start in listOf(START - 86_400, START + 60, START + 86_400)) s.open("P225043KMM", start, "SENSORAAAAAAAA")
+        s.startOver("P225043KMM", START)
+        assertEquals(START + 86_400, db.dao().latest("P225043KMM")!!.startSecs)
+        assertEquals(null, db.dao().near("P225043KMM", START + 60, 10))
+        assertEquals(START - 86_400, db.dao().near("P225043KMM", START - 86_400, 10)!!.startSecs)
+        s.open("P225043KMM", START + 86_405, "SENSORBBBBBBBB")
+        s.open("P225043KMM", START + 86_405, "SENSORBBBBBBBB")
+        assertEquals(listOf("SENSORAAAAAAAA" to START + 86_400), replaced)
+    }
+
+    @Test fun `iniciado de novo minutos depois - nao mistura com o comeco anterior`() = runBlocking {
+        val w = World().apply { elapsed = 7_200_000; running = false }
+        val first = w.reader(request = EcoStartRequest(w.nowSecs())); first.start()
+        w.run(first, 300)
+        val began = w.startSecs
+        w.close(); w.events.clear()
+        val r = w.reader(code = "SENSORBBBBBBBB", request = EcoStartRequest(w.nowSecs(), endSessionStart = began)); r.start()
+        w.run(r, 300)
+        val now = db.dao().latest("P225043KMM")!!
+        assertEquals("SENSORBBBBBBBB", now.sensorCode)
+        assertEquals((1..w.newest).toList(), db.dao().records(now.id).map { it.idx })
+        assertEquals(now.startSecs + 60, db.dao().records(now.id).first().timeSecs)
+    }
+
+    @Test fun `mesmo codigo iniciado de novo e app fechado antes do primeiro registro - fica com a sessao nova`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L }
+        val old = w.reader(); old.start()
+        w.run(old, 60)
+        w.close(); w.events.clear(); w.running = false
+        val first = w.reader(request = EcoStartRequest(w.nowSecs())); first.start()
+        w.run(first, 20)
+        assertEquals(EcoStatus.Phase.STARTED, first.status.phase)
+        assertEquals("o pedido já foi dado como cumprido", 1, w.started)
+        w.close(); w.events.clear()
+        val r = w.reader(); r.start()
+        w.run(r, 400)
+        val now = db.dao().latest("P225043KMM")!!
+        assertEquals("sem o código não haveria glicemia", "SENSORAAAAAAAA" to w.startSecs, now.sensorCode to now.startSecs)
+        assertEquals((1..w.newest).toList(), db.dao().records(now.id).map { it.idx })
+        assertEquals(listOf("iniciar sensor"), w.changes())
+    }
+
+    @Test fun `transmissor conta o inicio de outra hora - o sensor iniciado aqui nao perde o codigo`() = runBlocking {
+        val w = World().apply { elapsed = 86_400_000L; running = false }
+        val r = w.reader(request = EcoStartRequest(w.nowSecs())); r.start()
+        w.run(r, 20)
+        assertEquals(EcoStatus.Phase.STARTED, r.status.phase)
+        w.startSecs -= 1_200
+        w.run(r, 400)
+        val all = db.dao().latest("P225043KMM")!!
+        assertEquals("SENSORAAAAAAAA" to w.startSecs, all.sensorCode to all.startSecs)
+        assertEquals((1..w.newest).toList(), db.dao().records(all.id).map { it.idx })
     }
 
     @Test fun `hora errada no celular - nao grava nada e tenta de novo depois`() = runBlocking {

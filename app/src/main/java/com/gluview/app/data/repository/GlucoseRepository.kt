@@ -7,6 +7,7 @@ import com.gluview.app.data.local.entity.DayStats
 import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.SensorRangeMark
@@ -169,6 +170,8 @@ class GlucoseRepository @Inject constructor(
         val measuredAtMs = newest?.takeIf { it.sgvMgDl == dto.sgv && now - it.dateMs in 0..freshWindowMs }?.dateMs
             ?: (now - (dto.minutosAtras ?: 0) * 60_000L)
 
+        val origin = newest ?: dao.getLatestAtOrBefore(preferences.userEmail.first(), now + 60_000L)
+
         val reading = GlucoseReading(
             sgvMgDl   = dto.sgv,
             direction = dto.arrow,
@@ -178,7 +181,9 @@ class GlucoseRepository @Inject constructor(
             delta     = dto.delta,
             isStale   = dto.stale,
             minutesAgo = ((now - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
-            epochMs   = measuredAtMs
+            epochMs   = measuredAtMs,
+            // O "wear" não diz de que sensor veio; o histórico diz. Sem histórico nenhum, a origem é desconhecida.
+            unproven  = origin == null || EcoGlucoseEngine.isEcoSensor(origin.sensorMac)
         )
         _currentReading.value = reading
         reading
@@ -254,7 +259,8 @@ class GlucoseRepository @Inject constructor(
             minutesAgo = 0,
             epochMs    = dateMs,
             confirmed  = confirmed,
-            rangeMark  = rangeMark
+            rangeMark  = rangeMark,
+            unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac)
         )
         if (makeCurrent) _currentReading.value = reading
         return reading
@@ -361,6 +367,7 @@ class GlucoseRepository @Inject constructor(
                     delta      = delta,
                     isStale    = false,
                     minutesAgo = 0,
+                    sensorMac  = entry.device?.takeIf(EcoGlucoseEngine::isEcoSensor),
                     ownerEmail = owner
                 )
             )
@@ -375,7 +382,8 @@ class GlucoseRepository @Inject constructor(
         // ADR-0030 — sem a nuvem liberada, nada sai do aparelho (o lote fica para depois).
         if (!preferences.cloudUploadAllowed.first()) return false
         val entries = readings.map {
-            GlucoseEntryDto(date = it.dateMs, sgv = it.sgvMgDl, direction = it.direction, device = "GluView-Backfill")
+            GlucoseEntryDto(date = it.dateMs, sgv = it.sgvMgDl, direction = it.direction,
+                device = if (EcoGlucoseEngine.isEcoSensor(it.sensorMac)) EcoGlucoseEngine.DEVICE else "GluView-Backfill")
         }
         return runCatching {
             val response = api.postEntries(entries)
@@ -412,6 +420,7 @@ class GlucoseRepository @Inject constructor(
         minutesAgo = minutesAgo,
         epochMs    = dateMs,
         confirmed  = confirmed,
-        rangeMark  = SensorRangeMark.of(rangeMark)
+        rangeMark  = SensorRangeMark.of(rangeMark),
+        unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac)
     )
 }

@@ -13,8 +13,8 @@ import com.gluview.app.R
  *                         Em teste — implementado, ainda sem validação num sensor real.
  * - SIBIONICS_CHINES:     BLE direto, protocolo v1.1.2 com autenticação (hardware chinês)
  * - SIBIONICS_GS3:        BLE direto, protocolo GS3 (Kotlin puro, sem .so). Sem teste.
- * - SIBIONICS_GS1_ECO:    BLE direto, protocolo V120, transmissor separado do sensor. Só guarda registros crus: a
- *                         glicemia depende do algoritmo, ainda não confirmado.
+ * - SIBIONICS_GS1_ECO:    BLE direto, protocolo V120, transmissor separado do sensor. Glicemia calculada em Kotlin
+ *                         (V1.1.6A), sem .so. Sem teste.
  * - LIBRE2_PLUS:          BLE direto FreeStyle Libre 2 Plus (ativação NFC + streaming cifrado)
  * - LIBRE3:               BLE direto FreeStyle Libre 3 / Lingo (NFC + handshake cripto whitebox,
  *                         fresh/saved auth, kAuth 149B). Porte fiel Juggluco (GPLv3). Sem teste.
@@ -82,6 +82,12 @@ enum class DataSourceType(
 
     /** GS1 Eco: outra fonte (`SibionicsEcoSource`) e outra caixa, então fica fora de [isSibionics]. */
     val isSibionicsEco: Boolean get() = this == SIBIONICS_GS1_ECO
+
+    /**
+     * A glicemia desta fonte pode entrar em conta de insulina (AndroidAPS e calculadora de dose)? A do GS1 Eco sai de
+     * um cálculo nunca comparado com ponta de dedo.
+     */
+    val isTrustedForDosing: Boolean get() = !isSibionicsEco
 
     /** Dexcom G6/G7: configurado por código digitado (sem caixa para ler). */
     val isDexcom: Boolean get() = this == DEXCOM_G6 || this == DEXCOM_G7

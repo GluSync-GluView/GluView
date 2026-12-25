@@ -64,7 +64,7 @@ The region is where the sensor was **sold**. The app shows the same status when 
 |---|---|
 | ✅ **Works**: tested with a real sensor | FreeStyle Libre 2 Plus (South America) · Sibionics GS1 (China) · Accu-Chek SmartGuide |
 | 🧪 **In testing** | Sibionics GS1 (South America) · reading from the notification of the sensor's official app |
-| ⚠️ **Not tested with a real sensor** | FreeStyle Libre 2 and 2 Plus (Europe and North America) · FreeStyle Libre 3, 3 Plus and Lingo · Sibionics GS3 · Sibionics GS1 Eco (no glucose yet) · Dexcom G6 and G7 · Smart 2.0 Medlevensohn · MiaoMiao, Bubble and Atom readers · readings sent by Juggluco or xDrip+ |
+| ⚠️ **Not tested with a real sensor** | FreeStyle Libre 2 and 2 Plus (Europe and North America) · FreeStyle Libre 3, 3 Plus and Lingo · Sibionics GS3 · Sibionics GS1 Eco (glucose under test) · Dexcom G6 and G7 · Smart 2.0 Medlevensohn · MiaoMiao, Bubble and Atom readers · readings sent by Juggluco or xDrip+ |
 
 Do you have one from the last two rows? [Tell us how it went](https://github.com/GluSync-GluView/GluView/issues/new?template=device.yml),
 even if it just worked. More details in the [sensor guide](docs/sensor.md).

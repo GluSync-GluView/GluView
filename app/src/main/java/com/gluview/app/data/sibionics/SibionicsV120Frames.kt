@@ -12,7 +12,7 @@ enum class V120AppKey(internal val ascii: String) {
 
 /**
  * Comando pronto para a característica FF32. [name] identifica o comando no log. [changesSensor] = inicia, acerta
- * ou encerra o sensor; a leitura passiva nunca envia.
+ * ou encerra o sensor; só o [EcoStartFlow] envia, com a autorização da pessoa.
  */
 class V120Command(val name: String, val plain: ByteArray, val changesSensor: Boolean = false) {
     val wire: ByteArray get() = SibionicsV120Frames.crypt(plain)
@@ -27,7 +27,7 @@ data class EcoRecord(
     /** Décimos de grau Celsius. */
     val temperatureRaw: Int,
     val dump: Int,
-    /** Décimos da unidade do sensor. NÃO é glicemia: falta o algoritmo do fabricante. */
+    /** Décimos da unidade do sensor. NÃO é glicemia: quem converte é o [EcoGlucoseEngine]. */
     val currentRaw: Int,
     val extra: Int,
     /** Quantos registros ainda faltam depois deste; 0 = é o mais novo. */
@@ -57,6 +57,7 @@ internal object SibionicsV120Frames {
     const val CMD_TIME = 0x03
     const val CMD_ACTIVATE = 0x07
     const val CMD_DATA = 0x08
+    const val CMD_END = 0x10
     const val CMD_INFO = 0xF0
 
     private const val INFO_WANTS_RESET = 4
@@ -89,7 +90,7 @@ internal object SibionicsV120Frames {
         command("acertar hora", byteArrayOf(CMD_TIME.toByte()) + le(unixSecs, 4), changesSensor = true)
 
     /** ENCERRA o sensor em uso, sem volta. */
-    fun endSession(): V120Command = command("encerrar sensor", byteArrayOf(0x10, 0), changesSensor = true)
+    fun endSession(): V120Command = command("encerrar sensor", byteArrayOf(CMD_END.toByte(), 0), changesSensor = true)
 
     private fun command(name: String, body: ByteArray, changesSensor: Boolean = false): V120Command {
         val frame = byteArrayOf((body.size + 1).toByte()) + body + 0

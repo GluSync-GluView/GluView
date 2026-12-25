@@ -4,7 +4,7 @@ package com.gluview.app.data.sibionics
  * Conversa com o transmissor do Eco, sem Android: entra o que aconteceu, saem os comandos a enviar, na ordem.
  *
  * Só leitura passiva: se apresenta, continua a sessão que já existe e pede os registros que faltam. Iniciar e
- * encerrar sensor ficam para o fluxo de sensor novo, com confirmação da pessoa.
+ * encerrar sensor é com o [EcoStartFlow], enquanto a sessão fica em [State.ACCEPTED].
  */
 internal class SibionicsV120Session(
     private val mac: String,
@@ -12,7 +12,7 @@ internal class SibionicsV120Session(
     /** Primeiro registro ainda não gravado (1 = sensor nunca lido). */
     nextIndex: Int = 1
 ) {
-    enum class State { DISCONNECTED, AUTHENTICATING, WAITING_DATA, RECEIVING, REFUSED }
+    enum class State { DISCONNECTED, AUTHENTICATING, ACCEPTED, WAITING_DATA, RECEIVING, REFUSED }
 
     /** Por que a conexão caiu, para quem reconecta saber o que fazer. */
     enum class Loss {
@@ -43,9 +43,11 @@ internal class SibionicsV120Session(
     private var sawEarly = false
     private var gapAt = 0
     private var gapTries = 0
+    private var readWhenAccepted = true
 
-    /** Notificações da FF31 ligadas. */
-    fun onLinkReady(): List<V120Command> {
+    /** Notificações da FF31 ligadas. [read] falso = depois de se apresentar, parar e esperar [startReading]. */
+    fun onLinkReady(read: Boolean = true): List<V120Command> {
+        readWhenAccepted = read
         if (state == State.REFUSED) return emptyList()
         authTries = 0
         remaining = 0
@@ -98,13 +100,15 @@ internal class SibionicsV120Session(
     private fun onAuthReply(ack: V120Reply.Ack): List<V120Command> = when {
         state != State.AUTHENTICATING -> emptyList()
         // Regra do Juggluco: qualquer uma das duas indica aceitação.
-        ack.status == 1 || ack.aux == 3 -> {
-            state = State.WAITING_DATA
-            firstReply = true
-            sawEarly = false
-            listOf(SibionicsV120Frames.continueSession(), SibionicsV120Frames.requestData(nextIndex))
-        }
+        ack.status == 1 || ack.aux == 3 -> if (readWhenAccepted) startReading() else { state = State.ACCEPTED; emptyList() }
         else -> authenticate()
+    }
+
+    fun startReading(): List<V120Command> {
+        state = State.WAITING_DATA
+        firstReply = true
+        sawEarly = false
+        return listOf(SibionicsV120Frames.continueSession(), SibionicsV120Frames.requestData(nextIndex))
     }
 
     private fun onData(records: List<EcoRecord>) {
