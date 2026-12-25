@@ -1,7 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     application
-    id("com.gradleup.shadow") version "8.3.5"
+    id("com.gradleup.shadow") version "8.3.11"
 }
 
 // Fase 6 do plano 06_watchfaces_v2_arquitetura.md — compilador "oficial" da loja, roda como
@@ -60,7 +60,7 @@ sourceSets {
 
 dependencies {
     implementation("org.json:json:20260719")
-    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("com.google.code.gson:gson:2.15.0")
     testImplementation(kotlin("test"))
 }
 

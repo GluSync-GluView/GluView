@@ -356,13 +356,13 @@ dependencies {
     // Plano 21, F4: perfil, IOB/COB, calculadora de bolus e previsão (Kotlin puro, testado à parte).
     implementation(project(":therapy-core"))
     // Plano 21, F2: desenhar o QR code do pareamento do espelho (ZXing core, Apache-2.0, Java puro).
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.6.0")
 
     // Versões corrigidas de bibliotecas que vêm de carona em outras (avisos GHSA-xxph-c9ww-hj94 e
     // GHSA-735f-pc8j-v9w8). Dá para tirar quando as que as trazem subirem para estas ou mais novas.
     constraints {
-        implementation("com.google.guava:guava:33.7.2-android")
-        implementation("com.google.protobuf:protobuf-java:3.25.5")
+        implementation("com.google.guava:guava:33.8.0-android")
+        implementation("com.google.protobuf:protobuf-java:3.25.9")
     }
 
     testImplementation("junit:junit:4.13.2")
