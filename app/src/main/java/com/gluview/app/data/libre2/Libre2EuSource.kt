@@ -4,6 +4,7 @@ import android.content.Context
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
@@ -61,7 +62,7 @@ class Libre2EuSource @Inject constructor(
     @Volatile private var silenceJob: Job? = null
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = true
-    @Volatile private var lastSgv: Int = -1
+    private val changes = ReadingDelta()
     // Cópias do que está nas prefs, para não gravar a cada minuto.
     @Volatile private var bluetoothOn = -1
     @Volatile private var finished = false
@@ -77,7 +78,7 @@ class Libre2EuSource @Inject constructor(
         if (scope != null) return
         stopped = false
         noStateWarned = false
-        lastSgv = -1
+        changes.reset()
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
 
@@ -96,9 +97,8 @@ class Libre2EuSource @Inject constructor(
             val persistedStartMs = preferences.libre2SensorStartMs.first()
 
             // O holder só vive em memória: sem isso a idade do sensor na Home voltaria para perto de 0.
-            if (persistedStartMs > 0L && statusHolder.status.value.sensorStartMs <= 0L) {
-                statusHolder.update { it.copy(sensorStartMs = persistedStartMs) }
-            }
+            // E o início do sensor anterior não pode ficar valendo para este.
+            if (persistedStartMs > 0L) statusHolder.adoptSensor("", persistedStartMs)
             if (uidHex.isBlank() || piHex.isBlank()) {
                 appLogger.error(LOG, "Sessão Libre 2 ausente — encoste o sensor por NFC em Configurações")
                 return@launch
@@ -207,7 +207,7 @@ class Libre2EuSource @Inject constructor(
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        changes.reset()
         currentMac = null
     }
 
@@ -301,7 +301,7 @@ class Libre2EuSource @Inject constructor(
         val mgdl    = calibrated ?: raw
         val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
-        val delta   = if (lastSgv >= 0) mgdl - lastSgv else 0
+        val delta   = changes.next(currentMac.orEmpty(), atMs, mgdl)?.mgDl ?: 0
         val mmol    = raw / MMOL_TO_MGDL
 
         statusHolder.onRawMmol(mmol)
@@ -318,7 +318,6 @@ class Libre2EuSource @Inject constructor(
             confirmed    = null,
             uncalibratedMgDl = calibrated?.let { raw.toDouble() }
         )
-        lastSgv = mgdl
         statusHolder.onReading(ageMin, startMs, atMs)
         appLogger.usage(LOG, "Glicemia salva",
             mapOf("mgdl" to mgdl, "bruto" to raw, "rate" to "%.2f".format(reading.rate), "alarm" to reading.alarm))

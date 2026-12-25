@@ -19,8 +19,14 @@ interface SensorHistoryDao {
     @Query("SELECT * FROM sensor_history WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     fun observeActive(): Flow<SensorHistoryEntity?>
 
-    @Query("SELECT * FROM sensor_history ORDER BY startedAt DESC")
-    fun observeAll(): Flow<List<SensorHistoryEntity>>
+    @Query("SELECT * FROM sensor_history WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getActive(): SensorHistoryEntity?
+
+    @Query("SELECT * FROM sensor_history WHERE ownerEmail = :owner ORDER BY startedAt DESC")
+    fun observeAll(owner: String): Flow<List<SensorHistoryEntity>>
+
+    @Query("UPDATE sensor_history SET ownerEmail = :owner WHERE ownerEmail = ''")
+    suspend fun claimUnownedRows(owner: String)
 
     // Retenção local: 3 meses. Nunca apaga o período ativo (endedAt NULL).
     @Query("DELETE FROM sensor_history WHERE startedAt < :cutoffMs AND endedAt IS NOT NULL")
@@ -29,14 +35,14 @@ interface SensorHistoryDao {
     @Query("UPDATE sensor_history SET syncedToCloud = 1 WHERE id = :id")
     suspend fun markSynced(id: Long)
 
-    @Query("SELECT * FROM sensor_history WHERE syncedToCloud = 0 ORDER BY startedAt ASC")
-    suspend fun getUnsynced(): List<SensorHistoryEntity>
+    @Query("SELECT * FROM sensor_history WHERE ownerEmail = :owner AND syncedToCloud = 0 ORDER BY startedAt ASC")
+    suspend fun getUnsynced(owner: String): List<SensorHistoryEntity>
 
-    /** Todos os períodos, inclusive os marcados como sincronizados — usado pela reconciliação, que
+    /** Todos os períodos da conta, inclusive os marcados como sincronizados — usado pela reconciliação, que
      *  precisa reenviar registros marcados como enviados por engano (ver
      *  SensorHistoryRepository.reconcileWithServer). */
-    @Query("SELECT * FROM sensor_history ORDER BY startedAt ASC")
-    suspend fun getAll(): List<SensorHistoryEntity>
+    @Query("SELECT * FROM sensor_history WHERE ownerEmail = :owner ORDER BY startedAt ASC")
+    suspend fun getAll(owner: String): List<SensorHistoryEntity>
 
     /** Atualiza o fator de calibração do período atualmente aberto (se houver). */
     @Query("UPDATE sensor_history SET calibrationFactor = :factor WHERE endedAt IS NULL")

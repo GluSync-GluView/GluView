@@ -32,6 +32,8 @@ class MirrorServer(
     private val listener: Listener = object : Listener {},
     private val bindAddress: InetAddress? = null,
     private val pingIntervalMs: Long = 30_000L,
+    /** Quem conecta tem este tempo para provar que é um par conhecido. */
+    private val helloTimeoutMs: Long = 15_000L,
     /** Endereços atuais do paciente (F2.4), mandados no "bem-vindo" para o seguidor guardar. */
     private val candidates: () -> List<MirrorCandidate> = { emptyList() }
 ) {
@@ -48,7 +50,11 @@ class MirrorServer(
     }
 
     private val sessions = ConcurrentHashMap<Session, Unit>()
+    /** Conexões que ainda não provaram quem são, por endereço (a porta pode estar aberta na internet). */
+    private val strangers = HashMap<InetAddress, Int>()
+    private val deadlines = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gluview-mirror-prazo").apply { isDaemon = true } }
     private val pool = Executors.newCachedThreadPool { r -> Thread(r, "gluview-mirror").apply { isDaemon = true } }
+    /** Avisos de vida e leituras novas: uma thread só, em ordem. */
     private val pinger = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gluview-mirror-ping").apply { isDaemon = true } }
     @Volatile private var server: ServerSocket? = null
 
@@ -69,17 +75,34 @@ class MirrorServer(
         runCatching { server?.close() }
         server = null
         ArrayList(sessions.keys).forEach { close(it, "parado") }
-        pinger.shutdownNow(); pool.shutdownNow()
+        pinger.shutdownNow(); pool.shutdownNow(); deadlines.shutdownNow()
     }
 
-    /** Nova leitura do paciente: vai para todos os seguidores conectados (sem repetir). */
+    /**
+     * Nova leitura do paciente: vai para todos os seguidores conectados (sem repetir). Só entra na fila e
+     * volta: o serviço chama da thread principal, em que o Android proíbe usar a rede (a escrita falhava e
+     * derrubava o seguidor) e em que um seguidor parado travaria o app.
+     */
     fun publish(reading: MirrorReading) {
-        sessions.keys.forEach { s ->
-            if (reading.epochMs > s.lastSentEpoch) {
-                if (send(s, mapOf("t" to "readings", "items" to listOf(reading.toMap()), "now" to clock())))
-                    s.lastSentEpoch = reading.epochMs
+        // Servidor já parado recusa a tarefa: não há a quem mandar.
+        runCatching {
+            pinger.execute {
+                sessions.keys.forEach { s ->
+                    synchronized(s) {
+                        if (reading.epochMs > s.lastSentEpoch) sendReadings(s, listOf(reading))
+                    }
+                }
             }
         }
+    }
+
+    /** Em partes de 200, marcando até onde este seguidor já recebeu. */
+    private fun sendReadings(s: Session, items: List<MirrorReading>): Boolean {
+        for (chunk in items.chunked(200)) {
+            if (!send(s, mapOf("t" to "readings", "items" to chunk.map { it.toMap() }, "now" to clock()))) return false
+            s.lastSentEpoch = chunk.last().epochMs
+        }
+        return true
     }
 
     /** Revogou o seguidor: avisa e derruba na hora. Os outros pares não são afetados. */
@@ -92,15 +115,37 @@ class MirrorServer(
 
     private fun acceptLoop(s: ServerSocket) {
         while (!s.isClosed) {
-            val sock = try { s.accept() } catch (e: IOException) { break }
-            pool.execute { handle(sock) }
+            val sock = try { s.accept() } catch (e: IOException) {
+                // Falha passageira (sem descritores livres) não pode desligar o espelho.
+                if (!s.isClosed) runCatching { Thread.sleep(200) }
+                continue
+            }
+            val from = sock.inetAddress
+            if (!admit(from)) { runCatching { sock.close() }; continue }
+            runCatching { pool.execute { handle(sock) } }.onFailure { leave(from); runCatching { sock.close() } }
         }
+    }
+
+    private fun admit(from: InetAddress): Boolean = synchronized(strangers) {
+        val same = strangers[from] ?: 0
+        if (same >= MAX_STRANGERS_PER_ADDRESS || strangers.values.sum() >= MAX_STRANGERS) return false
+        strangers[from] = same + 1
+        true
+    }
+
+    private fun leave(from: InetAddress) = synchronized(strangers) {
+        val left = (strangers[from] ?: 0) - 1
+        if (left > 0) strangers[from] = left else strangers.remove(from)
     }
 
     private fun handle(sock: Socket) {
         var session: Session? = null
+        val from = sock.inetAddress
+        var stranger = true
+        // O prazo é do hello inteiro: um byte por vez nunca estouraria o soTimeout.
+        val deadline = runCatching { deadlines.schedule({ runCatching { sock.close() } }, helloTimeoutMs, TimeUnit.MILLISECONDS) }.getOrNull()
         try {
-            sock.soTimeout = 15_000 // o hello tem de chegar logo
+            sock.soTimeout = helloTimeoutMs.toInt()
             sock.tcpNoDelay = true
             val input = DataInputStream(BufferedInputStream(sock.getInputStream()))
             val out = DataOutputStream(BufferedOutputStream(sock.getOutputStream()))
@@ -108,6 +153,7 @@ class MirrorServer(
             val key = keyFor(first.pairId) ?: run { sock.close(); return } // par desconhecido/revogado: sem resposta
             val hello = MirrorProtocol.open(first, key)
             if (first.seq != 1L || hello.str("t") != "hello") throw IOException("início inválido")
+            deadline?.cancel(false); leave(from); stranger = false
             val challenge = hello.str("c") ?: throw IOException("sem desafio")
             val since = (hello.long("since") ?: 0L).coerceAtLeast(clock() - 24 * 3_600_000L)
 
@@ -117,12 +163,14 @@ class MirrorServer(
             val addrs = runCatching { MirrorCandidate.ordered(candidates()).map { it.encode() } }.getOrDefault(emptyList())
             if (!send(s, mapOf("t" to "welcome", "c" to challenge, "name" to m.patientName,
                     "th" to m.thresholds.toMap(), "unit" to m.unit, "addrs" to addrs, "now" to clock()))) return
-            val backlog = history(since).filter { it.epochMs > since }.sortedBy { it.epochMs }.takeLast(2_000)
-            backlog.chunked(200).forEach { chunk ->
-                if (!send(s, mapOf("t" to "readings", "items" to chunk.map { it.toMap() }, "now" to clock()))) return
+            s.lastSentEpoch = since
+            if (!sendReadings(s, after(since))) return
+            // A leitura que chegou enquanto o histórico ia não passou por [publish] para este seguidor: vai
+            // agora, antes de qualquer outra.
+            synchronized(s) {
+                sessions[s] = Unit
+                if (!sendReadings(s, after(s.lastSentEpoch))) return
             }
-            s.lastSentEpoch = backlog.lastOrNull()?.epochMs ?: since
-            sessions[s] = Unit
             listener.onFollowerConnected(s.pairHex, sock.remoteSocketAddress?.toString().orEmpty())
 
             sock.soTimeout = (pingIntervalMs * 3).toInt()
@@ -140,11 +188,21 @@ class MirrorServer(
         } catch (e: Exception) {
             session?.let { close(it, e.message ?: "erro") } ?: runCatching { sock.close() }
             if (session == null) listener.onError("conexão recusada: ${e.message}")
+        } finally {
+            if (stranger) { deadline?.cancel(false); leave(from) }
         }
     }
 
+    private fun after(epochMs: Long): List<MirrorReading> =
+        history(epochMs).filter { it.epochMs > epochMs }.sortedBy { it.epochMs }.takeLast(2_000)
+
+    /**
+     * Número e escrita juntos: a leitura nova, o aviso de vida e a revogação saem de threads diferentes, e o
+     * seguidor derruba a conexão se um quadro chega fora de ordem.
+     */
     private fun send(s: Session, msg: Map<String, Any?>): Boolean = try {
-        MirrorProtocol.writeFrame(s.out, s.pairId, s.key, s.seq.incrementAndGet(), msg); true
+        synchronized(s) { MirrorProtocol.writeFrame(s.out, s.pairId, s.key, s.seq.incrementAndGet(), msg) }
+        true
     } catch (e: Exception) {
         close(s, "falha ao enviar"); false
     }
@@ -153,5 +211,10 @@ class MirrorServer(
         val was = sessions.remove(s) != null
         runCatching { s.socket.close() }
         if (was) listener.onFollowerDisconnected(s.pairHex, reason)
+    }
+
+    companion object {
+        const val MAX_STRANGERS = 16
+        const val MAX_STRANGERS_PER_ADDRESS = 4
     }
 }

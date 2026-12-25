@@ -103,8 +103,7 @@ class LogViewModel @Inject constructor(
                 // Textos no idioma do app (no Android < 13 o contexto da aplicação fica no do sistema).
                 val text = context.withAppLanguage(preferences.appLanguage.first())
                 val logDir = DiagnosticDirs.dir(context, DiagnosticDirs.LOGS)
-                val dir = File(context.cacheDir, "exports").also { it.mkdirs() }
-                val out = File(dir, "gluview_logs.txt")
+                val out = File(com.gluview.app.util.ExportFiles.dir(context), "gluview_logs.txt")
                 out.bufferedWriter().use { w ->
                     logDir.listFiles()
                         ?.filter { it.isFile }

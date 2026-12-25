@@ -24,10 +24,12 @@ class ReadingStore(folder: File) {
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     val prefs = AppPreferences(PreferenceDataStoreFactory.create(scope = scope) { File(folder, "teste.preferences_pb") }, context)
     val logger = AppLogger(context, db.appLogDao())
-    private val noCloud = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GluSyncApi::class.java)) { _, m, _ ->
-        error("chamada à nuvem: ${m.name}")
+    /** Resposta da nuvem para uma chamada (nome do método, corpo); sem isto, ela recusa tudo. */
+    @Volatile var cloud: (String, Any?) -> Any? = { name, _ -> error("chamada à nuvem: $name") }
+    val api = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GluSyncApi::class.java)) { _, m, args ->
+        cloud(m.name, args?.firstOrNull())
     } as GluSyncApi
-    val repo = GlucoseRepository(noCloud, db.glucoseDao(), prefs, db.eventLogDao(),
+    val repo = GlucoseRepository(api, db.glucoseDao(), prefs, db.eventLogDao(),
         CalibrationManager(prefs, db.glucoseDao(), db.sensorHistoryDao()))
 
     fun close() { scope.cancel(); db.close() }

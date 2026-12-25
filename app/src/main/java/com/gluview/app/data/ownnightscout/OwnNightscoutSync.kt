@@ -38,6 +38,9 @@ interface OwnNsStore {
     /** Servidor a que o cursor pertence e o cursor (data da última leitura aceita lá). */
     suspend fun cursor(): Pair<String, Long>
     suspend fun saveCursor(url: String, ms: Long)
+    /** Tudo o que o sensor entregou até esta hora já foi tratado (ver [OwnNsReadingQueue.late]). */
+    suspend fun handledUpTo(): Long
+    suspend fun saveHandledUpTo(ms: Long)
     /** Servidor a que a tabela own_ns_treatment pertence. */
     suspend fun diaryUrl(): String
     suspend fun saveDiaryUrl(url: String)
@@ -135,19 +138,28 @@ class OwnNightscoutSync(
         var cursor = cursorFor(cfg)
         if (store.fromCloud()) {
             if (now > cursor) store.saveCursor(cfg.baseUrl, now)
+            store.saveHandledUpTo(now)
             return@withLock Result.SKIPPED
         }
-        val pending = pendingReadings(cursor, now)
-        if (pending.isEmpty()) return@withLock Result.OK
+        val rows = source.readings(now - OwnNsReadingQueue.WINDOW_MS)
+        val pending = OwnNsReadingQueue.pending(rows, cursor, now)
+        val late = OwnNsReadingQueue.late(rows, cursor, store.handledUpTo(), now)
+        // Limitada pelo relógio: uma hora adiantada aqui calaria as próximas atrasadas.
+        val handled = minOf(rows.maxOfOrNull { it.savedAtMs } ?: 0L, now)
+        if (pending.isEmpty() && late.isEmpty()) return@withLock Result.OK
         var sent = 0
-        for (batch in OwnNsReadingQueue.batches(pending)) {
+        // As atrasadas vão todas de uma vez (no máximo as 24 h da janela); numa falha, recomeçam na próxima.
+        for (batch in late.chunked(OwnNsReadingQueue.BATCH) + OwnNsReadingQueue.batches(pending)) {
             val r = send(cfg, "POST", "/api/v1/entries", OwnNsPayload.entries(batch).toString(), now)
                 ?: return@withLock Result.FAILED
             if (r.first !in 200..299) { fail(r.first, now); return@withLock Result.FAILED }
-            cursor = batch.last().dateMs
-            store.saveCursor(cfg.baseUrl, cursor)
+            if (batch.last().dateMs > cursor) {
+                cursor = batch.last().dateMs
+                store.saveCursor(cfg.baseUrl, cursor)
+            }
             sent += batch.size
         }
+        if (handled > 0L) store.saveHandledUpTo(handled)
         ok(now)
         log.log(false, "Glicemia enviada ao Nightscout próprio", mapOf("qtd" to sent))
         Result.OK
@@ -158,8 +170,10 @@ class OwnNightscoutSync(
         return if (url == cfg.baseUrl) ms else 0L
     }
 
-    private suspend fun pendingReadings(cursor: Long, now: Long): List<OwnNsReadingQueue.Row> =
-        OwnNsReadingQueue.pending(source.readings(OwnNsReadingQueue.fromMs(cursor, now)), cursor, now)
+    private suspend fun pendingCount(cursor: Long, now: Long): Int {
+        val rows = source.readings(now - OwnNsReadingQueue.WINDOW_MS)
+        return OwnNsReadingQueue.pending(rows, cursor, now).size + OwnNsReadingQueue.late(rows, cursor, store.handledUpTo(), now).size
+    }
 
     // ── Diário ─────────────────────────────────────────────────────────────────
 
@@ -243,7 +257,7 @@ class OwnNightscoutSync(
     suspend fun pending(now: Long = System.currentTimeMillis()): Pending = mutex.withLock {
         val cfg = savedConfig() ?: return@withLock Pending(0, 0)
         val s = store.settings()
-        val readings = if (s.sendGlucose && !store.fromCloud()) pendingReadings(cursorFor(cfg), now).size else 0
+        val readings = if (s.sendGlucose && !store.fromCloud()) pendingCount(cursorFor(cfg), now) else 0
         val diary = if (s.sendDiary) diaryPlan(cfg, now, commit = false).size else 0
         Pending(readings, diary)
     }
@@ -305,6 +319,8 @@ class AppOwnNsStore @Inject constructor(private val preferences: AppPreferences)
     override suspend fun credential() = preferences.ownNsCredential()
     override suspend fun cursor() = preferences.ownNsCursor.first()
     override suspend fun saveCursor(url: String, ms: Long) { preferences.saveOwnNsCursor(url, ms) }
+    override suspend fun handledUpTo() = preferences.ownNsHandledUpToMs.first()
+    override suspend fun saveHandledUpTo(ms: Long) { preferences.saveOwnNsHandledUpToMs(ms) }
     override suspend fun diaryUrl() = preferences.ownNsDiaryUrl.first()
     override suspend fun saveDiaryUrl(url: String) { preferences.saveOwnNsDiaryUrl(url) }
     override suspend fun saveResult(atMs: Long, error: String) { preferences.saveOwnNsResult(atMs, error) }
@@ -321,7 +337,8 @@ class AppOwnNsSource @Inject constructor(
     // O AndroidAPS pode ler deste Nightscout: a glicemia do GS1 Eco, em teste, não sai por aqui.
     override suspend fun readings(fromMs: Long) = glucose.getRecentReadings(fromMs)
         .filterNot { EcoGlucoseEngine.isEcoSensor(it.sensorMac) }
-        .map { OwnNsReadingQueue.Row(it.dateMs, it.sgvMgDl, ArrowMapper.toAssetName(it.arrow)) }
+        .map { OwnNsReadingQueue.Row(it.dateMs, it.sgvMgDl, ArrowMapper.toAssetName(it.arrow),
+            savedAtMs = if (it.sensorMac != null) it.fetchedAt else 0L) }
 
     override suspend fun describe(entries: List<EventLogEntity>): Map<String, String> {
         if (entries.isEmpty()) return emptyMap()

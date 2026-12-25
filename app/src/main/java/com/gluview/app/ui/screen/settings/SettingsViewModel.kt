@@ -24,7 +24,9 @@ import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.service.GapBackfillWorker
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import com.gluview.app.ui.theme.ThemeMode
+import com.gluview.app.util.ExportFiles
 import com.gluview.app.util.JwtClaims
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.GraphTheme
@@ -32,6 +34,7 @@ import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.withAppLanguage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -148,6 +151,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             accuChekBle.forgetPairing(preferences.accuChekSerial.first())
             preferences.clearAccuChekSensor()
+            alertManager.onReadingStopped()
             onDataSourceChange(preferences.dataSource.first())
         }
     }
@@ -256,12 +260,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.saveDataSource(id)
             // Reinicia o serviço para aplicar a nova fonte imediatamente.
-            // stopService() dispara onDestroy() que para BLE/polling/SignalR.
-            ServiceWatchdogWorker.cancel(context)
-            context.stopService(Intent(context, GluSyncService::class.java))
-            delay(800) // aguarda onDestroy() completar antes de reiniciar
-            context.startForegroundService(Intent(context, GluSyncService::class.java))
-            ServiceWatchdogWorker.schedule(context)
+            restartReadingService(context)
         }
     }
 
@@ -308,20 +307,9 @@ class SettingsViewModel @Inject constructor(
     val graphThemeMode: StateFlow<String> = preferences.graphThemeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GraphTheme.FOLLOW_APP)
     fun onGraphThemeModeChange(v: String) { viewModelScope.launch { preferences.saveGraphThemeMode(v) } }
-    // Reduzir a retenção arrisca apagar dado existente — não aplica na hora, fica pendente por
-    // 7 dias (ver GluSyncService.maybeCleanup) pra dar tempo do usuário desistir. Aumentar (ou
-    // escolher "sem limite") nunca apaga nada, então aplica direto.
     fun onDataRetentionChange(days: Int) {
         viewModelScope.launch {
-            val current = preferences.dataRetentionDays.first()
-            fun effective(d: Int) = if (d == -1) Int.MAX_VALUE else d
-            if (effective(days) < effective(current)) {
-                preferences.scheduleRetentionReduction(days)
-            } else {
-                preferences.cancelPendingRetention()
-                preferences.saveDataRetentionDays(days)
-                glucoseRepository.pruneOldReadings(days)
-            }
+            if (preferences.requestDataRetention(days)) glucoseRepository.pruneOldReadings(days)
         }
     }
 
@@ -335,6 +323,7 @@ class SettingsViewModel @Inject constructor(
             context.stopService(Intent(context, GluSyncService::class.java))
             alertManager.onSignedOut()
             authRepository.logout()
+            withContext(Dispatchers.IO) { runCatching { ExportFiles.clear(context) } }
             onDone()
             // Depois de sair da tela, para não segurar a pessoa. Com o relógio longe, o aviso fica guardado e chega na volta.
             withContext(NonCancellable) { wearBridge.onSignedOut() }
@@ -351,10 +340,12 @@ class SettingsViewModel @Inject constructor(
         if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch {
             runCatching {
-                val json = org.json.JSONObject(preferences.toJsonString())
-                    .put("diary", diaryBackup.export()).toString(2)
-                val dir  = File(context.cacheDir, "exports").also { it.mkdirs() }
-                val file = File(dir, "gluview_backup.json").also { it.writeText(json) }
+                // Anos de diário: montar e gravar travava a tela.
+                val file = withContext(Dispatchers.IO) {
+                    val json = org.json.JSONObject(preferences.toJsonString())
+                        .put("diary", diaryBackup.export()).toString(2)
+                    File(ExportFiles.dir(context), "gluview_backup.json").also { it.writeText(json) }
+                }
                 val uri  = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "application/json"
@@ -378,12 +369,14 @@ class SettingsViewModel @Inject constructor(
         if (com.gluview.app.demo.DemoGuard.blocked(context)) return
         viewModelScope.launch {
             runCatching {
-                val json = context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader()?.readText() ?: error("empty file")
-                preferences.fromJsonString(json)
-                org.json.JSONObject(json).optJSONObject("diary")?.let {
-                    diaryBackup.import(it)
-                    diarySync.requestSync()
+                withContext(Dispatchers.IO) {
+                    val json = context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()?.use { it.readText() } ?: error("empty file")
+                    preferences.fromJsonString(json)
+                    org.json.JSONObject(json).optJSONObject("diary")?.let {
+                        diaryBackup.import(it)
+                        diarySync.requestSync()
+                    }
                 }
                 _state.value = _state.value.copy(backupMsg = text(R.string.settings_backup_restored))
             }.onFailure {

@@ -16,7 +16,10 @@ import com.gluview.app.data.remote.dto.WebAuthnAuthenticateVerifyRequestDto
 import com.gluview.app.data.remote.dto.WebAuthnRegisterVerifyRequestDto
 import com.gluview.app.util.ApiError
 import com.gluview.app.util.AppLogger
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,8 +37,16 @@ class AuthRepository @Inject constructor(
     private val preferences: AppPreferences,
     private val appLogger: AppLogger,
     private val historyBackfillService: HistoryBackfillService,
-    private val glucoseRepository: GlucoseRepository
+    private val glucoseRepository: GlucoseRepository,
+    private val alertPreferences: AlertPreferencesRepository
 ) {
+    private suspend fun afterSignIn(email: String) {
+        glucoseRepository.claimUnownedReadings(email)
+        historyBackfillService.backfillIfNeeded(email)
+        // Best-effort e com prazo: sem rede, os avisos da conta são lidos antes do próximo envio.
+        withTimeoutOrNull(5_000) { alertPreferences.adoptFromAccount() }
+    }
+
     suspend fun login(baseUrl: String, email: String, password: String): Result<Unit> =
         runCatching {
             val normalizedEmail = normalizeAuthEmail(email)
@@ -46,8 +57,7 @@ class AuthRepository @Inject constructor(
             preferences.saveUserEmail(normalizedEmail)
             preferences.saveMyRoles(response.roles ?: listOf(response.role))
             appLogger.usage("AUTH", "Login bem-sucedido", mapOf("email" to normalizedEmail))
-            glucoseRepository.claimUnownedReadings(normalizedEmail)
-            historyBackfillService.backfillIfNeeded(normalizedEmail)
+            afterSignIn(normalizedEmail)
         }.onFailure { e ->
             appLogger.error("AUTH", "Falha no login", mapOf("erro" to (e.message ?: "desconhecido")))
         }.recoverCatching { e -> throw loginApiError(e) }
@@ -88,8 +98,7 @@ class AuthRepository @Inject constructor(
         preferences.saveUserEmail(normalizedEmail)
         preferences.saveMyRoles(response.roles ?: roles)
         appLogger.usage("AUTH", "E-mail verificado — login concluído", mapOf("email" to normalizedEmail))
-        glucoseRepository.claimUnownedReadings(normalizedEmail)
-        historyBackfillService.backfillIfNeeded(normalizedEmail)
+        afterSignIn(normalizedEmail)
     }.onFailure { e ->
         appLogger.error("AUTH", "Falha ao verificar e-mail", mapOf("erro" to (e.message ?: "desconhecido")))
     }.recoverCatching { e -> throw apiError(e) }
@@ -121,8 +130,7 @@ class AuthRepository @Inject constructor(
         preferences.saveUserEmail(normalizedEmail)
         preferences.saveMyRoles(response.roles ?: listOf(response.role))
         appLogger.usage("AUTH", "Senha redefinida — login concluído", mapOf("email" to normalizedEmail))
-        glucoseRepository.claimUnownedReadings(normalizedEmail)
-        historyBackfillService.backfillIfNeeded(normalizedEmail)
+        afterSignIn(normalizedEmail)
     }.onFailure { e ->
         appLogger.error("AUTH", "Falha ao redefinir senha", mapOf("erro" to (e.message ?: "desconhecido")))
     }.recoverCatching { e -> throw apiError(e) }
@@ -181,14 +189,24 @@ class AuthRepository @Inject constructor(
         preferences.saveBaseUrl(baseUrl)
         val response = api.finishPasskeyLogin(WebAuthnAuthenticateVerifyRequestDto(credentialJson))
         preferences.saveTokens(response.accessToken, response.refreshToken, response.expiresAtEpochMs())
-        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
         // Login sem e-mail: o TokenResponse não traz o e-mail do usuário — busca em /auth/me.
-        val profile = api.getMe()
+        val profile = try {
+            api.getMe()
+        } catch (e: Exception) {
+            // Sem saber de quem é o acesso, ele ficaria com o e-mail de quem usou antes, e os dados dessa pessoa
+            // iriam para esta conta. Quem usava sem conta continua assim: é o que mantém o sensor lendo.
+            withContext(NonCancellable) {
+                val localOnly = preferences.localOnlyMode.first()
+                preferences.clearSession()
+                if (localOnly) preferences.saveLocalOnlyMode(true)
+            }
+            throw e
+        }
+        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
         preferences.saveUserEmail(profile.email)
         preferences.saveMyRoles(response.roles ?: listOf(response.role))
         appLogger.usage("AUTH", "Login por passkey bem-sucedido", mapOf("email" to profile.email))
-        glucoseRepository.claimUnownedReadings(profile.email)
-        historyBackfillService.backfillIfNeeded(profile.email)
+        afterSignIn(profile.email)
     }.onFailure { e ->
         appLogger.error("AUTH", "Falha no login por passkey", mapOf("erro" to (e.message ?: "desconhecido")))
     }.recoverCatching { e -> throw apiError(e) }

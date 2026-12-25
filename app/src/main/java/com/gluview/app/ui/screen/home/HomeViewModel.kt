@@ -300,9 +300,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    // Estatisticas (min/media/max) das ULTIMAS 24 HORAS — janela a partir da abertura da Home.
-    private val statsWindowStartMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
-
     private val _lastSyncMs = MutableStateFlow(0L)
 
     // Espelha a última linha do histórico local (Room) — mesma fonte do gráfico. No sensor
@@ -350,7 +347,7 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         combine(freshestReading, dbChecked, syncError) { freshest, checked, err -> Triple(freshest, checked, err) },
         preferences.glucoseUnit,
-        repository.observeDayStats(statsWindowStartMs),
+        repository.observeLast24hStats(),
         _lastSyncMs,
         preferences.timeFormat
     ) { (freshestPair, checked, err), unitStr, stats, lastSyncMs, timeFormatStr ->

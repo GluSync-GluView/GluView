@@ -140,6 +140,37 @@ class DexcomG7Test {
         assertEquals(listOf(G7AuthOp.WrongCode), ops)
     }
 
+    @Test fun `chave salva recusada e esquecida, sem culpar o codigo nem o pareamento`() {
+        val key = ByteArray(16) { 9 }
+        // Biblioteca de verdade: com a chave salva ela pula as rodadas e pede o desafio direto.
+        val plugin = jamorham.keks.Plugin("1234")
+        val auth = DexcomG7Auth(plugin).also { it.loadSavedKey(key) }
+        assertEquals(0x02, auth.onReady().filterIsInstance<G7AuthOp.WriteAuth>().single().command[0].toInt())
+        auth.onAuthentication(ByteArray(17).also { it[0] = 3 }) // desafio do sensor
+        for (status in listOf(byteArrayOf(5, 0, 0), byteArrayOf(5, 0, 1), byteArrayOf(5, 1, 3)))
+            assertTrue(DexcomG7Auth.isRefusal(status))
+        assertEquals(listOf(G7AuthOp.SavedKeyRefused), auth.onAuthentication(byteArrayOf(5, 0, 0)))
+        // Na conexão seguinte, sem a chave, começa pela primeira rodada do pareamento.
+        val again = DexcomG7Auth(plugin).onReady().filterIsInstance<G7AuthOp.WriteAuth>().single().command
+        assertEquals(0x0A, again[0].toInt()); assertEquals(0, again[1].toInt())
+    }
+
+    @Test fun `chave salva aceita nao e recusa, e sem chave a recusa segue pedindo o app oficial`() {
+        assertFalse(DexcomG7Auth.isRefusal(byteArrayOf(5, 1, 1)))
+        assertFalse(DexcomG7Auth.isRefusal(byteArrayOf(3, 0, 0))); assertFalse(DexcomG7Auth.isRefusal(byteArrayOf(5, 0)))
+        val key = ByteArray(16) { 7 }
+        val ok = DexcomG7Auth(FakePlugin(arrayOf(byteArrayOf(0x4E)), key = key)).also { it.loadSavedKey(key) }
+        assertTrue(ok.onAuthentication(byteArrayOf(5, 1, 1)).single() is G7AuthOp.Authenticated)
+    }
+
+    @Test fun `com dois G7 pareados o antigo fica para tras`() {
+        assertEquals("NOVO", pickG7(listOf("VELHO", "NOVO"), saved = "", retired = "VELHO"))
+        assertEquals("VELHO", pickG7(listOf("VELHO"), saved = "", retired = "VELHO")) // só tem ele: segue
+        assertEquals("SALVO", pickG7(listOf("OUTRO", "SALVO"), saved = "SALVO", retired = ""))
+        assertEquals("OUTRO", pickG7(listOf("OUTRO"), saved = "SALVO", retired = ""))
+        assertNull(pickG7(emptyList(), saved = "SALVO", retired = ""))
+    }
+
     @Test fun `libkeks de verdade abre a primeira rodada do EC-JPAKE`() {
         val plugin = jamorham.keks.Plugin("1234")
         val first = DexcomG7Auth(plugin).onReady()

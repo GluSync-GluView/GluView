@@ -1,5 +1,6 @@
 package com.gluview.app.data.dexcom
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
@@ -11,9 +12,12 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
@@ -50,6 +54,9 @@ class DexcomG7BleManager @Inject constructor(
         fun onBackfill(stream: ByteArray)
         fun onNeedsOfficialPairing()
         fun onWrongCode()
+        /** O sensor não aceitou mais a chave guardada. */
+        fun onSavedKeyRefused()
+        fun onBluetoothTurnedOn() {}
         fun onRssi(rssi: Int) {}
     }
 
@@ -73,29 +80,44 @@ class DexcomG7BleManager @Inject constructor(
 
     fun setListener(l: Listener?) { listener = l }
 
+    init {
+        watchBluetoothRadio(context, appLogger, LOG, onOff = { if (gatt != null) disconnect() }, onOn = { listener?.onBluetoothTurnedOn() })
+    }
+
+    val isRadioOn: Boolean get() = adapter?.isEnabled == true
+
     /** Código de pareamento (4 dígitos) e a chave da última conexão, se houver. */
     fun configure(code: String, key: ByteArray?) {
         pairingCode = code
         savedKey = key
     }
 
-    /** G7 pareados neste celular (pelo app oficial): nome começa com "DXCM". */
+    /**
+     * G7 pareados neste celular (pelo app oficial): nome começa com "DXCM". Null = o Android não deixou ver a
+     * lista (sem a permissão de Bluetooth), o que não quer dizer que não haja nenhum.
+     */
     @SuppressLint("MissingPermission")
-    fun bondedG7s(): List<Pair<String, String>> = runCatching {
-        adapter?.bondedDevices.orEmpty()
-            .filter { (it.name ?: "").startsWith("DXCM") }
-            .map { (it.name ?: "") to it.address }
-    }.getOrDefault(emptyList())
+    fun bondedG7s(): List<Pair<String, String>>? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            adapter?.bondedDevices.orEmpty()
+                .filter { (it.name ?: "").startsWith("DXCM") }
+                .map { (it.name ?: "") to it.address }
+        }.getOrNull()
+    }
 
+    /** False = o Android recusou agora (sem permissão ou com o Bluetooth desligado): vale tentar de novo depois. */
     @SuppressLint("MissingPermission")
-    fun connect(mac: String) {
-        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter==null"); return }
+    fun connect(mac: String): Boolean {
+        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter==null"); return true }
         close()
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run {
-            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return
+            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return true
         }
         appLogger.usage(LOG, "Conectando (autoConnect)", mapOf("mac" to mac))
-        gatt = device.connectGatt(context, true, callback, BluetoothDevice.TRANSPORT_LE)
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, true, callback, BluetoothDevice.TRANSPORT_LE) }
+        return gatt != null
     }
 
     @SuppressLint("MissingPermission")
@@ -203,6 +225,7 @@ class DexcomG7BleManager @Inject constructor(
                 G7AuthOp.CreateBond -> enqueue(Op.CreateBond)
                 is G7AuthOp.Authenticated -> {
                     authenticated = true
+                    if (op.sharedKey != null) savedKey = op.sharedKey
                     appLogger.usage(LOG, "G7 autenticado")
                     listener?.onAuthenticated(op.sharedKey)
                     enqueue(
@@ -215,7 +238,14 @@ class DexcomG7BleManager @Inject constructor(
                     appLogger.error(LOG, "G7 sem pareamento neste celular — o primeiro pareamento é pelo app oficial")
                     listener?.onNeedsOfficialPairing()
                 }
+                G7AuthOp.SavedKeyRefused -> {
+                    // Guardada, ela seria oferecida (e recusada) em toda conexão, e o sensor nunca mais entrava.
+                    appLogger.error(LOG, "O G7 recusou a chave salva — a próxima conexão autentica do zero")
+                    savedKey = null
+                    listener?.onSavedKeyRefused()
+                }
                 G7AuthOp.WrongCode -> {
+                    savedKey = null
                     appLogger.error(LOG, "Código de pareamento do G7 não confere")
                     listener?.onWrongCode()
                 }

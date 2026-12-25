@@ -115,6 +115,12 @@ dependencies {
     implementation(libs.androidx.security.crypto)
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303") // org.json real nos testes JVM (o android.jar só tem stubs)
+    // Versões corrigidas de bibliotecas que vêm de carona em outras (avisos GHSA-xxph-c9ww-hj94 e
+    // GHSA-735f-pc8j-v9w8). Dá para tirar quando as que as trazem subirem para estas ou mais novas.
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.protobuf:protobuf-java:3.25.5")
+    }
+    testImplementation("org.json:json:20260719") // org.json real nos testes JVM (o android.jar só tem stubs)
     testImplementation(libs.robolectric)         // o que o relógio guarda e apaga na troca de conta
 }

@@ -106,6 +106,7 @@ class SibionicsRecorder(
                 makeCurrent  = live && settled && (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || r.confirmed),
                 rawMmol      = r.mmol,
                 calibFactor  = anchor,
+                fineTune     = anchor,
                 sensorMac    = mac,
                 sensorAgeMin = r.index,
                 confirmed    = r.confirmed

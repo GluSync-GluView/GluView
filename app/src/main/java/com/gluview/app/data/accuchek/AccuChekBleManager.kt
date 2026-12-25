@@ -40,6 +40,7 @@ import com.gluview.app.data.accuchek.cgm.SmartGuideIdentityMatcher
 import com.gluview.app.data.accuchek.cgm.Socp
 import com.gluview.app.data.accuchek.cgm.SmartGuideClock
 import com.gluview.app.data.sensor.SensorCode
+import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
@@ -377,7 +378,8 @@ class AccuChekBleManager @Inject constructor(
 
     /**
      * Busca `AC-<serial>` (ou qualquer `AC-…` sem serial). Para sozinha em [SCAN_TIMEOUT_MS] e então
-     * chama [onTimeout] (a reconexão usa isso para agendar a próxima tentativa).
+     * chama [onTimeout] (a reconexão usa isso para agendar a próxima tentativa). Se o Android recusar a
+     * busca, chama na hora: em silêncio, ninguém tentaria de novo.
      */
     @SuppressLint("MissingPermission")
     fun startScan(
@@ -387,6 +389,7 @@ class AccuChekBleManager @Inject constructor(
     ) {
         val scanner = adapter?.bluetoothLeScanner ?: run {
             appLogger.error(LOG, "Scanner Bluetooth indisponível (Bluetooth desligado?)")
+            onTimeout?.invoke()
             return
         }
         stopScan()
@@ -405,7 +408,12 @@ class AccuChekBleManager @Inject constructor(
         scanCallback = cb
         // Sem filtro no rádio: nem todo sensor põe o 0x181F no anúncio; filtra pelo nome aqui.
         runCatching { scanner.startScan(null, settings, cb) }
-            .onFailure { e -> appLogger.error(LOG, "startScan lançou exceção", mapOf("erro" to (e::class.simpleName ?: "?"))); scanCallback = null; return }
+            .onFailure { e ->
+                appLogger.error(LOG, "startScan lançou exceção", mapOf("erro" to (e::class.simpleName ?: "?")))
+                scanCallback = null
+                onTimeout?.invoke()
+                return
+            }
         scanTimeoutAction = onTimeout
         handler.removeCallbacks(scanTimeout)
         handler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
@@ -429,10 +437,11 @@ class AccuChekBleManager @Inject constructor(
             return
         }
         targetAddress = device.address
-        appLogger.usage(LOG, "Conectando", mapOf("endereco" to device.address, "pareado" to (device.bondState == BluetoothDevice.BOND_BONDED)))
-        gatt = runCatching { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
-            .onFailure { e -> appLogger.error(LOG, "connectGatt lançou exceção", mapOf("erro" to (e::class.simpleName ?: "?"))) }
-            .getOrNull()
+        // Sem a permissão de Bluetooth até perguntar pelo pareamento lança exceção.
+        val bonded = runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrNull()
+        appLogger.usage(LOG, "Conectando", mapOf("endereco" to device.address, "pareado" to (bonded ?: "?")))
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
+        if (gatt == null) listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
     }
 
     /** Desconecta a pedido (troca de fonte, app parando). Não mexe no pareamento. */

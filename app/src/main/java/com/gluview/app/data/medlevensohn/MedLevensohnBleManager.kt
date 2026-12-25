@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
@@ -210,7 +211,8 @@ class MedLevensohnBleManager @Inject constructor(
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run { appLogger.error(LOG, "Endereço inválido"); return }
         targetMac = mac
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac, "chaveMestraSalva" to (masterKey != null)))
-        gatt = runCatching { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }.getOrNull()
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
+        if (gatt == null) listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
     }
 
     fun disconnect() {

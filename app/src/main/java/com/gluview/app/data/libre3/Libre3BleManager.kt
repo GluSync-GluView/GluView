@@ -13,6 +13,8 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.SecureRandom
@@ -48,6 +50,7 @@ class Libre3BleManager @Inject constructor(
     interface Listener {
         fun onConnectionChanged(connected: Boolean)
         fun onRssi(rssi: Int)
+        fun onBluetoothTurnedOn() {}
         /** Autorização concluída; [kAuth] (149 bytes) deve ser guardada para os próximos contatos. */
         fun onAuthorized(kAuth: ByteArray)
         /** O sensor recusou a autorização salva: apagar e fazer autorização nova. */
@@ -143,6 +146,10 @@ class Libre3BleManager @Inject constructor(
 
     fun setListener(l: Listener?, c: Counters?) { listener = l; counters = c }
 
+    init {
+        watchBluetoothRadio(context, appLogger, LOG, onOff = { disconnect() }, onOn = { listener?.onBluetoothTurnedOn() })
+    }
+
     // ------------------------------------------------------------------ conexão
     @SuppressLint("MissingPermission")
     fun connect(address: String, pin: ByteArray, savedKAuth: ByteArray?) {
@@ -204,7 +211,10 @@ class Libre3BleManager @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun connectGattLocked(device: BluetoothDevice, why: String) {
         appLogger.usage(LOG, "Conectando", mapOf("mac" to device.address, "motivo" to why))
-        gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+        gatt = openGatt(appLogger, LOG) {
+            device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+        }
+        if (gatt == null) listener?.onFailure("connectGatt null") // a fonte agenda outra tentativa
     }
 
     fun disconnect() { synchronized(lock) { disconnectLocked() } }

@@ -3,6 +3,7 @@ package com.gluview.app.wearables.huami
 import android.content.Context
 import android.util.Log
 import com.gluview.app.watchface.miband.HuamiProfile
+import com.gluview.app.wearables.HuamiBandLink
 import com.gluview.wearables.core.VibrationStyle
 import com.polidea.rxandroidble2.RxBleClient
 import com.polidea.rxandroidble2.RxBleConnection
@@ -12,8 +13,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -32,10 +31,9 @@ import javax.inject.Singleton
  * Conecta, autentica (flags do modelo), avisa e desconecta.
  */
 @Singleton
-class HuamiAlertSender @Inject constructor(@ApplicationContext private val context: Context) {
+class HuamiAlertSender @Inject constructor(@ApplicationContext private val context: Context, private val link: HuamiBandLink) {
     private val tag = "HuamiAlert"
     private val rx: RxBleClient by lazy { RxBleClient.create(context) }
-    private val mutex = Mutex()
 
     enum class CallResult { NONE, REJECTED, IGNORED, TIMEOUT }
 
@@ -111,7 +109,11 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
         }.ok
 
     private suspend fun session(mac: String, key: ByteArray, profile: HuamiProfile, log: (String) -> Unit,
-                                block: suspend (RxBleConnection, Channel<ByteArray>, Int) -> Outcome): Outcome = mutex.withLock {
+                                block: suspend (RxBleConnection, Channel<ByteArray>, Int) -> Outcome): Outcome =
+        link.alert { connected(mac, key, profile, log, block) }
+
+    private suspend fun connected(mac: String, key: ByteArray, profile: HuamiProfile, log: (String) -> Unit,
+                                  block: suspend (RxBleConnection, Channel<ByteArray>, Int) -> Outcome): Outcome {
         fun emit(m: String) { Log.i(tag, m); log(m) }
         val device = try { rx.getBleDevice(mac) } catch (e: Exception) { emit("MAC inválido"); return Outcome(false) }
         val disposables = CompositeDisposable()
@@ -120,7 +122,7 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
         disposables.add(device.establishConnection(false).subscribe(
             { c -> if (!connected.isCompleted) connected.complete(c) },
             { e -> if (!connected.isCompleted) connected.completeExceptionally(e) else dropped.complete(Unit) }))
-        try {
+        return try {
             val conn = withTimeoutOrNull(15_000) { connected.await() } ?: run { emit("❌ falha ao conectar"); return Outcome(false) }
             conn.discoverServices(10, TimeUnit.SECONDS).await()
             // Como o WatchDrip+ (PREFERRED_MTU_SIZE): sem isto o texto do alerta chega cortado em 20 bytes.

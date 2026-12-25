@@ -5,17 +5,19 @@ import android.content.Intent
 import android.nfc.Tag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gluview.app.alert.AlertManager
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.libre3.Libre3NfcActivator
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +56,7 @@ class Libre3ActivationViewModel @Inject constructor(
     private val controller: Libre2NfcController,
     private val activator: Libre3NfcActivator,
     private val preferences: AppPreferences,
+    private val alertManager: AlertManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -78,7 +81,11 @@ class Libre3ActivationViewModel @Inject constructor(
         _state.update { it.copy(waitingForTag = true, result = null) }
         controller.setReaderMode(true)
         nfcJob?.cancel()
-        nfcJob = viewModelScope.launch { onTag(controller.tags.first()) }
+        nfcJob = viewModelScope.launch {
+            val tag = controller.tags.first()
+            // Sair da tela cancela só a espera: parar no meio deixaria o serviço parado sem ninguém para religar.
+            withContext(NonCancellable) { onTag(tag) }
+        }
     }
 
     fun stopNfc() {
@@ -100,7 +107,7 @@ class Libre3ActivationViewModel @Inject constructor(
         val result = when (outcome) {
             is Libre3NfcActivator.Outcome.Ok -> {
                 preferences.saveDataSource(DataSourceType.LIBRE3.id)
-                restartService()
+                restartReadingService(context)
                 if (outcome.session.wasNew) Libre3ActivationResult.Activated(outcome.session.warmupMin)
                 else Libre3ActivationResult.TakenOver
             }
@@ -118,16 +125,9 @@ class Libre3ActivationViewModel @Inject constructor(
             preferences.clearLibre3Sensor()
             ServiceWatchdogWorker.cancel(context)
             context.stopService(Intent(context, GluSyncService::class.java))
+            alertManager.onReadingStopped()
             _state.update { it.copy(result = null, savedSerial = "") }
         }
-    }
-
-    private suspend fun restartService() {
-        ServiceWatchdogWorker.cancel(context)
-        context.stopService(Intent(context, GluSyncService::class.java))
-        delay(800)
-        context.startForegroundService(Intent(context, GluSyncService::class.java))
-        ServiceWatchdogWorker.schedule(context)
     }
 
     override fun onCleared() {

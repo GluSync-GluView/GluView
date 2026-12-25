@@ -58,7 +58,8 @@ Addition for GluView 1.5 and later. **Off by default** (Settings › Bolus calcu
 - If you tap **Save to diary**, the meal and the dose become diary entries and follow its rules, including those of the
   cloud, Health Connect (the meal only) and your own Nightscout, if they are on.
 - The **backup** you export in Settings › Diagnostics & Support includes the profile and the diary. The file is not
-  encrypted and goes wherever you choose: keep it somewhere safe.
+  encrypted and goes wherever you choose: keep it somewhere safe. The copy GluView makes in order to share it (and the
+  ones of reports and logs) is deleted from the app after 24 hours or when you sign out.
 - **Turn off dose features** and signing out do not delete the profile. It stays on the device until you change the
   values, clear the app's data or uninstall it.
 

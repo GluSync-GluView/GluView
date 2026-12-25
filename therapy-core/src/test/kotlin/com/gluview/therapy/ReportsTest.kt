@@ -19,9 +19,9 @@ class ReportsTest {
         val s = Reports.stats(pts, RLimits())!!
         assertEquals(14, s.n)
         assertEquals(2000.0 / 14, s.mean, 1e-9)
-        assertEquals(100.0 * 5 / 14, s.pInRange, 0.01)        // só os 100 (70 conta como baixa, 180 como alta)
-        assertEquals(100.0 * 2 / 14, s.pLow, 0.01)             // 70 e 69
-        assertEquals(100.0 * 7 / 14, s.pHigh, 0.01)            // 5×200 + 180 + 181
+        assertEquals(100.0 * 7 / 14, s.pInRange, 0.01)        // os 100, o 70 e o 180: a mesma conta do AGP
+        assertEquals(100.0 * 1 / 14, s.pLow, 0.01)             // 69
+        assertEquals(100.0 * 6 / 14, s.pHigh, 0.01)            // 5×200 + 181
         assertEquals(3.31 + 0.02392 * s.mean, s.gmi, 1e-9)
         assertNull(Reports.stats(emptyList(), RLimits()))
     }

@@ -185,6 +185,9 @@ Em **Sensor › Aviso de saúde do sensor**, dá pra configurar avisos de "sem s
 da vida nominal" — são só informativos, **nunca interrompem a leitura**. Usar o sensor além do
 prazo indicado pelo fabricante é contra a orientação dele e fica por sua conta e risco.
 
+Se um sensor Sibionics, SmartGuide ou MedLevensohn sair do alcance, o GluView segue tentando reconectar,
+sem limite de tempo.
+
 ## Histórico de sensores
 
 A aba **Sensor** mostra os últimos sensores usados (até 3 meses), útil pra saber quando

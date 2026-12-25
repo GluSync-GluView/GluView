@@ -160,17 +160,17 @@ class SensorFlowCaptureTest {
         }
 
         shoot("libre-aguardando") {
-            Libre2ActivationContent(Libre2ActivationUiState(waitingForTag = true), true, {}, {}, {}, {}, {}, {})
+            Libre2ActivationContent(Libre2ActivationUiState(waitingForTag = true), true, {}, {}, {}, {}, {})
         }
         shoot("libre-falha") {
             Libre2ActivationContent(Libre2ActivationUiState(readFailure = "Tag was lost.", savedSerial = "0M00A1B2C3D"),
-                true, {}, {}, {}, {}, {}, {})
+                true, {}, {}, {}, {}, {})
         }
         shoot("libre-ativado") {
             Libre2ActivationContent(Libre2ActivationUiState(activated = true, serial = "0M00A1B2C3D", savedSerial = "0M00A1B2C3D",
-                streamingSupported = false, lastRawMmol = 6.2, calFactor = 1.0), true, {}, {}, {}, {}, {}, {})
+                streamingSupported = false), true, {}, {}, {}, {}, {})
         }
-        shoot("libre-32bits") { Libre2ActivationContent(Libre2ActivationUiState(), false, {}, {}, {}, {}, {}, {}) }
+        shoot("libre-32bits") { Libre2ActivationContent(Libre2ActivationUiState(), false, {}, {}, {}, {}, {}) }
 
         fun tf(v: Variant) = if (v.lang == "en") TimeFormat.H12 else TimeFormat.H24
         val band = MiBandUi(mac = "D4:1F:0C:88:21:7A", key = "0a1b2c3d4e5f60718293a4b5c6d7e8f9", autoSend = true,

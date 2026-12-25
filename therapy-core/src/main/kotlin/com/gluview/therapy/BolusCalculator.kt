@@ -19,7 +19,11 @@ data class BolusInput(
     /** Sensor em aquecimento (as primeiras horas): a correção pela glicemia fica de fora. */
     val sensorWarmup: Boolean = false,
     /** Sensor cuja glicemia ainda está em teste no GluView: a correção também fica de fora. */
-    val sensorUnproven: Boolean = false
+    val sensorUnproven: Boolean = false,
+    /** Última ponta de dedo do diário: só para saber se a pessoa está (ou deixou de estar) baixa. */
+    val fingerstick: CurrentGlucose? = null,
+    /** Com [sensorUnproven]: a última leitura do sensor de antes, também só para saber da baixa. */
+    val trustedSensor: CurrentGlucose? = null
 )
 
 enum class BolusWarning {
@@ -51,7 +55,8 @@ data class BolusResult(
  * para fora da faixa-alvo − IOB (+ COB e tendência, opcionais). Regras do GluView, conservadoras:
  *  - glicemia com mais de 15 min, ausente ou em aquecimento → sem correção pela glicemia;
  *  - glicemia baixa (≤ [LOW_MGDL]) → NUNCA sugere insulina, só o carboidrato que falta. Vale também em
- *    aquecimento: o valor não serve para corrigir, mas não se ignora um possível baixo;
+ *    aquecimento: o valor não serve para corrigir, mas não se ignora um possível baixo. E vale por
+ *    [LOW_RECALL_MIN] min: sem medição nova, ninguém sabe se a baixa passou (veja [isLow]);
  *  - arredonda PARA BAIXO no passo da caneta; nunca passa do bolus máximo (o menor entre o da
  *    pessoa e o limite fixo do AAPS).
  * Sempre sugere: quem aplica e confere é a pessoa.
@@ -59,6 +64,20 @@ data class BolusResult(
 object BolusCalculator {
     const val LOW_MGDL = 70.0
     const val MAX_GLUCOSE_AGE_MIN = 15
+    /** Uma baixa continua impedindo a sugestão de insulina por este tempo, até uma medição melhor. */
+    const val LOW_RECALL_MIN = 60
+
+    /**
+     * A última notícia é de glicemia baixa? Vale a medição mais nova entre sensor e ponta de dedo. Uma
+     * ponta de dedo baixa de até [MAX_GLUCOSE_AGE_MIN] min vale mesmo com o sensor dizendo outra coisa
+     * depois: o sensor atrasa em relação ao sangue.
+     */
+    fun isLow(sensor: CurrentGlucose?, fingerstick: CurrentGlucose?): Boolean {
+        val known = listOfNotNull(sensor, fingerstick).filter { it.ageMin <= LOW_RECALL_MIN }
+        val newest = known.minByOrNull { it.ageMin }
+        return (newest != null && newest.mgDl <= LOW_MGDL) ||
+            (fingerstick != null && fingerstick.ageMin <= MAX_GLUCOSE_AGE_MIN && fingerstick.mgDl <= LOW_MGDL)
+    }
 
     fun calculate(input: BolusInput, profile: TherapyProfile, doses: List<Dose>, carbs: List<Carbs>,
                   nowMs: Long, minuteOfDay: Int): BolusResult {
@@ -96,7 +115,8 @@ object BolusCalculator {
         val fromTrend = if (glucoseUsable && input.useTrend) (g!!.delta15MinMgDl ?: 0.0) / isf else 0.0
         val raw = fromCarbs + fromCorrection + fromIob + fromCob + fromTrend
 
-        val low = g != null && g.ageMin <= MAX_GLUCOSE_AGE_MIN && g.mgDl <= LOW_MGDL
+        // Sensor em teste acusa a baixa, mas não desmente a que o dedo ou o sensor de antes mostrou.
+        val low = isLow(g, input.fingerstick) || (input.sensorUnproven && isLow(input.trustedSensor, input.fingerstick))
         var units = if (raw > 0.0 && !low) raw else 0.0
         if (low) w += BolusWarning.LOW_GLUCOSE_NO_INSULIN
         val max = profile.effectiveMaxBolus

@@ -1,0 +1,19 @@
+# Avisa, uma vez por semana, quando há versão nova das bibliotecas e das ações do CI (fixadas por commit).
+# Versão nova só entra depois de um CI verde e de alguém olhar: nada aqui é aceito sozinho.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      acoes: { patterns: ["*"] }
+  - package-ecosystem: gradle
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 3
+    groups:
+      pequenas: { update-types: [minor, patch] }
+    ignore:
+      # Compose, Kotlin, AGP e Room mudam juntos e à mão.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

@@ -71,8 +71,7 @@ class CalibrationViewModel @Inject constructor(
     val last: StateFlow<CalAddResult?> = _last
 
     fun refresh() = viewModelScope.launch {
-        val key = manager.currentSensorKey()
-        val pairs = manager.pairs().filter { it.sensorKey == key }
+        val (key, pairs) = manager.current()
         _ui.value = CalUi(key, pairs, if (pairs.isEmpty()) null else Calibration.fit(pairs.map { it.pair }, System.currentTimeMillis()))
     }
     fun setEnabled(on: Boolean) = viewModelScope.launch { preferences.saveCalibrationEnabled(on) }

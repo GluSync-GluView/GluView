@@ -222,8 +222,8 @@ android {
     }
 
     // As .so do Sibionics foram compiladas com alinhamento de 4 KB (não 16 KB).
-    // useLegacyPackaging=true extrai as .so para disco na instalação em vez de
-    // carregá-las direto do APK zip, contornando o check de 16 KB do Android 15+.
+    // useLegacyPackaging=true extrai as .so para disco na instalação em vez de carregá-las direto do APK zip
+    // (o alinhamento de 16 KB de cada biblioteca está no CMakeLists.txt e no pageSizeCompat do manifesto).
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -358,11 +358,18 @@ dependencies {
     // Plano 21, F2: desenhar o QR code do pareamento do espelho (ZXing core, Apache-2.0, Java puro).
     implementation("com.google.zxing:core:3.5.3")
 
+    // Versões corrigidas de bibliotecas que vêm de carona em outras (avisos GHSA-xxph-c9ww-hj94 e
+    // GHSA-735f-pc8j-v9w8). Dá para tirar quando as que as trazem subirem para estas ou mais novas.
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.protobuf:protobuf-java:3.25.5")
+    }
+
     testImplementation("junit:junit:4.13.2")
     // org.json real (não o stub do android.jar, que lança RuntimeException em teste JVM puro sem
     // Robolectric) — necessário pra testar WatchFaceJson.encode/decodeComponents (Fase 5 do plano
     // 06_watchfaces_v2_arquitetura.md: round-trip de compatibleWearableIds via WatchFaceEntity).
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260719")
 
     // Harness visual (Fase 0 do redesign) — só teste/debug, nada entra no APK de release.
     testImplementation(libs.robolectric)

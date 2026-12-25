@@ -32,6 +32,8 @@ internal enum class AlarmIssueText(@StringRes val title: Int, @StringRes val bod
     DND_BLOCKING(R.string.alarm_health_dnd_title, R.string.alarm_health_dnd_body, R.string.alarm_health_open),
     BACKGROUND_RESTRICTED(R.string.alarm_health_background_title, R.string.alarm_health_background_body, R.string.alarm_health_open),
     ALERT_CHANNEL_OFF(R.string.alarm_health_alert_channel_title, R.string.alarm_health_alert_channel_body, R.string.alarm_health_open),
+    CALL_NOT_ALLOWED(R.string.alarm_health_call_title, R.string.alarm_health_call_body, R.string.alarm_health_open),
+    SMS_NOT_ALLOWED(R.string.alarm_health_sms_title, R.string.alarm_health_sms_body, R.string.alarm_health_open),
     CHANNEL_SILENT(R.string.alarm_health_silent_title, R.string.alarm_health_silent_body, R.string.alarm_health_open),
     BATTERY_OPTIMIZED(R.string.alarm_health_battery_title, R.string.alarm_health_battery_body, R.string.alarm_health_open),
     SILENCED(R.string.alarm_health_silenced_title, R.string.alarm_health_silenced_body, R.string.alarm_health_unsilence);
@@ -81,7 +83,7 @@ internal fun openAlarmIssueSetting(context: Context, issue: AlarmIssue, channelI
         AlarmIssue.ALARM_VOLUME_LOW -> Intent(Settings.ACTION_SOUND_SETTINGS)
         AlarmIssue.DND_BLOCKING -> Intent("android.settings.ZEN_MODE_SETTINGS")
         AlarmIssue.BATTERY_OPTIMIZED -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
-        AlarmIssue.BACKGROUND_RESTRICTED -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+        AlarmIssue.BACKGROUND_RESTRICTED, AlarmIssue.CALL_NOT_ALLOWED, AlarmIssue.SMS_NOT_ALLOWED -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         AlarmIssue.URGENT_LOW_OFF, AlarmIssue.SERVICE_STOPPED, AlarmIssue.SILENCED -> return
     }
     runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

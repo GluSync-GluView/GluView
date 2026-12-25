@@ -69,6 +69,10 @@ tipos que você deixou ligados.
 Se a glicemia ainda estiver fora da faixa, o alerta toca. Para não ser avisado, desligue **Avisar quando a soneca
 acabar** em **Configurar alertas**.
 
+**A ligação ou o SMS automático não sai. Por quê?**
+O Android só deixa o GluView ligar ou mandar SMS com a sua permissão. O app pede quando você liga o recurso em
+**Configurar alertas**; se você negar, a **Saúde dos alarmes** mostra o que falta e tem o botão para permitir.
+
 **Como sei se os alarmes vão tocar mesmo?**
 Em **Configurar alertas › Saúde dos alarmes** o app lista o que, neste celular, pode impedir um alerta
 de ser ouvido: notificações desligadas, canal silenciado, volume de alarme baixo, Não perturbe, economia

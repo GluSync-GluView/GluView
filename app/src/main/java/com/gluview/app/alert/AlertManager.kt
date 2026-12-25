@@ -6,7 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import androidx.annotation.StringRes
 import com.gluview.app.R
@@ -53,6 +55,7 @@ class AlertManager internal constructor(
     private val wearables: AlertWearables,
     private val appLogger: AppLogger,
     private val signalLoss: SignalLossReader,
+    private val wakeUp: AlertWakeUp,
     private val context: Context,
     // Escopo e relógio trocáveis: os testes andam no tempo sem esperar.
     private val scope: CoroutineScope,
@@ -67,17 +70,26 @@ class AlertManager internal constructor(
         wearables: AlertWearables,
         appLogger: AppLogger,
         signalLoss: SignalLossReader,
+        wakeUp: AlertWakeUp,
         @ApplicationContext context: Context
     ) : this(notificationHelper, preferences, glucoseRepository, alertLogDao, iftttClient, wearables, appLogger, signalLoss,
-        context, CoroutineScope(Dispatchers.IO + SupervisorJob()), System::currentTimeMillis)
+        wakeUp, context, CoroutineScope(Dispatchers.IO + SupervisorJob()), System::currentTimeMillis)
 
     private val mutex  = Mutex()
 
     @Volatile private var lastZone: GlucoseZone? = null
     @Volatile private var silencedUntil: Long = 0L
 
-    private var reAlarmJob: Job? = null
-    private var callJob: Job? = null
+    /** Repetição do alarme da zona atual e ligação da baixa urgente, com a hora marcada pelo relógio. */
+    private class ReAlarm(val zone: GlucoseZone, val reading: GlucoseReading, val everyMs: Long, var dueMs: Long)
+    private var reAlarm: ReAlarm? = null
+    private var callDueMs: Long? = null
+
+    /** Hora da leitura mais nova conhecida, nunca no futuro: dela sai a hora de avisar "Sem sinal". */
+    private var newestReadingMs = 0L
+    /** A data com que essa leitura veio (ver [noteNewest]). */
+    private var newestDatedMs = 0L
+    private var timerJob: Job? = null
 
     /** Última leitura avaliada e última leitura de baixa (de verdade, não a cópia marcada "sem sinal"). */
     private var lastReading: GlucoseReading? = null
@@ -86,12 +98,14 @@ class AlertManager internal constructor(
     /** O sinal caiu durante esta baixa e o alarme dela continua (opção "Manter o alarme de baixa sem sinal"). */
     @Volatile private var heldLow: GlucoseReading? = null
 
+    /** Só a hora em que o sensor foi esquecido (ver [onReadingStopped]): tem de valer também no próximo processo. */
+    private val localState by lazy { context.getSharedPreferences("alert_state", Context.MODE_PRIVATE) }
+
     /** Já avisou que está caindo rápido nesta permanência na zona de baixa. */
     private var fastDropAlerted = false
 
     /** Há uma soneca cujo fim ainda não foi tratado (ver [afterSnooze]). */
     @Volatile private var snoozePending = false
-    private var snoozeEndJob: Job? = null
 
     // Auditoria 28: a hipo prevista avisa UMA vez por episódio de queda (antes tocava a cada leitura).
     @Volatile private var predictiveActive = false
@@ -107,13 +121,13 @@ class AlertManager internal constructor(
     // propósito (persistir mudaria quando o alarme da zona atual volta a tocar).
     // As avaliações esperam por ela: sem isto, a primeira leitura depois de reiniciar podia tocar
     // no meio de uma soneca ainda não lida.
+    // Não mexe no despertador: o que o processo anterior marcou vale até a primeira leitura ou conferência.
     private val snoozeRestored: Job = scope.launch {
         runCatching { preferences.alertSilencedUntilMs.first() }.getOrNull()
             ?.let { saved -> if (saved > silencedUntil) silencedUntil = saved }
         if (isSilenced()) {
             wearables.silenceUntil(silencedUntil)
             snoozePending = true
-            scheduleSnoozeEnd(silencedUntil)
         }
     }
 
@@ -134,7 +148,12 @@ class AlertManager internal constructor(
         if (com.gluview.app.demo.DemoMode.isRuntime) return
         scope.launch {
             snoozeRestored.join()
-            mutex.withLock { evaluateInternal(reading) }
+            mutex.withLock {
+                // A tela inicial e o serviço, ao abrir, repõem a última leitura do banco como a atual.
+                if (isFromForgottenSensor(reading)) return@withLock
+                evaluateDelivered(reading)
+                scheduleNext()
+            }
         }
     }
 
@@ -144,16 +163,45 @@ class AlertManager internal constructor(
      * avaliada já é da pessoa nova.
      */
     fun onSubjectChanged(patientId: String?) {
-        scope.launch { mutex.withLock { if (lastReading?.patientId != patientId) forgetSubject() } }
+        scope.launch { mutex.withLock { if (lastReading?.patientId != patientId) { forgetSubject(); scheduleNext() } } }
     }
 
     /** Saiu da conta: nenhum alarme dela continua tocando, e a próxima conta começa do zero. */
     fun onSignedOut() {
-        scope.launch { mutex.withLock { forgetSubject() } }
+        scope.launch { mutex.withLock { forgetSubject(); scheduleNext() } }
     }
+
+    /**
+     * A pessoa esqueceu o sensor e o serviço parou: não chega mais leitura para encerrar um alarme, então nada
+     * dele continua tocando nem marcado, e as leituras dele não tocam mais nada. Se a fonte escolhida ainda tem
+     * de onde receber leitura, não faz nada: aí é o "Sem sinal" que avisa que ela parou.
+     */
+    fun onReadingStopped() {
+        scope.launch {
+            repeat(2) { round ->
+                // O serviço leva um instante para parar: a leitura que chegar nesse meio também é esquecida.
+                if (round > 0) delay(SERVICE_STOP_MS)
+                mutex.withLock {
+                    if (signalLoss.expectsReadings()) return@withLock
+                    localState.edit().putLong(KEY_FORGOTTEN_AT, clock()).commit()
+                    forgetSubject()
+                    scheduleNext()
+                }
+            }
+        }
+    }
+
+    /**
+     * Leitura medida antes de a pessoa esquecer o sensor. A de quem é seguido não conta, e se o relógio do celular
+     * voltou para antes daquela hora ela não vale: calaria o sensor novo.
+     */
+    private fun isFromForgottenSensor(reading: GlucoseReading): Boolean =
+        reading.patientId == null && reading.epochMs > 0L && localState.getLong(KEY_FORGOTTEN_AT, 0L) in reading.epochMs..clock()
 
     private fun forgetSubject() {
         lastZone = null
+        newestReadingMs = 0L
+        newestDatedMs = 0L
         lastReading = null
         lastLowReading = null
         heldLow = null
@@ -161,8 +209,9 @@ class AlertManager internal constructor(
         predictiveActive = false
         predictivePending = false
         lastPredictiveAtMs = 0L
-        reAlarmJob?.cancel()
-        callJob?.cancel()
+        reAlarm = null
+        callDueMs = null
+        wakeUp.cancel()
         notificationHelper.cancelAllAlerts()
     }
 
@@ -174,19 +223,111 @@ class AlertManager internal constructor(
      * nos minutos de aquecimento, quando o silêncio é esperado (mesma regra da tela inicial).
      */
     fun evaluateStaleness(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = clock()) {
+        scope.launch { checkNow(latest, warmingUp, nowMs) }
+    }
+
+    /**
+     * Confere tudo o que tem hora: fim da soneca, repetição, ligação e "Sem sinal". Chamado pelo serviço a
+     * cada minuto e pelo despertador do Android ([AlertWakeUp]), que funciona com o celular dormindo.
+     */
+    suspend fun checkNow(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = clock()) {
         if (com.gluview.app.demo.DemoMode.isRuntime) return
-        scope.launch {
-            snoozeRestored.join()
-            mutex.withLock {
-                // Com o celular dormindo o relógio do delay() para: o fim da soneca também é conferido aqui.
-                afterSnooze()
-                if (latest == null || warmingUp) return@withLock
-                if (lastZone == GlucoseZone.STALE) return@withLock
-                if (!AlertRules.isWithoutSignal(latest.epochMs, nowMs, preferences.sensorNoSignalMin.first())) return@withLock
-                evaluateInternal(latest.copy(zone = GlucoseZone.STALE, isStale = true))
+        snoozeRestored.join()
+        mutex.withLock {
+            // Sensor esquecido e nenhum no lugar: não há de onde vir sinal.
+            val known = latest?.takeUnless { isFromForgottenSensor(it) && !signalLoss.expectsReadings() }
+            known?.let(::noteNewest)
+            runDue()
+            if (known != null && !warmingUp) {
+                val value = byValue(known)
+                // Baixa que ainda não passou por aqui. Num processo novo no meio dela (o Android encerrou o anterior), a
+                // repetição e a ligação marcadas se perderam, e a baixa guardada passava direto para "Sem sinal".
+                if (isUnseen(value) && value.zone in AlertRules.LOW_ZONES && AlertRules.heldLowStillValid(value, nowMs) &&
+                    !isFromForgottenSensor(known)) evaluateDelivered(known)
+                if (lastZone != GlucoseZone.STALE &&
+                    AlertRules.isWithoutSignal(newestReadingMs, nowMs, preferences.sensorNoSignalMin.first())) {
+                    noteLow(value)
+                    evaluateInternal(known.copy(zone = GlucoseZone.STALE, isStale = true))
+                }
             }
+            scheduleNext()
         }
     }
+
+    /**
+     * Dispara o que já venceu. Pode ser chamado quantas vezes for: cada prazo vale uma vez. Com o [mutex] na mão.
+     * Os interruptores são relidos aqui: quem desligou depois que a baixa começou não quer o que estava marcado.
+     */
+    private suspend fun runDue() {
+        afterSnooze()
+        callDueMs?.let { due ->
+            if (clock() < due) return@let
+            callDueMs = null
+            if (!stillActive(GlucoseZone.URGENT_LOW)) return@let
+            // Só o interruptor dela: há quem desligue os avisos deste celular e conte com a ligação.
+            if (preferences.callAlertEnabled.first()) makeCall()
+            else appLogger.usage("ALERT", "Ligação marcada não feita: foi desligada nos Ajustes")
+        }
+        reAlarm?.let { r ->
+            if (clock() < r.dueMs) return@let
+            // Os tipos ligados na faixa são relidos em [fireZoneAlert]: com todos desligados, nada toca.
+            if (!stillActive(r.zone) || !preferences.reAlarmEnabled.first()) { reAlarm = null; return@let }
+            r.dueMs = clock() + r.everyMs
+            val current = glucoseRepository.currentReading.value
+                ?.takeIf { it.zone == r.zone && it.epochMs >= r.reading.epochMs } ?: r.reading
+            fireZoneAlert(current, r.zone)
+        }
+    }
+
+    /** Marca o próximo prazo: aqui dentro (celular acordado) e no despertador do Android (dormindo). */
+    private suspend fun scheduleNext() {
+        timerJob?.cancel()
+        // Nenhuma leitura conhecida (processo novo, saiu da conta, esqueceu o sensor): não há o que avisar nem no
+        // fim da soneca. O despertador fica como está: num processo novo, ainda vale o que o anterior marcou.
+        if (newestReadingMs <= 0L) return
+        val now = clock()
+        val timed = listOfNotNull(silencedUntil.takeIf { snoozePending }, callDueMs, reAlarm?.dueMs).minOrNull()
+        timerJob = timed?.let { due ->
+            scope.launch {
+                delay((due - now).coerceAtLeast(0L))
+                // Outra tarefa: remarcar cancela esta, e o que venceu não pode parar no meio.
+                scope.launch { mutex.withLock { runDue(); scheduleNext() } }
+            }
+        }
+        val next = listOfNotNull(timed, staleDueMs(now)).minOrNull()
+        if (next != null) wakeUp.at(next) else wakeUp.cancel()
+    }
+
+    /**
+     * Datada no futuro conta como da hora em que apareceu: senão o "Sem sinal" só valeria quando a data chegasse.
+     * A do sensor esquecido também: o sensor novo tem o prazo inteiro para mandar a primeira leitura.
+     * A mesma leitura não renova essa hora a cada conferência. Se o relógio do celular voltou, conta de agora.
+     */
+    private fun noteNewest(reading: GlucoseReading) {
+        val now = clock()
+        if (reading.epochMs != newestDatedMs) {
+            newestDatedMs = reading.epochMs
+            newestReadingMs = maxOf(newestReadingMs, if (isFromForgottenSensor(reading)) now else minOf(reading.epochMs, now))
+        }
+        newestReadingMs = minOf(newestReadingMs, now)
+    }
+
+    /** Hora de [reading] para contar a idade: a da mais nova é a corrigida por [noteNewest]. */
+    private fun measuredMs(reading: GlucoseReading): Long =
+        if (reading.epochMs == newestDatedMs) newestReadingMs else reading.epochMs
+
+    /** Quando a leitura mais nova vira "Sem sinal"; null se esse aviso não tocaria nada. */
+    private suspend fun staleDueMs(now: Long): Long? {
+        if (newestReadingMs <= 0L || lastZone == GlucoseZone.STALE) return null
+        if (!anyAlertOn(listOf(GlucoseZone.STALE))) return null
+        val due = newestReadingMs + TimeUnit.MINUTES.toMillis(preferences.sensorNoSignalMin.first().toLong())
+        // Já passou e não avisou: é aquecimento do sensor. Confere de novo daqui a pouco.
+        return if (due > now) due else now + TimeUnit.MINUTES.toMillis(STALE_RECHECK_MIN)
+    }
+
+    /** Algum aviso deste celular está ligado em alguma das [bands]. */
+    private suspend fun anyAlertOn(bands: List<GlucoseZone>): Boolean =
+        bands.any { band -> AlarmHealth.PHONE_ALERT_TYPES.any { preferences.isAlertEnabled(band, it) } }
 
     fun silenceFor(hours: Int) = silenceForMinutes(hours * 60)
 
@@ -196,15 +337,7 @@ class AlertManager internal constructor(
         snoozePending = true
         wearables.silenceUntil(until)
         scope.launch { runCatching { preferences.saveAlertSilencedUntilMs(until) } }
-        scheduleSnoozeEnd(until)
-    }
-
-    private fun scheduleSnoozeEnd(untilMs: Long) {
-        snoozeEndJob?.cancel()
-        snoozeEndJob = scope.launch {
-            delay((untilMs - clock()).coerceAtLeast(0L))
-            mutex.withLock { afterSnooze() }
-        }
+        scope.launch { mutex.withLock { scheduleNext() } }
     }
 
     /**
@@ -231,7 +364,7 @@ class AlertManager internal constructor(
     }
 
     private suspend fun isOld(reading: GlucoseReading): Boolean =
-        AlertRules.isWithoutSignal(reading.epochMs, clock(), preferences.sensorNoSignalMin.first())
+        AlertRules.isWithoutSignal(measuredMs(reading), clock(), preferences.sensorNoSignalMin.first())
 
     /**
      * Alarme de teste, igual ao de verdade (mesmo canal e som), depois de [delaySec] segundos: dá tempo
@@ -250,13 +383,46 @@ class AlertManager internal constructor(
     fun isSilenced() = clock() < silencedUntil
     fun clearSilence() {
         silencedUntil = 0L
-        snoozeEndJob?.cancel()
         wearables.clearSilence()
         scope.launch { runCatching { preferences.saveAlertSilencedUntilMs(0L) } }
-        scope.launch { mutex.withLock { afterSnooze() } }
+        scope.launch { mutex.withLock { afterSnooze(); scheduleNext() } }
     }
 
     // ── Lógica central ────────────────────────────────────────────────────────
+
+    private suspend fun evaluateDelivered(reading: GlucoseReading) {
+        if (isMarkedOld(reading)) evaluateMarkedOld(byValue(reading)) else evaluateInternal(reading)
+    }
+
+    /**
+     * A nuvem marca como "Sem sinal" a leitura de mais de 15 minutos, e com isso some a faixa do número. Só a da
+     * própria pessoa vem assim: a de quem é seguido chega com a hora e a faixa dos limites dele.
+     */
+    private fun isMarkedOld(reading: GlucoseReading) = reading.zone == GlucoseZone.STALE && reading.patientId == null
+
+    private suspend fun byValue(reading: GlucoseReading): GlucoseReading =
+        if (!isMarkedOld(reading)) reading
+        else reading.copy(zone = preferences.glucoseThresholds.first().classify(reading.sgvMgDl, reading.arrow), isStale = false)
+
+    /**
+     * O "Sem sinal" da leitura marcada vale como sempre, mas antes dele vem o que o número diz da baixa: a que este
+     * celular ainda não viu (estava sem internet, ou o Android tinha encerrado o app) toca, e a que já passou para.
+     * Só na primeira vez de cada leitura: a consulta devolve a mesma a cada poucos minutos.
+     */
+    private suspend fun evaluateMarkedOld(reading: GlucoseReading) {
+        lastReading?.let { if (it.patientId != reading.patientId) forgetSubject() }
+        if (isUnseen(reading)) when {
+            lastZone == GlucoseZone.STALE -> onLateReading(reading)
+            reading.zone != lastZone && warnsOfLow(reading) && preferences.keepLowAlarmWithoutSignal.first() -> evaluateInternal(reading)
+            else -> noteLow(reading)
+        }
+        evaluateInternal(reading.copy(zone = GlucoseZone.STALE, isStale = true))
+    }
+
+    /** Antes do "Sem sinal": se a leitura mais nova já não é baixa, a baixa anterior não segue tocando ao lado dele. */
+    private fun noteLow(reading: GlucoseReading) {
+        if (isUnseen(reading)) lastLowReading = reading.takeIf { it.zone in AlertRules.LOW_ZONES }
+    }
 
     private suspend fun evaluateInternal(reading: GlucoseReading) {
         val zone = reading.zone
@@ -268,11 +434,27 @@ class AlertManager internal constructor(
         // consulta e, sem isto, o alerta apagava e voltava a tocar a cada minuto. Só uma leitura
         // nova (mais nova que o limite de Ajustes › Sensor) encerra o "Sem sinal".
         if (lastZone == GlucoseZone.STALE && zone != GlucoseZone.STALE && isOld(reading)) {
+            if (isUnseen(reading)) onLateReading(reading)
             afterSnooze()
             return
         }
 
+        // Ao abrir, o app repõe a última leitura guardada: a de horas atrás tocava como se fosse de agora. Fora do
+        // prazo do "Sem sinal", quem avisa é ele; só a baixa ainda toca, pelo tempo que ela já vale sem sinal.
+        if (zone != GlucoseZone.STALE && isOld(reading) && !(zone in AlertRules.LOW_ZONES &&
+                AlertRules.heldLowStillValid(reading, clock()) && preferences.keepLowAlarmWithoutSignal.first())) {
+            noteNewest(reading)
+            afterSnooze()
+            return
+        }
+
+        // Mais de duas horas sem ver a baixa e ela segue: conta como baixa nova, e toca. É o caso do celular que
+        // dormiu sem sinal e nem chegou a marcar "Sem sinal" (com ele, quem decide é [changeZone]).
+        if (zone == lastZone && zone in AlertRules.LOW_ZONES && AlertRules.heldLowStillValid(reading, clock()) &&
+            lastLowReading?.let { AlertRules.heldLowStillValid(it, clock()) } == false) lastZone = null
+
         lastReading = reading
+        noteNewest(reading)
         if (zone in AlertRules.LOW_ZONES) lastLowReading = reading
         if (zone != lastZone) {
             changeZone(reading, zone)
@@ -310,18 +492,52 @@ class AlertManager internal constructor(
         heldLow = null
         if (held != null) {
             notificationHelper.cancelStaleBesideLow()
-            // O sinal voltou e segue na mesma baixa: o alarme que já vale continua, sem recomeçar.
-            if (held.zone == zone) return
+            // O sinal voltou e segue na mesma baixa: o alarme que já vale continua, sem recomeçar. Se o sinal
+            // sumiu por tempo demais, ele já tinha parado de valer: a baixa toca, repete e liga de novo.
+            if (held.zone == zone && AlertRules.heldLowStillValid(held, clock())) return
         }
+        enterZone(reading)
+    }
 
-        reAlarmJob?.cancel()
-        callJob?.cancel()
+    private suspend fun enterZone(reading: GlucoseReading) {
+        reAlarm = null
+        callDueMs = null
         // O alarme da zona anterior para de tocar (o de alarme toca até ser atendido): sair de
         // "baixa urgente" para "baixa" não pode deixar o som da urgente tocando.
         notificationHelper.cancelAllAlerts()
         fastDropAlerted = AlertRules.isFastDrop(reading.arrow)
-        if (zone != GlucoseZone.NORMAL) onZoneEntered(reading, zone)
+        if (reading.zone != GlucoseZone.NORMAL) onZoneEntered(reading, reading.zone)
     }
+
+    /** Mais nova que a última avaliada desta pessoa. */
+    private fun isUnseen(reading: GlucoseReading): Boolean =
+        lastReading?.let { it.patientId == reading.patientId && it.epochMs >= reading.epochMs } != true
+
+    /**
+     * Leitura nova que já chega fora do prazo do "Sem sinal" (nuvem atrasada, relógio do celular adiantado). Ele
+     * continua valendo, mas a baixa não pode passar calada: toca, repete e liga uma vez por baixa, como a que
+     * perdeu o sinal no meio. Quando uma leitura mais nova mostra que passou, o "Sem sinal" volta ao lugar dela.
+     */
+    private suspend fun onLateReading(reading: GlucoseReading) {
+        noteNewest(reading)
+        val stale = reading.copy(zone = GlucoseZone.STALE, isStale = true)
+        lastReading = stale
+        // A idade que vem da nuvem é arredondada ao minuto: a mesma baixa, ao completar duas horas, não "passou".
+        if (reading.zone in AlertRules.LOW_ZONES && !AlertRules.heldLowStillValid(reading, clock())) return
+        val before = heldLow?.takeIf { warnsOfLow(it) }
+        val low = reading.takeIf { warnsOfLow(it) && preferences.keepLowAlarmWithoutSignal.first() }
+        heldLow = low
+        if (low != null) lastLowReading = low
+        if (low?.zone == before?.zone) return
+        enterZone(low ?: stale)
+        if (!isSilenced()) snoozePending = false
+    }
+
+    /** Baixa que ainda vale sem sinal e tem algo ligado. Com tudo desligado nela, o "Sem sinal" fica como está. */
+    private suspend fun warnsOfLow(reading: GlucoseReading): Boolean =
+        reading.zone in AlertRules.LOW_ZONES && AlertRules.heldLowStillValid(reading, clock()) &&
+            (anyAlertOn(AlertRules.bandsFor(reading.zone, reading.arrow)) ||
+                preferences.callAlertEnabled.first() || preferences.smsAlertEnabled.first())
 
     /** [zone] ainda é a zona de agora, ou a baixa que segue valendo sem sinal. */
     private fun stillActive(zone: GlucoseZone): Boolean =
@@ -333,29 +549,13 @@ class AlertManager internal constructor(
         // S14 — re-alarme: a tela promete "re-alarmar se não resolvido" a cada intervalo. Antes tocava
         // uma vez só e repetia o valor de quando a zona começou.
         if (preferences.reAlarmEnabled.first()) {
-            val interval = preferences.reAlarmInterval.first().coerceAtLeast(1)
-            reAlarmJob = scope.launch {
-                while (true) {
-                    delay(TimeUnit.MINUTES.toMillis(interval.toLong()))
-                    val stillInZone = mutex.withLock {
-                        if (!stillActive(zone)) return@withLock false
-                        val current = glucoseRepository.currentReading.value
-                            ?.takeIf { it.zone == zone && it.epochMs >= reading.epochMs } ?: reading
-                        fireZoneAlert(current, zone)
-                        true
-                    }
-                    if (!stillInZone) break
-                }
-            }
+            val everyMs = TimeUnit.MINUTES.toMillis(preferences.reAlarmInterval.first().coerceAtLeast(1).toLong())
+            reAlarm = ReAlarm(zone, reading, everyMs, clock() + everyMs)
         }
 
         // S16 — agenda ligação em hipo urgente
         if (zone == GlucoseZone.URGENT_LOW && preferences.callAlertEnabled.first()) {
-            val delayMin = preferences.callAlertDelay.first()
-            callJob = scope.launch {
-                delay(TimeUnit.MINUTES.toMillis(delayMin.toLong()))
-                if (stillActive(GlucoseZone.URGENT_LOW)) makeCall()
-            }
+            callDueMs = clock() + TimeUnit.MINUTES.toMillis(preferences.callAlertDelay.first().toLong())
         }
 
         // S17 — envia SMS em hipo (urgente ou simples)
@@ -447,8 +647,8 @@ class AlertManager internal constructor(
             message   = reading.rangeMark?.label
         ))
 
-        // IFTTT — best-effort, nunca bloqueia alerta local
-        for (band in bands) runCatching { iftttClient.triggerZone(band, reading) }
+        // IFTTT — à parte: a internet lenta não pode segurar o próximo alarme.
+        scope.launch { for (band in bands) runCatching { iftttClient.triggerZone(band, reading) } }
     }
 
     // ── S14 — Alerta preditivo ────────────────────────────────────────────────
@@ -476,7 +676,7 @@ class AlertManager internal constructor(
             if (now - lastPredictiveAtMs < TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_COOLDOWN_MIN)) return
             lastPredictiveAtMs = now
             predictivePending = true
-            runCatching { iftttClient.triggerPredictive(reading, minutesToHypo) }
+            scope.launch { runCatching { iftttClient.triggerPredictive(reading, minutesToHypo) } }
         }
         if (!predictivePending) return
         // Soneca vale também para a previsão (antes só o relógio respeitava). Se ela acabar com a queda
@@ -511,14 +711,26 @@ class AlertManager internal constructor(
 
     // ── S16 — Ligação ─────────────────────────────────────────────────────────
 
+    /**
+     * Pelo serviço de telefonia do Android, e não abrindo a tela de discagem: com o app em segundo plano
+     * o Android barra a abertura de telas sem avisar, e a ligação não saía. O que der errado fica no log,
+     * e o que falta (número ou permissão) aparece na Saúde dos alarmes.
+     */
     private suspend fun makeCall() {
-        val phone = preferences.callAlertPhone.first()
-        if (phone.isBlank()) return
-        if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return
-        context.startActivity(
-            Intent(Intent.ACTION_CALL, Uri.parse("tel:$phone"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val phone = preferences.callAlertPhone.first().trim()
+        if (phone.isBlank()) { appLogger.error("ALERT", "Ligação de alerta não feita: sem número"); return }
+        if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            appLogger.error("ALERT", "Ligação de alerta não feita: sem permissão CALL_PHONE")
+            return
+        }
+        val number = Uri.fromParts("tel", phone, null)
+        runCatching { requireNotNull(context.getSystemService(TelecomManager::class.java)).placeCall(number, Bundle()) }
+            .onSuccess { appLogger.usage("ALERT", "Ligação de alerta pedida ao Android") }
+            .onFailure { e ->
+                appLogger.error("ALERT", "Telefonia recusou a ligação; tentando pela tela de discagem", mapOf("erro" to e.javaClass.simpleName))
+                runCatching { context.startActivity(Intent(Intent.ACTION_CALL, number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure { appLogger.error("ALERT", "Ligação de alerta falhou", mapOf("erro" to it.javaClass.simpleName)) }
+            }
     }
 
     // ── S17 — SMS ─────────────────────────────────────────────────────────────
@@ -602,7 +814,7 @@ class AlertManager internal constructor(
     }
 
     private suspend fun buildMessage(reading: GlucoseReading, zone: GlucoseZone): String {
-        val ageMin = if (reading.epochMs > 0) ((clock() - reading.epochMs) / 60_000L).toInt() else 0
+        val ageMin = if (reading.epochMs > 0) ((clock() - measuredMs(reading)) / 60_000L).toInt() else 0
         if (zone == GlucoseZone.STALE) {
             val min = ageMin
             val body = str(R.string.alert_stale_body, min.coerceAtLeast(0))
@@ -622,6 +834,13 @@ class AlertManager internal constructor(
         GlucoseZone.STALE       -> str(R.string.alert_title_stale)
         GlucoseZone.QUICK_DROP  -> str(R.string.alert_title_quick_drop)
         GlucoseZone.NORMAL      -> ""
+    }
+
+    private companion object {
+        const val STALE_RECHECK_MIN = 5L
+        /** Folga para o serviço terminar de parar (ver [onReadingStopped]). */
+        const val SERVICE_STOP_MS = 2_000L
+        const val KEY_FORGOTTEN_AT = "sensor_forgotten_at"
     }
 }
 

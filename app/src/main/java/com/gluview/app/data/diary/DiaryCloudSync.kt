@@ -22,7 +22,10 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -119,6 +122,9 @@ class DiaryCloudSync @Inject constructor(
     private val api = retrofit.create(DiaryTreatmentsApi::class.java)
     private val json = "application/json; charset=utf-8".toMediaType()
 
+    /** Uma rodada por vez: a periódica e a de "logo depois de mudar" podem cair juntas e criar o registro duas vezes. */
+    private val mutex = Mutex()
+
     enum class Result { SKIPPED, OK, BLOCKED, FAILED }
 
     suspend fun isAllowed(now: Long = System.currentTimeMillis()): Boolean = DiaryCloudGate.allowed(
@@ -126,7 +132,9 @@ class DiaryCloudSync @Inject constructor(
         preferences.diaryCloudBlockedUntil.first(), now
     )
 
-    suspend fun sync(now: Long = System.currentTimeMillis()): Result {
+    suspend fun sync(now: Long = System.currentTimeMillis()): Result = mutex.withLock { syncOnce(now) }
+
+    private suspend fun syncOnce(now: Long): Result {
         if (!isAllowed(now)) return Result.SKIPPED
         val owner = preferences.userEmail.first()
         if (owner.isBlank()) return Result.SKIPPED
@@ -138,6 +146,8 @@ class DiaryCloudSync @Inject constructor(
                 preferences.saveDiaryLastSyncMs(now)
                 Result.OK
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.usage(LOG, "Falha ao sincronizar o diário", mapOf("erro" to (e.message ?: e.javaClass.simpleName)))
             Result.FAILED
@@ -147,6 +157,8 @@ class DiaryCloudSync @Inject constructor(
     /** null = seguiu; senão o resultado que encerra a rodada. */
     private suspend fun push(owner: String, text: DiaryText): Result? {
         for (e in dao.getDirty(owner)) {
+            // Trocou de conta no meio: o resto da fila é da conta anterior e não pode ir com o acesso da nova.
+            if (preferences.userEmail.first() != owner) return Result.FAILED
             val remote = e.remoteId
             val resp: Response<ResponseBody> = when {
                 e.deleted && remote == null -> { dao.hardDelete(e.id); continue }
@@ -157,14 +169,14 @@ class DiaryCloudSync @Inject constructor(
             if (resp.code() == 403) return blocked()
             if (resp.code() == 401) return Result.FAILED
             when {
-                e.deleted && (resp.isSuccessful || resp.code() == 404) -> dao.hardDelete(e.id)
-                resp.isSuccessful && remote == null -> {
-                    val id = resp.body()?.string()?.let(::firstId)
-                    dao.update(e.copy(remoteId = id, dirty = id == null))
-                }
-                resp.isSuccessful -> dao.update(e.copy(dirty = false))
+                e.deleted && (resp.isSuccessful || resp.code() == 404) -> dao.confirmDeleted(e)
+                resp.isSuccessful -> dao.confirmSaved(e, remote ?: resp.body()?.string()?.let(::firstId),
+                    java.util.UUID.randomUUID().toString(), DiaryTreatmentMapper::needsNewIdentifier)
                 // Sumiu no servidor (apagado por outro cliente): cria de novo na próxima rodada.
-                resp.code() == 404 -> dao.update(e.copy(remoteId = null))
+                resp.code() == 404 && remote != null -> dao.forgetRemote(e.id)
+                // Só este registro não serve para o servidor: os outros não podem ficar presos atrás dele.
+                resp.code() in REFUSED -> logger.usage(LOG, "GluSync recusou um registro do diário; seguindo com os outros",
+                    mapOf("codigo" to resp.code(), "tipo" to e.type, "uuid" to e.uuid))
                 else -> return Result.FAILED
             }
         }
@@ -178,23 +190,16 @@ class DiaryCloudSync @Inject constructor(
         if (resp.code() == 403) return blocked()
         if (!resp.isSuccessful) return Result.FAILED
         val arr = JSONArray(resp.body()?.string() ?: "[]")
+        if (preferences.userEmail.first() != owner) return Result.FAILED
         val remoteUuids = HashSet<String>()
         for (i in 0 until arr.length()) {
             val incoming = DiaryTreatmentMapper.fromTreatment(arr.getJSONObject(i), owner) ?: continue
             remoteUuids += incoming.uuid
-            val local = dao.getByUuid(incoming.uuid)
-            when {
-                local == null -> dao.insert(incoming)
-                local.dirty && local.remoteId == null && incoming.remoteId != null ->
-                    dao.update(local.copy(remoteId = incoming.remoteId)) // segue sujo: vai como PUT
-                local.dirty -> Unit // a mudança local vence até ser enviada
-                incoming.updatedAt > local.updatedAt -> dao.update(incoming.copy(id = local.id, ownerEmail = local.ownerEmail))
-                local.remoteId == null -> dao.update(local.copy(remoteId = incoming.remoteId))
-            }
+            dao.mergeRemote(incoming)
         }
         // Apagado em outro aparelho: só dá para concluir quando a lista veio inteira.
         if (arr.length() < PULL_LIMIT) {
-            dao.getSyncedFrom(owner, from).filter { !it.dirty && it.uuid !in remoteUuids }.forEach { dao.hardDelete(it.id) }
+            dao.getSyncedFrom(owner, from).filter { !it.dirty && it.uuid !in remoteUuids }.forEach { dao.deleteIfSynced(it.id) }
         }
         preferences.saveDiaryLastPullMs(now)
         return null
@@ -218,6 +223,8 @@ class DiaryCloudSync @Inject constructor(
     companion object {
         private const val LOG = "DIARY_SYNC"
         const val PULL_LIMIT = 2000
+        /** Respostas que falam do registro, não do servidor nem do acesso. */
+        private val REFUSED = setOf(400, 409, 413, 422)
         private const val INITIAL_PULL_MS = 120L * 24 * 60 * 60 * 1000
         private const val OVERLAP_MS = 24L * 60 * 60 * 1000
         private const val BLOCK_MS = 24L * 60 * 60 * 1000

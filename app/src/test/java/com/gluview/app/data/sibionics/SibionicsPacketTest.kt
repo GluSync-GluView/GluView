@@ -31,4 +31,21 @@ class SibionicsPacketTest {
     @Test fun `brasil - serial inteiro ou codigo curto e recusado antes da biblioteca`() {
         for (code in listOf("2509461A2B3C4DEF12", "1A2B3C4", "", "1A2B3C4DE")) assertNull(code, SibionicsV110Protocol.create(code))
     }
+
+    // Aqui não há biblioteca nativa: passar da conferência daria erro ao carregá-la, e não null na hora.
+    @Test fun `china - codigo de outro tamanho nao chega na biblioteca, que fecharia o app`() {
+        for (code in listOf("2509461A2B3C4DEF12", "1A2B3C4", "", "1A2B3C4DE", "1A2B3C4 ", "1A2B3Ç4D"))
+            assertNull(code, SibionicsV112Protocol.create("AA:BB:CC:DD:EE:FF", code, ""))
+    }
+
+    @Test fun `so 8 letras ou numeros servem como codigo`() {
+        for (ok in listOf("1A2B3C4D", "12345678", "abcdefgh")) assertEquals(ok, true, SibionicsQrParser.isConnectionCode(ok))
+        for (bad in listOf("", "1A2B3C4", "1A2B3C4DE", "1A2B-C4D", "1A2B3C4 ", "１A2B3C4D", "1A2B3Ç4D")) assertEquals(bad, false, SibionicsQrParser.isConnectionCode(bad))
+    }
+
+    @Test fun `serial inteiro digitado ou lido sem marcador vira o codigo certo`() {
+        for (raw in listOf("2509461A2B3C4DEF12", " 2509461A2B3C4DEF12 ", "(01)06971234567890(21)2509461A2B3C4DEF12"))
+            assertEquals(raw, SibionicsQrParser.Result("1A2B3C4D", "2509461A2B3C4DEF12"), SibionicsQrParser.parse(raw))
+        assertEquals(SibionicsQrParser.Result("1A2B3C4D", ""), SibionicsQrParser.parse("1A2B3C4D"))
+    }
 }

@@ -5,11 +5,12 @@ import android.content.Intent
 import android.nfc.Tag
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gluview.app.R
+import com.gluview.app.alert.AlertManager
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.libre2.Libre2EuCalibrationEntry
 import com.gluview.app.data.libre2.Libre2EuCalibrator
 import com.gluview.app.data.libre2.Libre2EuScanOutcome
+import com.gluview.app.data.libre2.Libre2Native
 import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2Reading
 import com.gluview.app.data.libre2.libre2EuArrow
@@ -19,15 +20,15 @@ import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.TimeFormat
-import com.gluview.app.util.UiText
 import com.gluview.app.util.formatGlucoseWithUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,17 +46,12 @@ data class Libre2ActivationUiState(
     val serial: String         = "",
     val streamingSupported: Boolean = true,
     val savedSerial: String    = "",
-    val lastRawMmol: Double     = 0.0,   // glicemia de fábrica (mmol/L), base da calibração
-    val calFactor: Double       = 0.0,
-    val calibrated: Boolean     = false,
-    /** Aviso passageiro (calibração). */
-    val error: UiText?          = null,
     /** Última leitura NFC falhou: fica na tela até tentar de novo (antes um snackbar que sumia).
      *  O texto é o detalhe técnico; a frase traduzida fica na tela. */
     val readFailure: String?    = null,
     /** Libre 2 europeu: o resultado do último encostar (fluxo do Juggluco); fica na tela até o próximo. */
     val euScan: Libre2EuScanUi? = null,
-    /** O sensor salvo é europeu (Gen1): a tela mostra a calibração do Juggluco no lugar do fator. */
+    /** O sensor salvo é europeu (Gen1): a tela mostra a calibração do Juggluco no lugar do atalho para a geral. */
     val isEuSensor: Boolean = false,
     /** Libre 2 europeu: a calibração do Juggluco (opções e pontas de dedo do sensor). */
     val euCalibration: Libre2EuCalibrationUi = Libre2EuCalibrationUi()
@@ -103,8 +99,8 @@ internal fun Libre2EuScanOutcome.toUi(unit: GlucoseUnit, calibratedMgdl: Int? = 
 )
 
 /**
- * Ativação por NFC do FreeStyle Libre 2 Plus + calibração por ponta de dedo (mesmo modelo do
- * Sibionics). Liga o reader-mode via [Libre2NfcController]; ao encostar o sensor, ativa, salva a
+ * Ativação por NFC do FreeStyle Libre 2 Plus. A calibração por ponta de dedo é a geral ("Calibração e
+ * suavização"); só o europeu tem a do Juggluco aqui. Liga o reader-mode via [Libre2NfcController]; ao encostar o sensor, ativa, salva a
  * sessão, seleciona a fonte LIBRE2_PLUS e (re)inicia o serviço.
  */
 @HiltViewModel
@@ -115,7 +111,8 @@ class Libre2ActivationViewModel @Inject constructor(
     private val repository: GlucoseRepository,
     private val statusHolder: SibionicsStatusHolder,
     @ApplicationContext private val context: Context,
-    private val euCalibrator: Libre2EuCalibrator
+    private val euCalibrator: Libre2EuCalibrator,
+    private val alertManager: AlertManager
 ) : ViewModel() {
 
     private companion object { const val MMOL_TO_MGDL = 18.0182 }
@@ -128,12 +125,6 @@ class Libre2ActivationViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             preferences.libre2Serial.collect { s -> _state.update { it.copy(savedSerial = s) } }
-        }
-        viewModelScope.launch {
-            preferences.libre2CalFactor.collect { f -> _state.update { it.copy(calFactor = f) } }
-        }
-        viewModelScope.launch {
-            statusHolder.status.collect { st -> _state.update { it.copy(lastRawMmol = st.lastRawMmol) } }
         }
         // Libre 2 europeu: calibração do Juggluco (só refeita quando o sensor salvo é europeu).
         viewModelScope.launch {
@@ -155,13 +146,17 @@ class Libre2ActivationViewModel @Inject constructor(
         // arm64. A tela já mostra o aviso no lugar do botão; esta trava só evita armar o NFC à toa
         // (o activate() falharia com o erro técnico da ponte).
         if (!DataSourceType.LIBRE2_PLUS.isUsableOnThisDevice) return
-        _state.update { it.copy(waitingForTag = true, error = null, readFailure = null, activated = false) }
+        _state.update { it.copy(waitingForTag = true, readFailure = null, activated = false) }
         _state.update { it.copy(euScan = null) }   // resultado do europeu sai ao encostar de novo
         controller.setReaderMode(true)
         nfcJob?.cancel()
         nfcJob = viewModelScope.launch {
             val tag = controller.tags.first()
-            onTagScanned(tag)
+            // Sair da tela cancela só a espera. Com o sensor já encostado, isto vai até o fim: parar no meio
+            // deixaria a sessão nova sem gravar, ou o serviço parado sem ninguém para religar.
+            withContext(NonCancellable) {
+                try { onTagScanned(tag) } finally { Libre2Native.otherSensorOnNfc = false }
+            }
         }
     }
 
@@ -198,7 +193,8 @@ class Libre2ActivationViewModel @Inject constructor(
                 sessionKeyHex = session.streamingAuthHex,
                 calibrationJson = session.calibration.toJson(),
                 framHex = session.framHex,
-                sensorStartMs = session.sensorStartMs
+                sensorStartMs = session.sensorStartMs,
+                framTimeMs = session.framTimeMs
             )
             session.scanReading?.let { reading ->
                 if (reading.mgdl in 20..600) {
@@ -231,7 +227,7 @@ class Libre2ActivationViewModel @Inject constructor(
                     streamingSupported = session.streamingEnabled
                 )
             }
-            restartService()
+            restartReadingService(context)
         }.onFailure { e ->
             _state.update {
                 it.copy(activating = false, readFailure = e.message ?: e::class.simpleName.orEmpty())
@@ -254,7 +250,7 @@ class Libre2ActivationViewModel @Inject constructor(
             it.copy(activating = false, serial = outcome.serial, streamingSupported = true,
                 euScan = outcome.toUi(unit, calibrated))
         }
-        if (outcome.restartService || switchSource) restartService()
+        if (outcome.restartService || switchSource) restartReadingService(context)
     }
 
     /**
@@ -313,49 +309,14 @@ class Libre2ActivationViewModel @Inject constructor(
         }
     }
 
-    /** Calibração por ponta de dedo: fator = glicemia_real / glicemia_de_fábrica. */
-    fun calibrate(refMgdl: Int) {
-        val rawMmol = _state.value.lastRawMmol
-        if (rawMmol <= 0.0) {
-            _state.update { it.copy(error = UiText.Res(R.string.calibration_needs_reading)) }
-            return
-        }
-        if (refMgdl !in 20..600) {
-            _state.update { it.copy(error = UiText.Res(R.string.calibration_out_of_range)) }
-            return
-        }
-        val factor = (refMgdl / MMOL_TO_MGDL) / rawMmol
-        viewModelScope.launch {
-            preferences.saveLibre2CalFactor(factor)
-            _state.update { it.copy(calibrated = true) }
-        }
-    }
-
-    fun resetCalibration() {
-        viewModelScope.launch {
-            preferences.saveLibre2CalFactor(1.0)
-            _state.update { it.copy(calibrated = true) }
-        }
-    }
-
     fun forget() {
         viewModelScope.launch {
             preferences.clearLibre2Sensor()
             ServiceWatchdogWorker.cancel(context)
             context.stopService(Intent(context, GluSyncService::class.java))
+            alertManager.onReadingStopped()
             _state.update { Libre2ActivationUiState() }
         }
-    }
-
-    fun clearError()      { _state.update { it.copy(error = null) } }
-    fun clearCalibrated() { _state.update { it.copy(calibrated = false) } }
-
-    private suspend fun restartService() {
-        ServiceWatchdogWorker.cancel(context)
-        context.stopService(Intent(context, GluSyncService::class.java))
-        delay(800)
-        context.startForegroundService(Intent(context, GluSyncService::class.java))
-        ServiceWatchdogWorker.schedule(context)
     }
 
     override fun onCleared() {

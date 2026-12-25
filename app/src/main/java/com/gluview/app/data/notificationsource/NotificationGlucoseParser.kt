@@ -29,7 +29,8 @@ data class ParsedReading(
  *  1. **Texto que é só o número** (Strimma `tryParseGlucose`, xDrip+ `filterString`): limpa espaços
  *     invisíveis, setas, ≤ ≥ < > e a unidade; sobra só o número → aceita.
  *  2. **Número dentro de uma frase** (GDH): com unidade escrita ("… 112 mg/dL"), o número colado à
- *     unidade; sem unidade, só se houver UM número que seja glicemia válida na frase toda.
+ *     unidade; sem unidade, só se houver UM número que seja glicemia válida na frase toda. Antes disso
+ *     saem os números que não são medida ([measuredOnly]): tempo, limite de alarme, faixa e previsão.
  *
  * Regras de unidade: inteiro = mg/dL; decimal com 1 casa e parte inteira de até 2 dígitos = mmol/L
  * (×18,0182). A unidade escrita no texto manda; o nome do pacote (`.mmol`/`.mgdl`) só serve para
@@ -58,8 +59,9 @@ object NotificationGlucoseParser {
         }
         if (found == null) {
             for (t in texts) {
-                val v = parseInSentence(t, unitHint) ?: continue
-                found = v to t; break
+                val s = limitsAsSigns(t)
+                val v = parseInSentence(s, unitHint) ?: continue
+                found = v to s; break
             }
         }
         // "<40" é o piso do sensor, não uma medida de 40.
@@ -107,9 +109,12 @@ object NotificationGlucoseParser {
     private val NUMBER = Regex("""^\d{1,3}(\.\d)?$""")
     private const val MIN_LO_MGDL = 20.0
 
-    /** "<40", "≤2,2": o app está mostrando o limite do sensor. Só vale colado ao número e no limite. */
+    /** "<40", "≤2,2": o app está mostrando o limite do sensor. Só vale colado ao valor lido e no limite. */
     private fun boundMark(text: String, mgdl: Double): SensorRangeMark? {
-        val sign = Regex("""([<≤>≥])\s*\d""").find(text)?.groupValues?.get(1) ?: return null
+        val sign = SIGNED_LIMIT.findAll(text).firstOrNull { m ->
+            val n = m.groupValues[2].replace(',', '.').toDouble()
+            n.roundToInt().toDouble() == mgdl || (n * MGDL_PER_MMOL).roundToInt().toDouble() == mgdl
+        }?.groupValues?.get(1) ?: return null
         return when {
             sign in "<≤" && mgdl <= 40.0 -> SensorRangeMark.LO
             sign in ">≥" && mgdl >= 400.0 -> SensorRangeMark.HI
@@ -164,15 +169,94 @@ object NotificationGlucoseParser {
     private val TOKEN = Regex("""(?:^|\s)(\d+(?:[.,]\d+)?)(?=\s|\p{S}|$)""")
 
     internal fun parseInSentence(text: String, unitHint: GlucoseTextUnit? = null): Double? {
-        val s = clean(text)
-        WITH_UNIT.find(s)?.let { m ->
+        val s = clean(measuredOnly(withoutForecast(text)))
+        val withUnit = WITH_UNIT.findAll(s).toList()
+        if (withUnit.isNotEmpty()) return withUnit.firstNotNullOfOrNull { m ->
             val unit = if (m.groupValues[2].lowercase().startsWith("mg")) GlucoseTextUnit.MGDL else GlucoseTextUnit.MMOL
-            return classify(m.groupValues[1], unit, unitHint)
+            classify(m.groupValues[1], unit, unitHint)
         }
-        // Sem unidade escrita, frase com IOB/COB não é lida (o "1,2 U" ou "30 g" viraria glicemia).
-        if (looksLikeIobOrCob(s)) return null
+        // Sem unidade escrita, frase com IOB/COB não é lida (o "1,2 U" ou "30 g" viraria glicemia), nem a
+        // que fala da bateria, da validade ou do aquecimento do sensor.
+        if (looksLikeIobOrCob(s) || ABOUT_THE_SENSOR.containsMatchIn(s)) return null
         val valid = TOKEN.findAll(s).mapNotNull { classify(it.groupValues[1], null, unitHint) }.toList()
         return valid.singleOrNull()
+    }
+
+    private const val NUM = """\d{1,3}(?:[.,]\d)?"""
+    private const val UNIT = """(?:\s*(?:mg\s*/\s*dl|mmol(?:\s*/\s*l)?))?"""
+    private const val TIME = """(?:horas?|hours?|hrs?|hs?|minutos?|minutes?|mins?|segundos?|seconds?|seg|secs?|dias?|días?|days?|d|semanas?|weeks?)(?!\p{L})"""
+
+    private const val IN_TIME = """(?:em|in|en|dentro de|within|próxim[oa]s|next)\s+\d+\s*$TIME"""
+    /** Até o número, sem passar para outra parte da frase ("Previsão: baixa · agora 65"). */
+    private const val SAME_PART = """[^\d.;·|()\n–—-]{0,30}?"""
+    private val NOW = Regex("""(?i)(?<!\p{L})(?:agora|atual|now|current|ahora|actual)(?!\p{L})""")
+
+    /** "Expira em 3 dias", "próxima leitura em 5 min": prazo do sensor ou do app, não previsão de glicemia. */
+    private val SENSOR_DEADLINE = Regex("""(?i)(?<!\p{L})(?:expir|venc|aquec|warm|calent|calibra|atualiz|actualiz|updat|refresh|(?:próxim[oa]|next)\s+(?:leitura|lectura|reading|medição|medición|measurement|sync))$SAME_PART$IN_TIME""")
+    /** "+3 in 5 min": a variação. */
+    private val SIGNED_CHANGE = Regex("""(?i)[+−±-]\s?$NUM$UNIT\s+$IN_TIME""")
+
+    /** O número do futuro, junto com o que diz que ele é do futuro. O resto da frase continua valendo. */
+    private val FORECAST = listOf(
+        Regex("""(?i)(?<!\p{L})(?:previs|predict|predic|forecast|pronóstic)\p{L}*(?:$SAME_PART\d+\s*$TIME)?$SAME_PART$NUM$UNIT"""),
+        Regex("""(?i)(?<![\d.,])$NUM$UNIT\s+(?:$IN_TIME|(?:previst|predict|forecast|pronosticad|em breve|soon|pronto)\p{L}*)"""),
+        Regex("""(?i)(?<!\p{L})$IN_TIME\s*[:,]?\s*$NUM(?!\d|[:/]\d)$UNIT""")
+    )
+
+    /** Tira só o que é previsão: a mesma notificação pode trazer a medida de agora ("65 mg/dL · Previsão: 55"). */
+    private fun withoutForecast(text: String): String {
+        val s = text.replace(SENSOR_DEADLINE, " ").replace(SIGNED_CHANGE, " ")
+        return FORECAST.fold(s) { acc, r -> r.replace(acc) { m -> if (NOW.containsMatchIn(m.value)) m.value else " " } }
+    }
+    private val ABOUT_THE_SENSOR = Regex("""(?i)(?<!\p{L})(?:bater[ií]a|battery|expir|venc|aquec|warm|calent|calibra)""")
+
+    private val BELOW = Regex("""(?i)(?<!\p{L})(?:abaixo de|(?:por )?debajo de|menor que|menos de|inferior a|below|under|less than|lower than)\s+(?=\d)""")
+    private val ABOVE = Regex("""(?i)(?<!\p{L})(?:acima de|(?:por )?encima de|maior que|mayor que|mais de|más de|superior a|above|over|greater than|higher than|more than)\s+(?=\d)""")
+    private val SIGNED_LIMIT = Regex("""(?i)([<≤>≥])\s*($NUM)$UNIT""")
+
+    /** O que sai da frase, nesta ordem: tempo e porcentagem primeiro, para "98 - 5 min" não parecer uma faixa. */
+    private val NOT_MEASURED = listOf(
+        Regex("""(?i)\d+(?:[.,]\d+)?\s*(?:$TIME|%)"""),
+        Regex("""(?i)(?<!\p{L})(?:dia|día|day)\s+\d+(?:\s+(?:de|of)\s+\d+)?"""),
+        Regex("""(?i)(?<!\p{L})(?:entre|between)\s+$NUM$UNIT\s+(?:e|y|and)\s+$NUM$UNIT"""),
+        // "Limite: 70" no começo; "abaixo do limite: 65" é medida e fica.
+        Regex("""(?i)(?:^|[(;·|])\s*(?:limite|límite|limiar|limit|threshold|umbral|meta|alvo|target|objetivo)\s*[:=]\s*$NUM$UNIT"""),
+        // "caiu 10" é a variação; "caiu: 62" é a medida.
+        Regex("""(?i)(?<!\p{L})(?:(?:delta|variação|variación|change)(?:\s+(?:de|by))?\s*:?|(?:caiu|subiu|bajó|subió|dropped|rose)(?:\s+(?:de|by))?|(?:queda|caída) de)\s*$NUM$UNIT""")
+    )
+
+    /**
+     * Faixa: "70-180", "70 a 180 mg/dL". O menor vem antes e a unidade não fica só no primeiro, senão são
+     * duas coisas diferentes: "65 mg/dL - 03:12", "112 mg/dL - 1,2 U". "112 -5" também não é: o -5 é a variação.
+     */
+    private val RANGE = Regex("""(?i)(?<![\d:/.,])($NUM)($UNIT)(?:[-–—]|\s+[-–—]\s+|\s+(?:a|to|até|hasta)\s+)($NUM)(?!\d|[:/.,]\d)($UNIT)(?!\s*(?:UI|U|IE|g|h)(?!\p{L}))""")
+    /** "limite 70", "alvo de 110". Com "no"/"in" antes ("No alvo 112 mg/dL"), é a medida. */
+    private val LIMIT_WORD = Regex("""(?i)(?<!\p{L})(?:(no|na|in|on|en|en el|dentro do|dentro del|within)\s+)?(?:limite|límite|limiar|limit|threshold|umbral|meta|alvo|target|objetivo)(?:\s+(?:de|of|is))?\s+$NUM$UNIT""")
+
+    private fun isRange(m: MatchResult): Boolean {
+        val (low, lowUnit, high, highUnit) = m.destructured
+        return low.replace(',', '.').toDouble() < high.replace(',', '.').toDouble() && (lowUnit.isBlank() || highUnit.isNotBlank())
+    }
+
+    /** "abaixo de 40" vira "<40": a mesma regra para quem escreve com palavra e para quem usa o sinal. */
+    internal fun limitsAsSigns(text: String): String = text.replace(BELOW, "<").replace(ABOVE, ">")
+
+    /**
+     * A frase sem os números que não são a glicemia medida agora. "<70 mg/dL" no meio de uma frase é o limite
+     * do alarme; só no fim da faixa do sensor ("<40", ">400") é a leitura (ver [boundMark]).
+     */
+    private fun measuredOnly(text: String): String {
+        val noLimits = SIGNED_LIMIT.replace(text) { m ->
+            val number = m.groupValues[2].replace(',', '.')
+            val mgdl = number.toDouble() * (if ('.' in number) MGDL_PER_MMOL else 1.0)
+            if (boundMark(m.value, mgdl.roundToInt().toDouble()) != null) m.value else " "
+        }
+        // Tempo e dia saem antes da faixa e do limite: ver NOT_MEASURED.
+        val s = NOT_MEASURED.take(2).fold(noLimits) { acc, r -> acc.replace(r, " ") }
+        val t = LIMIT_WORD.replace(RANGE.replace(s) { m -> if (isRange(m)) " " else m.value }) { m ->
+            if (m.groupValues[1].isEmpty()) " " else m.value
+        }
+        return NOT_MEASURED.drop(2).fold(t) { acc, r -> acc.replace(r, " ") }
     }
 
     // ── Limpeza ────────────────────────────────────────────────────────────────

@@ -15,5 +15,7 @@ data class SensorHistoryEntity(
     val startedAt: Long,
     val endedAt: Long? = null,
     val syncedToCloud: Boolean = false,
-    val calibrationFactor: Double? = null
+    val calibrationFactor: Double? = null,
+    /** Conta que usou o sensor; "" = anterior a esta coluna, ou sem conta (a 1ª que entrar fica com ele). */
+    val ownerEmail: String = ""
 )

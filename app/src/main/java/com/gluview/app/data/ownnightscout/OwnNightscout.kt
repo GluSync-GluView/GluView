@@ -248,7 +248,8 @@ object OwnNsReadingQueue {
     const val MAX_PER_RUN = 300
     const val WINDOW_MS = 24L * 60 * 60 * 1000
 
-    data class Row(val dateMs: Long, val sgvMgDl: Double, val direction: String)
+    /** [savedAtMs]: quando o sensor deste celular a entregou; 0 = não veio de um sensor daqui. */
+    data class Row(val dateMs: Long, val sgvMgDl: Double, val direction: String, val savedAtMs: Long = 0L)
 
     fun fromMs(cursor: Long, now: Long): Long = maxOf(cursor + 1, now - WINDOW_MS)
 
@@ -261,6 +262,17 @@ object OwnNsReadingQueue {
             .sortedBy { it.dateMs }
             .toList()
     }
+
+    /**
+     * Recuperadas do sensor depois (o celular ficou longe dele): têm data anterior ao cursor, que já tinha
+     * passado, e por isso nunca iam. [handledUpTo] = até que hora de chegada tudo já foi tratado.
+     */
+    fun late(rows: List<Row>, cursor: Long, handledUpTo: Long, now: Long): List<Row> =
+        rows.asSequence()
+            .filter { it.dateMs in (now - WINDOW_MS)..minOf(cursor, now) && it.savedAtMs > handledUpTo && it.sgvMgDl >= 39.0 }
+            .distinctBy { it.dateMs }
+            .sortedBy { it.dateMs }
+            .toList()
 
     fun batches(pending: List<Row>, maxPerRun: Int = MAX_PER_RUN, batch: Int = BATCH): List<List<Row>> =
         pending.take(maxPerRun).chunked(batch)

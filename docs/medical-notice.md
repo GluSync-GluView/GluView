@@ -34,15 +34,17 @@ notice and fill in the therapy profile, in Settings › Bolus calculator.
   records it.
 - **It does not know everything.** Miscounted carbs, insulin missing from the diary and a wrong sensor reading
   change the result. Exercise, illness and alcohol are not part of the calculation.
-- **Its safeguards have limits.** With a recent glucose of 70 mg/dL or less, it does not suggest insulin. But
-  without a reading from the last 15 minutes, the calculation goes on with only the carbs and the active insulin,
+- **Its safeguards have limits.** If the last measurement of the past 60 minutes, from the sensor or a fingerstick, was
+  70 mg/dL or less, it does not suggest insulin until you measure again. But without a reading from the last
+  15 minutes and with no known low, the calculation goes on with only the carbs and the active insulin,
   without knowing whether you are low. The suggestion never goes over the maximum bolus in the profile, which does
   not mean it is safe for you.
 - **The prediction for the next 3 hours and the carbs it indicates are also estimates.**
 
 **Do not use the calculator** if you suspect a low, if the sensor is warming up, if the reading does not match how
 you feel, or if you use an insulin pump: GluView may not know what the pump has already delivered. With the
-AndroidAPS integration on, it does not suggest a dose; use the AndroidAPS calculator.
+AndroidAPS integration on, or with AndroidAPS active in the last 12 hours, it does not suggest a dose; use the
+AndroidAPS calculator.
 
 ## Independent, good-faith project
 

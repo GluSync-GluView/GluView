@@ -8,6 +8,7 @@
     <string name="widget_chart_description">Glucose chart, last %1$d h</string>
     <string name="widget_chart_description_short">Glucose chart</string>
     <string name="miband_no_signal">no signal</string>
+    <string name="band_face_after_alert">An alert went ahead of the watch face; the face goes in the next send.</string>
     <string name="notif_last_reading">Last reading %1$s</string>
     <string name="notif_channel_error_name">Service errors</string>
     <string name="notif_channel_error_desc">Sync failure notifications</string>
@@ -471,7 +472,7 @@
     <string name="alertsettings_after_snooze_toggle">Alert when the snooze ends</string>
     <string name="alertsettings_after_snooze_desc">If glucose is still out of range when the snooze ends, the alert goes off. It only uses the types turned on for each range.</string>
     <string name="alertsettings_keep_low_toggle">Keep the low alarm when signal is lost</string>
-    <string name="alertsettings_keep_low_desc">If signal is lost during a low, the alarm, its repeats and the phone call go on for up to 2 hours. It only uses the types turned on for that low range.</string>
+    <string name="alertsettings_keep_low_desc">If signal is lost during a low, the alarm, its repeats and the phone call go on for up to 2 hours. The same goes for a low that arrives late. It only uses the types turned on for that low range.</string>
     <string name="alertsettings_tts">Reads the value and zone aloud</string>
     <string name="alertsettings_tts_toggle">Speak value and zone</string>
     <string name="alertsettings_quiet_toggle">Suppress mild notifications</string>
@@ -639,7 +640,7 @@
     <string name="sensorscan_reconnect_sensor">Reconnect sensor</string>
     <string name="sensorscan_forget_sensor">Forget this sensor</string>
     <string name="sensorscan_fine_tune_title">Fine-tuning (optional)</string>
-    <string name="sensorscan_fine_tune_desc">The sensor already shows the factory glucose value — no need to touch this. Only adjust it if, comparing with a fingerstick, you notice the value is consistently high or low.</string>
+    <string name="sensorscan_fine_tune_desc">The sensor already shows the factory glucose value — no need to touch this. Only adjust it if, comparing with a fingerstick, you notice the value is consistently high or low. Changing this adjustment turns off the measurements made earlier in Calibration and smoothing for this sensor: only one correction applies.</string>
     <string name="sensorscan_waiting_reading">Waiting for a sensor reading…</string>
     <string name="sensorscan_meter_glucose_example">E.g. 141</string>
     <string name="sensorscan_readjust">Readjust</string>
@@ -668,7 +669,6 @@
     <string name="sensorscan_selected">Selected</string>
 
     <!-- Libre 2 Activation -->
-    <string name="libre2_calibration_saved_msg">Calibration saved.</string>
     <string name="libre2_activate_sensor">Activate sensor</string>
     <string name="libre2_unavailable_on_device">This device can\'t read the Libre 2: it runs a 32-bit system, and the sensor reader only exists for 64-bit.</string>
     <string name="libre2_activate_desc">Touch the top of the phone to the sensor to read it and enable Bluetooth streaming. Do this once; readings are automatic afterward.</string>
@@ -676,8 +676,7 @@
     <string name="libre2_tap_sensor_now">Tap the sensor now…</string>
     <string name="libre2_tap_sensor_nfc">Tap sensor (NFC)</string>
     <string name="libre2_streaming_not_enabled">This sensor did not enable Bluetooth streaming (it may be a regional version without streaming).</string>
-    <string name="libre2_calibration_optional">Calibration (optional)</string>
-    <string name="libre2_calibration_desc">Adjust using a fingerstick value. Without calibrating, the factory value is used.</string>
+    <string name="libre2_calibration_where">Optional. Tap to adjust this sensor with a fingerstick. Without it, the factory value is used.</string>
     <string name="libre2_forget_sensor">Forget Libre 2 sensor</string>
 
     <!-- Mi Band -->
@@ -1761,6 +1760,7 @@
     <string name="aaps_home_age">%1$d min ago</string>
     <string name="aaps_home_desc">AndroidAPS status</string>
     <string name="bolus_aaps_title">Use the AndroidAPS calculator</string>
+    <string name="bolus_aaps_recent_body">AndroidAPS was active in the last 12 hours, and GluView does not know everything the pump delivered. Until that time passes, it does not suggest doses.</string>
     <string name="bolus_aaps_body">With the AndroidAPS integration on, GluView does not suggest doses: it does not know everything the pump has delivered, and two calculators with different insulin on board are dangerous.</string>
     <string name="diary_aaps_title">AndroidAPS entry</string>
     <string name="diary_aaps_body">This entry came from AndroidAPS and is view only here. To change or delete the dose, do it in AAPS.</string>
@@ -1931,7 +1931,7 @@
     <string name="mirror_http_wifi">Also on the Wi-Fi network</string>
     <string name="mirror_http_wifi_desc">Off: only apps on this phone. On: any device on the network with the password.</string>
     <string name="mirror_http_secret">Server password</string>
-    <string name="mirror_http_secret_hint">Required on Wi-Fi, at least 12 characters.</string>
+    <string name="mirror_http_secret_hint">Required on Wi-Fi, at least 12 characters. Without a password, any app on this phone can read your glucose.</string>
     <string name="mirror_http_port">Port</string>
     <string name="mirror_http_recent">Recent requests (%1$d)</string>
     <string name="mirror_safety">Anyone with the code or the password can see your glucose. Share only with people you trust. The follower is alerted when the link drops, separately from the sensor\'s \"no signal\". An old reading is never shown as current.</string>
@@ -2006,7 +2006,7 @@
     <string name="bolus_w_profile">The profile has a problem: the calculator does not suggest a dose.</string>
     <string name="bolus_w_no_glucose">No glucose: only the carbs are counted.</string>
     <string name="bolus_w_old">The last glucose is older than 15 min: no correction.</string>
-    <string name="bolus_w_low">Low glucose: no insulin is suggested. Treat the low first.</string>
+    <string name="bolus_w_low">The last glucose measured is low: no insulin is suggested. Treat the low and measure again.</string>
     <string name="bolus_w_warmup">Sensor warming up: no correction.</string>
     <string name="bolus_w_unproven">This sensor’s glucose is still under test: the correction was left out.</string>
     <string name="bolus_w_capped">The result went over the maximum bolus: the suggestion stopped at the maximum.</string>
@@ -2627,6 +2627,11 @@
     <string name="alarm_health_silenced_title">Alerts silenced</string>
     <string name="alarm_health_silenced_body">You silenced the alerts. They come back on their own when the time is up.</string>
     <string name="alarm_health_unsilence">Turn back on now</string>
+    <string name="alarm_health_call_title">Call not allowed</string>
+    <string name="alarm_health_call_body">You turned on the call for urgent lows, but Android does not let GluView make calls. Allow “Phone” in the app permissions.</string>
+    <string name="alarm_health_sms_title">SMS not allowed</string>
+    <string name="alarm_health_sms_body">You turned on the SMS for lows, but Android does not let GluView send messages. Allow “SMS” in the app permissions.</string>
+    <string name="alertsettings_number_required">Without a number, nothing is sent.</string>
     <string name="search_kw_alarm_health">not ringing, no sound, volume, mute, blocked, battery, test</string>
 
     <!-- Cabeceira que volta sozinha e aviso de fim do sensor -->

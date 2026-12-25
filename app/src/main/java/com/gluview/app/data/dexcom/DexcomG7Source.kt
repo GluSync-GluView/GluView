@@ -3,6 +3,7 @@ package com.gluview.app.data.dexcom
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
@@ -16,6 +17,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Com qual G7 pareado falar: o salvo; sem ele, qualquer um que não seja o que a pessoa acabou de trocar. */
+internal fun pickG7(bonded: List<String>, saved: String, retired: String): String? =
+    saved.takeIf { it.isNotBlank() && it in bonded } ?: bonded.firstOrNull { it != retired } ?: bonded.firstOrNull()
 
 /**
  * PT-3 — leitura direta do Dexcom G7, mesmo papel do [DexcomG6Source]. Pede o código de pareamento
@@ -41,24 +46,32 @@ class DexcomG7Source @Inject constructor(
         const val PERIOD_MS = 5 * 60_000L
         /** O G7 guarda até 24 h de histórico. */
         const val MAX_BACKFILL_MS = 24 * 3_600_000L
+        /** O Android recusou (sem permissão) ou o G7 novo ainda não foi pareado: espera antes de olhar de novo. */
+        const val LOOK_AGAIN_MS = 2 * 60_000L
     }
 
     @Volatile private var scope: CoroutineScope? = null
+    @Volatile private var connectJob: kotlinx.coroutines.Job? = null
     @Volatile private var currentMac: String? = null
+    @Volatile private var hasSavedKey = false
     @Volatile private var stopped = false
-    @Volatile private var lastSgv = -1
+    private val changes = ReadingDelta()
     @Volatile private var lastStoredMs = 0L
     @Volatile private var sensorStartMs = 0L
+    /** De qual G7 é o [sensorStartMs]. */
+    @Volatile private var sensorStartMac: String? = null
     @Volatile private var lastState: G7SensorState? = null
     /** Buraco pedido ao sensor: só entra no histórico o que cai dentro dele. */
     @Volatile private var backfillWindow: LongRange? = null
+    /** Os testes encurtam. */
+    @Volatile internal var lookAgainMs = LOOK_AGAIN_MS
 
     override fun start(type: DataSourceType) {
         if (scope != null) return
         stopped = false
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
-        s.launch {
+        connectJob = s.launch {
             val code = preferences.dexcomG7Code.first()
             if (!DexcomG7Auth.isValidPairingCode(code)) {
                 appLogger.error(LOG, "Código de pareamento do G7 ausente — configure pelo assistente de sensor")
@@ -68,20 +81,72 @@ class DexcomG7Source @Inject constructor(
             lastStoredMs = repository.getLatestOnce()?.epochMs ?: 0L
             ble.configure(code, key)
             ble.setListener(this@DexcomG7Source)
-
-            val saved = preferences.dexcomG7Mac.first()
-            val bonded = ble.bondedG7s()
-            val mac = saved.takeIf { s -> s.isNotBlank() && bonded.any { it.second == s } } ?: bonded.firstOrNull()?.second
-            if (mac == null) {
-                appLogger.error(LOG, "Nenhum G7 pareado neste celular")
-                warnOfficialPairing()
-                return@launch
-            }
-            if (mac != saved) preferences.saveDexcomG7Mac(mac)
-            currentMac = mac
-            appLogger.usage(LOG, "Iniciando Dexcom G7", mapOf("mac" to mac, "chaveSalva" to (key != null)))
-            ble.connect(mac)
+            hasSavedKey = key != null
+            // O que ficou de outro sensor (ou de outra marca) sai da tela já; o início certo vem na 1ª leitura.
+            if (sensorStartMs > 0 && sensorStartMac == preferences.dexcomG7Mac.first()) statusHolder.adoptSensor("", sensorStartMs)
+            else forgetSensorStart()
+            findAndConnect()
         }
+    }
+
+    private suspend fun findAndConnect() {
+        var trying: String? = null
+        var warned = false
+        while (!stopped) {
+            // Com o Bluetooth desligado a lista de pareados vem vazia: não é falta de pareamento.
+            if (!ble.isRadioOn) {
+                appLogger.usage(LOG, "Bluetooth desligado — conecta quando ele voltar")
+                return
+            }
+            val bonded = ble.bondedG7s()
+            val saved = preferences.dexcomG7Mac.first()
+            val retired = preferences.dexcomG7OldMac.first()
+            val mac = pickG7(bonded.orEmpty().map { it.second }, saved, retired)
+            when {
+                bonded == null -> appLogger.error(LOG, "Sem permissão de Bluetooth para ver o G7 pareado — tenta de novo depois")
+                mac == null -> if (!warned) {
+                    warned = true
+                    appLogger.error(LOG, "Nenhum G7 pareado neste celular")
+                    warnOfficialPairing()
+                }
+                else -> {
+                    if (mac != trying) adopt(mac, saved, retired)
+                    if (mac == trying || ble.connect(mac)) {
+                        trying = mac
+                        // Só o que acabou de sair de uso está pareado: tenta com ele (o código pode ter sido só
+                        // corrigido), mas segue olhando, porque o novo pode ser pareado daqui a pouco.
+                        if (mac == saved || mac != retired) return
+                    }
+                }
+            }
+            kotlinx.coroutines.delay(lookAgainMs)
+        }
+    }
+
+    private suspend fun adopt(mac: String, saved: String, retired: String) {
+        if (mac != saved) {
+            // O que saiu de uso só volta a ser o salvo se aceitar o código de agora (ver [onAuthenticated]).
+            if (mac != retired) preferences.saveDexcomG7Mac(mac)
+            // A chave é de um sensor só: não vale para o que entrou no lugar.
+            if (saved.isNotBlank()) { preferences.saveDexcomG7Key(""); hasSavedKey = false; ble.configure(preferences.dexcomG7Code.first(), null) }
+        }
+        if (sensorStartMs > 0 && sensorStartMac != mac) forgetSensorStart()
+        currentMac = mac
+        appLogger.usage(LOG, "Iniciando Dexcom G7", mapOf("mac" to mac, "chaveSalva" to hasSavedKey, "saiuDeUso" to (mac == retired && mac != saved)))
+    }
+
+    /** A idade, o fim e o estado são de um sensor só: não passam para o que entrou no lugar. */
+    private fun forgetSensorStart() {
+        sensorStartMs = 0L
+        sensorStartMac = null
+        lastState = null
+        statusHolder.resetForNewSensor("")
+    }
+
+    override fun onBluetoothTurnedOn() {
+        if (stopped) return
+        connectJob?.cancel()
+        connectJob = scope?.launch { findAndConnect() }
     }
 
     override fun stop() {
@@ -92,7 +157,7 @@ class DexcomG7Source @Inject constructor(
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        changes.reset()
         currentMac = null
         lastState = null
     }
@@ -105,12 +170,24 @@ class DexcomG7Source @Inject constructor(
 
     override fun onAuthenticated(sharedKey: ByteArray?) {
         notificationHelper.cancelSensorWarning()
-        if (sharedKey != null) scope?.launch { preferences.saveDexcomG7Key(bytesToHex(sharedKey)) }
+        if (sharedKey != null) hasSavedKey = true
+        val mac = currentMac
+        scope?.launch {
+            // Aceitou o código de agora: é este o sensor em uso, mesmo que tivesse saído de uso antes.
+            if (mac != null && preferences.dexcomG7Mac.first() != mac) preferences.saveDexcomG7Mac(mac)
+            if (sharedKey != null) preferences.saveDexcomG7Key(bytesToHex(sharedKey))
+        }
+    }
+
+    override fun onSavedKeyRefused() {
+        hasSavedKey = false
+        scope?.launch { preferences.saveDexcomG7Key("") }
     }
 
     override fun onNeedsOfficialPairing() = warnOfficialPairing()
 
     override fun onWrongCode() {
+        hasSavedKey = false
         scope?.launch { preferences.saveDexcomG7Key("") }
         notificationHelper.showSensorWarning(R.string.dexcom_g7_warn_wrong_code_title, R.string.dexcom_g7_warn_wrong_code_body)
     }
@@ -144,6 +221,8 @@ class DexcomG7Source @Inject constructor(
 
     private suspend fun handle(r: G7Reading, now: Long) {
         sensorStartMs = r.sensorStartMs
+        sensorStartMac = currentMac
+        statusHolder.adoptSensor("", r.sensorStartMs)
         statusHolder.onSensorClock(((now - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0), r.sensorStartMs)
         statusHolder.onSensorLifetime(
             expiryMinutes = ((G7Lifecycle.LIFE_SEC + G7Lifecycle.GRACE_SEC) / 60),
@@ -179,7 +258,7 @@ class DexcomG7Source @Inject constructor(
     private suspend fun store(r: G7Reading, makeCurrent: Boolean) {
         // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
         val mark = r.mark
-        val delta = if (makeCurrent && lastSgv >= 0 && mark == null) r.mgdl - lastSgv else 0
+        val delta = if (makeCurrent) changes.next(currentMac.orEmpty(), r.atMs, r.mgdl.takeIf { mark == null })?.mgDl ?: 0 else 0
         val ageMin = ((r.atMs - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0)
         repository.storeExternalReading(
             dateMs = r.atMs,
@@ -194,10 +273,7 @@ class DexcomG7Source @Inject constructor(
             confirmed = null,
             rangeMark = mark
         )
-        if (makeCurrent) {
-            lastSgv = if (mark == null) r.mgdl else -1
-            statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
-        }
+        if (makeCurrent) statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
         if (r.atMs > lastStoredMs) lastStoredMs = r.atMs
     }
 

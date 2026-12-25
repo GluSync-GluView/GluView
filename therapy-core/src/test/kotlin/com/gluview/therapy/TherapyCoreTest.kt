@@ -155,8 +155,61 @@ class BolusCalculatorTest {
         val r = calc(60.0, 65.0, warm = true)
         assertEquals(0.0, r.suggestedUnits, 0.0)
         assertEquals(setOf(BolusWarning.SENSOR_WARMUP, BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
-        // Leitura velha segue como era: não conta para nada.
-        assertEquals(6.0, calc(60.0, 65.0, age = 20, warm = true).suggestedUnits, 0.0)
+        // Sem medição nova, a baixa continua valendo mesmo com a leitura velha.
+        assertEquals(0.0, calc(60.0, 65.0, age = 20, warm = true).suggestedUnits, 0.0)
+    }
+
+    private fun meal(sensor: CurrentGlucose?, finger: CurrentGlucose?) = BolusCalculator.calculate(
+        BolusInput(60.0, sensor, fingerstick = finger), p, emptyList(), emptyList(), now, 600)
+
+    @Test fun baixaDeMeiaHoraAtrasAindaImpedeAInsulina() {
+        for (age in listOf(16, 30, 60)) {
+            val r = meal(CurrentGlucose(62.0, age), null)
+            assertEquals("$age min", 0.0, r.suggestedUnits, 0.0)
+            assertEquals("$age min", setOf(BolusWarning.GLUCOSE_OLD, BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
+        }
+        // Passada uma hora ninguém sabe mais nada: só o carboidrato, com o aviso de glicemia velha.
+        val after = meal(CurrentGlucose(62.0, 61), null)
+        assertEquals(6.0, after.suggestedUnits, 0.0)
+        assertEquals(setOf(BolusWarning.GLUCOSE_OLD), after.warnings)
+    }
+
+    @Test fun limiteDaBaixaEhSetenta() {
+        assertEquals(0.0, meal(CurrentGlucose(70.0, 30), null).suggestedUnits, 0.0)
+        assertEquals(6.0, meal(CurrentGlucose(71.0, 30), null).suggestedUnits, 0.0)
+    }
+
+    @Test fun pontaDeDedoMaisNovaMandaNaBaixa() {
+        // Sensor mudo desde a baixa e a pessoa mediu no dedo: já passou.
+        assertEquals(6.0, meal(CurrentGlucose(62.0, 40), CurrentGlucose(110.0, 5)).suggestedUnits, 0.0)
+        // O contrário: o dedo mostrou a baixa que o sensor não viu.
+        assertEquals(0.0, meal(CurrentGlucose(110.0, 40), CurrentGlucose(60.0, 20)).suggestedUnits, 0.0)
+        assertEquals(0.0, meal(null, CurrentGlucose(60.0, 20)).suggestedUnits, 0.0)
+        // Ponta de dedo boa, mas de antes da baixa do sensor, não libera nada.
+        assertEquals(0.0, meal(CurrentGlucose(62.0, 5), CurrentGlucose(110.0, 40)).suggestedUnits, 0.0)
+        // Dedo baixo há 10 min e sensor bom agora: o sensor atrasa, então o dedo vale. Depois de 15 min, vale o sensor.
+        assertEquals(0.0, meal(CurrentGlucose(110.0, 1), CurrentGlucose(60.0, 10)).suggestedUnits, 0.0)
+        assertEquals(6.0, meal(CurrentGlucose(110.0, 1), CurrentGlucose(60.0, 20)).suggestedUnits, 0.0)
+    }
+
+    @Test fun sensorEmTesteAcusaABaixaMasNaoDesmenteADoDedo() {
+        fun units(sensor: Double, sensorAge: Int, finger: CurrentGlucose?) = BolusCalculator.calculate(
+            BolusInput(60.0, CurrentGlucose(sensor, sensorAge), sensorUnproven = true, fingerstick = finger), p, emptyList(), emptyList(), now, 600).suggestedUnits
+        assertEquals("dedo baixo há 40 min, sensor em teste diz que passou", 0.0, units(130.0, 1, CurrentGlucose(60.0, 40)), 0.0)
+        assertEquals("a baixa do sensor em teste conta", 0.0, units(62.0, 5, null), 0.0)
+        assertEquals("e o dedo mais novo a desmente", 6.0, units(62.0, 30, CurrentGlucose(110.0, 3)), 0.0)
+        assertEquals("passada uma hora não conta mais", 6.0, units(130.0, 1, CurrentGlucose(60.0, 61)), 0.0)
+        assertEquals(6.0, units(130.0, 1, null), 0.0)
+    }
+
+    @Test fun comSensorEmTesteODedoEOSensorDeAntesValemCadaUmPelaSuaRegra() {
+        fun units(finger: CurrentGlucose?, before: CurrentGlucose?) = BolusCalculator.calculate(BolusInput(45.0, CurrentGlucose(95.0, 2),
+            sensorUnproven = true, fingerstick = finger, trustedSensor = before), p, emptyList(), emptyList(), now, 600).suggestedUnits
+        // O sensor de antes atrasa: dizer 110 dois minutos depois do dedo em 55 não desmente o dedo.
+        assertEquals(0.0, units(CurrentGlucose(55.0, 10), CurrentGlucose(110.0, 8)), 0.0)
+        assertEquals("o de antes viu a baixa", 0.0, units(null, CurrentGlucose(60.0, 20)), 0.0)
+        assertEquals("e viu que passou", 4.5, units(CurrentGlucose(60.0, 40), CurrentGlucose(110.0, 20)), 0.0)
+        assertEquals("o dedo de agora desmente", 4.5, units(CurrentGlucose(115.0, 3), CurrentGlucose(60.0, 20)), 0.0)
     }
 
     @Test fun arredondaParaBaixoELimita() {

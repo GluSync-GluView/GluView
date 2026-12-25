@@ -42,6 +42,24 @@ class AapsTreatmentsTest {
         assertFalse(AapsTreatments.parse("[${bolus(2.0, valid = false)}]").single().valid)
     }
 
+    @Test fun impossible_amounts_and_times_are_dropped() {
+        fun ok(json: String, now: Long = t) = AapsTreatments.plausible(AapsTreatments.parse("[$json]"), now).size
+        assertEquals(1, ok(bolus(25.0))); assertEquals(1, ok(carbs(300.0)))
+        assertEquals(0, ok(bolus(1000.0))); assertEquals(0, ok(carbs(5000.0)))
+        assertEquals(1, ok(bolus(3.0), now = t - 60_000)) // relógios com um minuto de diferença
+        assertEquals(0, ok(bolus(3.0), now = t - 3_600_000))
+        assertEquals(1, ok(bolus(3.0), now = t + 30L * 86_400_000)) // o AAPS manda o histórico ao reconectar
+        assertEquals(0, ok(bolus(3.0), now = t + 200L * 86_400_000))
+        assertEquals("carboidrato marcado para daqui a 1 h", 1, ok(carbs(40.0), now = t - 3_600_000))
+        assertEquals(0, ok(carbs(40.0), now = t - 86_400_000))
+    }
+
+    @Test fun a_micro_bolus_counts_as_a_sign_of_the_pump() {
+        val smb = "[${bolus(0.2, smb = true)}]"
+        assertTrue(AapsTreatments.parse(smb).isEmpty()); assertTrue(AapsTreatments.hasAny(smb))
+        assertFalse(AapsTreatments.hasAny("[]")); assertFalse(AapsTreatments.hasAny("x")); assertFalse(AapsTreatments.hasAny(null))
+    }
+
     @Test fun garbage_gives_nothing() {
         assertTrue(AapsTreatments.parse(null).isEmpty())
         assertTrue(AapsTreatments.parse("{nao e array").isEmpty())

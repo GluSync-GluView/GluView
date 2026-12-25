@@ -161,6 +161,7 @@ abstract class AppPreferenceKeys internal constructor() {
     // Plano 25, L1 — integração com o AndroidAPS deste celular (desligada por padrão).
     val KEY_AAPS_INTEGRATION            = booleanPreferencesKey("aaps_integration")
     val KEY_AAPS_LAST_STATUS            = stringPreferencesKey("aaps_last_status_json")
+    val KEY_AAPS_LAST_HEARD             = longPreferencesKey("aaps_last_heard_ms")
     // Plano 17, Fase 3 — Health Connect (tudo desligado por padrão; cada tipo liga separado).
     val KEY_HC_WRITE_GLUCOSE            = booleanPreferencesKey("hc_write_glucose")
     val KEY_HC_READ_GLUCOSE             = booleanPreferencesKey("hc_read_glucose")
@@ -251,8 +252,9 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_LIBRE2_UNLOCK_COUNT   = intPreferencesKey("libre2_unlock_count")      // contador de unlock do streaming
     val KEY_LIBRE2_CALIBRATION    = stringPreferencesKey("libre2_calibration")    // params de calibração (JSON) da FRAM
     val KEY_LIBRE2_FRAM           = stringPreferencesKey("libre2_fram")           // FRAM 344B para reconstruir scanstate
+    val KEY_LIBRE2_FRAM_TIME      = longPreferencesKey("libre2_fram_time_ms")     // Gen2: hora (ms) em que a FRAM salva foi lida
     val KEY_LIBRE2_SENSOR_START   = longPreferencesKey("libre2_sensor_start_ms")  // ativação (epoch ms) p/ idade
-    val KEY_LIBRE2_CAL_FACTOR     = doublePreferencesKey("libre2_cal_factor")     // âncora ponta de dedo; 1.0 = fábrica
+    val KEY_LIBRE2_CAL_FACTOR     = doublePreferencesKey("libre2_cal_factor")     // só para apagar: nunca valeu, a calibração é a geral
     val KEY_LIBRE2_GEN            = intPreferencesKey("libre2_gen")               // 1 = EU (Gen1/7F), 2 = EUA/BR (Gen2)
     // F8.3 — envio ao Dexcom Share (API não oficial; desligado por padrão; senha em securePrefs)
     val KEY_DEXCOM_UP_ENABLED     = booleanPreferencesKey("dexcom_upload_enabled")
@@ -269,6 +271,7 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_OWN_NS_SEND_GLUCOSE   = booleanPreferencesKey("own_ns_send_glucose")
     val KEY_OWN_NS_SEND_DIARY     = booleanPreferencesKey("own_ns_send_diary")
     val KEY_OWN_NS_CURSOR_MS      = longPreferencesKey("own_ns_cursor_ms")
+    val KEY_OWN_NS_HANDLED_MS     = longPreferencesKey("own_ns_handled_ms")
     val KEY_OWN_NS_CURSOR_URL     = stringPreferencesKey("own_ns_cursor_url")
     val KEY_OWN_NS_DIARY_URL      = stringPreferencesKey("own_ns_diary_url")
     val KEY_OWN_NS_LAST_OK_MS     = longPreferencesKey("own_ns_last_ok_ms")
@@ -337,6 +340,7 @@ abstract class AppPreferenceKeys internal constructor() {
     // (hex, 16 bytes; pula as rodadas do EC-JPAKE na reconexão).
     val KEY_DEXCOM_G7_CODE           = stringPreferencesKey("dexcom_g7_code")
     val KEY_DEXCOM_G7_MAC            = stringPreferencesKey("dexcom_g7_mac")
+    val KEY_DEXCOM_G7_OLD_MAC            = stringPreferencesKey("dexcom_g7_old_mac")
     val KEY_DEXCOM_G7_KEY            = stringPreferencesKey("dexcom_g7_key")
     // F8 — pareamento da Mi Band para envio do visor (auth key Huami + MAC)
     val KEY_MIBAND_MAC            = stringPreferencesKey("miband_mac")
@@ -401,6 +405,8 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_NOTIFY_FOLLOWERS_ENABLED  = booleanPreferencesKey("notify_followers_enabled")
     // JSON array de UUIDs (String) de seguidores específicos; vazio = notifica todos
     val KEY_NOTIFY_FOLLOWERS_IDS_JSON = stringPreferencesKey("notify_followers_ids_json")
+    /** Entrou uma conta que este celular ainda não conhecia: falta ler os avisos dela antes de enviar os daqui. */
+    val KEY_ACCOUNT_ALERTS_PENDING = booleanPreferencesKey("account_alerts_pending")
 
     // ── Plano 24 — Perfil do paciente + Calendário ────────────────────────
     val KEY_TARGET_LOW                = floatPreferencesKey("profile_target_low")

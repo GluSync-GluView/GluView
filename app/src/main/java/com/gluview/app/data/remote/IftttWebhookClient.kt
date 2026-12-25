@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,7 +28,7 @@ class IftttWebhookClient @Inject constructor(
     @ApplicationContext private val context: Context,
     private val prefs: AppPreferences
 ) {
-    private val http = OkHttpClient.Builder()
+    internal var http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
@@ -88,26 +89,31 @@ class IftttWebhookClient @Inject constructor(
         post("${prefix}predictive", key, v1, v2, res.getString(R.string.alerthistory_zone_predictive))
     }
 
-    /** Envia evento de teste com valores fictícios. Retorna true se o servidor respondeu sem exceção. */
+    /** Envia evento de teste com valores fictícios. true só se o IFTTT aceitou: chave errada volta 401. */
     suspend fun triggerTest(apiKey: String, prefix: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
+            if (apiKey.isBlank()) return@runCatching false
             val event = "${prefix.trim().ifBlank { "gluview_" }}test"
             val res = localized()
             post(event, apiKey.trim(), "GluView", res.getString(R.string.ifttt_test_value2), res.getString(R.string.ifttt_test_value3))
-            true
         }.getOrDefault(false)
     }
 
-    private fun post(event: String, apiKey: String, v1: String, v2: String, v3: String) {
+    private fun post(event: String, apiKey: String, v1: String, v2: String, v3: String): Boolean =
         runCatching {
             val body = JSONObject()
                 .put("value1", v1).put("value2", v2).put("value3", v3)
                 .toString().toRequestBody(jsonMedia)
             val req = Request.Builder()
-                .url("https://maker.ifttt.com/trigger/$event/with/key/$apiKey")
+                // Por partes: espaço ou barra digitados no prefixo não mudam o endereço.
+                .url(BASE.newBuilder().addPathSegment("trigger").addPathSegment(event)
+                    .addPathSegment("with").addPathSegment("key").addPathSegment(apiKey).build())
                 .post(body)
                 .build()
-            http.newCall(req).execute().use { }
-        }
+            http.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+
+    private companion object {
+        val BASE = "https://maker.ifttt.com/".toHttpUrl()
     }
 }

@@ -14,6 +14,11 @@ project(gluview)
 # compila. Sem ele, o mesmo código gera a mesma biblioteca em qualquer PC.
 add_link_options(-Wl,--build-id=none)
 
+# Aparelhos com página de memória de 16 KB (Android 15+) só carregam biblioteca alinhada a 16 KB; com os 4 KB
+# de costume, Libre 2 e Libre 3 não abriam neles. Vale também nos de 4 KB. As da Abbott já vêm com 64 KB; as da
+# Sibionics vêm com 4 KB e dependem do modo de compatibilidade do Android 16 (pageSizeCompat no manifesto).
+add_link_options(-Wl,-z,max-page-size=16384)
+
 # Aparelho 32 bits (armeabi-v7a, ex.: Moto Z2 Play do seguidor): as pontes dependem de ganchos arm64
 # e as bibliotecas da Abbott/Sibionics só existem em arm64 — o app não oferece esses sensores ali
 # (NativeSensorSupport). Só uma biblioteca de marcação: garante a pasta lib/armeabi-v7a (e a

@@ -35,6 +35,9 @@ class OwnNightscoutSyncTest {
         override suspend fun credential() = secret
         override suspend fun cursor() = cursor
         override suspend fun saveCursor(url: String, ms: Long) { cursor = url to ms }
+        var handled = 0L
+        override suspend fun handledUpTo() = handled
+        override suspend fun saveHandledUpTo(ms: Long) { handled = ms }
         override suspend fun diaryUrl() = diaryUrlValue
         override suspend fun saveDiaryUrl(url: String) { diaryUrlValue = url }
         override suspend fun saveResult(atMs: Long, error: String) { if (error.isEmpty()) { lastOk = atMs; lastError = "" } else lastError = error }
@@ -258,6 +261,33 @@ class OwnNightscoutSyncTest {
         assertTrue(db.ownNsTreatmentDao().getAll().isEmpty())
         assertEquals(OwnNightscoutSync.Result.OK, sync.syncDiary(now + 1))
         assertEquals(1, ns.treatments.size)
+    }
+
+    @Test fun `leituras recuperadas do sensor depois tambem vao, uma vez so`() = runBlocking {
+        fun fromSensor(ms: Long, savedAt: Long) = OwnNsReadingQueue.Row(ms, 110.0, "Flat", savedAt)
+        source.rows += fromSensor(now, now); sync.onNewReading(now)
+        assertEquals(1, ns.entries.size)
+        // O sensor entrega o que mediu enquanto o celular estava longe.
+        val later = now + min5
+        source.rows += (1..150L).map { fromSensor(now - it * 60_000L, later) }
+        source.rows += reading(now - 200 * 60_000L) // não veio do sensor deste celular
+        source.rows += fromSensor(later, later)
+        assertEquals(151, sync.pending(later).readings)
+        ns.failNext += 503
+        assertEquals(OwnNightscoutSync.Result.FAILED, sync.onNewReading(later))
+        assertEquals(OwnNightscoutSync.Result.OK, sync.onNewReading(later + 1))
+        assertEquals(152, ns.entries.size); assertEquals(ns.url to later, store.cursor)
+        assertEquals(0, sync.pending(later + 1).readings)
+        val posts = ns.requestCount("POST /api/v1/entries")
+        sync.onNewReading(later + 2)
+        assertEquals("nada repetido", posts, ns.requestCount("POST /api/v1/entries"))
+    }
+
+    @Test fun `o que chegou com a fonte na nuvem nao vai como atrasado depois`() = runBlocking {
+        store.cloud = true; sync.onNewReading(now)
+        source.rows += OwnNsReadingQueue.Row(now - min5, 110.0, "Flat", now - 1000)
+        store.cloud = false
+        assertEquals(OwnNightscoutSync.Result.OK, sync.onNewReading(now + 1000)); assertEquals(0, ns.entries.size)
     }
 
     @Test fun `fila mostrada na tela`() = runBlocking {

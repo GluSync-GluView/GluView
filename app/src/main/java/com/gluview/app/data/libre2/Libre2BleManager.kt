@@ -721,6 +721,11 @@ class Libre2BleManager @Inject constructor(
                 if (decrypted == null) {
                     appLogger.error(LOG, "Decrypt do pacote retornou null — sessão inválida?"); return
                 }
+                // Outro sensor encostado no celular agora: o nativo está com a identidade dele, e a glicemia
+                // deste pacote sairia errada. O pacote do minuto seguinte traz este ponto no histórico.
+                if (Libre2Native.otherSensorOnNfc) {
+                    appLogger.usage(LOG, "Pacote ignorado: outro sensor sendo ativado por NFC"); return
+                }
                 val res = Libre2Native.processTooth(decrypted)
                 notifyHistoricalReadings(atMs)  // trend embutido no pacote — independente do resultado da leitura atual
                 if (res == 1L) {

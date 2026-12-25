@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gluview.app.alert.AlertManager
+import com.gluview.app.alert.AlertWakeUp
+import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.alert.AlertType
 import com.gluview.app.alert.AlertWearables
 import com.gluview.app.alert.SignalLossReader
@@ -111,6 +113,11 @@ class FollowedPatientMonitorTest {
     private lateinit var db: AppDatabase
     private lateinit var prefs: AppPreferences
 
+    private object NoWakeUp : AlertWakeUp {
+        override fun at(atMs: Long, slot: WakeUpSlot) {}
+        override fun cancel(slot: WakeUpSlot) {}
+    }
+
     /** Tudo que morre quando o Android encerra o app. */
     private inner class App {
         val scope = CoroutineScope(dispatcher + SupervisorJob())
@@ -118,7 +125,7 @@ class FollowedPatientMonitorTest {
         val repo = GlucoseRepository(api, db.glucoseDao(), prefs, db.eventLogDao(), CalibrationManager(prefs, db.glucoseDao(), db.sensorHistoryDao()))
         val alerts = AlertManager(NotificationHelper(context).also { it.createChannels() }, prefs, repo, db.alertLogDao(),
             IftttWebhookClient(context, prefs), NoWearables, AppLogger(context, db.appLogDao()),
-            SignalLossReader(context, prefs, SibionicsStatusHolder()), context, scope) { now }
+            SignalLossReader(context, prefs, SibionicsStatusHolder()), NoWakeUp, context, scope) { now }
         val monitor = FollowedPatientMonitor(prefs, repo, CaregiverRepository(api), live, alerts, ServiceMonitor()) { now }
         /** O que o serviço faz ao subir e a cada vez que o vigia o chama de novo. */
         fun onStartCommand() { monitor.start(scope) { shown += it }; scheduler.runCurrent() }

@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothGatt
 import android.content.Context
 import android.util.Log
 import com.gluview.app.watchface.miband.firmware.BinUtils
+import com.gluview.app.wearables.HuamiBandLink
 import com.polidea.rxandroidble2.RxBleClient
 import com.polidea.rxandroidble2.RxBleConnection
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -40,7 +41,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class MiBandUploader @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val link: HuamiBandLink
 ) {
     private val tag = "MiBandUpload"
 
@@ -84,7 +86,12 @@ class MiBandUploader @Inject constructor(
 
     suspend fun connectAndUpload(mac: String, key: ByteArray, fw: ByteArray, logger: (String) -> Unit,
                                  profile: HuamiProfile = HuamiProfile.MI_BAND_6): Boolean {
-                                     if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
+        if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
+        return link.face(late = false) { upload(mac, key, fw, logger, profile) }
+            ?: false.also { logger(context.getString(com.gluview.app.R.string.band_face_after_alert)) }
+    }
+
+    private suspend fun upload(mac: String, key: ByteArray, fw: ByteArray, logger: (String) -> Unit, profile: HuamiProfile): Boolean {
         log = logger
         // Achado no simulador (tools/virtual-sensors/huami.py, 21/11/2026): as filas são do singleton e
         // sobrevivem entre envios — uma resposta atrasada de um envio que falhou seria lida como resposta

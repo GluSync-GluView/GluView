@@ -36,6 +36,14 @@ object Libre2Native {
     var available = false
         private set
 
+    /**
+     * Um sensor diferente do que está em uso está sendo lido por NFC agora: a identidade do nativo é a do
+     * sensor encostado até a ativação falhar ou o serviço reiniciar com ele. Ligado pelo [Libre2NfcActivator];
+     * desligado por ele na falha e pela tela de ativação no fim, sempre.
+     */
+    @Volatile
+    var otherSensorOnNfc = false
+
     @Volatile private var warned = false
     private var logger: AppLogger? = null
 

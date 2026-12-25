@@ -51,44 +51,25 @@ class AlertPreferencesRepository @Inject constructor(
         )
     }
 
-    // ── Aplicar DTO recebido do servidor → preferências locais ────────────────
-
-    private suspend fun applyDto(dto: AlertPreferencesDto) {
-        prefs.saveThresholds(dto.urgentLow, dto.low, dto.high, dto.urgentHigh)
-
-        for (zone in alertZones) {
-            for (type in AlertType.entries) {
-                val key = "${zone.name.lowercase()}_${type.name.lowercase()}"
-                val enabled = dto.zoneToggles[key]
-                    ?: AppPreferences.defaultAlertEnabled(zone, type)
-                prefs.setAlertEnabled(zone, type, enabled)
-            }
-        }
-
-        val zonesJson = JSONArray(
-            alertZones.filter { z ->
-                dto.zoneToggles["${z.name.lowercase()}_pushover"] != false
-            }.map { it.name }
-        ).toString()
-
-        prefs.savePushover(dto.pushoverEnabled, dto.pushoverUserKey, zonesJson)
-
-        val idsJson = JSONArray(dto.notifyFollowersSpecific).toString()
-        prefs.saveNotifyFollowers(dto.notifyFollowersEnabled, idsJson)
-        prefs.saveReAlarm(prefs.reAlarmEnabled.first(), dto.reAlarmIntervalMin)
-    }
-
     // ── API pública ───────────────────────────────────────────────────────────
 
     suspend fun syncToServer(): Result<Unit> = runCatching {
+        // Sem saber o que a conta já tem, enviar apagaria a configuração feita em outro celular.
+        adoptFromAccount().getOrThrow()
         val dto = buildDto()
         val resp = api.putAlertPreferences(dto)
         if (!resp.isSuccessful) error("PUT /alerts/preferences falhou: ${resp.code()}")
     }
 
-    suspend fun syncFromServer(): Result<Unit> = runCatching {
-        val dto = api.getAlertPreferences()
-        applyDto(dto)
+    /** Depois de entrar com uma conta nova neste celular: lê uma vez os avisos dela. Se falhar, tenta de novo antes do próximo envio. */
+    suspend fun adoptFromAccount(): Result<Unit> = runCatching {
+        if (!prefs.accountAlertsPending.first()) return@runCatching
+        val dto = try {
+            api.getAlertPreferences()
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 404) AlertPreferencesDto() else throw e // conta que nunca configurou avisos
+        }
+        prefs.adoptAccountAlerts(dto, alertZones)
     }
 
     suspend fun testPushover(userKey: String): Result<String> = runCatching {

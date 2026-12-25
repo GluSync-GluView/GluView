@@ -59,7 +59,8 @@ cuidados de uso estão no [aviso médico](medical-notice.pt-BR.md#calculadora-de
   regras dele, inclusive as da nuvem, do Health Connect (só a refeição) e do Nightscout próprio, se
   estiverem ligados.
 - O **backup** que você exporta em Ajustes › Diagnóstico e Suporte leva o perfil e o diário. O arquivo
-  não é cifrado e vai para onde você escolher: guarde em lugar seguro.
+  não é cifrado e vai para onde você escolher: guarde em lugar seguro. A cópia que o GluView faz para
+  compartilhar (e as de relatórios e logs) sai do app depois de 24 horas ou quando você sai da conta.
 - **Desligar recursos de dose** e sair da conta não apagam o perfil. Ele fica no aparelho até você
   trocar os valores, limpar os dados do app ou desinstalar.
 

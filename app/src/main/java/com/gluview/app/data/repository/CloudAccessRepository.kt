@@ -16,7 +16,8 @@ import javax.inject.Singleton
 @Singleton
 class CloudAccessRepository @Inject constructor(
     private val accessRequests: AccessRequestRepository,
-    private val preferences: AppPreferences
+    private val preferences: AppPreferences,
+    private val historyBackfill: com.gluview.app.data.remote.HistoryBackfillService
 ) {
     /** Consulta o servidor se a última consulta tem mais que [maxAgeMs] (ou nunca houve). Sem
      *  conta, ou se a rede falhar, mantém o estado salvo. */
@@ -28,7 +29,11 @@ class CloudAccessRepository @Inject constructor(
     }
 
     suspend fun refresh(): Result<String> = accessRequests.getStatus().map { states ->
-        stateFrom(states).also { preferences.saveCloudSyncState(it) }
+        stateFrom(states).also {
+            preferences.saveCloudSyncState(it)
+            // Liberou agora: o que o aparelho já tinha sobe (uma vez por conta).
+            if (it == STATE_APPROVED) historyBackfill.backfillIfNeeded(preferences.userEmail.first())
+        }
     }
 
     /** O servidor recusou um envio com `feature_not_entitled`: para de tentar até a próxima consulta. */

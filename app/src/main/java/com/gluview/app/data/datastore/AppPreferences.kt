@@ -225,6 +225,9 @@ class AppPreferences @Inject constructor(
     suspend fun saveAapsIntegration(on: Boolean) = dataStore.edit { it[KEY_AAPS_INTEGRATION] = on }
     val aapsLastStatusJson: Flow<String> = dataStore.data.safeMap("") { it[KEY_AAPS_LAST_STATUS] ?: "" }
     suspend fun saveAapsLastStatusJson(json: String) = dataStore.edit { it[KEY_AAPS_LAST_STATUS] = json }
+    /** Última vez que o AAPS deu sinal (ou a hora em que a integração foi desligada com ele ativo); 0 = nunca. */
+    val aapsLastHeardMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_AAPS_LAST_HEARD] ?: 0L }
+    suspend fun saveAapsLastHeardMs(ms: Long) = dataStore.edit { it[KEY_AAPS_LAST_HEARD] = ms }
     /** Home: linha de mínima/média/máxima das últimas 24 h. */
     val homeShowStats: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_HOME_SHOW_STATS] ?: true }
     suspend fun saveHomeShowStats(show: Boolean) = dataStore.edit { it[KEY_HOME_SHOW_STATS] = show }
@@ -472,8 +475,8 @@ class AppPreferences @Inject constructor(
     val libre2Calibration: Flow<String>     = dataStore.data.safeMap("") { it[KEY_LIBRE2_CALIBRATION]  ?: "" }
     val libre2Fram: Flow<String>            = dataStore.data.safeMap("") { it[KEY_LIBRE2_FRAM]         ?: "" }
     val libre2SensorStartMs: Flow<Long>     = dataStore.data.safeMap(0L) { it[KEY_LIBRE2_SENSOR_START] ?: 0L }
-    /** Fator de calibração Libre 2 (mmol_exibida = mmol_algoritmo × fator). 1.0 = valor de fábrica. */
-    val libre2CalFactor: Flow<Double>       = dataStore.data.safeMap(1.0) { it[KEY_LIBRE2_CAL_FACTOR]  ?: 1.0 }
+    /** Hora em que a FRAM salva foi lida do sensor (Gen2); 0 = desconhecida (sessão de antes desta chave). */
+    val libre2FramTimeMs: Flow<Long>        = dataStore.data.safeMap(0L) { it[KEY_LIBRE2_FRAM_TIME]    ?: 0L }
     val libre2Gen: Flow<Int>                = dataStore.data.safeMap(2)   { it[KEY_LIBRE2_GEN]         ?: 2 }
     val dexcomUploadEnabled: Flow<Boolean>  = dataStore.data.safeMap(false) { it[KEY_DEXCOM_UP_ENABLED] ?: false }
     val dexcomUploadUsername: Flow<String>  = dataStore.data.safeMap("") { it[KEY_DEXCOM_UP_USER] ?: "" }
@@ -527,6 +530,8 @@ class AppPreferences @Inject constructor(
     val ownNsCursor: Flow<Pair<String, Long>> = dataStore.data.safeMap("" to 0L) {
         (it[KEY_OWN_NS_CURSOR_URL] ?: "") to (it[KEY_OWN_NS_CURSOR_MS] ?: 0L)
     }
+    /** Tudo o que o sensor entregou até esta hora já foi ao Nightscout próprio. */
+    val ownNsHandledUpToMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_OWN_NS_HANDLED_MS] ?: 0L }
     /** Servidor a que a tabela own_ns_treatment pertence. */
     val ownNsDiaryUrl: Flow<String> = dataStore.data.safeMap("") { it[KEY_OWN_NS_DIARY_URL] ?: "" }
 
@@ -553,6 +558,8 @@ class AppPreferences @Inject constructor(
         it[KEY_OWN_NS_CURSOR_URL] = url
         it[KEY_OWN_NS_CURSOR_MS] = ms
     }
+
+    suspend fun saveOwnNsHandledUpToMs(ms: Long) = dataStore.edit { it[KEY_OWN_NS_HANDLED_MS] = ms }
 
     suspend fun saveOwnNsDiaryUrl(url: String) = dataStore.edit { it[KEY_OWN_NS_DIARY_URL] = url }
 
@@ -629,9 +636,14 @@ class AppPreferences @Inject constructor(
     val dexcomG7Code: Flow<String>          = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_CODE]           ?: "" }
     val dexcomG7Mac: Flow<String>           = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_MAC]            ?: "" }
     val dexcomG7Key: Flow<String>           = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_KEY]            ?: "" }
-    /** Sensor G7 novo (código mudou): apaga MAC e chave do anterior. */
+    /** Endereço do G7 que saiu de uso: o celular continua pareado com ele por um tempo. */
+    val dexcomG7OldMac: Flow<String>        = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_OLD_MAC]        ?: "" }
+    /** Sensor G7 novo (código mudou): apaga MAC e chave do anterior, e guarda o MAC para não voltar a ele. */
     suspend fun saveDexcomG7Code(code: String) = dataStore.edit {
-        if (it[KEY_DEXCOM_G7_CODE] != code) { it.remove(KEY_DEXCOM_G7_MAC); it.remove(KEY_DEXCOM_G7_KEY) }
+        if (it[KEY_DEXCOM_G7_CODE] != code) {
+            it[KEY_DEXCOM_G7_MAC]?.let { old -> it[KEY_DEXCOM_G7_OLD_MAC] = old }
+            it.remove(KEY_DEXCOM_G7_MAC); it.remove(KEY_DEXCOM_G7_KEY)
+        }
         it[KEY_DEXCOM_G7_CODE] = code
     }
     suspend fun saveDexcomG7Mac(mac: String) = dataStore.edit { it[KEY_DEXCOM_G7_MAC] = mac }
@@ -716,7 +728,50 @@ class AppPreferences @Inject constructor(
             }
     }
 
-    suspend fun saveUserEmail(email: String) = dataStore.edit { it[KEY_USER_EMAIL] = email }
+    /**
+     * Conta que entrou. O endereço da anterior continua guardado depois de sair; se agora é outra
+     * pessoa, o Pushover e a lista de seguidores da anterior são esquecidos: iriam para a conta nova.
+     * Alarmes e limites são deste celular e ficam como estão.
+     */
+    suspend fun saveUserEmail(email: String) = dataStore.edit {
+        val previous = it[KEY_USER_EMAIL].orEmpty()
+        if (!previous.equals(email, ignoreCase = true)) {
+            if (previous.isNotEmpty()) {
+                it.remove(KEY_PUSHOVER_ENABLED); it.remove(KEY_PUSHOVER_USER_KEY); it.remove(KEY_PUSHOVER_ZONES_JSON)
+                it.remove(KEY_NOTIFY_FOLLOWERS_ENABLED); it.remove(KEY_NOTIFY_FOLLOWERS_IDS_JSON)
+                GlucoseZone.entries.forEach { zone -> it.remove(alertKey(zone, AlertType.PUSHOVER)) }
+            }
+            it[KEY_ACCOUNT_ALERTS_PENDING] = true
+        }
+        it[KEY_USER_EMAIL] = email
+    }
+
+    val accountAlertsPending: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_ACCOUNT_ALERTS_PENDING] ?: false }
+
+    /**
+     * Traz para um celular novo os avisos pela nuvem que a conta já tinha, e os limites que eles usam.
+     * O que a pessoa mexeu aqui vence. Os alarmes deste celular a nuvem nunca liga nem desliga.
+     */
+    suspend fun adoptAccountAlerts(dto: com.gluview.app.data.remote.dto.AlertPreferencesDto, zones: List<GlucoseZone>) = dataStore.edit {
+        // Pair e não "to": aqui dentro o "to" é o das preferências.
+        val limits = listOf(Pair(KEY_THRESHOLD_URGENT_LOW, dto.urgentLow), Pair(KEY_THRESHOLD_LOW, dto.low),
+            Pair(KEY_THRESHOLD_HIGH, dto.high), Pair(KEY_THRESHOLD_URGENT_HIGH, dto.urgentHigh))
+        val inOrder = dto.urgentLow > 0 && dto.urgentLow < dto.low && dto.low < dto.high && dto.high < dto.urgentHigh
+        if (inOrder && limits.none { (key, _) -> it.contains(key) }) limits.forEach { (key, value) -> it[key] = value }
+        for (zone in zones) {
+            val on = dto.zoneToggles["${zone.name.lowercase()}_pushover"] ?: continue
+            if (!it.contains(alertKey(zone, AlertType.PUSHOVER))) it[alertKey(zone, AlertType.PUSHOVER)] = on
+        }
+        if (it[KEY_PUSHOVER_USER_KEY].isNullOrBlank() && dto.pushoverUserKey.isNotBlank()) {
+            it[KEY_PUSHOVER_ENABLED] = dto.pushoverEnabled
+            it[KEY_PUSHOVER_USER_KEY] = dto.pushoverUserKey.trim()
+        }
+        if (!it.contains(KEY_NOTIFY_FOLLOWERS_ENABLED)) {
+            it[KEY_NOTIFY_FOLLOWERS_ENABLED] = dto.notifyFollowersEnabled
+            it[KEY_NOTIFY_FOLLOWERS_IDS_JSON] = org.json.JSONArray(dto.notifyFollowersSpecific).toString()
+        }
+        it.remove(KEY_ACCOUNT_ALERTS_PENDING)
+    }
     suspend fun savePendingAppAccessRequestId(id: String) = dataStore.edit { it[KEY_PENDING_APP_ACCESS_REQUEST_ID] = id }
     suspend fun clearPendingAppAccessRequestId() = dataStore.edit { it.remove(KEY_PENDING_APP_ACCESS_REQUEST_ID) }
     suspend fun savePollingInterval(minutes: Int) = dataStore.edit {
@@ -766,13 +821,28 @@ class AppPreferences @Inject constructor(
         it[KEY_SMS_MESSAGE]       = message
     }
 
-    suspend fun saveDataRetentionDays(days: Int) = dataStore.edit { it[KEY_DATA_RETENTION_DAYS] = days }
+    /**
+     * Quantos dias de leituras guardar (-1 = sem limite). Guardar mais vale na hora; guardar menos
+     * apaga dado, então espera 7 dias (GluSyncService.maybeCleanup) para a pessoa poder desistir.
+     * Devolve true quando já está valendo.
+     */
+    suspend fun requestDataRetention(days: Int): Boolean {
+        var applied = false
+        dataStore.edit { applied = applyRetention(it, days) }
+        return applied
+    }
 
-    // Início (ou reinício) do período de arrependimento de 7 dias — sobrescreve qualquer
-    // pendência anterior (o relógio sempre reinicia na última escolha do usuário).
-    suspend fun scheduleRetentionReduction(days: Int) = dataStore.edit {
-        it[KEY_PENDING_RETENTION_DAYS]  = days
-        it[KEY_PENDING_RETENTION_AT_MS] = System.currentTimeMillis()
+    private fun applyRetention(p: androidx.datastore.preferences.core.MutablePreferences, days: Int, now: Long = System.currentTimeMillis()): Boolean {
+        fun effective(d: Int) = if (d == -1) Int.MAX_VALUE else d
+        if (effective(days) < effective(p[KEY_DATA_RETENTION_DAYS] ?: 100)) {
+            p[KEY_PENDING_RETENTION_DAYS] = days
+            p[KEY_PENDING_RETENTION_AT_MS] = now
+            return false
+        }
+        p[KEY_DATA_RETENTION_DAYS] = days
+        p.remove(KEY_PENDING_RETENTION_DAYS)
+        p.remove(KEY_PENDING_RETENTION_AT_MS)
+        return true
     }
 
     suspend fun cancelPendingRetention() = dataStore.edit {
@@ -1024,8 +1094,11 @@ class AppPreferences @Inject constructor(
 
     /**
      * Salva a sessão lida na ativação por NFC do Libre 2. Tudo que o streaming BLE headless
-     * precisa para conectar, descriptografar e calibrar. Zera o contador de unlock (nova sessão)
-     * e a âncora (fator 1.0 = valor de fábrica) só quando é um sensor novo (UID diferente).
+     * precisa para conectar, descriptografar e calibrar. Zera o contador de unlock só quando é um
+     * sensor novo (UID diferente).
+     *
+     * [framTimeMs] é a hora em que [framHex] foi lida do sensor. Quem regrava a mesma FRAM sem ler o
+     * sensor (0) não mexe na hora guardada; uma FRAM diferente sem hora apaga a anterior.
      */
     suspend fun saveLibre2Session(
         mac: String,
@@ -1035,7 +1108,8 @@ class AppPreferences @Inject constructor(
         sessionKeyHex: String,
         calibrationJson: String,
         framHex: String = "",
-        sensorStartMs: Long
+        sensorStartMs: Long,
+        framTimeMs: Long = 0L
     ) = dataStore.edit {
         val isNewSensor = it[KEY_LIBRE2_UID] != uidHex
         it[KEY_LIBRE2_MAC]          = mac
@@ -1046,12 +1120,14 @@ class AppPreferences @Inject constructor(
         // A sessão só fica reutilizável depois que o handshake BLE alcançar f002/ready.
         it[KEY_LIBRE2_STREAMING_VALID] = false
         it[KEY_LIBRE2_CALIBRATION]  = calibrationJson
-        if (framHex.isNotBlank()) it[KEY_LIBRE2_FRAM] = framHex
-        it[KEY_LIBRE2_SENSOR_START] = sensorStartMs
-        if (isNewSensor) {
-            it[KEY_LIBRE2_UNLOCK_COUNT] = 0
-            it[KEY_LIBRE2_CAL_FACTOR]   = 1.0
+        if (framHex.isNotBlank()) {
+            if (framTimeMs > 0L) it[KEY_LIBRE2_FRAM_TIME] = framTimeMs
+            else if (it[KEY_LIBRE2_FRAM] != framHex) it.remove(KEY_LIBRE2_FRAM_TIME)
+            it[KEY_LIBRE2_FRAM] = framHex
         }
+        it[KEY_LIBRE2_SENSOR_START] = sensorStartMs
+        it.remove(KEY_LIBRE2_CAL_FACTOR)
+        if (isNewSensor) it[KEY_LIBRE2_UNLOCK_COUNT] = 0
     }
 
     /** Persiste o contador de unlock do streaming (incrementa a cada reconexão de sessão). */
@@ -1119,11 +1195,7 @@ class AppPreferences @Inject constructor(
     suspend fun saveLibre2StreamingValid(valid: Boolean) =
         dataStore.edit { it[KEY_LIBRE2_STREAMING_VALID] = valid }
 
-    /** Salva o fator de âncora (ponta de dedo) do Libre 2. */
-    suspend fun saveLibre2CalFactor(factor: Double) =
-        dataStore.edit { it[KEY_LIBRE2_CAL_FACTOR] = factor }
-
-    /** Esquece o sensor Libre 2 configurado (sessão + calibração + âncora). */
+    /** Esquece o sensor Libre 2 configurado (sessão + calibração). */
     suspend fun clearLibre2Sensor() = dataStore.edit {
         it.remove(KEY_LIBRE2_MAC)
         it.remove(KEY_LIBRE2_SERIAL)
@@ -1134,6 +1206,7 @@ class AppPreferences @Inject constructor(
         it.remove(KEY_LIBRE2_UNLOCK_COUNT)
         it.remove(KEY_LIBRE2_CALIBRATION)
         it.remove(KEY_LIBRE2_FRAM)
+        it.remove(KEY_LIBRE2_FRAM_TIME)
         it.remove(KEY_LIBRE2_SENSOR_START)
         it.remove(KEY_LIBRE2_CAL_FACTOR)
         it.remove(KEY_LIBRE2_GEN)
@@ -1472,7 +1545,8 @@ class AppPreferences @Inject constructor(
     suspend fun fromJsonString(json: String) {
         val o = JSONObject(json)
         dataStore.edit { p ->
-            if (o.has("base_url"))                  p[KEY_BASE_URL]              = o.getString("base_url")
+            // O endereço do servidor é um só. O do arquivo não é aceito: um backup antigo deixaria o app
+            // sem conta, e um adulterado mandaria o acesso e as glicemias para outro lugar.
             if (o.has("polling_interval_minutes"))  p[KEY_POLLING_INTERVAL]      = o.getInt("polling_interval_minutes")
             if (o.has("glucose_unit"))              p[KEY_GLUCOSE_UNIT]          = o.getString("glucose_unit")
             if (o.has("theme_mode"))                p[KEY_THEME_MODE]            = o.getString("theme_mode")
@@ -1499,7 +1573,9 @@ class AppPreferences @Inject constructor(
             if (o.has("sms_alert_enabled"))         p[KEY_SMS_ALERT_ENABLED]     = o.getBoolean("sms_alert_enabled")
             if (o.has("sms_contact"))               p[KEY_SMS_CONTACT]           = o.getString("sms_contact")
             if (o.has("sms_message"))               p[KEY_SMS_MESSAGE]           = o.getString("sms_message")
-            if (o.has("data_retention_days"))       p[KEY_DATA_RETENTION_DAYS]   = o.getInt("data_retention_days")
+            // Guardar menos dias que hoje apagaria leituras que podem existir só aqui: espera os 7 dias.
+            if (o.has("data_retention_days")) o.getInt("data_retention_days").takeIf { it == -1 || it > 0 }
+                ?.takeIf { it != (p[KEY_DATA_RETENTION_DAYS] ?: 100) }?.let { applyRetention(p, it) }
             if (o.has("home_graph_hours"))          p[KEY_HOME_GRAPH_HOURS]      = o.getInt("home_graph_hours")
             if (o.has("chart_range_hours"))         p[KEY_CHART_RANGE_HOURS]     = o.getInt("chart_range_hours")
             if (o.has("widget_graph_hours"))        p[KEY_WIDGET_GRAPH_HOURS]    = o.getInt("widget_graph_hours")

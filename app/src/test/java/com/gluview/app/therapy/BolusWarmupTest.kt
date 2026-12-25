@@ -3,21 +3,38 @@ package com.gluview.app.therapy
 import android.app.Application
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.gluview.app.R
+import com.gluview.app.data.aaps.AapsIntegration
 import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.diary.DiaryRepository
+import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.diary.DiarySyncScheduler
 import com.gluview.app.data.health.HealthConnectGateway
 import com.gluview.app.data.health.HealthConnectScheduler
 import com.gluview.app.data.health.HealthConnectSync
 import com.gluview.app.data.local.AppDatabase
+import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.medlevensohn.CurrentGlucose
 import com.gluview.app.data.remote.GluSyncApi
@@ -38,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,6 +70,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
+
+private class TestLifecycleOwner(initial: Lifecycle.State) : LifecycleOwner {
+    private val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = initial }
+    override val lifecycle: Lifecycle get() = registry
+    fun handleLifecycleEvent(e: Lifecycle.Event) = registry.handleLifecycleEvent(e)
+}
 
 /**
  * Sensor em aquecimento na calculadora de bolus, do estado do sensor até a tela: a proteção existia
@@ -179,6 +203,36 @@ class BolusWarmupTest {
         assertTrue(therapy.snapshot(now).sensorUnproven)
     }
 
+    @Test fun `trocar para o Eco logo depois de uma baixa nao libera insulina`() {
+        val eco = "2FNN4KKV1DG74N"
+        runBlocking {
+            glucose.storeExternalReading(now - 20 * min, 60.0, "→", 0, makeCurrent = false, sensorMac = "AA:BB:CC:DD:EE:FF")
+            preferences.saveDataSource(DataSourceType.SIBIONICS_GS1_ECO.id)
+            glucose.storeExternalReading(now - min, 130.0, "→", 0, makeCurrent = false, sensorMac = eco, sensorAgeMin = 600)
+        }
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(130.0, snap.glucose!!.mgDl, 0.0)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("60")
+        count(context.getString(R.string.bolus_w_low), 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `com o Eco, o sensor de antes nao esconde a ponta de dedo baixa`() {
+        runBlocking {
+            glucose.storeExternalReading(now - 8 * min, 110.0, "→", 0, makeCurrent = false, sensorMac = "AA:BB:CC:DD:EE:FF")
+            preferences.saveDataSource(DataSourceType.SIBIONICS_GS1_ECO.id)
+            glucose.storeExternalReading(now - 2 * min, 95.0, "→", 0, makeCurrent = false, sensorMac = "2FNN4KKV1DG74N", sensorAgeMin = 600)
+        }
+        event(DiaryType.FINGERSTICK, 55.0, agoMin = 10)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(55.0, snap.fingerstick!!.mgDl, 0.0); assertEquals(110.0, snap.trustedSensor!!.mgDl, 0.0)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("45")
+        count(context.getString(R.string.bolus_w_low), 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
     @Test fun `aquecendo com glicemia baixa a tela segue sem sugerir insulina`() {
         reading(DataSourceType.LIBRE3, sensorMinute = 30, mgDl = 60.0)
         val snap = runBlocking { therapy.snapshot(now) }
@@ -186,6 +240,99 @@ class BolusWarmupTest {
         count(aviso, 1)
         count(context.getString(R.string.bolus_w_low), 1)
         count(sugestao(fmt(0.0)), 1)
+    }
+
+    private fun event(type: DiaryType, value: Double, agoMin: Int, source: String = "manual", subtype: String = "") = runBlocking {
+        db.eventLogDao().insert(EventLogEntity(occurredAt = now - agoMin * min, type = type.key, value = value, source = source,
+            subtype = subtype, ownerEmail = preferences.userEmail.first()))
+    }
+
+    private fun sensorAt(agoMin: Int, mgDl: Double) = runBlocking {
+        preferences.saveDataSource(DataSourceType.LIBRE3.id)
+        glucose.storeExternalReading(now - agoMin * min, mgDl, "→", 0, makeCurrent = false, sensorAgeMin = 5_000)
+    }
+
+    @Test fun `baixa de 40 min atras sem leitura nova impede a insulina na tela`() {
+        sensorAt(40, 60.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(40, snap.glucose!!.ageMin)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("60")
+        count(context.getString(R.string.bolus_w_low), 1)
+        count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `ponta de dedo boa depois da baixa libera a refeicao`() {
+        sensorAt(40, 60.0)
+        event(DiaryType.FINGERSTICK, 115.0, agoMin = 3)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(3, snap.fingerstick!!.ageMin)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("60")
+        count(context.getString(R.string.bolus_w_low), 0)
+        count(sugestao(fmt(6.0)), 1)
+    }
+
+    @Test fun `insulina do AndroidAPS impede a sugestao mesmo com a integracao desligada`() {
+        sensorAt(2, 220.0)
+        event(DiaryType.INSULIN, 3.0, agoMin = 90, source = EventLogEntity.SOURCE_AAPS, subtype = "rapid")
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertTrue(snap.aapsInsulin)
+        show(snap)
+        count(context.getString(R.string.bolus_aaps_recent_body), 1)
+        compose.onAllNodesWithText(context.getString(R.string.bolus_record)).assertCountEquals(0)
+    }
+
+    /** Só micro-bolus (SMB): nada entra no diário, e mesmo assim a bomba aplicou insulina. */
+    @Test fun `AndroidAPS que so mandou micro-bolus trava por 12 h depois de desligar a integracao`() = runBlocking<Unit> {
+        val aaps = AapsIntegration(preferences, db.eventLogDao(), XdripBroadcaster(context, preferences, AppLogger(context, db.appLogDao())),
+            glucose, AppLogger(context, db.appLogDao()))
+        val hour = 60 * min
+        aaps.onTreatments("""[{"insulin":0.3,"isSMB":true,"type":"SMB","date":$now}]""", now)
+        assertFalse("integração desligada: nada é ouvido", therapy.snapshot(now).aapsInsulin)
+        aaps.setEnabled(false, now)
+        assertFalse("desligar sem nunca ter ouvido o AndroidAPS não trava", therapy.snapshot(now).aapsInsulin)
+
+        aaps.setEnabled(true, now)
+        aaps.onTreatments("""[{"insulin":0.3,"isSMB":true,"type":"SMB","date":$now}]""", now)
+        assertEquals(0, db.eventLogDao().getBetween(preferences.userEmail.first(), 0L, now + hour).size)
+        aaps.setEnabled(false, now + 2 * hour)
+        assertTrue(therapy.snapshot(now + 13 * hour).aapsInsulin) // conta de quando deixou de ouvir a bomba
+        assertFalse(therapy.snapshot(now + 14 * hour).aapsInsulin)
+    }
+
+    @Test fun `insulina anotada com o relogio adiantado continua na conta`() {
+        sensorAt(2, 220.0)
+        event(DiaryType.INSULIN, 3.0, agoMin = -45, subtype = "rapid")
+        event(DiaryType.MEAL, 40.0, agoMin = -45)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(3.0, snap.iob!!, 0.01)
+        assertEquals("a refeição marcada para depois ainda não conta", 0.0, snap.cob!!, 0.0)
+    }
+
+    @Test fun `insulina anotada a mao nao trava a calculadora`() {
+        sensorAt(2, 220.0)
+        event(DiaryType.INSULIN, 3.0, agoMin = 90, subtype = "rapid")
+        assertFalse(runBlocking { therapy.snapshot(now) }.aapsInsulin)
+    }
+
+    @Test fun `confirmacao aberta fecha quando a dose muda e quando o app sai da tela`() {
+        val base = TherapySnapshot(now, 600, emptyList(), emptyList(), com.gluview.therapy.CurrentGlucose(220.0, 1), null, null, null, false, false)
+        var snap by mutableStateOf(base)
+        val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                GluViewTheme { BolusContent(false, true, true, profile, snap, GlucoseUnit.MG_DL, false, {}, {}, {}, { _, _ -> }, {}, {}) }
+            }
+        }
+        val record = context.getString(R.string.bolus_record); val ok = context.getString(R.string.bolus_record_ok)
+        fun open() { compose.onNode(hasText(record) and hasClickAction()).performScrollTo().performClick(); count(ok, 1) }
+        open()
+        // Chegou leitura nova que não muda a dose: a pessoa segue confirmando o que leu.
+        compose.runOnIdle { snap = base.copy(nowMs = now + 30_000) }; count(ok, 1)
+        compose.runOnIdle { snap = base.copy(glucose = com.gluview.therapy.CurrentGlucose(150.0, 0)) }; count(ok, 0)
+        open()
+        compose.runOnIdle { owner.handleLifecycleEvent(Lifecycle.Event.ON_STOP) }; count(ok, 0)
     }
 
     @Test fun `medlevensohn aquecendo tambem fica sem correcao e a leitura continua gravada`() {

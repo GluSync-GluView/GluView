@@ -114,8 +114,8 @@ class FollowedPatientMonitor internal constructor(
             val reading = saved.toReading(patient.name)
             repository.recordFollowerReading(patient.id, reading)
             if (repository.currentReading.value == null) repository.updateReading(reading)
-            // Ainda recente: vale como leitura (a consulta seguinte a ignoraria por ser a mesma). Velha: quem
-            // avisa é o "Sem sinal", que o serviço confere a cada minuto.
+            // Ainda recente: vale como leitura (a consulta seguinte a ignoraria por ser a mesma). Velha: o serviço
+            // confere a cada minuto o "Sem sinal" e a baixa que ainda vale sem ele.
             if (!AlertRules.isWithoutSignal(reading.epochMs, clock(), preferences.sensorNoSignalMin.first())) alerts.evaluate(reading)
             onReading(reading)
             return true

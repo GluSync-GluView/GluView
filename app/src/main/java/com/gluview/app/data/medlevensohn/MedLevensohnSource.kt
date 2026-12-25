@@ -2,6 +2,8 @@ package com.gluview.app.data.medlevensohn
 
 import android.content.Context
 import android.content.Intent
+import com.gluview.app.data.sensor.ReadingDelta
+import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.SmartGuideRules
 import com.gluview.app.data.datastore.AppPreferences
@@ -22,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,6 +69,7 @@ class MedLevensohnSource @Inject constructor(
             repeat(4) { add(TimeUnit.MINUTES.toMillis(10)) }
         }
         const val GATT_HANDSHAKE_MS = 30_000L
+        val RECONNECT_STEADY_MS = TimeUnit.MINUTES.toMillis(10)
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -75,7 +77,9 @@ class MedLevensohnSource @Inject constructor(
     @Volatile private var stopped = false
     @Volatile private var serial = ""
     @Volatile private var mac = ""
-    @Volatile private var lastSgv = -1
+    /** A leitura de agora chega antes do histórico: cada um tem a sua variação. */
+    private val liveChanges = ReadingDelta()
+    private val historyChanges = ReadingDelta()
     @Volatile private var knownStartSec = 0L
     /** O sensor confirmou o desparear/limpar: o aviso "liberado" fica na tela mesmo com a fonte parando. */
     @Volatile private var released = false
@@ -139,7 +143,8 @@ class MedLevensohnSource @Inject constructor(
         statusHolder.onConnectionChanged(false)
         if (!released) notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        liveChanges.reset()
+        historyChanges.reset()
     }
 
     // ── Listener ─────────────────────────────────────────────────────────────────────────────────
@@ -211,13 +216,13 @@ class MedLevensohnSource @Inject constructor(
         for (r in readings.sortedBy { it.id }) {
             val atMs = MedLevensohnSession.readingTimeMs(state, r.id, now)
             val isCurrent = r.live && r.id == newestId && now - atMs <= LIVE_MAX_AGE_MS
-            val delta = if (lastSgv >= 0) r.mgdl - lastSgv else 0
+            val change = (if (r.live) liveChanges else historyChanges).next(mac, atMs, r.mgdl)?.mgDl
             val mmol = r.mgdl / MMOL_TO_MGDL
             repository.storeExternalReading(
                 dateMs       = atMs,
                 sgvMgDl      = r.mgdl.toDouble(),
-                arrow        = r.trendTenths?.let { SmartGuideRules.arrowFor(it / 10f) } ?: arrowFromDelta(delta),
-                delta        = delta,
+                arrow        = r.trendTenths?.let { SmartGuideRules.arrowFor(it / 10f) } ?: change?.let(::arrowFromDelta) ?: "",
+                delta        = change ?: 0,
                 makeCurrent  = isCurrent,
                 rawMmol      = mmol,
                 calibFactor  = 1.0,
@@ -225,7 +230,6 @@ class MedLevensohnSource @Inject constructor(
                 sensorAgeMin = r.id,
                 confirmed    = null
             )
-            lastSgv = r.mgdl
             if (isCurrent) {
                 statusHolder.onRawMmol(mmol)
                 statusHolder.onReading(r.id, state.startSec * 1000, atMs)
@@ -253,16 +257,17 @@ class MedLevensohnSource @Inject constructor(
     private fun startReconnect() {
         reconnectJob?.cancel()
         reconnectJob = scope?.launch {
-            RECONNECT_SCHEDULE_MS.forEachIndexed { idx, delayMs ->
-                delay(delayMs)
-                if (!isActive || ble.isConnected) return@launch
-                appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to "${idx + 1}/${RECONNECT_SCHEDULE_MS.size}"))
+            retryUntilConnected(RECONNECT_SCHEDULE_MS, RECONNECT_STEADY_MS, onScheduleOver = {
+                appLogger.error(LOG, "Sensor não reconectou após 60 min — seguindo tentando")
+                if (preferences.sensorWarnEnabled.first()) notificationHelper.showSensorWarning(
+                    R.string.medlev_warn_disconnected_title, R.string.medlev_warn_disconnected_body)
+            }) { n ->
+                if (ble.isConnected) return@retryUntilConnected true
+                appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to n))
                 if (mac.isNotBlank()) ble.connect(mac)
                 delay(GATT_HANDSHAKE_MS)
-                if (!isActive || ble.isConnected) return@launch
+                ble.isConnected
             }
-            if (!stopped) notificationHelper.showSensorWarning(
-                R.string.medlev_warn_disconnected_title, R.string.medlev_warn_disconnected_body)
         }
     }
 

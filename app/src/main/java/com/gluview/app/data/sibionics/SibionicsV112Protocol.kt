@@ -63,6 +63,10 @@ class SibionicsV112Protocol private constructor(
 
     private var ctx: Ctx112? = null
 
+    /** A biblioteca recusou o código do sensor (só se sabe quando o Bluetooth fica pronto). */
+    @Volatile var codeRefused = false
+        private set
+
     // Equivalente ao mCurrentInsertIndex do SugarJoy+ (l). -1 = ainda não semeado.
     @Volatile private var lastIndex: Int = -1
 
@@ -88,11 +92,14 @@ class SibionicsV112Protocol private constructor(
             ctx = runCatching {
                 val c = Alg112.getAlgorithmContextFromNative()
                 // initAlgorithmContext faz strcpy do 连接码 num buffer de 9 bytes (8 chars + null).
-                // O SugarJoy+ EXIGE retorno == 1; caso contrário é "código de conexão inválido".
+                // O SugarJoy+ EXIGE retorno == 1; caso contrário é "código de conexão inválido" — e a
+                // calibração de fábrica não entrou: seguir daria uma glicemia errada.
                 val rc = Alg112.initAlgorithmContext(c, 0, sensorId)
                 if (rc != 1) {
-                    logger?.error(LOG, "initAlgorithmContext NÃO retornou 1 (código de conexão suspeito)",
+                    logger?.error(LOG, "Código de conexão recusado pela biblioteca — sem leituras",
                         mapOf("sensorId" to sensorId, "rc" to rc))
+                    codeRefused = true
+                    return
                 }
 
                 // Restaura o estado acumulado APENAS se for do mesmo sensor (validado pela origem).
@@ -369,8 +376,13 @@ class SibionicsV112Protocol private constructor(
             restoreLastIndex: Int = -1,
             oracle: SibionicsOracle? = null,
             reuseTransmitter: Boolean = false
-        ): SibionicsV112Protocol? =
-            runCatching {
+        ): SibionicsV112Protocol? {
+            // Antes de tudo: com outro tamanho a cópia do código estoura a memória e derruba o app.
+            if (!SibionicsQrParser.isConnectionCode(sensorId)) {
+                logger?.error(LOG, "Código do sensor precisa ter 8 letras ou números", mapOf("sensorId" to sensorId))
+                return null
+            }
+            return runCatching {
                 Class.forName("com.algorithm.v1_1_2.NativeAlgorithmLibraryV1_1_2",
                     true, Alg112::class.java.classLoader)
                 logger?.usage(LOG, "libnative-algorithm-jni-v112.so carregada",
@@ -383,6 +395,7 @@ class SibionicsV112Protocol private constructor(
                 logger?.error(LOG, "Falha ao carregar lib v1.1.2",
                     mapOf("error" to (it.message ?: it::class.simpleName.orEmpty())))
             }.getOrNull()
+        }
     }
 }
 

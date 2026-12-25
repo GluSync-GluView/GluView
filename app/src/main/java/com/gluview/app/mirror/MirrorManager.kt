@@ -6,6 +6,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.gluview.app.BuildConfig
 import com.gluview.app.R
+import com.gluview.app.alert.AlertWakeUp
+import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
@@ -60,8 +62,20 @@ data class FollowedView(
     val thresholds: MirrorThresholds,
     val revoked: Boolean = false,
     /** Limiar de "sem sinal" escolhido para esta pessoa (alertas). */
-    val noSignalMin: Int = 20
-)
+    val noSignalMin: Int = 20,
+    /** Quando este celular começou a tentar a conexão ([lastAliveMs] pode ser de antes, guardado no aparelho). */
+    val startedMs: Long = 0L
+) {
+    /**
+     * Sem conexão, para o alarme da cabeceira. Quem ainda não conectou desde que ligou tem [graceMs] para
+     * conseguir: contados da abertura da tela ([openedAtMs]) se nunca conectou, senão do começo das tentativas.
+     */
+    fun isDown(nowMs: Long, openedAtMs: Long, graceMs: Long): Boolean = when (link) {
+        LinkStatus.OK -> false
+        LinkStatus.NEVER -> nowMs - openedAtMs >= graceMs
+        LinkStatus.DOWN -> lastAliveMs > startedMs || nowMs - startedMs !in 0 until graceMs
+    }
+}
 
 /** Estado dos servidores deste celular (para a tela). */
 data class MirrorServerStatus(
@@ -91,7 +105,8 @@ class MirrorManager @Inject constructor(
     private val notifications: NotificationHelper,
     private val appLogger: AppLogger,
     /** F7.1 — alertas para os apps de relógio que buscam o /watch.json (Garmin, Zepp OS). */
-    private val watchAlerts: com.gluview.app.wearables.hub.WatchAlertBoard
+    private val watchAlerts: com.gluview.app.wearables.hub.WatchAlertBoard,
+    private val wakeUp: AlertWakeUp
 ) {
     /** Textos no idioma do app (no Android < 13 o contexto da aplicação segue o do sistema). */
     private val res: Context get() = context.inAppLanguage()
@@ -101,6 +116,9 @@ class MirrorManager @Inject constructor(
         val alerts = FollowerAlerts()
         @Volatile var meta: MirrorMeta? = null
         @Volatile var lastAlive = 0L
+        /** Última [lastAlive] guardada no aparelho, e quando começou a tentar a conexão. */
+        @Volatile var savedAlive = 0L
+        val startedMs = System.currentTimeMillis()
         @Volatile var lastError: String? = null
         @Volatile var lastAddress: String? = null
         /** O paciente tirou o acesso: sem alarmes nem novas tentativas até a pessoa remover ou parear de novo. */
@@ -180,6 +198,7 @@ class MirrorManager @Inject constructor(
         jobs.forEach { it.cancel() }; jobs.clear()
         scope = null
         followed.values.forEach { it.client.stop() }; followed.clear()
+        wakeUp.cancel(WakeUpSlot.MIRROR)
         shareServer?.stop(); shareServer = null; shareConfig = null
         httpServer?.stop(); httpServer = null; httpConfig = null
         stopNsd()
@@ -228,7 +247,10 @@ class MirrorManager @Inject constructor(
                 learned = code.extra.map { it.encode() })) }
     }
 
-    fun unfollow(pairIdHex: String) = store.update { s -> s.copy(followed = s.followed.filterNot { it.pairIdHex == pairIdHex }) }
+    fun unfollow(pairIdHex: String) {
+        store.update { s -> s.copy(followed = s.followed.filterNot { it.pairIdHex == pairIdHex }) }
+        store.forgetLastAlive(pairIdHex)
+    }
 
     fun reconnectAll() = followed.values.forEach { it.client.reconnectNow() }
 
@@ -333,7 +355,13 @@ class MirrorManager @Inject constructor(
                     holder?.state?.merge(items, System.currentTimeMillis()); refreshViews()
                     scope?.launch(Dispatchers.IO) { runCatching { tickAlerts() } }
                 }
-                override fun onAlive(nowMs: Long) { holder?.lastAlive = nowMs }
+                override fun onAlive(nowMs: Long) {
+                    val f = holder ?: return
+                    f.lastAlive = nowMs
+                    if (nowMs - f.savedAlive in 0 until ALIVE_SAVE_MS) return
+                    f.savedAlive = nowMs
+                    store.saveLastAliveMs(cfg.pairIdHex, nowMs)
+                }
                 override fun onDisconnected(reason: String) { holder?.lastError = friendlyError(reason); refreshViews() }
                 override fun onRevoked() {
                     holder?.revoked = true
@@ -345,17 +373,32 @@ class MirrorManager @Inject constructor(
         )
         val f = Followed(cfg, client).also { it.revoked = cfg.revoked }
         previous?.let { p -> f.state.merge(p.state.all(), System.currentTimeMillis()); f.meta = p.meta }
+        // A hora do celular pode ter voltado desde que foi guardada: nunca no futuro.
+        f.lastAlive = maxOf(previous?.lastAlive ?: 0L, store.lastAliveMs(cfg.pairIdHex)).coerceAtMost(f.startedMs)
         holder = f
         followed[cfg.pairIdHex] = f
         if (cfg.revoked) f.lastError = res.getString(R.string.mirror_revoked) else client.start()
     }
 
+    /** Chamado pelo despertador do Android: confere os alertas mesmo com o celular dormindo. */
+    suspend fun checkAlerts() = tickAlerts()
+
+    private fun scheduleWakeUp(now: Long) {
+        val next = followed.values.filterNot { it.revoked }
+            .mapNotNull { it.alerts.nextCheckMs(now, it.state.latest(), it.lastAlive, it.cfg.alerts, it.startedMs) }.minOrNull()
+        if (next != null) wakeUp.at(next, WakeUpSlot.MIRROR) else wakeUp.cancel(WakeUpSlot.MIRROR)
+    }
+
     private suspend fun tickAlerts() {
         val now = System.currentTimeMillis()
+        try { fireAlerts(now) } finally { scheduleWakeUp(now) }
+    }
+
+    private suspend fun fireAlerts(now: Long) {
         for (f in followed.values) {
             if (f.revoked) continue
             val th = f.meta?.thresholds ?: MirrorThresholds()
-            val kind = f.alerts.evaluate(now, f.state.latest(), f.lastAlive, th, f.cfg.alerts) ?: continue
+            val kind = f.alerts.evaluate(now, f.state.latest(), f.lastAlive, th, f.cfg.alerts, f.startedMs) ?: continue
             val c = context.withAppLanguage(preferences.appLanguage.first())
             val name = f.meta?.patientName?.ifBlank { null } ?: f.cfg.name
             // Na unidade de Ajustes (antes sempre "mg/dL", mesmo para quem usa mmol/L).
@@ -386,7 +429,7 @@ class MirrorManager @Inject constructor(
             val f = followed[cfg.pairIdHex] ?: return@mapNotNull null
             FollowedView(cfg.pairIdHex, f.meta?.patientName?.ifBlank { null } ?: cfg.name, f.state.latest(),
                 FollowerState.linkStatus(now, f.lastAlive, cfg.alerts.linkTimeoutMin), f.lastAlive, f.lastAddress,
-                f.lastError, f.meta?.thresholds ?: MirrorThresholds(), f.revoked, cfg.alerts.noSignalMin)
+                f.lastError, f.meta?.thresholds ?: MirrorThresholds(), f.revoked, cfg.alerts.noSignalMin, f.startedMs)
         }
     }
 
@@ -524,6 +567,9 @@ class MirrorManager @Inject constructor(
 
     companion object {
         const val NSD_TYPE = "_gluview._tcp."
+
+        /** De quanto em quanto tempo a última resposta do outro celular é guardada no aparelho. */
+        private const val ALIVE_SAVE_MS = 60_000L
 
         /** Direção Nightscout a partir do que o app guarda (direção, ou só a seta). */
         fun arrowToDirection(arrow: String, direction: String): String {

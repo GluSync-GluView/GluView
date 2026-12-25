@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.CgmFeature
 import com.gluview.app.data.accuchek.cgm.CgmMeasurement
@@ -36,7 +37,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -85,6 +85,9 @@ class AccuChekSource @Inject constructor(
             repeat(4) { add(TimeUnit.MINUTES.toMillis(10)) }
         }
         const val GATT_HANDSHAKE_MS = 40_000L
+        val RECONNECT_STEADY_MS = TimeUnit.MINUTES.toMillis(10)
+        /** A variação só vale contra uma leitura próxima. */
+        const val DELTA_MAX_GAP_MIN = 15
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -101,8 +104,21 @@ class AccuChekSource @Inject constructor(
     @Volatile private var address: String = ""
     @Volatile private var startMs: Long = 0L
     @Volatile private var lastMinute: Int = -1
+    /**
+     * Do minuto seguinte a este em diante ainda pode faltar leitura: é o último gravado quando a conexão caiu
+     * (ou o app abriu) e vale até o sensor terminar de mandar o histórico. A leitura de agora costuma chegar
+     * antes do histórico; sem isto ela passava por "tudo gravado até aqui" e o buraco ficava para sempre.
+     * Null = nada pendente.
+     */
+    @Volatile private var historyFloor: Int? = -1
+    /** Minutos já tratados depois de [historyFloor]. */
+    private val handledMinutes = HashSet<Int>()
     /** Última leitura gravada (valida LO/HI e calcula o delta). */
     @Volatile private var previous: SmartGuideRules.Previous? = null
+    /** O mesmo para o histórico que chega depois da leitura de agora. */
+    @Volatile private var previousInHistory: SmartGuideRules.Previous? = null
+    /** Os eventos do sensor são tratados na ordem em que chegaram, um de cada vez. */
+    private val events = Dispatchers.IO.limitedParallelism(1)
     /** Sensor novo detectado pelo status: abrir um período novo no histórico de sensores. */
     @Volatile private var newSensorPending = false
 
@@ -126,6 +142,8 @@ class AccuChekSource @Inject constructor(
             address = preferences.accuChekMac.first()
             startMs = preferences.accuChekStartMs.first()
             lastMinute = preferences.accuChekLastMinute.first()
+            historyFloor = lastMinute
+            handledMinutes.clear()
             ble.setPairingPin(preferences.accuChekPin.first())
             ble.setListener(this@AccuChekSource)
             if (startMs > 0) statusHolder.restoreAnchor(serial, startMs) else statusHolder.resetForNewSensor(serial)
@@ -159,6 +177,7 @@ class AccuChekSource @Inject constructor(
         synchronized(activeAlerts) { activeAlerts.clear() }
         malfunction.reset()
         previous = null
+        previousInHistory = null
     }
 
     // ── Conexão e pareamento ─────────────────────────────────────────────────────────────────────
@@ -170,9 +189,12 @@ class AccuChekSource @Inject constructor(
             // Some o aviso de desconexão/pareamento, mas não um aviso do sensor ainda valendo
             // (a notificação é uma só para todos os avisos de sensor).
             if (!sensorAlertActive()) notificationHelper.cancelSensorWarning()
-        } else if (!stopped && reconnectJob?.isActive != true) {
-            appLogger.usage(LOG, "Sensor desconectado — agendando reconexão")
-            startReconnect()
+        } else {
+            scope?.launch(events) { mutex.withLock { expectHistory() } }
+            if (!stopped && reconnectJob?.isActive != true) {
+                appLogger.usage(LOG, "Sensor desconectado — agendando reconexão")
+                startReconnect()
+            }
         }
     }
 
@@ -208,7 +230,7 @@ class AccuChekSource @Inject constructor(
 
     override fun onReady(address: String, advertisedName: String?) {
         val s = scope ?: return
-        s.launch {
+        s.launch(events) {
             mutex.withLock {
                 if (address != this@AccuChekSource.address) {
                     this@AccuChekSource.address = address
@@ -221,10 +243,19 @@ class AccuChekSource @Inject constructor(
                         appLogger.usage(LOG, "Serial tirado do nome Bluetooth", mapOf("nome" to advertisedName))
                     }
                 }
-                ble.requestHistory(SmartGuideClock.historyFromMinute(lastMinute))
+                expectHistory()
+                ble.requestHistory(SmartGuideClock.historyFromMinute(historyFloor ?: lastMinute))
             }
-            registerSensorPeriodIfNeeded(address)
+            // Faz rede: fora da fila, para não segurar as leituras.
+            s.launch { registerSensorPeriodIfNeeded(address) }
         }
+    }
+
+    /** Chamar com [mutex] travado: o que o sensor medir daqui em diante pode chegar fora de ordem. */
+    private fun expectHistory() {
+        if (historyFloor != null) return
+        historyFloor = lastMinute
+        previousInHistory = previous
     }
 
     /**
@@ -251,14 +282,17 @@ class AccuChekSource @Inject constructor(
 
     override fun onStatus(status: CgmStatus, receivedAtMs: Long) {
         val s = scope ?: return
-        s.launch {
+        s.launch(events) {
             mutex.withLock {
                 if (SmartGuideClock.isNewSession(lastMinute, status.timeOffsetMinutes)) {
                     appLogger.usage(LOG, "Sensor recomeçou a contar — tratando como sensor novo", mapOf(
                         "ultimoMinutoSalvo" to lastMinute, "minutoDoStatus" to status.timeOffsetMinutes
                     ))
                     lastMinute = -1
+                    historyFloor = -1
+                    handledMinutes.clear()
                     previous = null
+                    previousInHistory = null
                     startMs = 0L
                     newSensorPending = true
                     malfunction.reset()
@@ -283,7 +317,7 @@ class AccuChekSource @Inject constructor(
                 if (previous == null && lastMinute >= 0) {
                     repository.currentReading.value?.takeIf { it.epochMs > startMs }?.let { r ->
                         val minute = ((r.epochMs - startMs) / 60_000L).toInt()
-                        if (minute in (lastMinute - 2)..lastMinute) previous = SmartGuideRules.Previous(r.sgvMgDl.toInt(), lastMinute)
+                        if (minute in (lastMinute - 2)..lastMinute) previous = SmartGuideRules.Previous(r.sgvMgDl.toInt(), lastMinute).also { previousInHistory = it }
                     }
                 }
                 applyAnnunciation(status.annunciation)
@@ -313,7 +347,7 @@ class AccuChekSource @Inject constructor(
 
     override fun onMeasurements(records: List<CgmMeasurement>, receivedAtMs: Long) {
         val s = scope ?: return
-        s.launch {
+        s.launch(events) {
             mutex.withLock {
                 if (startMs <= 0L) {
                     synchronized(pending) { pending.addAll(records) }
@@ -330,19 +364,41 @@ class AccuChekSource @Inject constructor(
             "sucesso" to response.isSuccess, "semRegistros" to response.isNoRecords,
             "codigo" to response.code, "ultimoMinuto" to lastMinute
         ))
+        // Recusado ou interrompido: continua pendente e é pedido de novo na próxima conexão.
+        if (!response.isSuccess && !response.isNoRecords) return
+        scope?.launch(events) {
+            mutex.withLock {
+                // Leituras ainda sem data (o início do sensor não chegou): o buraco não está fechado.
+                if (synchronized(pending) { pending.isNotEmpty() }) return@withLock
+                historyFloor = null
+                previousInHistory = null
+                handledMinutes.clear()
+                preferences.saveAccuChekLastMinute(lastMinute)
+            }
+        }
     }
 
     /** Chamar com [mutex] travado e [startMs] conhecido. */
     private suspend fun persistAll(records: List<CgmMeasurement>) {
         val now = System.currentTimeMillis()
-        val fresh = records.filter { it.timeOffsetMinutes > lastMinute }.sortedBy { it.timeOffsetMinutes }
-        if (fresh.isEmpty()) return
-        val newestMinute = fresh.last().timeOffsetMinutes
+        val floor = historyFloor
+        val candidates = records.filter { it.timeOffsetMinutes > (floor ?: lastMinute) && it.timeOffsetMinutes !in handledMinutes }
+            .distinctBy { it.timeOffsetMinutes }.sortedBy { it.timeOffsetMinutes }
+        if (candidates.isEmpty()) return
+        // Histórico pedido de novo depois de uma queda no meio: o que já está gravado não entra outra vez.
+        val stored = if (floor == null) emptySet() else repository.storedSensorMinutes(address,
+            SmartGuideClock.readingTimeMs(startMs, candidates.first().timeOffsetMinutes, now) - LIVE_MAX_AGE_MS, now)
+        val fresh = candidates.filter { it.timeOffsetMinutes !in stored }
+        val knownUpTo = lastMinute
+        val newestMinute = candidates.last().timeOffsetMinutes
         val hadSensorAlert = sensorAlertActive()
         for (m in fresh) {
             val atMs = SmartGuideClock.readingTimeMs(startMs, m.timeOffsetMinutes, now)
-            val live = now - atMs <= LIVE_MAX_AGE_MS
-            val mgdl = SmartGuideRules.glucoseToStore(m, previous)?.takeIf { it in PLAUSIBLE_MGDL }
+            // Mais velha que uma já tratada: é o histórico que chegou depois da leitura de agora.
+            val late = m.timeOffsetMinutes < knownUpTo
+            val live = !late && now - atMs <= LIVE_MAX_AGE_MS
+            val prev = if (late) previousInHistory else previous
+            val mgdl = SmartGuideRules.glucoseToStore(m, prev)?.takeIf { it in PLAUSIBLE_MGDL }
             if (live) {
                 if (malfunction.onLiveRecord(
                         stored = mgdl != null,
@@ -362,16 +418,16 @@ class AccuChekSource @Inject constructor(
                 continue
             }
             val isCurrent = live && m.timeOffsetMinutes == newestMinute
-            val prev = previous
             // Aceito sem número: o registro era "LO"/"HI". Não há variação para ele nem a partir dele.
             val mark = if (m.hasValue) null else if (m.isLow) SensorRangeMark.LO else SensorRangeMark.HI
-            val delta = if (prev != null && mark == null && !prev.marked) mgdl - prev.mgdl else 0
+            // Null = nada próximo para comparar: sem a tendência do sensor, também não há seta ("→" diria "estável").
+            val change = if (prev != null && mark == null && !prev.marked && m.timeOffsetMinutes - prev.minute <= DELTA_MAX_GAP_MIN) mgdl - prev.mgdl else null
             val mmol = mgdl / MMOL_TO_MGDL
             repository.storeExternalReading(
                 dateMs       = atMs,
                 sgvMgDl      = mgdl.toDouble(),
-                arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: if (mark != null) "" else arrowFromDelta(delta),
-                delta        = delta,
+                arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: change?.let(::arrowFromDelta) ?: "",
+                delta        = change ?: 0,
                 makeCurrent  = isCurrent,
                 rawMmol      = mmol.takeIf { mark == null },
                 calibFactor  = 1.0,
@@ -380,7 +436,7 @@ class AccuChekSource @Inject constructor(
                 confirmed    = null,
                 rangeMark    = mark
             )
-            previous = SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes, marked = mark != null)
+            SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes, marked = mark != null).let { if (late) previousInHistory = it else previous = it }
             if (isCurrent) {
                 if (mark == null) statusHolder.onRawMmol(mmol)
                 statusHolder.onReading(m.timeOffsetMinutes, startMs, atMs)
@@ -399,9 +455,11 @@ class AccuChekSource @Inject constructor(
         // Minuto do sensor também pelas medições, com ou sem glicemia: no aquecimento elas vêm sem
         // valor e o CGM Status só é lido na conexão — sem isto a contagem da Home parava no minuto
         // da conexão (sensor real, 19/11/2026, F5).
-        statusHolder.onSensorClock(newestMinute, startMs)
-        lastMinute = newestMinute
-        preferences.saveAccuChekLastMinute(newestMinute)
+        lastMinute = maxOf(lastMinute, newestMinute)
+        statusHolder.onSensorClock(lastMinute, startMs)
+        if (floor != null) candidates.forEach { handledMinutes += it.timeOffsetMinutes }
+        // Com histórico pendente guarda só até onde não falta nada: se o app fechar agora, pede o resto depois.
+        preferences.saveAccuChekLastMinute(floor ?: lastMinute)
     }
 
     private fun sensorAlertActive(): Boolean =
@@ -517,18 +575,16 @@ class AccuChekSource @Inject constructor(
     private fun startReconnect() {
         reconnectJob?.cancel()
         reconnectJob = scope?.launch {
-            RECONNECT_SCHEDULE_MS.forEachIndexed { idx, delayMs ->
-                delay(delayMs)
-                if (!isActive) return@launch
-                if (ble.isReady || !hasSensorToConnect()) return@launch
-                appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to "${idx + 1}/${RECONNECT_SCHEDULE_MS.size}"))
+            retryUntilConnected(RECONNECT_SCHEDULE_MS, RECONNECT_STEADY_MS, onScheduleOver = {
+                appLogger.error(LOG, "Sensor não reconectou após 60 min — seguindo tentando")
+                if (preferences.sensorWarnEnabled.first())
+                    warn(R.string.accuchek_warn_disconnected_title, R.string.accuchek_warn_disconnected_body)
+            }) { n ->
+                if (ble.isReady || !hasSensorToConnect()) return@retryUntilConnected true
+                appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to n))
                 ble.connectToSensor(serial, address)
                 delay(GATT_HANDSHAKE_MS)
-                if (!isActive || ble.isReady) return@launch
-            }
-            if (!stopped) {
-                appLogger.error(LOG, "Sensor não reconectou após 60 min")
-                warn(R.string.accuchek_warn_disconnected_title, R.string.accuchek_warn_disconnected_body)
+                ble.isReady
             }
         }
     }

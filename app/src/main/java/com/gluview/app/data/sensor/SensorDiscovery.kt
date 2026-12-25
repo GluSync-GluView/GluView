@@ -35,7 +35,8 @@ class SensorDiscovery @Inject constructor(
     private val mutex = Mutex()
 
     /**
-     * Procura o sensor de [code] usando [matcher].
+     * Procura o sensor de [code] usando [matcher]. [onlyIfFree] = busca automática: não toma o lugar de uma
+     * que já esteja aberta na tela.
      *
      * @return o dispositivo correspondente, ou null se a janela fechar sem nenhum casamento
      *         (sensor longe, desligado, Bluetooth indisponível ou caixa de outro sensor).
@@ -43,7 +44,8 @@ class SensorDiscovery @Inject constructor(
     suspend fun findSensor(
         code: SensorCode,
         matcher: SensorIdentityMatcher,
-        windowMs: Long = DISCOVERY_WINDOW_MS
+        windowMs: Long = DISCOVERY_WINDOW_MS,
+        onlyIfFree: Boolean = false
     ): Found? = mutex.withLock {
         if (!code.isValid) {
             appLogger.error(LOG, "Descoberta abortada — código da embalagem inválido")
@@ -60,11 +62,12 @@ class SensorDiscovery @Inject constructor(
 
         val result = try {
             withTimeoutOrNull(windowMs) {
-                ble.startScan { name, mac, rssi ->
+                val started = ble.startScan(owner = candidates, onlyIfFree = onlyIfFree) { name, mac, rssi ->
                     if (matcher.matches(name, code)) {
                         candidates[mac] = Found(name = name.orEmpty(), mac = mac, rssi = rssi)
                     }
                 }
+                if (!started) return@withTimeoutOrNull null
                 // Espera curta após o primeiro casamento: dá chance de um segundo anúncio chegar
                 // (RSSI mais estável) sem custar a janela inteira.
                 var settleMs = 0L
@@ -77,7 +80,7 @@ class SensorDiscovery @Inject constructor(
         } catch (e: TimeoutCancellationException) {
             null
         } finally {
-            ble.stopScan()
+            ble.stopScan(owner = candidates)
         }
 
         if (result == null) {

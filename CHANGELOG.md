@@ -40,6 +40,68 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - Wear OS watch: when you change accounts, sign out or follow someone else, the watch erases the previous glucose,
   cloud access and day summary. The watch app must be updated too (not tested for real).
 - Xiaomi band watch face: with no new reading, the old glucose is replaced by "--".
+- Alarms: repeats, the automatic call and "No signal" sound on time with the phone asleep, and a slow upload to the
+  cloud no longer delays the next alarm.
+- Alarms: forgetting the sensor cancels what was scheduled, and turning off repeats or the call takes effect at once, even
+  with the low in progress. A low that goes on after more than two hours without signal sounds again.
+- Alarms: opening the app no longer sounds for a glucose from hours ago, which now shows as "No signal". A low still sounds if
+  it is less than two hours old and **Keep the low alarm when signal is lost** is on.
+- Alarms: with that same option on, a low that arrives late, after the app has already warned "No signal", sounds too. It
+  used to stay silent.
+- Alarms: if Android closes the app in the middle of a low, the alarm sounds again when it comes back, with the repeats and
+  the call you left on.
+- Automatic call and SMS: the app now asks for permission when you turn them on, and Alarm health shows when it is missing.
+- **Bolus calculator:** a low in the last 60 minutes blocks the insulin suggestion until a better measurement (it was
+  15 minutes). If AndroidAPS was active in the last 12 hours it does not suggest a dose. Insulin logged with the phone's
+  clock ahead still counts.
+- **Calibration:** the Sibionics fine-tuning and the fingerstick calibration no longer add up. Each fingerstick counts only
+  with the fine-tuning that was on when it was taken: if you change it, calibrate again.
+- Sensors: Sibionics, SmartGuide and MedLevensohn keep trying to reconnect, without giving up. SmartGuide fetches the hours it
+  missed. Losing the Bluetooth permission no longer closes the app, and readings come back on their own when you give the
+  permission back (G6, G7, SmartGuide and MedLevensohn) or turn Bluetooth on again (Libre 3, G7 and attached readers).
+- Changing or activating a sensor: leaving the screen halfway no longer leaves the app stopped, with no readings.
+- Sibionics China: a wrong calibration code is refused with a warning and shows no glucose. One that was too long closed the app.
+- Dexcom G7: a refused key is no longer repeated forever, and the app does not go back to the previous sensor or show
+  the new one as expired.
+- MiaoMiao, Bubble and Atom: glucose is calculated by the sensor's own library and a rapid drop is recognized (not tested
+  for real).
+- **Brazilian Libre 2 Plus** (not tested with a real sensor):
+  - touching another sensor that does not activate no longer disturbs the one in use;
+  - after a restart, the app uses the right time of the last NFC reading. This applies from the next time you hold the
+    phone against the sensor;
+  - the calibration on the sensor's screen did not change glucose and was removed. In its place, a shortcut opens
+    **Calibration and smoothing**, which works with it.
+- After a gap in the readings no arrow is shown, and a new sensor does not inherit the age of the previous one (Libre 3, G7,
+  European Libre 2 and attached readers). On MedLevensohn and SmartGuide the false arrow and change are gone too.
+- Reading from another app's notification: times, limits, ranges and forecasts ("expires in 72 hours") no longer become glucose,
+  and the measurement next to them is still read.
+- Phones with 16 KB memory pages: Libre can now load, and so can Sibionics from Android 16 on, through the system's
+  compatibility mode (not tested for real).
+- **Privacy:** exercise read from Health Connect stays on the phone, as the policy says. What had already been sent to the
+  cloud stays there until you delete it.
+- Changing accounts: Pushover, the list of notified followers and the sensor history of the previous person do not go to the
+  next one. Alarms and limits belong to the phone and stay as they are.
+- Backup: restoring no longer changes the server address, and keeping fewer days waits the 7 days in which you can change
+  your mind.
+- Cloud and your own Nightscout: readings recovered from the sensor are sent too, none are skipped, and the local history goes
+  up when cloud access is approved. A busy server no longer signs you out.
+- Passkey sign-in: if it fails at the end, the phone no longer keeps one account's access with another's e-mail.
+- Diary: corrections made during an upload are kept, deleted entries do not come back and one refused entry does not block
+  the others.
+- Home: the 24 h card covers only the last 24 hours.
+- Reports: 70 and 180 count as in range in every report, as in the AGP. Your time in range may go up slightly.
+- Bands: an alert goes ahead of a watch face being sent (not tested for real).
+- Local server set to "this phone only": watches and apps that use `127.0.0.1` can now connect (not tested for real).
+- Mirror: the "link down" alarm still works after the phone restarts, and the link no longer drops because of messages out
+  of order or whenever a new reading arrives.
+- IFTTT: the test says when the key is wrong or there is no internet.
+
+**Security**
+- Local server: web pages opened on the phone can no longer read your glucose, and a dropped connection does not close the app.
+  Without a password, other apps on the phone still can: set one if you do not want that.
+- A link on a web page can no longer make the phone speak your glucose. The assistant and the icon shortcut still work.
+- Copies of reports, backups and logs you exported are deleted from the app's cache after 24 hours and when you sign out.
+- Libraries with published flaws were updated.
 
 ## 1.8.11 (2026-12-23)
 

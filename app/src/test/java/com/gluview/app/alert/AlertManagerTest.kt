@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.Intent
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
@@ -16,6 +16,7 @@ import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.IftttWebhookClient
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
+import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
@@ -75,6 +76,13 @@ class AlertManagerTest {
     private lateinit var helper: NotificationHelper
     private lateinit var alerts: AlertManager
     private val wrist = FakeWearables()
+    private val wakeUp = FakeWakeUp()
+
+    private class FakeWakeUp : AlertWakeUp {
+        var nextMs: Long? = null
+        override fun at(atMs: Long, slot: WakeUpSlot) { nextMs = atMs }
+        override fun cancel(slot: WakeUpSlot) { nextMs = null }
+    }
 
     private class FakeWearables : AlertWearables {
         override val snoozeRequests = MutableSharedFlow<Int>(extraBufferCapacity = 4)
@@ -102,7 +110,7 @@ class AlertManagerTest {
     @After fun tearDown() { scope.cancel(); db.close() }
 
     private fun newManager() = AlertManager(helper, prefs, repo, db.alertLogDao(), IftttWebhookClient(context, prefs), wrist,
-        AppLogger(context, db.appLogDao()), SignalLossReader(context, prefs, SibionicsStatusHolder()), context, scope) { now }
+        AppLogger(context, db.appLogDao()), SignalLossReader(context, prefs, SibionicsStatusHolder()), wakeUp, context, scope) { now }
         .also { scheduler.runCurrent() }
 
     // ── Ferramentas ──────────────────────────────────────────────────────────
@@ -132,6 +140,17 @@ class AlertManagerTest {
     private fun tick() { alerts.evaluateStaleness(repo.currentReading.value, warmingUp = false); scheduler.runCurrent() }
     private fun passWithoutSignal(minutes: Int) = repeat(minutes) { pass(1); tick() }
 
+    /** O celular dorme até a hora marcada no despertador do Android: os temporizadores não andam. */
+    private fun sleepUntilWakeUp(): Long {
+        val at = checkNotNull(wakeUp.nextMs) { "nada marcado para acordar" }
+        val slept = at - now
+        asleepMs += slept
+        run { alerts.checkNow(repo.currentReading.value, warmingUp = false) }
+        return slept / min
+    }
+
+    private val calls get() = shadowOf(context.getSystemService(TelecomManager::class.java)).allOutgoingCalls.map { it.address.schemeSpecificPart }
+
     private val posted get() = shadowOf(context.getSystemService(NotificationManager::class.java))
     private fun shown(id: Int): Notification? = posted.getNotification(id)
     private fun title(id: Int) = shown(id)?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -145,6 +164,12 @@ class AlertManagerTest {
     private fun turnOff(vararg zones: GlucoseZone) = run {
         zones.forEach { z -> AlertType.entries.forEach { prefs.setAlertEnabled(z, it, false) } }
     }
+
+    private fun useSibionics(mac: String) = run {
+        prefs.saveDataSource(DataSourceType.SIBIONICS_NACIONAL.id); prefs.saveSibionicsSensor(mac, "S-$mac")
+    }
+    /** O que as telas de sensor fazem em "Esquecer este sensor" (o serviço para junto). */
+    private fun forgetSensor() { run { prefs.clearSibionicsSensor() }; alerts.onReadingStopped(); scheduler.runCurrent() }
 
     private val alarm = NotificationHelper.NOTIF_ID_ALERT_ALARM
     private val notice = NotificationHelper.NOTIF_ID_ALERT_NOTIFICATION
@@ -193,7 +218,7 @@ class AlertManagerTest {
         alerts.clearSilence(); scheduler.runCurrent()
         assertNotNull(shown(alarm))
         dismissAll()
-        pass(125); arrive(50.0)
+        repeat(5) { pass(25); arrive(50.0) }
         assertNull("o fim antigo da soneca não toca de novo", shown(alarm))
     }
 
@@ -294,6 +319,48 @@ class AlertManagerTest {
         assertNotNull("baixa nova depois de normalizar toca", shown(alarm))
     }
 
+    @Test fun `baixa que volta depois de duas horas sem sinal toca repete e liga de novo`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 15) }
+        arrive(50.0)
+        passWithoutSignal(130)
+        assertEquals("a ligação da primeira vez", 1, calls.size)
+        dismissAll()
+        arrive(51.0)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        assertNull("o sem sinal sai", shown(staleBeside))
+        dismissAll()
+        pass(5)
+        assertNotNull("repete", shown(alarm))
+        pass(10)
+        assertEquals("liga de novo", 2, calls.size)
+    }
+
+    @Test fun `baixa que volta depois de duas horas nao toca para quem desligou tudo`() {
+        turnOff(*ALERT_ZONES.toTypedArray())
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(false, "5511999990000", 5) }
+        arrive(50.0)
+        passWithoutSignal(130)
+        arrive(51.0); pass(20)
+        assertSilent("tudo desligado")
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `celular que dormiu duas horas sem sinal toca se a baixa segue`() {
+        turnOff(GlucoseZone.STALE) // sem este aviso nada acorda o celular, e "Sem sinal" nem é marcado
+        arrive(50.0)
+        dismissAll()
+        asleepMs += 150 * min
+        arrive(51.0)
+        assertNotNull(shown(alarm))
+    }
+
+    @Test fun `baixa longa com sinal nao toca em dobro`() {
+        arrive(50.0)
+        dismissAll()
+        repeat(30) { pass(5); arrive(50.0); tick() }
+        assertEquals(0, posted.size())
+    }
+
     @Test fun `sinal que volta normal apaga tudo`() {
         arrive(50.0)
         passWithoutSignal(30)
@@ -306,9 +373,9 @@ class AlertManagerTest {
         arrive(50.0)
         passWithoutSignal(14)
         assertEquals(str(R.string.alert_title_stale), title(staleBeside))
-        assertNull(shadowOf(context).nextStartedActivity)
+        assertEquals(emptyList<String>(), calls)
         passWithoutSignal(1)
-        assertEquals(Intent.ACTION_CALL, shadowOf(context).nextStartedActivity.action)
+        assertEquals(listOf("5511999990000"), calls)
     }
 
     @Test fun `sem sinal fora da baixa segue como antes`() {
@@ -316,6 +383,545 @@ class AlertManagerTest {
         passWithoutSignal(30)
         assertEquals(str(R.string.alert_title_stale), title(notice))
         assertNull(shown(staleBeside))
+    }
+
+    // ── Celular dormindo: o despertador do Android acorda na hora certa ───────
+
+    @Test fun `a repeticao toca na hora com o celular dormindo`() {
+        run { prefs.saveReAlarm(true, 10); prefs.saveSensorWarn(true, 14, 60) }
+        arrive(50.0)
+        repeat(3) { n ->
+            dismissAll()
+            assertEquals("repetição ${n + 1}", 10L, sleepUntilWakeUp())
+            assertNotNull("repetição ${n + 1}", shown(alarm))
+        }
+    }
+
+    @Test fun `a ligacao sai na hora e uma vez so com o celular dormindo`() {
+        run { prefs.saveCallAlert(true, " 5511999990000 ", 5); prefs.saveReAlarm(false, 10); prefs.saveSensorWarn(true, 14, 60) }
+        arrive(50.0)
+        assertEquals(5L, sleepUntilWakeUp())
+        assertEquals(listOf("5511999990000"), calls)
+        tick(); pass(30)
+        assertEquals("não liga de novo", 1, calls.size)
+    }
+
+    @Test fun `sem sinal avisa na hora com o celular dormindo`() {
+        run { prefs.saveSensorWarn(true, 14, 20) }
+        arrive(120.0)
+        assertEquals(20L, sleepUntilWakeUp())
+        assertEquals(str(R.string.alert_title_stale), title(notice))
+        assertNull("depois do aviso não há mais o que esperar", wakeUp.nextMs)
+    }
+
+    @Test fun `a soneca termina na hora com o celular dormindo`() {
+        run { prefs.saveSensorWarn(true, 14, 60) }
+        alerts.silenceForMinutes(30)
+        arrive(50.0)
+        assertSilent("na soneca")
+        while (alerts.isSilenced()) sleepUntilWakeUp()
+        assertNotNull(shown(alarm))
+        assertEquals(30 * min, now - start)
+    }
+
+    @Test fun `ligacao com a normalizacao antes do prazo nao sai`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 5) }
+        arrive(50.0); pass(3); arrive(110.0); pass(10)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `sem permissao ou sem numero nao liga e nao quebra o alarme`() {
+        run { prefs.saveCallAlert(true, " ", 2) }
+        arrive(50.0); pass(2)
+        assertNotNull(shown(alarm))
+        arrive(110.0)
+        shadowOf(context).denyPermissions(Manifest.permission.CALL_PHONE)
+        run { prefs.saveCallAlert(true, "5511999990000", 2) }
+        arrive(50.0); pass(2)
+        assertNotNull(shown(alarm))
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `com tudo desligado o celular nem e acordado`() {
+        turnOff(*ALERT_ZONES.toTypedArray())
+        run { prefs.saveReAlarm(false, 10); prefs.savePredictive(false, 20) }
+        arrive(120.0)
+        assertNull("sem nada para avisar", wakeUp.nextMs)
+        arrive(50.0)
+        assertNull(wakeUp.nextMs)
+        assertSilent("tudo desligado")
+    }
+
+    @Test fun `leitura com data no futuro nao adia o sem sinal`() {
+        run { prefs.saveSensorWarn(true, 14, 20) }
+        alerts.evaluate(reading(120.0, atMs = now + 600 * min)); scheduler.runCurrent()
+        assertEquals(now + 20 * min, wakeUp.nextMs)
+    }
+
+    @Test fun `leitura com data no futuro avisa sem sinal na hora e uma vez so`() {
+        run { prefs.saveSensorWarn(true, 14, 20) }
+        val future = reading(120.0, atMs = now + 600 * min)
+        repo.updateReading(future); alerts.evaluate(future); scheduler.runCurrent()
+        passWithoutSignal(19)
+        assertSilent("ainda no prazo")
+        passWithoutSignal(1)
+        assertEquals(str(R.string.alert_title_stale), title(notice))
+        // A nuvem devolve a mesma leitura a cada consulta: o aviso não apaga nem recomeça.
+        dismissAll()
+        repeat(30) { pass(1); alerts.evaluate(future); tick() }
+        assertEquals(0, posted.size())
+    }
+
+    @Test fun `leitura com data no futuro avisa sem sinal com o celular dormindo`() {
+        run { prefs.saveSensorWarn(true, 14, 20) }
+        val future = reading(120.0, atMs = now + 600 * min)
+        repo.updateReading(future); alerts.evaluate(future); scheduler.runCurrent()
+        assertEquals(20L, sleepUntilWakeUp())
+        assertEquals(str(R.string.alert_title_stale), title(notice))
+    }
+
+    @Test fun `relogio do celular que volta nao cala o sem sinal`() {
+        run { prefs.saveSensorWarn(true, 14, 20) }
+        arrive(120.0)
+        asleepMs -= 120 * min
+        tick()
+        passWithoutSignal(19)
+        assertSilent("ainda no prazo")
+        passWithoutSignal(1)
+        assertEquals(str(R.string.alert_title_stale), title(notice))
+        arrive(110.0)
+        assertNull("leitura nova encerra o aviso", shown(notice))
+    }
+
+    // ── O que foi desligado depois que a baixa começou ───────────────────────
+
+    @Test fun `ligacao desligada antes da hora nao sai`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 5) }
+        arrive(50.0); pass(3)
+        run { prefs.saveCallAlert(false, "5511999990000", 5) }
+        passWithoutSignal(30)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `repeticao desligada antes da hora nao toca`() {
+        run { prefs.saveReAlarm(true, 5) }
+        arrive(50.0); pass(3)
+        run { prefs.saveReAlarm(false, 5) }
+        dismissAll()
+        pass(15)
+        assertEquals(0, posted.size())
+    }
+
+    @Test fun `faixa desligada antes da hora nao toca, e a ligacao segue o interruptor dela`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 5) }
+        arrive(50.0); pass(3)
+        turnOff(GlucoseZone.URGENT_LOW, GlucoseZone.QUICK_DROP)
+        dismissAll(); wrist.sent.clear()
+        pass(2)
+        assertSilent("faixa desligada")
+        assertEquals("há quem conte só com a ligação", listOf("5511999990000"), calls)
+    }
+
+    // ── Esquecer o sensor ────────────────────────────────────────────────────
+
+    @Test fun `esquecer o sensor cala tudo e nao deixa nada marcado`() {
+        useSibionics("AA:01")
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 5) }
+        arrive(50.0)
+        assertNotNull(shown(alarm))
+        forgetSensor()
+        assertNull("o alarme sai da tela", shown(alarm))
+        assertNull(wakeUp.nextMs)
+        wrist.sent.clear()
+        passWithoutSignal(60)
+        assertSilent("sensor esquecido")
+        assertEquals(emptyList<String>(), calls)
+        assertNull(wakeUp.nextMs)
+    }
+
+    @Test fun `leitura que chega enquanto o servico para tambem e esquecida`() {
+        useSibionics("AA:01")
+        run { prefs.saveReAlarm(true, 5) }
+        arrive(120.0)
+        forgetSensor()
+        scheduler.advanceTimeBy(1_000L); arrive(50.0)
+        pass(1)
+        wrist.sent.clear()
+        assertNull(wakeUp.nextMs)
+        passWithoutSignal(30)
+        assertSilent("sensor esquecido")
+    }
+
+    @Test fun `na soneca nem esquecer o sensor nem sair da conta deixam o despertador marcado`() {
+        useSibionics("AA:01")
+        arrive(50.0)
+        alerts.silenceForMinutes(60); scheduler.runCurrent()
+        assertNotNull(wakeUp.nextMs)
+        forgetSensor()
+        assertNull("esqueceu o sensor", wakeUp.nextMs)
+        pass(1)
+        arrive(50.0)
+        assertNotNull(wakeUp.nextMs)
+        alerts.onSignedOut(); scheduler.runCurrent()
+        assertNull("saiu da conta", wakeUp.nextMs)
+    }
+
+    @Test fun `processo recriado depois de esquecer nao toca e o sensor novo volta a avisar`() {
+        useSibionics("AA:01")
+        arrive(50.0)
+        forgetSensor(); pass(1)
+        wrist.sent.clear()
+        alerts = newManager()
+        val old = repo.currentReading.value!!
+        alerts.evaluate(old); scheduler.runCurrent() // o app aberto repõe a última leitura do banco
+        passWithoutSignal(30)
+        assertSilent("sensor esquecido")
+        assertNull(wakeUp.nextMs)
+
+        useSibionics("AA:02")
+        alerts.evaluate(old); tick()
+        passWithoutSignal(19)
+        assertSilent("o sensor novo ainda está no prazo")
+        passWithoutSignal(1)
+        assertEquals("o sensor novo não mandou nada", str(R.string.alert_title_stale), title(notice))
+        arrive(52.0)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+    }
+
+    /** O que a tela inicial faz ao abrir: um processo novo recebe a última leitura do banco, de [ageMin] atrás. */
+    private fun reopen(mgDl: Double, ageMin: Int): GlucoseReading {
+        dismissAll(); wrist.sent.clear()
+        alerts = newManager()
+        val old = reading(mgDl, atMs = now - ageMin * min)
+        repo.updateReading(old); alerts.evaluate(old); scheduler.runCurrent()
+        return old
+    }
+
+    @Test fun `ao abrir a leitura de horas atras nao toca como a de agora`() {
+        for ((mgDl, ageMin) in listOf(50.0 to 130, 50.0 to 9 * 60, 65.0 to 9 * 60, 300.0 to 21, 300.0 to 9 * 60, 200.0 to 60)) {
+            reopen(mgDl, ageMin)
+            assertSilent("$mgDl de $ageMin min atrás")
+            assertNotNull("o celular pode dormir antes de conferir o sinal", wakeUp.nextMs)
+            tick()
+            assertEquals("$mgDl de $ageMin min atrás", str(R.string.alert_title_stale), title(notice))
+            assertNull(shown(alarm))
+            // A primeira leitura de verdade avisa como sempre.
+            arrive(52.0)
+            assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        }
+    }
+
+    @Test fun `ao abrir a leitura recente toca, e a baixa sem sinal ainda vale por duas horas`() {
+        reopen(300.0, 5)
+        assertEquals(str(R.string.alert_title_urgent_high), title(alarm))
+        for (ageMin in listOf(5, 60, 119)) {
+            reopen(50.0, ageMin)
+            assertEquals("$ageMin min", str(R.string.alert_title_urgent_low), title(alarm))
+        }
+        run { prefs.saveKeepLowAlarmWithoutSignal(false) }
+        reopen(50.0, 60)
+        assertSilent("quem desligou a baixa sem sinal")
+    }
+
+    /** O Android encerrou o app e o serviço voltou sozinho: só há a leitura guardada, e ninguém abriu a tela. */
+    private fun killed(mgDl: Double, ageMin: Int) {
+        dismissAll(); wrist.sent.clear()
+        alerts = newManager()
+        repo.updateReading(reading(mgDl, atMs = now - ageMin * min))
+    }
+
+    @Test fun `app encerrado no meio da baixa volta a tocar, repete e liga`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 15) }
+        killed(50.0, 2); tick()
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        dismissAll()
+        pass(5)
+        assertNotNull("repete", shown(alarm))
+        passWithoutSignal(15)
+        assertEquals("liga", 1, calls.size)
+        assertNotNull("o sem sinal entra ao lado", shown(staleBeside))
+    }
+
+    @Test fun `app encerrado no meio da baixa nao toca para quem desligou`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveKeepLowAlarmWithoutSignal(false) }
+        killed(50.0, 60); tick()
+        assertNull("baixa sem sinal desligada", shown(alarm)); assertEquals(str(R.string.alert_title_stale), title(notice))
+        turnOff(*GlucoseZone.entries.toTypedArray())
+        killed(50.0, 2); tick(); passWithoutSignal(30)
+        assertSilent("tudo desligado"); assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `app encerrado no aquecimento, na alta ou com o sensor esquecido nao toca pela leitura guardada`() {
+        killed(50.0, 2)
+        alerts.evaluateStaleness(repo.currentReading.value, warmingUp = true); scheduler.runCurrent()
+        assertSilent("aquecendo")
+        killed(300.0, 2); tick()
+        assertSilent("a alta espera a próxima leitura")
+        useSibionics("AA:01"); arrive(50.0); forgetSensor(); pass(1)
+        val old = repo.currentReading.value!!
+        killed(50.0, 2); repo.updateReading(old)
+        useSibionics("AA:02"); tick()
+        assertSilent("a baixa era do sensor esquecido")
+    }
+
+    @Test fun `ao abrir com tudo desligado nada toca`() {
+        turnOff(*GlucoseZone.entries.toTypedArray())
+        for (ageMin in listOf(5, 60, 9 * 60)) { reopen(50.0, ageMin); tick(); assertSilent("$ageMin min") }
+    }
+
+    @Test fun `leitura velha que chega durante a baixa nao apaga o alarme`() {
+        turnOff(GlucoseZone.STALE)
+        arrive(50.0)
+        pass(30)
+        alerts.evaluate(reading(110.0, atMs = now - 25 * min)); scheduler.runCurrent()
+        assertNotNull(shown(alarm))
+        arrive(110.0)
+        assertNull(shown(alarm))
+    }
+
+    // ── 4b. Leitura que já chega atrasada ────────────────────────────────────
+
+    /** Nuvem lenta, ou relógio do celular adiantado: a leitura é nova, mas foi medida há [ageMin] minutos. */
+    private fun late(mgDl: Double, ageMin: Int = 25) = reading(mgDl, atMs = now - ageMin * min).also { repo.updateReading(it) }
+    private fun arriveLate(mgDl: Double, ageMin: Int = 25) { alerts.evaluate(late(mgDl, ageMin)); scheduler.runCurrent() }
+    private fun loseSignal() {
+        arrive(110.0); passWithoutSignal(30)
+        assertEquals(str(R.string.alert_title_stale), title(notice)); assertNull(shown(alarm))
+    }
+
+    @Test fun `baixa que chega atrasada no sem sinal toca, repete e liga`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 15) }
+        loseSignal()
+        arriveLate(50.0)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        assertTrue(text(alarm)!!, text(alarm)!!.contains(str(R.string.alert_held_low_age, 25)))
+        dismissAll()
+        passWithoutSignal(5)
+        assertEquals("repete", str(R.string.alert_title_urgent_low), title(alarm))
+        passWithoutSignal(10)
+        assertEquals("liga", 1, calls.size)
+        passWithoutSignal(81); dismissAll(); passWithoutSignal(15)
+        assertNull("duas horas depois da medição, para", shown(alarm))
+    }
+
+    @Test fun `com toda leitura atrasada a baixa toca uma vez, e o sem sinal volta quando ela passa`() {
+        loseSignal()
+        arriveLate(50.0)
+        assertNotNull(shown(alarm))
+        dismissAll(); wrist.sent.clear()
+        repeat(10) { pass(1); arriveLate(51.0); tick() }
+        assertSilent("a mesma baixa")
+        pass(1); arriveLate(110.0)
+        assertNull(shown(alarm)); assertEquals(str(R.string.alert_title_stale), title(notice))
+        repeat(5) { pass(1); arriveLate(112.0); tick() }
+        assertEquals("o sem sinal avisa uma vez", 1, wrist.sent.size)
+        pass(1); arriveLate(50.0)
+        assertEquals("baixa nova", str(R.string.alert_title_urgent_low), title(alarm))
+        pass(1); arriveLate(65.0)
+        assertNull("saiu da urgente", shown(alarm)); assertEquals(str(R.string.alert_title_low), title(notice))
+        arrive(110.0)
+        assertEquals("o sinal voltou, normal", 0, posted.size())
+    }
+
+    @Test fun `baixa que perdeu o sinal para quando uma leitura atrasada mostra que passou`() {
+        run { prefs.saveReAlarm(true, 5) }
+        arrive(50.0); passWithoutSignal(30)
+        assertNotNull(shown(alarm))
+        alerts.evaluate(reading(110.0, atMs = now - 40 * min)); scheduler.runCurrent()
+        assertNotNull("mais velha que a baixa não diz nada", shown(alarm))
+        arriveLate(110.0, 22)
+        assertNull(shown(alarm)); assertEquals(str(R.string.alert_title_stale), title(notice))
+        dismissAll(); passWithoutSignal(6)
+        assertNull("nem repete", shown(alarm))
+    }
+
+    @Test fun `baixa atrasada nao toca para quem desligou, nem com mais de duas horas`() {
+        run { prefs.saveReAlarm(true, 5) }
+        loseSignal()
+        arriveLate(50.0, 125)
+        assertNull("mais de duas horas", shown(alarm))
+        run { prefs.saveKeepLowAlarmWithoutSignal(false) }
+        arriveLate(50.0)
+        assertNull("baixa sem sinal desligada", shown(alarm))
+        run { prefs.saveKeepLowAlarmWithoutSignal(true) }
+        turnOff(GlucoseZone.URGENT_LOW)
+        pass(1); wrist.sent.clear()
+        arriveLate(50.0); pass(1); arriveLate(110.0)
+        assertEquals("faixa desligada: o sem sinal fica como está", emptyList<Any>(), wrist.sent)
+        dismissAll(); passWithoutSignal(5)
+        assertEquals("e segue repetindo", str(R.string.alert_title_stale), title(notice))
+        turnOff(*GlucoseZone.entries.toTypedArray())
+        dismissAll(); wrist.sent.clear()
+        repeat(12) { pass(1); arriveLate(50.0); tick() }
+        assertSilent("tudo desligado"); assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun `sem aviso na faixa da baixa, a atrasada ainda liga para quem deixou a ligacao`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 15) }
+        turnOff(*GlucoseZone.entries.toTypedArray())
+        arrive(110.0); passWithoutSignal(30)
+        arriveLate(50.0); passWithoutSignal(16)
+        assertEquals(1, calls.size); assertSilent("só a ligação")
+    }
+
+    @Test fun `baixa atrasada na soneca toca quando ela acaba`() {
+        loseSignal()
+        alerts.silenceForMinutes(10); scheduler.runCurrent(); dismissAll(); wrist.sent.clear()
+        arriveLate(50.0)
+        assertSilent("em soneca")
+        pass(10)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+    }
+
+    @Test fun `a conferencia do minuto que passa na frente da avaliacao nao perde a baixa nem toca em dobro`() {
+        loseSignal()
+        val atrasada = late(50.0); tick()
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        dismissAll(); alerts.evaluate(atrasada); scheduler.runCurrent()
+        assertNull(shown(alarm))
+        arrive(110.0); pass(1)
+        val agora = reading(50.0); repo.updateReading(agora); tick()
+        assertNotNull(shown(alarm))
+        dismissAll(); alerts.evaluate(agora); scheduler.runCurrent()
+        assertEquals(0, posted.size())
+    }
+
+    @Test fun `no seguidor a baixa atrasada diz de quem e, e a de outra pessoa conta como nova`() {
+        val ana = "p1" to "Ana"; val beto = "p2" to "Beto"
+        arrive(110.0, who = ana); passWithoutSignal(30)
+        alerts.evaluate(reading(50.0, atMs = now - 25 * min, who = ana)); scheduler.runCurrent()
+        assertEquals("Ana · ${str(R.string.alert_title_urgent_low)}", title(alarm))
+        alerts.evaluate(reading(50.0, atMs = now - 40 * min, who = beto)); scheduler.runCurrent()
+        assertEquals("Beto · ${str(R.string.alert_title_urgent_low)}", title(alarm))
+    }
+
+    // ── 4c. Leitura que a nuvem já entrega como velha ────────────────────────
+
+    /** Como a consulta entrega a leitura de mais de 15 minutos: sem a faixa, e com a idade arredondada ao minuto. */
+    private fun cloudOld(mgDl: Double, measuredMs: Long): GlucoseReading {
+        val ageMin = Math.round((now - measuredMs) / 60_000.0)
+        return reading(mgDl, atMs = now - ageMin * min).copy(zone = GlucoseZone.STALE, isStale = true).also { repo.updateReading(it) }
+    }
+    private fun poll(mgDl: Double, measuredMs: Long) { alerts.evaluate(cloudOld(mgDl, measuredMs)); scheduler.runCurrent() }
+    /** Sem leitura nova, a consulta devolve a mesma a cada 3 min (e uns segundos), com o serviço conferindo a cada minuto. */
+    private fun pollSame(times: Int, mgDl: Double, measuredMs: Long, extraMs: Long = 13_000) = repeat(times) {
+        repeat(3) { pass(1); tick() }
+        scheduler.advanceTimeBy(extraMs); poll(mgDl, measuredMs)
+    }
+    private fun freshProcess() { dismissAll(); wrist.sent.clear(); repo.clearCurrentReading(); alerts = newManager() }
+    private fun noSignalLimit(minutes: Int) = run { prefs.saveSensorWarn(true, 14, minutes) }
+
+    @Test fun `pela nuvem, app encerrado no meio da baixa volta a tocar, e uma vez so`() {
+        for (limit in listOf(20, 60)) for (serviceFirst in listOf(false, true)) {
+            val case = "limite $limit, serviço primeiro: $serviceFirst"
+            noSignalLimit(limit); freshProcess()
+            val measured = now - 40 * min
+            if (serviceFirst) { alerts.evaluateStaleness(reading(50.0, atMs = measured), warmingUp = false); scheduler.runCurrent() }
+            poll(50.0, measured)
+            assertEquals(case, str(R.string.alert_title_urgent_low), title(alarm))
+            assertEquals(case, str(R.string.alert_title_stale), title(staleBeside))
+            assertEquals(case, 1, wrist.sent.count { it.first == WearableAlertKind.URGENT_LOW })
+            dismissAll(); wrist.sent.clear()
+            pollSame(20, 50.0, measured)
+            assertSilent(case)
+        }
+    }
+
+    @Test fun `pela nuvem, a idade arredondada nao faz nada tocar quando a baixa completa duas horas`() {
+        for (startSec in 0L..50L step 10) for (extraMs in listOf(3_000L, 13_000L)) {
+            freshProcess()
+            val measured = now - 100 * min - startSec * 1_000
+            poll(50.0, measured)
+            assertNotNull(shown(alarm))
+            dismissAll(); wrist.sent.clear()
+            pollSame(12, 50.0, measured, extraMs)
+            assertSilent("começa em 100 min e $startSec s, consulta a cada 3 min e ${extraMs / 1_000} s")
+        }
+    }
+
+    @Test fun `pela nuvem, a baixa que so chega velha toca, repete e liga`() {
+        run { prefs.saveReAlarm(true, 5); prefs.saveCallAlert(true, "5511999990000", 15) }
+        val first = now
+        arrive(110.0)
+        pass(16); poll(110.0, first)
+        assertEquals(str(R.string.alert_title_stale), title(notice)); assertNull(shown(alarm))
+        pass(5); poll(50.0, now - 17 * min)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        dismissAll(); pass(5)
+        assertEquals("repete", str(R.string.alert_title_urgent_low), title(alarm))
+        pass(10)
+        assertEquals("liga", 1, calls.size)
+    }
+
+    @Test fun `pela nuvem, a baixa para quando a leitura velha mostra que passou`() {
+        fun assertOnlyNoSignal(case: String) {
+            assertNull(case, shown(alarm)); assertNull(case, shown(staleBeside))
+            assertEquals(case, str(R.string.alert_title_stale), title(notice))
+        }
+        var low = now
+        arrive(50.0); pass(16); poll(50.0, low)
+        assertNotNull(shown(alarm)); assertNotNull(shown(staleBeside))
+        pass(5); poll(110.0, low + 3 * min)
+        assertOnlyNoSignal("já estava sem sinal")
+
+        freshProcess(); low = now
+        arrive(50.0); pass(17); poll(110.0, low + min)
+        assertOnlyNoSignal("a mesma consulta traz o sem sinal")
+
+        freshProcess(); low = now
+        arrive(50.0); pass(22); cloudOld(110.0, low + min); tick()
+        assertOnlyNoSignal("a tela inicial buscou, e o serviço conferiu antes")
+    }
+
+    @Test fun `pela nuvem, a baixa velha nao toca para quem desligou, nem com mais de duas horas`() {
+        fun check(case: String, ageMin: Int, expectNoSignal: Boolean = true) {
+            for (limit in listOf(20, 60)) {
+                noSignalLimit(limit); freshProcess()
+                val measured = now - ageMin * min
+                poll(50.0, measured)
+                assertNull(case, shown(alarm))
+                assertEquals(case, if (expectNoSignal) str(R.string.alert_title_stale) else null, title(notice))
+                dismissAll(); wrist.sent.clear()
+                pollSame(8, 50.0, measured)
+                assertSilent("$case, limite $limit")
+            }
+        }
+        check("mais de duas horas", 130)
+        run { prefs.saveKeepLowAlarmWithoutSignal(false) }
+        check("baixa sem sinal desligada", 40)
+        run { prefs.saveKeepLowAlarmWithoutSignal(true) }
+        turnOff(GlucoseZone.URGENT_LOW)
+        check("faixa desligada", 40)
+        turnOff(*GlucoseZone.entries.toTypedArray())
+        check("tudo desligado", 40, expectNoSignal = false)
+    }
+
+    @Test fun `pela nuvem, normal ou alta velha so avisa sem sinal, uma vez`() {
+        for (mgDl in listOf(110.0, 300.0)) for (limit in listOf(20, 60)) {
+            noSignalLimit(limit); freshProcess()
+            val measured = now - 16 * min
+            poll(mgDl, measured)
+            assertNull(shown(alarm)); assertEquals(str(R.string.alert_title_stale), title(notice))
+            dismissAll(); wrist.sent.clear()
+            pollSame(20, mgDl, measured)
+            assertSilent("$mgDl, limite $limit")
+        }
+    }
+
+    @Test fun `esquecer um sensor que nao e o da fonte em uso nao cala nada`() {
+        run { prefs.saveReAlarm(true, 5) }
+        arrive(50.0)
+        forgetSensor() // a fonte é a nuvem, que segue mandando leitura
+        pass(1)
+        assertNotNull(shown(alarm))
+        assertNotNull(wakeUp.nextMs)
+    }
+
+    @Test fun `sair da conta desmarca o despertador`() {
+        arrive(50.0)
+        assertNotNull(wakeUp.nextMs)
+        alerts.onSignedOut(); scheduler.runCurrent()
+        assertNull(wakeUp.nextMs)
     }
 
     // ── 5. Queda rápida já baixo ─────────────────────────────────────────────
@@ -329,7 +935,7 @@ class AlertManagerTest {
         assertEquals("5511999990001", sms.destinationAddress)
         assertTrue(sms.text, sms.text.contains("45"))
         pass(2)
-        assertEquals(Intent.ACTION_CALL, shadowOf(context).nextStartedActivity.action)
+        assertEquals(listOf("5511999990000"), calls)
     }
 
     @Test fun `baixa caindo rapido soma os tipos ligados na baixa e na queda rapida`() {

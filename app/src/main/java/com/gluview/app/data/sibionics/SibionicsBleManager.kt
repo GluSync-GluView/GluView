@@ -21,6 +21,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -65,6 +66,8 @@ class SibionicsBleManager @Inject constructor(
         val WRITE_UUID:   UUID = UUID.fromString("0000ff32-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID:    UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val LOG = "SIBIONICS_BLE"
+        /** Dono da busca aberta pela tela. */
+        private val SCREEN = Any()
 
         /** Nome que a busca aceita: a família "LT…" dos GS1. Preso por SibionicsScanFilterTest. */
         internal fun acceptsScanName(name: String?): Boolean =
@@ -124,13 +127,20 @@ class SibionicsBleManager @Inject constructor(
 
     // ── Scan (tela de seleção do sensor) ──────────────────────────────────────
     private var scanCallback: ScanCallback? = null
+    private var scanOwner: Any? = null
 
     /**
      * Devolve false quando nem dá para começar (Bluetooth desligado) — L20: antes voltava em
      * silêncio e a tela ficava "procurando" para sempre. [onFailed] = o sistema recusou o scan.
+     *
+     * Só há uma busca por vez, e só o [owner] dela a encerra em [stopScan]. Com [onlyIfFree], devolve false
+     * em vez de tomar o lugar de uma em andamento: a busca automática da reconexão não apaga a lista da tela.
      */
+    @Synchronized
     @SuppressLint("MissingPermission")
     fun startScan(
+        owner: Any = SCREEN,
+        onlyIfFree: Boolean = false,
         onFailed: (errorCode: Int) -> Unit = {},
         onFound: (name: String?, mac: String, rssi: Int) -> Unit
     ): Boolean {
@@ -138,7 +148,11 @@ class SibionicsBleManager @Inject constructor(
             appLogger.error(LOG, "bluetoothLeScanner indisponível (BT desligado?)")
             return false
         }
-        stopScan()
+        if (onlyIfFree && scanCallback != null) {
+            appLogger.usage(LOG, "Já há uma busca em andamento — esta fica para depois")
+            return false
+        }
+        scanOwner?.let(::stopScan)
         // SEM filtro de serviço: sensores Sibionics conectados a outro app param de anunciar
         // o serviço ff30, e alguns só colocam ff30 no scan response. Scaneando tudo e
         // identificando pelo nome (família "LT…") garantimos enxergar o sensor real.
@@ -158,19 +172,31 @@ class SibionicsBleManager @Inject constructor(
             }
             override fun onScanFailed(errorCode: Int) {
                 appLogger.error(LOG, "Scan BLE falhou", mapOf("errorCode" to errorCode))
+                forgetScan(this)
                 onFailed(errorCode)
             }
         }
         scanCallback = cb
+        scanOwner = owner
         scanner.startScan(null, settings, cb)   // null = sem filtro, mostra todos
         appLogger.usage(LOG, "Scan iniciado (sem filtro)")
         return true
     }
 
+    @Synchronized
     @SuppressLint("MissingPermission")
-    fun stopScan() {
-        scanCallback?.let { adapter?.bluetoothLeScanner?.stopScan(it) }
+    fun stopScan(owner: Any = SCREEN) {
+        if (owner !== scanOwner) return
+        val cb = scanCallback
         scanCallback = null
+        scanOwner = null
+        cb?.let { adapter?.bluetoothLeScanner?.stopScan(it) }
+    }
+
+    /** O sistema recusou a busca [cb]: ela não está em andamento. */
+    @Synchronized
+    private fun forgetScan(cb: ScanCallback) {
+        if (scanCallback === cb) { scanCallback = null; scanOwner = null }
     }
 
     // ── Conexão ────────────────────────────────────────────────────────────────
@@ -188,7 +214,8 @@ class SibionicsBleManager @Inject constructor(
         }
         android.util.Log.d(LOG, "Conectando ao MAC=$mac")
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac))
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
+        if (gatt == null) listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
     }
 
     @SuppressLint("MissingPermission")

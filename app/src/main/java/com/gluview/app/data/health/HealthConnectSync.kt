@@ -194,13 +194,13 @@ class HealthConnectSync @Inject constructor(
                 occurredAt = r.startMs, type = DiaryType.EXERCISE.key, value = Math.round(r.value).toDouble(),
                 itemName = r.title.ifBlank { exerciseLabel(res, r.subtype) }, uuid = uuid,
                 notes = res.getString(R.string.hc_from_health_connect), source = SOURCE_HC, ownerEmail = owner,
-                updatedAt = System.currentTimeMillis(), dirty = true
+                updatedAt = System.currentTimeMillis(), dirty = false // fica só neste aparelho
             ))
         }
     }
 
     companion object {
-        const val SOURCE_HC = "health_connect"
+        const val SOURCE_HC = EventLogEntity.SOURCE_HEALTH_CONNECT
         private const val LOG = "HEALTH_CONNECT"
         private const val DAY_MS = 24L * 60 * 60 * 1000
 

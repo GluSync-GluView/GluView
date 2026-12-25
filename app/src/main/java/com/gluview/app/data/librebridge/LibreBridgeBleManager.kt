@@ -15,6 +15,8 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -45,6 +47,7 @@ class LibreBridgeBleManager @Inject constructor(
         fun onPacket(data: ByteArray)
         fun onRssi(rssi: Int)
         fun onReady(kind: BridgeKind)
+        fun onBluetoothTurnedOn() {}
     }
 
     companion object {
@@ -82,6 +85,10 @@ class LibreBridgeBleManager @Inject constructor(
 
     fun setListener(l: Listener?) { listener = l }
 
+    init {
+        watchBluetoothRadio(context, appLogger, LOG, onOff = { if (gatt != null) disconnect() }, onOn = { listener?.onBluetoothTurnedOn() })
+    }
+
     @SuppressLint("MissingPermission")
     fun startScan(expected: BridgeKind? = null, onFound: (name: String?, mac: String, rssi: Int, kind: BridgeKind) -> Unit): Boolean {
         val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: run {
@@ -93,7 +100,7 @@ class LibreBridgeBleManager @Inject constructor(
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val name = result.device.name ?: result.scanRecord?.deviceName
+                val name = result.scanRecord?.deviceName ?: runCatching { result.device.name }.getOrNull()
                 val kind = inferKind(name) ?: return
                 if (expected != null && kind != expected) return
                 val mac = result.device.address
@@ -106,8 +113,8 @@ class LibreBridgeBleManager @Inject constructor(
             }
         }
         scanCallback = cb
-        scanner.startScan(null, settings, cb)
-        return true
+        return runCatching { scanner.startScan(null, settings, cb) }
+            .onFailure { appLogger.error(LOG, "O Android recusou a busca", mapOf("erro" to (it::class.simpleName ?: "?"))); scanCallback = null }.isSuccess
     }
 
     @SuppressLint("MissingPermission")
@@ -125,7 +132,8 @@ class LibreBridgeBleManager @Inject constructor(
         targetMac = mac; detectedKind = kind
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: return
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac, "kind" to (kind?.name ?: "?")))
-        gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
+        if (gatt == null) listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
     }
 
     @SuppressLint("MissingPermission")

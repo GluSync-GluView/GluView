@@ -39,7 +39,6 @@ import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.directionToArrow
 import com.gluview.app.util.toGraphReading
-import com.gluview.mirror.LinkStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -325,11 +324,7 @@ class BedsideViewModel @Inject constructor(
         }
         val link = when (source) {
             BedsideSource.SENSOR -> LinkHealth.NA
-            BedsideSource.MIRROR -> when (mirror!!.link) {
-                LinkStatus.OK -> LinkHealth.OK
-                LinkStatus.DOWN -> LinkHealth.DOWN
-                LinkStatus.NEVER -> if (now - openedAtMs >= LINK_GRACE_MS) LinkHealth.DOWN else LinkHealth.OK
-            }
+            BedsideSource.MIRROR -> if (mirror!!.isDown(now, openedAtMs, LINK_GRACE_MS)) LinkHealth.DOWN else LinkHealth.OK
             BedsideSource.DIRECT -> if (directState.isDown(now, openedAtMs, LINK_GRACE_MS)) LinkHealth.DOWN else LinkHealth.OK
             // Pela internet: caiu = sem rede validada há mais de 2 min (sem piscar a cada troca de rede).
             else -> if (!online && offlineSinceMs > 0 && now - offlineSinceMs >= LINK_GRACE_MS) LinkHealth.DOWN else LinkHealth.OK

@@ -34,6 +34,8 @@ class TokenRefreshCoordinator @Inject constructor(
     private val preferences: AppPreferences,
     @RefreshApi private val refreshApi: GluSyncApi
 ) {
+    private companion object { val TRY_LATER = setOf(408, 425, 429) }
+
     private val mutex = Mutex()
 
     /** Resultado tipado — diferencia "não vai funcionar de novo sem login" (Invalid) de
@@ -68,8 +70,9 @@ class TokenRefreshCoordinator @Inject constructor(
             RefreshOutcome.Success(result.accessToken)
         } catch (e: retrofit2.HttpException) {
             // 4xx = o servidor processou e recusou de propósito (token inválido/revogado/expirado).
-            // 5xx cai como NetworkError — pode ser instabilidade passageira do servidor.
-            if (e.code() in 400..499) RefreshOutcome.Invalid else RefreshOutcome.NetworkError(e)
+            // 5xx cai como NetworkError — pode ser instabilidade passageira do servidor. Também 408, 425 e
+            // 429: "demorou" e "muitos pedidos, tente depois" não dizem nada sobre o token.
+            if (e.code() in 400..499 && e.code() !in TRY_LATER) RefreshOutcome.Invalid else RefreshOutcome.NetworkError(e)
         } catch (e: Exception) {
             RefreshOutcome.NetworkError(e)
         }

@@ -21,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -169,13 +168,12 @@ class MiBandWatchFacePusher @Inject constructor(
                 )
             }
             logger("Visor gerado: ${bin.size} bytes. Enviando por BLE…")
-            val ok = withTimeoutOrNull(180_000L) {
-                withContext(Dispatchers.IO) {
-                    uploader.connectAndUpload(mac, parseHex(keyStr), bin, logger, profile)
-                }
+            // O prazo é de cada tentativa e fica no BandLink: um alerta no meio não gasta o tempo do visor.
+            val ok = withContext(Dispatchers.IO) {
+                uploader.connectAndUpload(mac, parseHex(keyStr), bin, logger, profile)
             }
-            if (ok != true) logger("Falha/timeout no envio do visor.")
-            return ok == true
+            if (!ok) logger("Falha/timeout no envio do visor.")
+            return ok
         } catch (e: Exception) {
             logger("Erro ao gerar/enviar visor: ${e.message}")
             Log.e(tag, "Erro no envio do visor", e)

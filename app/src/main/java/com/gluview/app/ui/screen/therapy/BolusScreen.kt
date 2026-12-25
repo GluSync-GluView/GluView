@@ -34,7 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
@@ -111,10 +115,17 @@ fun BolusScreen(onBack: () -> Unit, onProfile: () -> Unit, vm: BolusViewModel = 
     val unit by vm.unit.collectAsState()
     val saved by vm.saved.collectAsState()
     val aapsOn by vm.aapsOn.collectAsState()
-    LaunchedEffect(Unit) { while (true) { vm.refresh(); delay(60_000) } }
+    // Só com a tela à vista, e de novo assim que ela volta: com o app em segundo plano o relógio daqui para,
+    // e a glicemia e a insulina ativa de antes ficavam na conta até o minuto seguinte.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { vm.refresh(); delay(REFRESH_MS) } }
+    }
     BolusContent(aapsOn, enabled, accepted, profile, snap, unit, saved, onBack, onProfile,
         onAccept = vm::accept, onRecord = vm::record, onClearSaved = vm::clearSaved, onDisable = vm::disable)
 }
+
+private const val REFRESH_MS = 30_000L
 
 /** Sem ViewModel: o harness visual (auditoria 28, A7) passa o estado fixo. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -152,6 +163,10 @@ internal fun BolusContent(
             return@Page
         }
         val s = snap ?: return@Page
+        if (s.aapsInsulin) {
+            GluCallout(stringResource(R.string.bolus_aaps_recent_body), tone = Tone.Warning, title = stringResource(R.string.bolus_aaps_title))
+            return@Page
+        }
         Calculator(p, s, unit, onRecord = onRecord)
         if (saved) GluCallout(stringResource(R.string.bolus_saved), tone = Tone.Success, actionLabel = stringResource(android.R.string.ok), onAction = onClearSaved)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -180,8 +195,12 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
     var useTrend by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<BolusResult?>(null) }
     val carbs = carbsText.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 500.0) ?: 0.0
-    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.sensorWarmup, s.sensorUnproven),
+    val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.sensorWarmup, s.sensorUnproven, s.fingerstick,
+        s.trustedSensor),
         p, s.doses, s.carbs, s.nowMs, s.minuteOfDay)
+    // A confirmação aberta vale para a conta que a pessoa leu: mudou a dose, ou saiu do app, ela fecha.
+    LaunchedEffect(r.suggestedUnits) { if (confirm?.suggestedUnits != r.suggestedUnits) confirm = null }
+    LifecycleStartEffect(Unit) { onStopOrDispose { confirm = null } }
 
     GluCard {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {

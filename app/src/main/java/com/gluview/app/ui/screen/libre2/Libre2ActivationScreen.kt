@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,13 +43,13 @@ import com.gluview.app.data.libre2.Libre2EuCaliPara
 import com.gluview.app.data.libre2.Libre2EuCalibrationEntry
 import com.gluview.app.data.libre2.Libre2EuScanOutcome
 import com.gluview.app.data.source.DataSourceType
-import com.gluview.app.ui.components.glucose.CalibrationCard
 import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.Fact
 import com.gluview.app.ui.components.kit.FactList
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
+import com.gluview.app.ui.components.kit.NavRow
 import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
@@ -67,12 +66,11 @@ internal enum class NfcAvailability { ON, OFF, MISSING }
 @Composable
 fun Libre2ActivationScreen(
     onBack: () -> Unit,
+    onOpenCalibration: () -> Unit,
     viewModel: Libre2ActivationViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val snackbar = remember { SnackbarHostState() }
-    val calibrationSavedMsg = stringResource(R.string.libre2_calibration_saved_msg)
     var confirmForget by remember { mutableStateOf(false) }
     // NFC desligado: antes a tela ficava "Encoste o sensor" sem nada acontecer. Reavalia ao voltar
     // dos ajustes do sistema.
@@ -94,12 +92,6 @@ fun Libre2ActivationScreen(
         onDispose { viewModel.stopNfc() }
     }
 
-    LaunchedEffect(state.error) {
-        state.error?.let { snackbar.showSnackbar(it.asString(context)); viewModel.clearError() }
-    }
-    LaunchedEffect(state.calibrated) {
-        if (state.calibrated) { snackbar.showSnackbar(calibrationSavedMsg); viewModel.clearCalibrated() }
-    }
     // Esquecer para o serviço e apaga a sessão do sensor: confirmação (L26).
     if (confirmForget) {
         ConfirmDialog(
@@ -116,12 +108,10 @@ fun Libre2ActivationScreen(
         usable = DataSourceType.LIBRE2_PLUS.isUsableOnThisDevice,
         nfc = nfc,
         onOpenNfcSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } },
-        snackbarHostState = snackbar,
         onBack = onBack,
         onStartNfc = viewModel::startNfc,
         onStopNfc = viewModel::stopNfc,
-        onCalibrate = viewModel::calibrate,
-        onResetCalibration = viewModel::resetCalibration,
+        onOpenCalibration = onOpenCalibration,
         onForget = { confirmForget = true },
         onEuCalibrationActive = viewModel::setEuCalibrationActive,
         onEuCalibrationSlope = viewModel::setEuCalibrationSlope,
@@ -134,8 +124,8 @@ fun Libre2ActivationScreen(
  * aguardando (ícone NFC, barra de progresso, Cancelar em largura toda), lendo, ativado (com o
  * que acontece agora; antes só aparecia "Sensor: serial") e falha (fica na tela, sem nome de
  * classe da exceção; antes um snackbar que sumia); aviso fixo quando o sensor não habilita o
- * streaming (antes snackbar, com o texto já existente sem uso); calibração no card comum ao
- * Sibionics; esquecer no estilo de perigo e com confirmação; título pelo nome do sensor.
+ * streaming (antes snackbar, com o texto já existente sem uso); atalho para a calibração geral, que é a
+ * que vale para este sensor (o card que havia aqui salvava um fator que nenhuma leitura usava); esquecer no estilo de perigo e com confirmação; título pelo nome do sensor.
  */
 @Composable
 internal fun Libre2ActivationContent(
@@ -144,17 +134,15 @@ internal fun Libre2ActivationContent(
     onBack: () -> Unit,
     onStartNfc: () -> Unit,
     onStopNfc: () -> Unit,
-    onCalibrate: (Int) -> Unit,
-    onResetCalibration: () -> Unit,
+    onOpenCalibration: () -> Unit,
     onForget: () -> Unit,
-    snackbarHostState: SnackbarHostState? = null,
     nfc: NfcAvailability = NfcAvailability.ON,
     onOpenNfcSettings: () -> Unit = {},
     onEuCalibrationActive: (Boolean) -> Unit = {},
     onEuCalibrationSlope: (Boolean) -> Unit = {},
     onEuCalibrationExclude: (String, Boolean) -> Unit = { _, _ -> }
 ) {
-    Page(title = stringResource(DataSourceType.LIBRE2_PLUS.labelRes), onBack = onBack, snackbarHostState = snackbarHostState) {
+    Page(title = stringResource(DataSourceType.LIBRE2_PLUS.labelRes), onBack = onBack) {
         GluSection(stringResource(R.string.libre2_activate_sensor), description = stringResource(R.string.libre2_activate_desc)) {
             GluCard {
                 when {
@@ -211,19 +199,15 @@ internal fun Libre2ActivationContent(
         }
 
         if (state.savedSerial.isNotBlank() && state.isEuSensor) {
-            // Libre 2 europeu: a calibração do Juggluco no lugar do fator.
+            // Libre 2 europeu: a calibração do Juggluco no lugar da geral.
             EuCalibrationCard(state.euCalibration, onEuCalibrationActive, onEuCalibrationSlope, onEuCalibrationExclude)
             ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
         }
         if (state.savedSerial.isNotBlank() && !state.isEuSensor) {
-            CalibrationCard(
-                title = stringResource(R.string.libre2_calibration_optional),
-                description = stringResource(R.string.libre2_calibration_desc),
-                rawMmol = state.lastRawMmol,
-                factor = state.calFactor,
-                onCalibrate = onCalibrate,
-                onReset = onResetCalibration
-            )
+            GluCard {
+                NavRow(stringResource(R.string.cal_title), onOpenCalibration,
+                    subtitle = stringResource(R.string.libre2_calibration_where))
+            }
             ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
         }
     }

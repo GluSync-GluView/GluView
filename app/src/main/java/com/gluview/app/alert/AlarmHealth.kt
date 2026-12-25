@@ -25,6 +25,10 @@ enum class AlarmIssue(val severity: AlarmSeverity) {
     BACKGROUND_RESTRICTED(AlarmSeverity.HIGH),
     /** O canal dos alertas comuns, em uso por alguma faixa, está bloqueado. */
     ALERT_CHANNEL_OFF(AlarmSeverity.HIGH),
+    /** A ligação na baixa urgente está ligada, mas falta a permissão de Telefone. */
+    CALL_NOT_ALLOWED(AlarmSeverity.HIGH),
+    /** O SMS na baixa está ligado, mas falta a permissão de SMS. */
+    SMS_NOT_ALLOWED(AlarmSeverity.HIGH),
     /** Algum canal em uso foi posto em “silencioso” no Android: aparece, mas não faz som. */
     CHANNEL_SILENT(AlarmSeverity.MEDIUM),
     /** A economia de bateria vale para o GluView: o Android pode atrasar as leituras de madrugada. */
@@ -55,6 +59,9 @@ data class AlarmHealthState(
     val urgentLowDnd: DndOutcome = DndOutcome.NORMAL,
     val backgroundRestricted: Boolean = false,
     val batteryExempt: Boolean = true,
+    /** Ligação e SMS: false só quando a opção está ligada e o Android não deixa. */
+    val callAllowed: Boolean = true,
+    val smsAllowed: Boolean = true,
     val silencedUntilMs: Long = 0L,
     val nowMs: Long = 0L
 )
@@ -80,6 +87,8 @@ object AlarmHealth {
         if (s.serviceExpected && !s.serviceRunning) add(AlarmIssue.SERVICE_STOPPED)
         if (s.alarmVolume != null && s.alarmVolume < MIN_ALARM_VOLUME) add(AlarmIssue.ALARM_VOLUME_LOW)
         if (s.urgentLowEnabled && s.urgentLowDnd in DND_BLOCKED) add(AlarmIssue.DND_BLOCKING)
+        if (!s.callAllowed) add(AlarmIssue.CALL_NOT_ALLOWED)
+        if (!s.smsAllowed) add(AlarmIssue.SMS_NOT_ALLOWED)
         if (s.backgroundRestricted) add(AlarmIssue.BACKGROUND_RESTRICTED)
         else if (!s.batteryExempt) add(AlarmIssue.BATTERY_OPTIMIZED)
         if (s.silencedUntilMs > s.nowMs) add(AlarmIssue.SILENCED)

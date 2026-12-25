@@ -89,6 +89,23 @@ class SibionicsStatusHolder @Inject constructor() {
     }
 
     /**
+     * O sensor que está falando agora começou em [sensorStartMs]. Se não é o que o app acompanhava (outro
+     * [serial], ou outro início), o estado do anterior sai inteiro: sem isto o sensor novo herdava a idade,
+     * o fim de sessão e o serial do antigo. O início calculado pela idade balança alguns segundos ou minutos
+     * a cada leitura, daí a folga. [serial] vazio = o sensor não informa.
+     */
+    fun adoptSensor(serial: String, sensorStartMs: Long) = _status.update {
+        val sameSerial = serial.isBlank() || it.serial.isNullOrBlank() || it.serial == serial
+        val sameStart = it.sensorStartMs > 0L && kotlin.math.abs(it.sensorStartMs - sensorStartMs) <= SAME_START_MS
+        if (sameSerial && sameStart) it.copy(serial = serial.ifBlank { it.serial })
+        else SibionicsSensorStatus(serial = serial.ifBlank { null }, sensorStartMs = sensorStartMs, connected = it.connected, rssi = it.rssi)
+    }
+
+    private companion object {
+        const val SAME_START_MS = 30 * 60_000L
+    }
+
+    /**
      * O MESMO sensor, no meio da sessão, passou a ter outro início (o Medlevensohn recontou os IDs, o
      * SmartGuide reconciliou o início, a hora do celular pulou). Troca só a âncora: conexão, última
      * leitura, bateria, vida útil e fim de sessão continuam valendo. [restoreAnchor] recria o status do

@@ -40,6 +40,67 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Relógio Wear OS: ao trocar de conta, sair dela ou acompanhar outra pessoa, o relógio apaga a glicemia, o
   acesso à nuvem e o resumo do dia anteriores. Precisa atualizar também o app do relógio (sem teste de verdade).
 - Visor das pulseiras Xiaomi: sem leitura nova, a glicemia velha dá lugar a "--".
+- Alarmes: a repetição, a ligação automática e o "Sem sinal" saem na hora com o celular dormindo, e um envio lento à
+  nuvem não atrasa mais o próximo alarme.
+- Alarmes: esquecer o sensor cancela o que estava marcado, e desligar a repetição ou a ligação vale na hora, mesmo com a
+  baixa já em curso. Uma baixa que continua depois de mais de duas horas sem sinal volta a tocar.
+- Alarmes: abrir o app não toca mais por uma glicemia de horas atrás, que passa a aparecer como "Sem sinal". A baixa ainda
+  toca se for de menos de duas horas e **Manter o alarme de baixa sem sinal** estiver ligado.
+- Alarmes: com a mesma opção ligada, a baixa que chega atrasada, quando o app já avisou "Sem sinal", também toca. Antes ela
+  passava calada.
+- Alarmes: se o Android encerrar o app no meio de uma baixa, o alarme volta a tocar quando ele religa, com a repetição e a
+  ligação que você deixou ligadas.
+- Ligação automática e SMS: o app pede a permissão quando você liga o recurso, e a Saúde dos alarmes mostra quando ela falta.
+- **Calculadora de bolus:** uma baixa nos últimos 60 minutos impede a sugestão de insulina até uma medição melhor (eram
+  15 minutos). Se o AndroidAPS esteve ativo nas últimas 12 horas, ela não sugere dose. Insulina anotada com o relógio do
+  celular adiantado continua na conta.
+- **Calibração:** o ajuste fino do Sibionics e a calibração por ponta de dedo não se somam mais. Cada ponta de dedo
+  vale só com o ajuste fino que estava ligado quando ela foi feita: se você mudar o ajuste, calibre de novo.
+- Sensores: Sibionics, SmartGuide e MedLevensohn seguem tentando reconectar, sem desistir. O SmartGuide busca as horas que
+  perdeu. Tirar a permissão de Bluetooth não fecha mais o app, e a leitura volta sozinha quando você devolve a permissão
+  (G6, G7, SmartGuide e MedLevensohn) ou religa o Bluetooth (Libre 3, G7 e leitores acoplados).
+- Trocar ou ativar um sensor: sair da tela no meio não deixa mais o app parado, sem leitura.
+- Sibionics China: código de calibração errado é recusado com aviso e não mostra glicemia. Um código longo demais fechava o app.
+- Dexcom G7: uma chave recusada não é mais repetida para sempre, e o app não volta ao sensor anterior nem
+  mostra o novo como vencido.
+- MiaoMiao, Bubble e Atom: a glicemia é calculada pela biblioteca do próprio sensor, e a queda rápida é reconhecida (sem
+  teste de verdade).
+- **Libre 2 Plus brasileiro** (sem teste com sensor real):
+  - encostar outro sensor que não ativa não atrapalha mais o que está em uso;
+  - ao reiniciar, o app usa a hora certa da última leitura por NFC. Vale a partir da próxima vez que você encostar o
+    celular no sensor;
+  - a calibração que ficava na tela do sensor não mudava a glicemia e saiu. No lugar, um atalho abre **Calibração e
+    suavização**, que funciona com ele.
+- Depois de um buraco nas leituras a seta não aparece, e um sensor novo não herda a idade do anterior (Libre 3, G7, Libre 2
+  europeu e leitores acoplados). No MedLevensohn e no SmartGuide a seta e a variação falsas também saíram.
+- Leitura pela notificação de outro app: tempo, limite, faixa e previsão ("expira em 72 horas") não viram mais glicemia, e a
+  medida ao lado deles continua sendo lida.
+- Celulares com página de memória de 16 KB: o Libre passa a carregar, e o Sibionics também a partir do Android 16, pelo modo
+  de compatibilidade do sistema (sem teste de verdade).
+- **Privacidade:** o exercício lido do Health Connect fica no celular, como diz a política. O que já tinha ido para a nuvem
+  continua lá até você apagar.
+- Troca de conta: o Pushover, a lista de seguidores avisados e o histórico de sensores da pessoa anterior não passam para a
+  seguinte. Alarmes e limites são do celular e ficam como estão.
+- Backup: restaurar não muda mais o endereço do servidor, e guardar menos dias espera os 7 dias em que dá para desistir.
+- Nuvem e Nightscout próprio: as leituras recuperadas do sensor também são enviadas, nenhuma é pulada, e o histórico local
+  sobe quando a nuvem é liberada. Um servidor ocupado não encerra mais a sua sessão.
+- Entrada por passkey: se ela falhar no fim, o celular não fica com o acesso de uma conta e o e-mail de outra.
+- Diário: a correção feita durante o envio não se perde, o registro apagado não volta e um registro recusado não trava os
+  outros.
+- Início: o cartão de 24 h mostra só as últimas 24 horas.
+- Relatórios: 70 e 180 contam como dentro do alvo em todos eles, como no AGP. O seu tempo no alvo pode subir um pouco.
+- Pulseiras: o alerta passa na frente do visor que está sendo enviado (sem teste de verdade).
+- Servidor local em "só neste celular": relógios e apps que usam `127.0.0.1` passam a conectar (sem teste de verdade).
+- Espelho: o alarme de "link caído" funciona também depois de reiniciar o celular, e o link não cai mais por mensagens fora
+  de ordem nem a cada leitura nova.
+- IFTTT: o teste avisa quando a chave está errada ou não há internet.
+
+**Segurança**
+- Servidor local: páginas abertas no celular não conseguem mais ler a sua glicemia, e uma conexão cortada não fecha o app. Sem
+  senha, outros apps do celular ainda conseguem: defina uma se você não quer isso.
+- Um link numa página não faz mais o celular falar a glicemia. O assistente e o atalho do ícone continuam funcionando.
+- As cópias de relatórios, backups e logs exportados saem do cache do app depois de 24 horas e quando você sai da conta.
+- Bibliotecas com falhas publicadas foram atualizadas.
 
 ## 1.8.11 (23/12/2026)
 

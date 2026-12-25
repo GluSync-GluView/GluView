@@ -1,7 +1,9 @@
 package com.gluview.app.alert
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.PowerManager
@@ -49,10 +51,15 @@ class AlarmHealthReader @Inject constructor(
             batteryExempt = runCatching {
                 context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
             }.getOrDefault(true),
+            callAllowed = !preferences.callAlertEnabled.first() || granted(Manifest.permission.CALL_PHONE),
+            smsAllowed = !preferences.smsAlertEnabled.first() || granted(Manifest.permission.SEND_SMS),
             silencedUntilMs = preferences.alertSilencedUntilMs.first(),
             nowMs = System.currentTimeMillis()
         )
     }
+
+    private fun granted(permission: String) =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private fun alarmVolume(): Float? = runCatching {
         val audio = context.getSystemService(AudioManager::class.java)

@@ -3,6 +3,7 @@ package com.gluview.app.wearables.xiaomi
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.gluview.app.wearables.BandLink
 import com.gluview.wearables.xiaomi.protocol.XiaomiBandSession
 import com.gluview.wearables.xiaomi.protocol.XiaomiLink
 import com.gluview.wearables.core.VibrationStyle
@@ -16,8 +17,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.UUID
@@ -38,7 +37,7 @@ import javax.inject.Singleton
 class XiaomiBandClient @Inject constructor(@ApplicationContext private val context: Context) {
     private val tag = "XiaomiBand"
     private val rx: RxBleClient by lazy { RxBleClient.create(context) }
-    private val mutex = Mutex()
+    private val link = BandLink(attemptMs = 240_000L)
 
     suspend fun sendNotification(mac: String, keyHex: String, title: String, body: String, log: (String) -> Unit): Boolean =
         alert(mac, keyHex, title, body, null, log)
@@ -48,7 +47,7 @@ class XiaomiBandClient @Inject constructor(@ApplicationContext private val conte
      * a mais). O padrão vai pelo "teste de vibração" do protocolo, que aceita liga/pausa em ms.
      */
     suspend fun alert(mac: String, keyHex: String, title: String, body: String, style: VibrationStyle?,
-                      log: (String) -> Unit): Boolean = withSession(mac, keyHex, log) { s, emit ->
+                      log: (String) -> Unit): Boolean = link.alert { withSession(mac, keyHex, log) { s, emit ->
         (s.notify((System.currentTimeMillis() / 1000).toInt(), title, body, System.currentTimeMillis()) as? XiaomiBandSession.Result.Failed)
             ?.let { emit("❌ ${it.reason}"); return@withSession false }
         if (style != null && style != VibrationStyle.OFF) {
@@ -57,25 +56,25 @@ class XiaomiBandClient @Inject constructor(@ApplicationContext private val conte
         }
         emit("✅ Notificação enviada à pulseira.")
         true
-    }
+    } }
 
     /**
      * Plano 21, F7.4 — instala o visor gerado por [XiaomiWatchfaceBuilder] (glicemia + gráfico + hora ao vivo)
      * e apaga o anterior ([deleteId]). [make] recebe true quando a pulseira fala o protocolo V2 (9 Active).
      */
     suspend fun installWatchface(mac: String, keyHex: String, id: String, deleteId: String?, make: (Boolean) -> ByteArray,
-                                 log: (String) -> Unit): Boolean = withSession(mac, keyHex, log) { s, emit ->
+                                 log: (String) -> Unit): Boolean = link.face(late = false) { withSession(mac, keyHex, log) { s, emit ->
         val bytes = make(s.isV2)
         emit("Visor gerado: ${bytes.size} bytes.")
         when (val r = s.installWatchface(id, bytes, deleteId) { if (it % 25 == 0) emit("Enviando o visor: $it%") }) {
             is XiaomiBandSession.Result.Failed -> { emit("❌ ${r.reason}"); false }
             XiaomiBandSession.Result.Ok -> { emit("✅ Visor instalado e ativo."); true }
         }
-    }
+    } } ?: false.also { log(context.getString(com.gluview.app.R.string.band_face_after_alert)) }
 
     /** Conecta, autentica, roda [block] e desconecta (a pulseira não fica ligada o tempo todo). */
     private suspend fun withSession(mac: String, keyHex: String, log: (String) -> Unit,
-                                    block: suspend (XiaomiBandSession, (String) -> Unit) -> Boolean): Boolean = mutex.withLock {
+                                    block: suspend (XiaomiBandSession, (String) -> Unit) -> Boolean): Boolean {
         fun emit(m: String) { Log.i(tag, m); log(m) }
         fun fail(m: String): Boolean { emit("❌ $m"); return false }
         val k = keyHex.trim().removePrefix("0x").lowercase()
@@ -108,7 +107,7 @@ class XiaomiBandClient @Inject constructor(@ApplicationContext private val conte
                 withTimeoutOrNull(5_000) { ready.await() } ?: return fail("não deu para ligar as notificações da pulseira")
             }
             emit("Conectado (MTU $mtu, protocolo ${if (v2) "V2" else "V1"}).")
-            val link = object : XiaomiLink {
+            val gatt = object : XiaomiLink {
                 override val maxWrite = (mtu - 3).coerceAtLeast(20)
                 override suspend fun write(characteristic: UUID, value: ByteArray) { conn.writeCharacteristic(characteristic, value).await() }
                 override suspend fun receive(characteristic: UUID, timeoutMs: Long): ByteArray? {
@@ -121,7 +120,7 @@ class XiaomiBandClient @Inject constructor(@ApplicationContext private val conte
                     }
                 }
             }
-            val s = XiaomiBandSession(link, key, ::emit,
+            val s = XiaomiBandSession(gatt, key, ::emit,
                 protocol = if (v2) XiaomiBandSession.Protocol.V2 else XiaomiBandSession.Protocol.V1)
             val region = Locale.getDefault().language.take(2).uppercase(Locale.ROOT).ifBlank { "PT" }
             (s.authenticate(Build.VERSION.SDK_INT, Build.MODEL ?: "Android", region) as? XiaomiBandSession.Result.Failed)

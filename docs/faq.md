@@ -62,6 +62,10 @@ the snooze ends** and **Keep the low alarm when signal is lost** do not override
 If glucose is still out of range, the alert sounds. If you do not want that, turn off **Alert when the snooze ends** in
 **Configure alerts**.
 
+**The automatic call or SMS does not go out. Why?**
+Android only lets GluView call or send SMS with your permission. The app asks for it when you turn the feature on in
+**Configure alerts**; if you decline, **Alarm health** shows what is missing and has the button to allow it.
+
 **How do I know the alarms will really sound?**
 In **Configure alerts › Alarm health** the app lists what on this phone could keep an alert from being heard: notifications turned
 off, a muted channel, low alarm volume, Do Not Disturb, battery optimization, a stopped service. Each item has a button that opens

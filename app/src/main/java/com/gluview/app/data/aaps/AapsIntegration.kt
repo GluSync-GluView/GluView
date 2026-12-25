@@ -3,12 +3,14 @@ package com.gluview.app.data.aaps
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.nightscout.AapsStatus
+import com.gluview.app.therapy.TherapyRepository
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +72,7 @@ class AapsIntegration @Inject constructor(
         broadcaster.installedReceivers().filter { it.first.startsWith(AAPS_PACKAGE_PREFIX) }
 
     /** Liga: também liga o envio local da glicemia para o AAPS. Desliga: para de ouvir o AAPS. */
-    suspend fun setEnabled(on: Boolean) {
+    suspend fun setEnabled(on: Boolean, now: Long = System.currentTimeMillis()) {
         preferences.saveAapsIntegration(on)
         if (on) {
             val aaps = installedAaps().map { it.first }
@@ -80,6 +82,8 @@ class AapsIntegration @Inject constructor(
             }
         } else {
             preferences.saveAapsLastStatusJson("")
+            // Daqui em diante o GluView não ouve mais a bomba: a espera da calculadora conta deste momento.
+            if (now - preferences.aapsLastHeardMs.first() < TherapyRepository.WINDOW_MS) preferences.saveAapsLastHeardMs(now)
         }
         logger.usage(LOG, if (on) "Integração com o AndroidAPS ligada" else "Integração com o AndroidAPS desligada")
     }
@@ -87,14 +91,16 @@ class AapsIntegration @Inject constructor(
     suspend fun onStatus(extras: Map<String, Any?>, now: Long = System.currentTimeMillis()) {
         if (!preferences.aapsIntegration.first()) return
         val s = AapsLiveStatus.parse(extras, now) ?: return
+        preferences.saveAapsLastHeardMs(now)
         // Sem sugestão neste estado (loop aberto, nada aplicado): mantém as previsões do devicestatus.
         preferences.saveAapsLastStatusJson(AapsLiveStatus.toJson(AapsLiveStatus.withNewestPredictions(s, stored())))
     }
 
     /** Devicestatus do plugin "xDrip+": dele vêm as previsões mesmo em loop aberto. */
-    suspend fun onDeviceStatus(raw: String?) {
+    suspend fun onDeviceStatus(raw: String?, now: Long = System.currentTimeMillis()) {
         if (!preferences.aapsIntegration.first() || raw.isNullOrBlank()) return
         val ds = runCatching { com.gluview.app.nightscout.AapsDeviceStatus.parse(org.json.JSONObject(raw)) }.getOrNull() ?: return
+        preferences.saveAapsLastHeardMs(now)
         val current = stored()
         val merged = if (current == null) ds.copy(device = "AndroidAPS", fromPhone = true)
                      else AapsLiveStatus.withNewestPredictions(current, ds)
@@ -107,7 +113,12 @@ class AapsIntegration @Inject constructor(
     /** Bolus e carbo do AAPS entram no diário só para leitura, sem duplicar nem ecoar o que é do GluView. */
     suspend fun onTreatments(raw: String?, now: Long = System.currentTimeMillis()) {
         if (!preferences.aapsIntegration.first()) return
-        val items = AapsTreatments.parse(raw)
+        // Conta também o que não entra no diário (SMB): é insulina que a bomba aplicou.
+        if (AapsTreatments.hasAny(raw)) preferences.saveAapsLastHeardMs(now)
+        val all = AapsTreatments.parse(raw)
+        val items = AapsTreatments.plausible(all, now)
+        if (items.size < all.size) logger.usage(LOG, "Tratamentos com hora ou quantidade impossível ignorados",
+            mapOf("ignorados" to "${all.size - items.size}"))
         if (items.isEmpty()) return
         val owner = preferences.userEmail.first()
         var added = 0; var changed = 0; var removed = 0
@@ -141,7 +152,8 @@ class AapsIntegration @Inject constructor(
 
 /**
  * Recebe do AndroidAPS: estado da alça e tratamentos. Exportado porque o AAPS é outro app; por isso
- * o que chega é só mostrado e registrado como "vindo do AAPS", nunca usado para calcular dose.
+ * o que chega é só mostrado e registrado como "vindo do AAPS". Com insulina do AAPS nas últimas horas a
+ * calculadora de bolus não sugere dose ([com.gluview.app.therapy.TherapySnapshot.aapsInsulin]).
  */
 @AndroidEntryPoint
 class AapsReceiver : BroadcastReceiver() {
@@ -152,6 +164,9 @@ class AapsReceiver : BroadcastReceiver() {
         if (com.gluview.app.demo.DemoMode.active) return
         val extras = intent.extras ?: return
         val action = intent.action ?: return
+        // Quando o Android sabe quem mandou (Android 14+, e só se o outro app deixar), tem de ser um AAPS.
+        val sender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) sentFromPackage else null
+        if (sender != null && !sender.startsWith(AapsIntegration.AAPS_PACKAGE_PREFIX)) return
         val pending = goAsync()
         scope.launch {
             try {

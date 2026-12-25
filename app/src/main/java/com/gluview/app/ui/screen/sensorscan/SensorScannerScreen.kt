@@ -62,6 +62,7 @@ import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.RadioRow
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.data.sibionics.SibionicsQrParser
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.ui.screen.settings.displayModeLabel
 import androidx.compose.foundation.selection.selectableGroup
@@ -257,9 +258,13 @@ internal fun SensorScannerContent(
                     Icon(Icons.Default.QrCodeScanner, null, modifier = Modifier.padding(end = Spacing.xs).size(18.dp))
                     Text(stringResource(R.string.sensorscan_scan_package_code))
                 }
+                // O chinês (e o brasileiro) só aceita 8 letras ou números; o GS3 não usa este código.
+                val wrongCode = state.dataSource != DataSourceType.SIBIONICS_GS3.id && state.customerId.isNotBlank() &&
+                    !SibionicsQrParser.isConnectionCode(state.customerId.trim())
                 OutlinedTextField(
                     value = state.customerId,
                     onValueChange = actions.onCustomerId,
+                    isError = wrongCode,
                     label = { Text(stringResource(R.string.sensorscan_connection_code)) },
                     placeholder = { Text(stringResource(R.string.sensorscan_connection_code_example)) },
                     singleLine = true,
@@ -276,7 +281,7 @@ internal fun SensorScannerContent(
                 )
                 // Salvar ID/série mantendo o MAC já configurado (sensor conectado some da lista).
                 if (configured) {
-                    OutlinedButton(onClick = actions.onSaveConfig, enabled = state.customerId.isNotBlank(),
+                    OutlinedButton(onClick = actions.onSaveConfig, enabled = state.customerId.isNotBlank() && !wrongCode,
                         modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.sensorscan_save_code_serial))
                     }

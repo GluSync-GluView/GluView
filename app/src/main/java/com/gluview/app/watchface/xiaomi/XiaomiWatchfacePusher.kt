@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -145,13 +144,12 @@ class XiaomiWatchfacePusher @Inject constructor(
             val active = prefs.xiaomiFaceActiveId.first()
             val next = if (active == ID_A) ID_B else ID_A
             log("Gerando visor ${model.label} (${data.value} ${data.delta})…")
-            val ok = withTimeoutOrNull(240_000) {
-                client.installWatchface(mac, key, next, active.ifBlank { null }, { isV2 ->
-                    // V2 só existe na 9 Active: se a pulseira fala V2, usa a 9 Active mesmo com outro modelo salvo.
-                    val family = if (isV2) Family.MI_BAND_9_ACTIVE else if (model.family == Family.MI_BAND_9_ACTIVE) Family.MI_BAND_9 else model.family
-                    build(family, data, graph, next)
-                }, log)
-            } == true
+            // O prazo é de cada tentativa e fica no BandLink: um alerta no meio não gasta o tempo do visor.
+            val ok = client.installWatchface(mac, key, next, active.ifBlank { null }, { isV2 ->
+                // V2 só existe na 9 Active: se a pulseira fala V2, usa a 9 Active mesmo com outro modelo salvo.
+                val family = if (isV2) Family.MI_BAND_9_ACTIVE else if (model.family == Family.MI_BAND_9_ACTIVE) Family.MI_BAND_9 else model.family
+                build(family, data, graph, next)
+            }, log)
             if (ok) {
                 prefs.saveXiaomiFaceActiveId(next)
                 shownStaleMs = if (stale) reading.epochMs else 0L

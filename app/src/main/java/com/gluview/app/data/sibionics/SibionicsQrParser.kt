@@ -45,7 +45,9 @@ object SibionicsQrParser {
         //    (quando o DataMatrix só contém a 连接码, ex.: "1A2B3C4D")
         val trimmed = raw.trim()
         if (trimmed.length in 4..20 && trimmed.all { it.isLetterOrDigit() }) {
-            return Result(customerId = trimmed, serial = "")
+            // Comprido demais para ser o código: é o serial inteiro, sem os marcadores GS1.
+            return if (trimmed.length >= MIN_SERIAL_LENGTH) Result(customerId = connectionCodeFrom(trimmed), serial = trimmed)
+            else Result(customerId = trimmed, serial = "")
         }
 
         return null
@@ -54,5 +56,14 @@ object SibionicsQrParser {
     // Extrai a 连接码 do serial: posições 6-13 (8 chars).
     // Ex.: "2509461A2B3C4DEF12" → "1A2B3C4D"
     fun connectionCodeFrom(serial: String): String =
-        if (serial.length >= 14) serial.substring(6, 14) else serial
+        if (serial.length >= MIN_SERIAL_LENGTH) serial.substring(6, 14) else serial
+
+    /** Do serial até o fim do código de conexão. */
+    private const val MIN_SERIAL_LENGTH = 14
+    /** As bibliotecas do fabricante copiam o código para um espaço de 8 letras: outro tamanho derruba o app. */
+    const val CODE_LENGTH = 8
+
+    /** O código serve para as bibliotecas (Brasil e China): 8 letras ou números, sem acento nem espaço. */
+    fun isConnectionCode(code: String): Boolean =
+        code.length == CODE_LENGTH && code.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }
 }

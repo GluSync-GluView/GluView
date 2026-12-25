@@ -50,10 +50,11 @@ object Reports {
         val mean = v.average()
         val sd = if (n > 1) sqrt(v.sumOf { (it - mean) * (it - mean) } / (n - 1)) else 0.0
         fun pct(c: Int) = 100.0 * c / n
-        val ul = v.count { it <= l.urgentLow }
-        val lo = v.count { it > l.urgentLow && it <= l.low }
-        val uh = v.count { it >= l.urgentHigh }
-        val hi = v.count { it >= l.high && it < l.urgentHigh }
+        // Como no consenso (e no AGP): os próprios limites do alvo, 70 e 180, estão dentro dele.
+        val ul = v.count { it < l.urgentLow }
+        val lo = v.count { it >= l.urgentLow && it < l.low }
+        val uh = v.count { it > l.urgentHigh }
+        val hi = v.count { it > l.high && it <= l.urgentHigh }
         return RStats(n, mean, sd, if (mean > 0) 100 * sd / mean else 0.0, v.first(), v.last(), quantile(v, 0.5),
             pct(ul), pct(lo), pct(n - ul - lo - uh - hi), pct(hi), pct(uh), 3.31 + 0.02392 * mean)
     }

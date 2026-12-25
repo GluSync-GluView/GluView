@@ -147,6 +147,74 @@ class NotificationGlucoseParserTest {
         assertNull(mg("Valores 105 e 110"))
     }
 
+    // ── 19: números que não são a glicemia de agora ──
+    @Test fun times_and_sensor_life_are_not_glucose() {
+        for (t in listOf("Sensor expira em 72 horas", "Aquecimento: 60 minutos", "Sensor warm-up: 45 min left", "Atualizado há 45 min",
+            "El sensor vence en 48 horas", "Faltam 90 dias", "Day 120", "Dia 90 de 180", "Bateria 85 %", "Battery 85", "Bateria do transmissor 60",
+            "Calibração pedida: 105", "60 min", "Sem sinal há 40 minutos", "Expires in 72 h"))
+            assertNull(t, mg(t))
+    }
+
+    @Test fun alarm_limits_are_not_glucose() {
+        for (t in listOf("Glicose abaixo de 70 mg/dL", "Glucose below 70 mg/dL", "Glucosa por debajo de 70 mg/dL", "Acima de 180 mg/dL",
+            "Glucose above 250", "Glicose < 70 mg/dL", "Alerta: maior que 10,0 mmol/L", "Limite: 70 mg/dL", "Alvo 110 mg/dL",
+            "Faixa 70 a 180 mg/dL", "Target 70-180 mg/dL", "Entre 70 e 180 mg/dL", "Glicose abaixo de 3,9 mmol/L"))
+            assertNull(t, mg(t))
+    }
+
+    @Test fun forecasts_are_not_glucose() {
+        for (t in listOf("55 mg/dL em 20 minutos", "Urgent low soon: 55 mg/dL in 20 min", "55 mg/dL en 20 minutos", "Em 20 minutos: 55 mg/dL",
+            "Previsão de 55 mg/dL", "Predicted 55 mg/dL", "Within 15 minutes 70 mg/dL"))
+            assertNull(t, mg(t))
+    }
+
+    @Test fun the_measured_value_survives_next_to_the_others() {
+        assertEquals(65.0, mg("Glicose baixa: 65 mg/dL (limite 70 mg/dL)"))
+        assertEquals(65.0, mg("65 mg/dL, abaixo de 70 mg/dL"))
+        assertEquals(65.0, mg("Glucose 65 mg/dL is below 70 mg/dL"))
+        assertEquals("alerta de verdade não some", 65.0, mg("Abaixo do limite: 65 mg/dL"))
+        assertEquals(62.0, mg("Alerta de queda: 62 mg/dL"))
+        assertEquals(98.0, mg("98 mg/dL - há 5 min"))
+        assertEquals(98.0, mg("Delta 5 mg/dL, now 98 mg/dL"))
+        assertEquals(112.0, mg("112 mg/dL · sensor expira em 3 dias"))
+        assertEquals("a variação ao lado não vira faixa", mmol(5.7), mg("Glicose 5,7 -0,3"))
+        assertEquals(105.0, mg("Glicose 105 há 5 min · bat. 80%"))
+    }
+
+    @Test fun a_clock_a_dose_or_a_deadline_beside_the_value_does_not_erase_it() {
+        for ((t, v) in listOf("65 mg/dL - 03:12" to 65.0, "14:35 - 112 mg/dL" to 112.0, "03:12 – 65 mg/dL" to 65.0, "25/12 - 65 mg/dL" to 65.0,
+            "112 mg/dL - 1,2 U" to 112.0, "112 mg/dL - 30 g" to 112.0, "112 mg/dL - 98" to 112.0, "62 mg/dL. Próxima leitura em 5 min" to 62.0,
+            "Próxima leitura em 5 min: 62 mg/dL" to 62.0, "Sensor expira em 12 horas, 112 mg/dL" to 112.0, "Sensor expires in 3 days · 58 mg/dL" to 58.0,
+            "112 · sensor expira em 3 dias" to 112.0, "112 mg/dL (+3 in 5 min)" to 112.0, "+3 mg/dL in 5 min, 112 mg/dL" to 112.0,
+            "No alvo 112 mg/dL" to 112.0, "In target 112 mg/dL" to 112.0, "Dentro do alvo 112 mg/dL" to 112.0,
+            "Glicose caiu: 62 mg/dL" to 62.0, "Glucose dropped: 62 mg/dL" to 62.0, "Glicose caiu 10 mg/dL, agora 62 mg/dL" to 62.0))
+            assertEquals(t, v, mg(t))
+        for (t in listOf("6,2 mmol/L – 14:35", "14:35 - 6,2 mmol/L", "6,2 mmol/L - 1,2 U")) assertEquals(t, mmol(6.2), mg(t))
+    }
+
+    @Test fun the_value_of_now_survives_next_to_the_forecast() {
+        for (t in listOf("65 mg/dL · Previsão: 55 mg/dL", "Previsão: 55 mg/dL · 65 mg/dL", "65 mg/dL, 55 mg/dL em 20 minutos", "65 mg/dL, 55 em 20 min",
+            "Em 20 minutos: 55 mg/dL. Agora 65 mg/dL", "Baixa prevista, agora 65 mg/dL", "Low predicted within 20 min - Glucose 65 mg/dL",
+            "Previsão de baixa em 20 min · 65 mg/dL", "65 mg/dL (55 mg/dL previsto)"))
+            assertEquals(t, 65.0, mg(t))
+        for (t in listOf("Previsão de baixa em 20 min: 55 mg/dL", "55 mg/dL previsto", "Chegará a 55 mg/dL em breve", "Próximos 20 min: 55 mg/dL", "Em 20 min, 55 mg/dL"))
+            assertNull(t, mg(t))
+    }
+
+    @Test fun a_limit_beside_the_value_does_not_make_it_hi_or_lo() {
+        val r = NotificationGlucoseParser.parse(listOf("450 mg/dL, acima de 180 mg/dL"))!!
+        assertEquals(450.0, r.mgDl, 0.0); assertNull(r.mark)
+        val low = NotificationGlucoseParser.parse(listOf("40 mg/dL, abaixo de 70 mg/dL"))!!
+        assertEquals(40.0, low.mgDl, 0.0); assertNull(low.mark)
+    }
+
+    @Test fun beyond_what_the_sensor_measures_is_still_lo_or_hi() {
+        for (t in listOf("Glicose abaixo de 40 mg/dL", "Glucose <40 mg/dL", "Glucose below 2.2 mmol/L"))
+            assertEquals(t, SensorRangeMark.LO to 39.0, NotificationGlucoseParser.parse(listOf(t))?.let { it.mark to it.mgDl })
+        for (t in listOf("Glicose acima de 400 mg/dL", "Glucose > 400 mg/dL"))
+            assertEquals(t, SensorRangeMark.HI to 401.0, NotificationGlucoseParser.parse(listOf(t))?.let { it.mark to it.mgDl })
+    }
+
     // ── IOB/COB: nunca viram glicemia, mas são lidos ──
     @Test fun iob_and_cob_are_not_glucose() {
         assertNull(mg("IOB: 1.5 U"))

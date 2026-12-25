@@ -1,5 +1,9 @@
 package com.gluview.app.ui.screen.alertsettings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -117,6 +121,10 @@ internal data class AlertContext(
     val alarmTestRunning: Boolean = false
 )
 
+/** Opção ligada sem número não liga nem manda SMS: diz isso no próprio campo. */
+private fun missingNumber(number: String): (@Composable () -> Unit)? =
+    if (number.isBlank()) ({ Text(stringResource(R.string.alertsettings_number_required)) }) else null
+
 /** Erro de sincronia com o GluSync numa snackbar (antes só aparecia dentro da seção Pushover). */
 @Composable
 private fun SyncErrorSnackbar(syncError: String?, snackbar: SnackbarHostState) {
@@ -151,6 +159,12 @@ fun AlertSettingsScreen(
         dndBypassReady = viewModel.dndBypassReady()
         onPauseOrDispose {}
     }
+    // Ligar e mandar SMS só funcionam com a permissão do Android: pede na hora em que a opção é ligada.
+    // Se a pessoa negar, a Saúde dos alarmes mostra o que falta.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    fun askFor(name: String) {
+        if (context.checkSelfPermission(name) != PackageManager.PERMISSION_GRANTED) runCatching { permission.launch(name) }
+    }
     val alarmIssues by viewModel.alarmIssues.collectAsState()
     val alarmTestRunning by viewModel.alarmTestRunning.collectAsState()
     // Relê ao abrir, ao voltar dos Ajustes do Android, ao trocar um alerta e a cada 5 s: volume e Não
@@ -169,8 +183,16 @@ fun AlertSettingsScreen(
             alarmIssues, alarmTestRunning),
         actions = AlertActions(viewModel::onUrgentLowChange, viewModel::onLowChange, viewModel::onHighChange,
             viewModel::onUrgentHighChange, viewModel::onToggle, viewModel::savePredictive, viewModel::saveReAlarm,
-            viewModel::saveTts, viewModel::saveQuiet, viewModel::saveCall, viewModel::saveSms,
-            viewModel::saveNotifyFollowers, viewModel::toggleFollowerSelection,
+            viewModel::saveTts, viewModel::saveQuiet,
+            onCall = { on, phone, delay ->
+                if (on && !state.callEnabled) askFor(Manifest.permission.CALL_PHONE)
+                viewModel.saveCall(on, phone, delay)
+            },
+            onSms = { on, contact, message ->
+                if (on && !state.smsEnabled) askFor(Manifest.permission.SEND_SMS)
+                viewModel.saveSms(on, contact, message)
+            },
+            onNotifyFollowers = viewModel::saveNotifyFollowers, onToggleFollower = viewModel::toggleFollowerSelection,
             onOpenDndAccess = {
                 runCatching {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
@@ -347,6 +369,8 @@ internal fun AlertsContent(
                                     value = state.callPhone,
                                     onValueChange = { actions.onCall(state.callEnabled, it, state.callDelay) },
                                     label = { Text(stringResource(R.string.alertsettings_phone_number)) },
+                                    isError = state.callPhone.isBlank(),
+                                    supportingText = missingNumber(state.callPhone),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     modifier = Modifier.fillMaxWidth()
@@ -368,6 +392,8 @@ internal fun AlertsContent(
                                     value = state.smsContact,
                                     onValueChange = { actions.onSms(state.smsEnabled, it, state.smsMessage) },
                                     label = { Text(stringResource(R.string.alertsettings_contact_number)) },
+                                    isError = state.smsContact.isBlank(),
+                                    supportingText = missingNumber(state.smsContact),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     modifier = Modifier.fillMaxWidth()

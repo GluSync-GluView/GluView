@@ -1,7 +1,7 @@
 package com.gluview.mirror
 
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
+import java.io.InputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -9,8 +9,11 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Plano 21, F2.1 — servidor web local no celular, compatível com o que relógios e apps já leem do
@@ -22,13 +25,18 @@ import java.util.concurrent.Executors
  *
  * Segurança: fora do próprio celular ([localOnly] = false) a senha é obrigatória — quem chamar
  * manda `api-secret` (a senha ou o SHA-1 dela, como no Nightscout) no cabeçalho, ou `?token=`.
- * Só GET; nada escreve no app.
+ * Só GET; nada escreve no app. Sem senha, páginas da internet abertas neste celular não leem nada (ver
+ * [fromWebPage]); os outros apps instalados leem, e contra eles só a senha resolve.
+ *
+ * Nada que chega (ou deixa de chegar) pela rede pode derrubar o app: conexão cortada, parada no meio ou com
+ * cabeçalho sem fim é fechada, cada pedido tem prazo ([requestTimeoutMs]) e a fila tem limite.
  */
 class LocalHttpServer(
     private val port: Int,
     private val localOnly: Boolean,
     private val secret: String?,
     private val data: DataSource,
+    private val requestTimeoutMs: Long = 15_000,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     interface DataSource {
@@ -59,7 +67,8 @@ class LocalHttpServer(
     data class RequestLog(val atMs: Long, val remote: String, val path: String, val status: Int)
 
     private val log = ConcurrentLinkedDeque<RequestLog>()
-    private val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "gluview-http").apply { isDaemon = true } }
+    private val pool = ThreadPoolExecutor(4, 4, 0L, TimeUnit.SECONDS, ArrayBlockingQueue(32)) { r -> Thread(r, "gluview-http").apply { isDaemon = true } }
+    private val deadlines = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gluview-http-prazo").apply { isDaemon = true } }
     @Volatile private var server: ServerSocket? = null
 
     val boundPort: Int get() = server?.localPort ?: -1
@@ -72,40 +81,79 @@ class LocalHttpServer(
     fun start() {
         val s = ServerSocket()
         s.reuseAddress = true
-        val bind = if (localOnly) InetAddress.getLoopbackAddress() else null
+        // Por extenso: no Android getLoopbackAddress() é só o ::1, e os relógios e apps chamam 127.0.0.1.
+        val bind = if (localOnly) InetAddress.getByName("127.0.0.1") else null
         s.bind(InetSocketAddress(bind, port))
         server = s
         Thread({
             while (!s.isClosed) {
-                val sock = runCatching { s.accept() }.getOrNull() ?: break
-                pool.execute { handle(sock) }
+                val sock = try { s.accept() } catch (e: Exception) {
+                    // Falha passageira (sem descritores livres) não pode desligar o servidor.
+                    if (!s.isClosed) runCatching { Thread.sleep(200) }
+                    continue
+                }
+                // Fila cheia ou servidor parando: recusa a conexão.
+                runCatching { pool.execute { serve(sock) } }.onFailure { runCatching { sock.close() } }
             }
         }, "gluview-http-accept").apply { isDaemon = true }.start()
     }
 
-    fun stop() { runCatching { server?.close() }; server = null; pool.shutdownNow() }
+    fun stop() { runCatching { server?.close() }; server = null; pool.shutdownNow(); deadlines.shutdownNow() }
 
-    private fun handle(sock: Socket) = sock.use {
-        sock.soTimeout = 10_000
-        val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.ISO_8859_1))
-        val requestLine = reader.readLine() ?: return
-        val headers = HashMap<String, String>()
-        while (true) {
-            val line = reader.readLine() ?: break
-            if (line.isEmpty()) break
-            val i = line.indexOf(':')
-            if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
+    private fun serve(sock: Socket) {
+        try {
+            sock.use {
+                // Quem manda uma letra por vez nunca estoura o soTimeout: o prazo é do pedido inteiro.
+                val deadline = deadlines.schedule({ runCatching { sock.close() } }, requestTimeoutMs, TimeUnit.MILLISECONDS)
+                try { handle(sock) } finally { deadline.cancel(false) }
+            }
+        } catch (e: Exception) {
+            // O outro lado foi embora ou demorou demais: não há a quem responder.
         }
-        val parts = requestLine.split(' ')
-        val resp = if (parts.size < 2) Response(400, "text/plain", "bad request")
-        else route(parts[0], parts[1], headers)
+    }
+
+    /** Uma linha do cabeçalho, sem o fim de linha; null = acabou. Passou de [MAX_LINE], [TooLong]. */
+    private fun InputStream.headLine(): String? {
+        val sb = StringBuilder()
+        while (true) {
+            val c = read()
+            if (c < 0) return sb.toString().takeIf { it.isNotEmpty() }
+            if (c == '\n'.code) return sb.toString().removeSuffix("\r")
+            if (sb.length >= MAX_LINE) throw TooLong()
+            sb.append(c.toChar())
+        }
+    }
+
+    private class TooLong : Exception()
+
+    private fun handle(sock: Socket) {
+        sock.soTimeout = 10_000
+        val input = BufferedInputStream(sock.getInputStream())
+        var parts = emptyList<String>()
+        val resp = try {
+            parts = (input.headLine() ?: return).split(' ')
+            val headers = HashMap<String, String>()
+            var lines = 0
+            while (true) {
+                val line = input.headLine() ?: break
+                if (line.isEmpty()) break
+                if (++lines > MAX_HEADERS) throw TooLong()
+                val i = line.indexOf(':')
+                if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
+            }
+            if (parts.size < 2) Response(400, "text/plain", "bad request")
+            else runCatching { route(parts[0], parts[1], headers) }.getOrElse { Response(500, "text/plain", "error") }
+        } catch (e: TooLong) {
+            Response(431, "text/plain", "request too large")
+        }
         val body = resp.body.toByteArray(Charsets.UTF_8)
         val out = sock.getOutputStream()
         out.write(("HTTP/1.1 ${resp.status} ${reason(resp.status)}\r\n" +
             "Content-Type: ${resp.type}; charset=utf-8\r\n" +
             "Content-Length: ${body.size}\r\n" +
             "Cache-Control: no-store\r\n" +
-            "Access-Control-Allow-Origin: *\r\n" +
+            // Deixa uma página da internet ler a resposta: só com a senha, que ela precisa conhecer.
+            (if (hasSecret) "Access-Control-Allow-Origin: *\r\n" else "") +
             "Connection: close\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
         out.write(body); out.flush()
         val path = parts.getOrNull(1)?.substringBefore('?').orEmpty()
@@ -120,6 +168,7 @@ class LocalHttpServer(
         if (method != "GET" && method != "HEAD") return Response(405, "text/plain", "only GET")
         val path = target.substringBefore('?').trimEnd('/').ifEmpty { "/" }
         val query = parseQuery(target.substringAfter('?', ""))
+        if (!hasSecret && fromWebPage(headers)) return Response(403, "application/json", Json.write(mapOf("status" to 403, "message" to "Forbidden")))
         if (!authorized(headers, query)) return Response(401, "application/json", Json.write(mapOf("status" to 401, "message" to "Unauthorized")))
         val count = query["count"]?.toIntOrNull()?.coerceIn(1, 1000) ?: 24
         val since = query["find[date][\$gt]"]?.toLongOrNull() ?: query["find[date][\$gte]"]?.toLongOrNull()
@@ -140,6 +189,25 @@ class LocalHttpServer(
     }
 
     private fun json(v: Any?) = Response(200, "application/json", Json.write(v))
+
+    private val hasSecret = !secret.isNullOrBlank()
+
+    /**
+     * O pedido partiu de uma página de outro site, e não de um app ou de alguém que digitou o endereço:
+     *  - o navegador diz de onde veio (`Sec-Fetch-Site`, `Origin`);
+     *  - o endereço pedido não é o deste celular: um site pode apontar o próprio nome para 127.0.0.1 e passar
+     *    por "mesmo site".
+     * Relógios e apps não mandam os dois primeiros e chamam 127.0.0.1.
+     */
+    private fun fromWebPage(headers: Map<String, String>): Boolean {
+        if (headers["sec-fetch-site"]?.lowercase() in setOf("cross-site", "same-site")) return true
+        headers["origin"]?.lowercase()?.let { o -> if (o.startsWith("http") && hostOf(o.substringAfter("://")) !in OWN_HOSTS) return true }
+        return headers["host"]?.takeIf { it.isNotBlank() }?.let { hostOf(it.lowercase()) !in OWN_HOSTS } ?: false
+    }
+
+    /** "127.0.0.1:17580" → "127.0.0.1"; "[::1]:17580" → "[::1]". */
+    private fun hostOf(authority: String): String =
+        if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore('/').substringBefore(':')
 
     private fun authorized(headers: Map<String, String>, query: Map<String, String>): Boolean {
         val s = secret?.takeIf { it.isNotBlank() } ?: return localOnly
@@ -249,11 +317,14 @@ class LocalHttpServer(
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun reason(code: Int) = when (code) {
-        200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 405 -> "Method Not Allowed"; else -> "Error"
+        200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 405 -> "Method Not Allowed"; 431 -> "Request Header Fields Too Large"; else -> "Error"
     }
 
     companion object {
         const val DEFAULT_PORT = 17580
+        private val OWN_HOSTS = setOf("127.0.0.1", "localhost", "[::1]")
+        private const val MAX_LINE = 8 * 1024
+        private const val MAX_HEADERS = 100
 
         fun sha1(s: String): String =
             MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { String.format("%02x", it) }

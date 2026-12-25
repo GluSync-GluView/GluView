@@ -179,6 +179,8 @@ In **Sensor › Sensor health warning**, you can set warnings for "no signal" an
 life". They are only informative and **never interrupt the reading**. Using the sensor beyond the period
 indicated by the manufacturer goes against its guidance and is at your own risk.
 
+If a Sibionics, SmartGuide or MedLevensohn sensor moves out of range, GluView keeps trying to reconnect, with no time limit.
+
 ## Sensor history
 
 The **Sensor** tab shows the last sensors used (up to 3 months), useful to know when to change the next one.

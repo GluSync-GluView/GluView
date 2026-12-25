@@ -28,6 +28,14 @@ object AapsTreatments {
     const val EXTRA_TREATMENTS = "treatments"
     const val UUID_PREFIX = "aaps-"
 
+    /** Mais que isto não é bolus nem refeição de verdade: é erro ou outro app se passando pelo AAPS. */
+    const val MAX_UNITS = 100.0
+    const val MAX_CARBS_G = 500.0
+    private const val FUTURE_MS = 5 * 60_000L
+    /** O AAPS deixa marcar o carboidrato para depois do bolus, e manda uma vez só. */
+    private const val FUTURE_CARBS_MS = 12 * 3_600_000L
+    private const val OLDEST_MS = 90 * 86_400_000L
+
     enum class Kind { BOLUS, CARBS }
 
     data class Item(
@@ -41,6 +49,16 @@ object AapsTreatments {
         /** Estável mesmo quando o AAPS manda de novo já com o `_id` da nuvem. */
         val uuid: String get() = UUID_PREFIX + (if (kind == Kind.BOLUS) "bolus-" else "carbs-") + atMs
     }
+
+    /** O que tem hora e quantidade possíveis. O resto não entra no diário. */
+    fun plausible(items: List<Item>, nowMs: Long): List<Item> = items.filter {
+        it.atMs in (nowMs - OLDEST_MS)..(nowMs + (if (it.kind == Kind.BOLUS) FUTURE_MS else FUTURE_CARBS_MS)) &&
+            it.amount <= (if (it.kind == Kind.BOLUS) MAX_UNITS else MAX_CARBS_G)
+    }
+
+    /** Chegou algum tratamento, mesmo dos que não vão para o diário. */
+    fun hasAny(raw: String?): Boolean =
+        !raw.isNullOrBlank() && (runCatching { JSONArray(raw) }.getOrNull()?.length() ?: 0) > 0
 
     fun parse(raw: String?): List<Item> {
         if (raw.isNullOrBlank()) return emptyList()

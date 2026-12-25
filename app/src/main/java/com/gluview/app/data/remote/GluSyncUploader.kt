@@ -88,7 +88,7 @@ class GluSyncUploader @Inject constructor(
                 Boolean::class.javaObjectType,
                 "GravarLeitura",
                 Entry(dateMs, sgvMgDl, direction, device)
-            ).blockingGet()
+            ).timeout(SEND_TIMEOUT_S, TimeUnit.SECONDS).blockingGet() // sem prazo, a queda da rede segurava os envios por minutos
             appLogger.usage(LOG, "Leitura enviada ao GluSync", mapOf("sgv" to sgvMgDl, "ok" to (ok ?: false)))
             return ok ?: false
         } catch (e: Exception) {
@@ -140,6 +140,7 @@ class GluSyncUploader @Inject constructor(
 
     private companion object {
         const val CONNECT_TIMEOUT_S = 20L
+        const val SEND_TIMEOUT_S = 30L
     }
 
     fun stop() {

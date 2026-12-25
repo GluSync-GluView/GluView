@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -162,9 +163,13 @@ class DexcomG6BleManager @Inject constructor(
     // ── Busca (só na primeira vez: nome "DexcomXX" + serviço 0xFEBC) ──────────────────────────
     private var scanCallback: ScanCallback? = null
 
+    /**
+     * False, ou [onFailed] um pouco depois = o Android recusou a busca (sem permissão, Bluetooth desligado):
+     * vale tentar de novo mais tarde.
+     */
     @SuppressLint("MissingPermission")
-    fun startScan(onFound: (name: String?, mac: String, rssi: Int) -> Unit) {
-        val scanner = adapter?.bluetoothLeScanner ?: run { appLogger.error(LOG, "bluetoothLeScanner indisponível"); return }
+    fun startScan(onFailed: () -> Unit = {}, onFound: (name: String?, mac: String, rssi: Int) -> Unit): Boolean {
+        val scanner = adapter?.bluetoothLeScanner ?: run { appLogger.error(LOG, "bluetoothLeScanner indisponível"); return false }
         stopScan()
         val wanted = advertisedName(transmitterId)
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
@@ -172,17 +177,19 @@ class DexcomG6BleManager @Inject constructor(
         val cb = object : ScanCallback() {
             @SuppressLint("MissingPermission")
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val name = result.scanRecord?.deviceName ?: result.device.name
+                val name = result.scanRecord?.deviceName ?: runCatching { result.device.name }.getOrNull()
                 // Outro transmissor por perto (troca de transmissor, alguém da família) não serve.
                 if (name == null || !name.equals(wanted, ignoreCase = true)) return
                 appLogger.usage(LOG, "Transmissor encontrado na busca", mapOf("nome" to name, "mac" to result.device.address))
                 onFound(name, result.device.address, result.rssi)
             }
-            override fun onScanFailed(errorCode: Int) { appLogger.error(LOG, "Busca BLE falhou", mapOf("errorCode" to errorCode)) }
+            override fun onScanFailed(errorCode: Int) { appLogger.error(LOG, "Busca BLE falhou", mapOf("errorCode" to errorCode)); onFailed() }
         }
         scanCallback = cb
-        scanner.startScan(filters, settings, cb)
+        runCatching { scanner.startScan(filters, settings, cb) }
+            .onFailure { appLogger.error(LOG, "O Android recusou a busca", mapOf("erro" to (it::class.simpleName ?: "?"))); scanCallback = null; return false }
         appLogger.usage(LOG, "Busca iniciada", mapOf("nome" to wanted))
+        return true
     }
 
     @SuppressLint("MissingPermission")
@@ -194,18 +201,20 @@ class DexcomG6BleManager @Inject constructor(
     // ── Conexão ──────────────────────────────────────────────────────────────────────────────
     /**
      * [waitForAdvert] = `autoConnect`: o Android espera o próximo anúncio do transmissor (ciclo de 5 min)
-     * sem prazo. A primeira conexão, logo depois da busca, é direta.
+     * sem prazo. A primeira conexão, logo depois da busca, é direta. False = o Android recusou agora (sem
+     * permissão ou com o Bluetooth desligado): vale tentar de novo depois.
      */
     @SuppressLint("MissingPermission")
-    fun connect(mac: String, waitForAdvert: Boolean) {
-        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter==null"); return }
+    fun connect(mac: String, waitForAdvert: Boolean): Boolean {
+        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter==null"); return true }
         closeGatt()
         targetMac = mac
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run {
-            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return
+            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return true
         }
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac, "esperaAnuncio" to waitForAdvert))
-        gatt = device.connectGatt(context, waitForAdvert, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        gatt = openGatt(appLogger, LOG) { device.connectGatt(context, waitForAdvert, gattCallback, BluetoothDevice.TRANSPORT_LE) }
+        return gatt != null
     }
 
     /** Encerra tudo (parar a fonte). */

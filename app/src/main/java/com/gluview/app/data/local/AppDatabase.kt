@@ -51,7 +51,7 @@ import com.gluview.app.data.local.entity.WatchFaceEntity
         HealthRecordEntity::class,
         OwnNsTreatmentEntity::class
     ],
-    version   = 18,
+    version   = 19,
     // E8 do plano OTA: esquema exportado em app/schemas (versionado) para testar migrações futuras
     // com MigrationTestHelper. Os esquemas 1–12 não foram guardados na época; daqui pra frente sim.
     exportSchema = true
@@ -311,6 +311,13 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE glucose_readings ADD COLUMN rangeMark INTEGER")
+            }
+        }
+
+        /** Histórico de sensores por conta, como as glicemias e o diário (ver SensorHistoryRepository). */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sensor_history ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT ''")
             }
         }
     }

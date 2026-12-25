@@ -237,6 +237,7 @@ class AlertSettingsViewModel @Inject constructor(
         // Estado da liberação da nuvem velho/desconhecido: reconsulta (decide se Pushover e
         // "avisar seguidores" podem funcionar). Sem conta não faz nada.
         viewModelScope.launch { runCatching { cloudAccess.refreshIfStale() } }
+        viewModelScope.launch { if (prefs.hasAccount.first()) alertPrefsRepo.adoptFromAccount() }
     }
 
     private fun loadFollowers() {
@@ -411,12 +412,6 @@ class AlertSettingsViewModel @Inject constructor(
                 delay(4_000)
                 _syncError.value = null
             }
-        }
-    }
-
-    fun pullFromServer() {
-        viewModelScope.launch {
-            alertPrefsRepo.syncFromServer()
         }
     }
 

@@ -84,8 +84,17 @@ class MirrorStore @Inject constructor(@ApplicationContext private val context: C
         return next
     }
 
+    /**
+     * Última vez que o celular de [pairIdHex] respondeu (0 = nunca). Fica guardada: sem ela, depois de
+     * reiniciar o celular o link caído parecia "nunca conectou" e não alarmava.
+     */
+    fun lastAliveMs(pairIdHex: String): Long = runCatching { prefs.getLong(ALIVE + pairIdHex, 0L) }.getOrDefault(0L)
+    fun saveLastAliveMs(pairIdHex: String, atMs: Long) { runCatching { prefs.edit().putLong(ALIVE + pairIdHex, atMs).apply() } }
+    fun forgetLastAlive(pairIdHex: String) { runCatching { prefs.edit().remove(ALIVE + pairIdHex).apply() } }
+
     companion object {
         private const val KEY = "settings_v1"
+        private const val ALIVE = "alive_"
 
         fun encode(s: MirrorSettings): String = Json.write(mapOf(
             "shareEnabled" to s.shareEnabled, "sharePort" to s.sharePort, "patientName" to s.patientName,

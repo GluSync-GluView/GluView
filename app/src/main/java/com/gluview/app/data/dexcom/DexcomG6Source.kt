@@ -5,6 +5,7 @@ import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.SmartGuideRules
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
@@ -56,6 +57,8 @@ class DexcomG6Source @Inject constructor(
          * transmissor só volta a anunciar no próximo ciclo (~5 min).
          */
         const val REARM_DELAY_MS = 30_000L
+        /** O Android recusou a conexão ou a busca (sem permissão, Bluetooth desligado): espera antes de tentar de novo. */
+        const val REFUSED_RETRY_MS = 2 * 60_000L
         /** Sem ciclo nenhum nesse tempo (dois perdidos), a tela passa a "Desconectado". */
         const val OFFLINE_AFTER_MS = 11 * 60_000L
     }
@@ -63,7 +66,7 @@ class DexcomG6Source @Inject constructor(
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = false
-    @Volatile private var lastSgv: Int = -1
+    private val changes = ReadingDelta()
     @Volatile private var txStartMs = 0L
     @Volatile private var lastStoredMs = 0L
     @Volatile private var lastTimeQueryMs = 0L
@@ -74,6 +77,8 @@ class DexcomG6Source @Inject constructor(
     @Volatile private var lastSequence = -1
     @Volatile private var rearmJob: kotlinx.coroutines.Job? = null
     @Volatile private var offlineJob: kotlinx.coroutines.Job? = null
+    /** Os testes encurtam. */
+    @Volatile internal var refusedRetryMs = REFUSED_RETRY_MS
 
     override fun start(type: DataSourceType) {
         if (scope != null) return
@@ -103,15 +108,34 @@ class DexcomG6Source @Inject constructor(
 
             if (savedMac.isNotBlank()) {
                 currentMac = savedMac
-                ble.connect(savedMac, waitForAdvert = true)
-            } else {
-                ble.startScan { _, mac, _ ->
-                    ble.stopScan()
-                    currentMac = mac
-                    s.launch { preferences.saveDexcomG6Mac(mac) }
-                    ble.connect(mac, waitForAdvert = false)
-                }
-            }
+                waitForTransmitter(savedMac, 0L)
+            } else search()
+        }
+    }
+
+    /** Ainda sem endereço: procura; se o Android recusar a busca, insiste até ele aceitar. */
+    private fun search(afterMs: Long = 0L) {
+        rearmJob?.cancel()
+        rearmJob = scope?.launch {
+            kotlinx.coroutines.delay(afterMs)
+            while (!stopped && !startSearch()) kotlinx.coroutines.delay(refusedRetryMs)
+            if (stopped) ble.stopScan() // parou enquanto a busca abria
+        }
+    }
+
+    private fun startSearch(): Boolean = ble.startScan(onFailed = { if (!stopped && currentMac == null) search(refusedRetryMs) }) { _, mac, _ ->
+        ble.stopScan()
+        currentMac = mac
+        scope?.launch { preferences.saveDexcomG6Mac(mac) }
+        if (!ble.connect(mac, waitForAdvert = false)) waitForTransmitter(mac, REARM_DELAY_MS)
+    }
+
+    /** Espera o próximo anúncio, sem prazo; se o Android recusar a conexão, insiste até ele aceitar. */
+    private fun waitForTransmitter(mac: String, afterMs: Long) {
+        rearmJob?.cancel()
+        rearmJob = scope?.launch {
+            kotlinx.coroutines.delay(afterMs)
+            while (!stopped && !ble.connect(mac, waitForAdvert = true)) kotlinx.coroutines.delay(refusedRetryMs)
         }
     }
 
@@ -126,7 +150,7 @@ class DexcomG6Source @Inject constructor(
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        changes.reset()
         currentMac = null
     }
 
@@ -136,11 +160,7 @@ class DexcomG6Source @Inject constructor(
         // O G6 desconecta a cada leitura: "conectado" na tela = os ciclos estão chegando (ver onAuthenticated).
         if (connected || stopped) return
         val mac = currentMac ?: return
-        rearmJob?.cancel()
-        rearmJob = scope?.launch {
-            kotlinx.coroutines.delay(REARM_DELAY_MS)
-            if (!stopped) ble.connect(mac, waitForAdvert = true) // espera o próximo anúncio, sem prazo
-        }
+        waitForTransmitter(mac, REARM_DELAY_MS)
     }
 
     override fun onAuthenticated() {
@@ -167,10 +187,9 @@ class DexcomG6Source @Inject constructor(
 
     override fun onBluetoothTurnedOn() {
         if (stopped) return
-        val mac = currentMac ?: return
+        val mac = currentMac ?: run { search(); return }
         appLogger.usage(LOG, "Bluetooth religado — voltando a esperar o transmissor", mapOf("mac" to mac))
-        rearmJob?.cancel(); rearmJob = null
-        ble.connect(mac, waitForAdvert = true)
+        waitForTransmitter(mac, 0L)
     }
 
     override fun onGlucose(reading: DexcomGlucose): DexcomG6BleManager.FollowUp {
@@ -268,14 +287,14 @@ class DexcomG6Source @Inject constructor(
         val sessionStart = statusHolder.status.value.sensorStartMs
         val ageMin = if (sessionStart > 0L) ((atMs - sessionStart) / 60_000L).toInt().coerceAtLeast(0) else 0
         // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
-        val delta = if (current && lastSgv >= 0 && mark == null) mgdl - lastSgv else 0
+        val change = if (current) changes.next(currentMac.orEmpty(), atMs, mgdl.takeIf { mark == null }) else null
         val mmol = mgdl / MMOL_TO_MGDL
         repository.storeExternalReading(
             dateMs       = atMs,
             sgvMgDl      = (mark?.storedMgDl ?: mgdl).toDouble(),
-            // Sem tendência do transmissor (127): pela variação desde a última leitura (5 min).
-            arrow        = SmartGuideRules.arrowFor(trendPerMin) ?: if (mark != null) "" else SmartGuideRules.arrowFor(delta / 5f) ?: "→",
-            delta        = delta,
+            // Sem tendência do transmissor (127): pela variação desde a última leitura; depois de um buraco, sem seta.
+            arrow        = SmartGuideRules.arrowFor(trendPerMin) ?: SmartGuideRules.arrowFor(change?.ratePerMin?.toFloat()) ?: "",
+            delta        = change?.mgDl ?: 0,
             makeCurrent  = current,
             rawMmol      = mmol.takeIf { mark == null },
             calibFactor  = 1.0, // algoritmo do próprio transmissor (calibração de fábrica)
@@ -285,7 +304,6 @@ class DexcomG6Source @Inject constructor(
             rangeMark    = mark
         )
         if (current) {
-            lastSgv = if (mark == null) mgdl else -1
             if (mark == null) statusHolder.onRawMmol(mmol)
             statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, atMs)
         }

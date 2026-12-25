@@ -1,5 +1,9 @@
 package com.gluview.app.data.librebridge
 
+import com.gluview.app.data.dexcom.DexcomG7Data
+import com.gluview.app.data.libre2.Libre2Native
+import com.gluview.app.data.sensor.ReadingDelta
+import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.SibionicsSensorStatus
@@ -16,7 +20,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,7 +53,8 @@ class LibreBridgeSource @Inject constructor(
         private const val LOG = "BRIDGE_SRC"
         /** Fonte não confiável para alça/automação — constante explícita (A.7/F6.4). */
         const val RELIABLE_FOR_LOOP = false
-        private val RECONNECT_SCHEDULE_MS = longArrayOf(60_000, 60_000, 60_000, 300_000, 300_000, 600_000)
+        /** O leitor sai do alcance e volta: uma tentativa por minuto, sem parar. */
+        private const val RECONNECT_EVERY_MS = 60_000L
         private const val PREF_MAC = "libre_bridge_mac"
         private const val PREF_KIND = "libre_bridge_kind"
     }
@@ -63,7 +67,7 @@ class LibreBridgeSource @Inject constructor(
     @Volatile private var bubble: BubbleDecoder? = null
     @Volatile private var atom: AtomDecoder? = null
     @Volatile private var mac: String? = null
-    @Volatile private var lastSgv: Int = -1
+    private val changes = ReadingDelta()
 
     override fun start(type: DataSourceType) {
         if (scope != null && activeType == type) return
@@ -78,6 +82,22 @@ class LibreBridgeSource @Inject constructor(
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         ble.setListener(this)
+        s.launch {
+            // Quem transforma a memória do sensor em glicemia é a biblioteca da Abbott. Sem carregá-la aqui, toda
+            // leitura era recusada como "biblioteca indisponível", mesmo num aparelho que a tem.
+            if (!Libre2Native.init(appLogger)) appLogger.error(LOG, "Biblioteca da Abbott não carregou — as leituras deste leitor serão recusadas")
+            connectOrSearch(s, type)
+        }
+    }
+
+    override fun onBluetoothTurnedOn() {
+        val s = scope ?: return
+        val type = activeType ?: return
+        reconnectJob?.cancel(); reconnectJob = null
+        connectOrSearch(s, type)
+    }
+
+    private fun connectOrSearch(s: CoroutineScope, type: DataSourceType) {
         s.launch {
             val savedMac = preferences.libreBridgeMac.first()
             val savedKind = preferences.libreBridgeKind.first()
@@ -112,7 +132,7 @@ class LibreBridgeSource @Inject constructor(
         ble.disconnect()
         scope?.cancel(); scope = null
         activeType = null
-        lastSgv = -1
+        changes.reset()
     }
 
     override fun onConnectionChanged(connected: Boolean) {
@@ -154,15 +174,12 @@ class LibreBridgeSource @Inject constructor(
                 appLogger.error(LOG, "FRAM recebido mas não decodificado — sem gravação", mapOf("serial" to reading.serial, "fonte" to reading.sourceHint))
                 return@launch
             }
-            val now = System.currentTimeMillis()
-            // Âncora simples: sem idade real do sensor no bridge genérico, usamos sensorAgeMin=0 e start=now-? não confiável;
-            // registramos timestamp de recepção. Leitura velha nunca tratada como atual além do pipeline normal.
-            val delta = if (lastSgv > 0) decoded.mgdl - lastSgv else 0
+            val change = changes.next(decoded.serial, reading.captureTimeMs, decoded.mgdl)
             repository.storeExternalReading(
                 dateMs = reading.captureTimeMs,
                 sgvMgDl = decoded.mgdl.toDouble(),
-                arrow = arrowForDelta(delta),
-                delta = delta,
+                arrow = DexcomG7Data.arrow(change?.ratePerMin),
+                delta = change?.mgDl ?: 0,
                 makeCurrent = true,
                 rawMmol = decoded.mgdl / 18.0182,
                 calibFactor = null,
@@ -170,33 +187,26 @@ class LibreBridgeSource @Inject constructor(
                 sensorAgeMin = decoded.sensorTimeMinutes,
                 confirmed = null
             )
-            lastSgv = decoded.mgdl
-            statusHolder.onReading(index = decoded.sensorTimeMinutes, sensorStartMs = now - decoded.sensorTimeMinutes * 60_000L, nowMs = now)
-            statusHolder.update { it.copy(serial = decoded.serial.ifBlank { it.serial }) }
+            val now = System.currentTimeMillis()
+            // Sem a idade do sensor não há início para guardar: só a hora da leitura.
+            decoded.sensorTimeMinutes?.let { age ->
+                val start = reading.captureTimeMs - age * 60_000L
+                statusHolder.adoptSensor(decoded.serial, start)
+                statusHolder.onReading(index = age, sensorStartMs = start, nowMs = now)
+            } ?: statusHolder.update { it.copy(serial = decoded.serial.ifBlank { it.serial }, connected = true, lastReadingMs = now) }
             appLogger.usage(LOG, "Leitura bridge gravada", mapOf("mgdl" to decoded.mgdl, "serial" to decoded.serial, "kind" to kind.name))
         }
     }
 
-    private fun arrowForDelta(delta: Int): String = when {
-        delta <= -15 -> "DoubleDown"
-        delta <= -7 -> "SingleDown"
-        delta <= -3 -> "FortyFiveDown"
-        delta < 3 -> "Flat"
-        delta < 7 -> "FortyFiveUp"
-        delta < 15 -> "SingleUp"
-        else -> "DoubleUp"
-    }
-
     private fun scheduleReconnect() {
         val m = mac ?: return
-        reconnectJob?.cancel()
+        // Cada tentativa que falha também cai aqui: a agenda em andamento continua.
+        if (reconnectJob?.isActive == true) return
         reconnectJob = scope?.launch {
-            for (d in RECONNECT_SCHEDULE_MS) {
-                if (!isActive) return@launch
-                delay(d)
-                if (!isActive) return@launch
+            retryUntilConnected(emptyList(), RECONNECT_EVERY_MS) {
                 appLogger.usage(LOG, "Tentando reconectar bridge", mapOf("mac" to m, "kind" to kind.name))
                 ble.connect(m, kind)
+                false // conectou = [onReady] cancela esta agenda
             }
         }
     }

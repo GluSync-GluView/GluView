@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Consulta ao app oficial FreeStyle Libre 2 (para o tracer apontar o maps ao APK oficial) -->
     <queries>
@@ -150,8 +151,10 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:pageSizeCompat="enabled"
         android:supportsRtl="false"
-        android:theme="@style/Theme.GluView">
+        android:theme="@style/Theme.GluView"
+        tools:targetApi="36">
 
         <!-- Baixa o módulo do Google Code Scanner na instalação (1º uso instantâneo) -->
         <meta-data
@@ -182,7 +185,12 @@
                 <data android:scheme="gluview" android:host="diary" />
                 <data android:scheme="gluview" android:host="reminders" />
                 <data android:scheme="gluview" android:host="diarycatalog" />
-                <!-- Plano 21 (F8): "Ok Google, abrir glicose no GluView" / atalho do ícone. -->
+            </intent-filter>
+            <!-- Plano 21 (F8): "Ok Google, abrir glicose no GluView" / atalho do ícone. Fala a glicemia em voz
+                 alta, então fica sem BROWSABLE: um link numa página não pode disparar isso. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="gluview" android:host="assistente" />
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
@@ -273,6 +281,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Avisos de glicemia com hora marcada, mesmo com o celular dormindo. Só PendingIntent do próprio app. -->
+        <receiver
+            android:name=".alert.AlertWakeUpReceiver"
+            android:exported="false" />
 
         <!-- Plano 17 (Fase 2) — lembretes. Alarme e botões: só PendingIntent do próprio app. -->
         <receiver

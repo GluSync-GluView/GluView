@@ -28,6 +28,8 @@ class AlarmHealthTest {
             AlarmIssue.DND_BLOCKING to ok.copy(urgentLowDnd = DndOutcome.SUPPRESSED),
             AlarmIssue.BACKGROUND_RESTRICTED to ok.copy(backgroundRestricted = true),
             AlarmIssue.ALERT_CHANNEL_OFF to ch(AlarmChannel.ALERT, ChannelSound.BLOCKED),
+            AlarmIssue.CALL_NOT_ALLOWED to ok.copy(callAllowed = false),
+            AlarmIssue.SMS_NOT_ALLOWED to ok.copy(smsAllowed = false),
             AlarmIssue.CHANNEL_SILENT to ch(AlarmChannel.ALERT, ChannelSound.SILENT),
             AlarmIssue.BATTERY_OPTIMIZED to ok.copy(batteryExempt = false),
             AlarmIssue.SILENCED to ok.copy(silencedUntilMs = ok.nowMs + 1)

@@ -12,13 +12,16 @@ import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.SensorRangeMark
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import java.time.Instant
 import java.time.ZoneOffset
@@ -67,6 +70,12 @@ class GlucoseRepository @Inject constructor(
     // S27 — estatísticas do dia para o HomeScreen
     fun observeDayStats(startMs: Long): Flow<DayStats> =
         preferences.userEmail.flatMapLatest { owner -> dao.observeDayStats(owner, startMs) }
+
+    /** Estatísticas das últimas 24 h; a janela anda com o relógio mesmo com a tela aberta há dias. */
+    fun observeLast24hStats(everyMs: Long = 5 * 60_000L, clock: () -> Long = System::currentTimeMillis): Flow<DayStats> =
+        flow { while (true) { emit(clock()); delay(everyMs) } }
+            .flatMapLatest { observeDayStats(it - TimeUnit.HOURS.toMillis(24)) }
+            .distinctUntilChanged()
 
     fun observeRecentReadings(fromMs: Long): Flow<List<GlucoseEntity>> =
         preferences.userEmail.flatMapLatest { owner -> dao.observeFrom(owner, fromMs) }
@@ -170,7 +179,8 @@ class GlucoseRepository @Inject constructor(
         val measuredAtMs = newest?.takeIf { it.sgvMgDl == dto.sgv && now - it.dateMs in 0..freshWindowMs }?.dateMs
             ?: (now - (dto.minutosAtras ?: 0) * 60_000L)
 
-        val origin = newest ?: dao.getLatestAtOrBefore(preferences.userEmail.first(), now + 60_000L)
+        // Consulta que falhou não diz nada: a última linha do banco pode ser do sensor de antes.
+        val origin = if (dto.stale) dao.getLatestAtOrBefore(preferences.userEmail.first(), now + 60_000L) else newest
 
         val reading = GlucoseReading(
             sgvMgDl   = dto.sgv,
@@ -182,7 +192,7 @@ class GlucoseRepository @Inject constructor(
             isStale   = dto.stale,
             minutesAgo = ((now - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
             epochMs   = measuredAtMs,
-            // O "wear" não diz de que sensor veio; o histórico diz. Sem histórico nenhum, a origem é desconhecida.
+            // O "wear" não diz de que sensor veio; o histórico diz. Sem ele, a origem é desconhecida.
             unproven  = origin == null || EcoGlucoseEngine.isEcoSensor(origin.sensorMac)
         )
         _currentReading.value = reading
@@ -215,10 +225,13 @@ class GlucoseRepository @Inject constructor(
         // calibração; a calibração do usuário (abaixo) não entra por cima. Null nos outros casos.
         uncalibratedMgDl: Double? = null,
         // O sensor só disse "LO"/"HI": sgvMgDl é o valor de apoio e não passa pela calibração.
-        rangeMark: SensorRangeMark? = null
+        rangeMark: SensorRangeMark? = null,
+        // Ajuste fino do Sibionics já aplicado a sgvMgDl: a calibração por ponta de dedo só entra por cima
+        // se tiver sido feita com ele.
+        fineTune: Double = 1.0
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
-        val model = if (uncalibratedMgDl != null || rangeMark != null) null else runCatching { calibration.modelFor(sensorMac) }.getOrNull()
+        val model = if (uncalibratedMgDl != null || rangeMark != null) null else runCatching { calibration.modelFor(sensorMac, fineTune) }.getOrNull()
         val uncalibrated = uncalibratedMgDl ?: sgvMgDl
         @Suppress("NAME_SHADOWING")
         val sgvMgDl = model?.apply(sgvMgDl) ?: sgvMgDl

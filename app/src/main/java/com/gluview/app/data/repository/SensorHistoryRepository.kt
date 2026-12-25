@@ -1,12 +1,17 @@
 package com.gluview.app.data.repository
 
+import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.SensorHistoryDao
 import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.SensorCalibrationRequestDto
 import com.gluview.app.data.remote.dto.SensorHistoryDto
 import com.gluview.app.data.remote.dto.SensorHistoryStartRequestDto
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -17,40 +22,60 @@ import javax.inject.Singleton
  * 3 meses) espelhado no GluSync (retenção de 1 ano, gated no servidor). A sincronização com a
  * nuvem é best-effort (falha silenciosa — reenviada no próximo flush) já que o histórico local
  * é a fonte de verdade para a UI do app.
+ *
+ * Cada período é da conta que usou o sensor: quem entra depois neste celular não vê nem envia os dela.
  */
 @Singleton
 class SensorHistoryRepository @Inject constructor(
     private val dao: SensorHistoryDao,
-    private val api: GluSyncApi
+    private val api: GluSyncApi,
+    private val preferences: AppPreferences
 ) {
+    /** O sensor em uso NESTE celular, de qualquer conta: é ele que manda as leituras. */
     fun observeActive(): Flow<SensorHistoryEntity?> = dao.observeActive()
-    fun observeAll(): Flow<List<SensorHistoryEntity>> = dao.observeAll()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAll(): Flow<List<SensorHistoryEntity>> =
+        preferences.userEmail.distinctUntilChanged().flatMapLatest { email -> claim(email); dao.observeAll(email) }
+
+    /** A conta de agora; os períodos sem dono (de antes desta divisão, ou de quando não havia conta) passam a ser dela. */
+    private suspend fun owner(): String = preferences.userEmail.first().also { claim(it) }
+
+    private suspend fun claim(email: String) { if (email.isNotBlank()) dao.claimUnownedRows(email) }
+
+    private suspend fun activeIsMine(): Boolean = owner().let { me -> dao.getActive()?.ownerEmail == me }
 
     /** Fecha o sensor ativo (se houver) e registra um novo — chamado ao salvar um sensor DIFERENTE. */
     suspend fun startNew(mac: String, serial: String?, customerId: String?, source: String) {
         val now = System.currentTimeMillis()
+        val owner = owner()
         dao.endOpenEntries(now)
         val id = dao.insert(
-            SensorHistoryEntity(mac = mac, serial = serial, customerId = customerId, source = source, startedAt = now)
+            SensorHistoryEntity(mac = mac, serial = serial, customerId = customerId, source = source, startedAt = now, ownerEmail = owner)
         )
         // isSuccessful é OBRIGATÓRIO aqui: o Retrofit só lança quando o retorno NÃO é Response<T>,
         // então um 401/400/500 chegava como "sucesso" do runCatching e o registro era marcado como
         // sincronizado sem nunca ter chegado ao servidor — e, como o flushPending só reenvia o que
         // está pendente, o sensor ficava perdido pra sempre (some do portal, fica só no aparelho).
-        if (postSensorStart(mac, serial, customerId, source)) dao.markSynced(id)
+        // A data vai junto: sem ela o servidor grava a hora em que recebeu, e a conferência (que compara o
+        // início) não reconhecia o período e o mandava de novo.
+        if (postSensorStart(mac, serial, customerId, source, startedAtMs = now)) dao.markSynced(id)
     }
 
-    /** Envia um período de sensor; true só quando o servidor confirmou (2xx). Com startedAt/endedAt
-     *  o servidor trata como reenvio de histórico (preserva as datas e não encerra o sensor ativo). */
+    /**
+     * Envia um período de sensor; true só quando o servidor confirmou (2xx). Sem [endedAtMs] o servidor
+     * entende "este é o sensor em uso" e encerra o anterior; com ela, só guarda o período. O mesmo sensor com
+     * o mesmo início não duplica.
+     */
     private suspend fun postSensorStart(
         mac: String, serial: String?, customerId: String?, source: String,
-        startedAtMs: Long? = null, endedAtMs: Long? = null
+        startedAtMs: Long, endedAtMs: Long? = null
     ): Boolean =
         runCatching {
             api.startSensorHistory(
                 SensorHistoryStartRequestDto(
                     mac, serial, customerId, source,
-                    startedAt = startedAtMs?.let { Instant.ofEpochMilli(it).toString() },
+                    startedAt = Instant.ofEpochMilli(startedAtMs).toString(),
                     endedAt = endedAtMs?.let { Instant.ofEpochMilli(it).toString() }
                 )
             )
@@ -68,13 +93,14 @@ class SensorHistoryRepository @Inject constructor(
      * Silencioso por design: é uma manutenção de fundo, não deve interromper o uso do app.
      */
     suspend fun reconcileWithServer() {
+        val owner = owner()
         val remote = runCatching { api.getSensorHistory(limit = 200) }.getOrNull() ?: return
         val remoteKeys = remote.mapNotNull { dto ->
             val startMs = runCatching { Instant.parse(dto.startedAt).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
             dto.mac to startMs
         }.toSet()
 
-        for (local in dao.getAll()) {
+        for (local in dao.getAll(owner)) {
             // Tolerância de 1s na comparação: o servidor guarda em microssegundos e o round-trip
             // pode não devolver o mesmo milissegundo exato que saiu daqui.
             val jaExiste = remoteKeys.any { (mac, startMs) ->
@@ -95,8 +121,9 @@ class SensorHistoryRepository @Inject constructor(
 
     /** Encerra o sensor ativo sem abrir um novo — "esquecer configuração". */
     suspend fun endActive() {
+        val mine = activeIsMine()
         dao.endOpenEntries(System.currentTimeMillis())
-        runCatching { api.endSensorHistory() }
+        if (mine) runCatching { api.endSensorHistory() }
     }
 
     /**
@@ -106,7 +133,7 @@ class SensorHistoryRepository @Inject constructor(
      */
     suspend fun updateCalibration(factor: Double) {
         dao.updateActiveCalibration(factor)
-        runCatching { api.updateSensorCalibration(SensorCalibrationRequestDto(factor)) }
+        if (activeIsMine()) runCatching { api.updateSensorCalibration(SensorCalibrationRequestDto(factor)) }
     }
 
     /**
@@ -127,18 +154,20 @@ class SensorHistoryRepository @Inject constructor(
             SensorHistoryEntity(
                 mac = remote.mac, serial = remote.serial, customerId = remote.customerId,
                 source = remote.source, startedAt = System.currentTimeMillis(),
-                syncedToCloud = true, calibrationFactor = remote.calibrationFactor
+                syncedToCloud = true, calibrationFactor = remote.calibrationFactor, ownerEmail = owner()
             )
         )
     }
 
     /** Reenvia ao GluSync entradas que ainda não sincronizaram (app esteve offline). */
     suspend fun flushPending() {
-        for (entry in dao.getUnsynced()) {
+        for (entry in dao.getUnsynced(owner())) {
             // Mesmo motivo do startNew: `.isSuccess` do runCatching ignorava o código HTTP, então
             // uma resposta de erro marcava como sincronizado e a entrada saía da fila sem ter sido
             // gravada — justamente o oposto do que um "flush de pendências" deve fazer.
-            val ok = postSensorStart(entry.mac, entry.serial, entry.customerId, entry.source)
+            // As datas também: um sensor já encerrado, sem elas, virava o "em uso" no servidor e fechava o de verdade.
+            val ok = postSensorStart(entry.mac, entry.serial, entry.customerId, entry.source,
+                startedAtMs = entry.startedAt, endedAtMs = entry.endedAt)
             if (ok) dao.markSynced(entry.id) else break
         }
     }

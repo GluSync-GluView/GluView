@@ -92,6 +92,15 @@ class LibreBridgeProtocolTest {
     }
 
     @Test
+    fun sensorAge_comesFromTheStartOrStaysUnknown() {
+        val at = 1_800_000_000_000L
+        assertEquals(1440, LibreBridgeFramDecoder.sensorAge(at - 1440 * 60_000L, at))
+        assertNull(LibreBridgeFramDecoder.sensorAge(0L, at))
+        assertNull("início no futuro", LibreBridgeFramDecoder.sensorAge(at + 60_000L * 5, at))
+        assertNull("mais que a vida do Libre", LibreBridgeFramDecoder.sensorAge(at - 40L * 86_400_000L, at))
+    }
+
+    @Test
     fun tomatoDecoder_assemblesFramFromPackets() {
         val dec = TomatoDecoder(null)
         // pacote inicial 0x28, tamanho esperado = FRAM(344)+header(18)+1 = 363 (exemplo); total buffer = expected + 6

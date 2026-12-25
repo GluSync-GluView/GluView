@@ -23,6 +23,11 @@ sealed class G7AuthOp {
     data class Authenticated(val sharedKey: ByteArray?) : G7AuthOp()
     /** O sensor não está pareado com este celular e o primeiro pareamento exige o app oficial. */
     object NeedsOfficialPairing : G7AuthOp()
+    /**
+     * O sensor recusou a chave guardada de outra conexão (sensor trocado, ou ele a esqueceu). Não diz nada
+     * sobre o código nem sobre o pareamento: sem a chave, a próxima conexão faz a autenticação inteira.
+     */
+    object SavedKeyRefused : G7AuthOp()
     /** Código de pareamento errado (o hash do desafio não bateu): limpar a chave salva e parar. */
     object WrongCode : G7AuthOp()
     /** Falhou de um jeito que pede recomeçar a conexão. */
@@ -33,6 +38,12 @@ class DexcomG7Auth(private val plugin: IPluginDA) {
 
     companion object {
         const val CHUNK = 20
+        private const val OP_AUTH_STATUS = 5
+        private const val NEEDS_REFRESH = 3
+
+        /** Resposta da autenticação (`AuthStatusRxMessage`): recusou, ou aceitou pedindo chave nova. */
+        internal fun isRefusal(status: ByteArray): Boolean = status.size >= 3 && status[0].toInt() == OP_AUTH_STATUS &&
+            (status[1].toInt() != 1 || status[2].toInt() == NEEDS_REFRESH)
 
         /** Código de pareamento do G7: 4 dígitos (impresso no aplicador). */
         fun isValidPairingCode(code: String): Boolean = code.length == 4 && code.all { it.isDigit() }
@@ -40,8 +51,10 @@ class DexcomG7Auth(private val plugin: IPluginDA) {
 
     /** Chave salva de uma conexão anterior com o mesmo sensor (pula as 3 rodadas do JPAKE). */
     fun loadSavedKey(key: ByteArray?) {
-        if (key != null && key.size == 16) plugin.setPersistence(2, key)
+        if (key != null && key.size == 16) { plugin.setPersistence(2, key); usedSavedKey = true }
     }
+
+    private var usedSavedKey = false
 
     /** Chamado quando ExtraData e Authentication estão com notificação/indicação ligadas. */
     fun onReady(): List<G7AuthOp> {
@@ -63,6 +76,7 @@ class DexcomG7Auth(private val plugin: IPluginDA) {
         } catch (e: Exception) {
             ops += G7AuthOp.Restart(e.message ?: e.javaClass.simpleName)
         }
+        if (usedSavedKey && isRefusal(bytes)) return listOf(G7AuthOp.SavedKeyRefused)
         return ops
     }
 

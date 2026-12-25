@@ -384,7 +384,10 @@ fun AppNavigation(
             // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
             if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             // Vindo do assistente logo após o login não há tela anterior: volta à Home.
-            Libre2ActivationScreen(onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) })
+            Libre2ActivationScreen(
+                onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) },
+                onOpenCalibration = { nav.navigate(Screen.Calibration.route) }
+            )
         }
         composable(Screen.Libre3Activation.route) {
             // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.

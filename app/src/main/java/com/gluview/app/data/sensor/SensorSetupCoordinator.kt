@@ -3,7 +3,6 @@ package com.gluview.app.data.sensor
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import com.gluview.app.data.accuchek.AccuChekBleManager
 import com.gluview.app.data.accuchek.cgm.SmartGuidePackageParser
@@ -21,8 +20,7 @@ import com.gluview.app.data.sibionics.SibionicsEcoSource
 import com.gluview.app.data.sibionics.SibionicsQrParser
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
-import com.gluview.app.service.GluSyncService
-import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -401,9 +399,12 @@ class SensorSetupCoordinator @Inject constructor(
         }
         if (runningJob?.isActive == true) return
         runningJob = scope.launch {
-            if (dexcomG7Ble.bondedG7s().isEmpty()) {
-                appLogger.error(LOG, "Dexcom G7 sem pareamento neste celular")
-                _state.value = SetupState.Failed(FailureReason.G7_NOT_PAIRED, type)
+            val paired = dexcomG7Ble.bondedG7s()
+            if (paired.isNullOrEmpty()) {
+                // Null = sem a permissão de Bluetooth: mandar parear no app oficial não resolveria nada.
+                val reason = if (paired == null) FailureReason.BLUETOOTH_PERMISSION else FailureReason.G7_NOT_PAIRED
+                appLogger.error(LOG, "Dexcom G7 sem pareamento neste celular", mapOf("motivo" to reason.name))
+                _state.value = SetupState.Failed(reason, type)
                 return@launch
             }
             preferences.saveDexcomG7Code(code)
@@ -499,7 +500,8 @@ class SensorSetupCoordinator @Inject constructor(
                     serial         = it.serial
                 )
             }
-            if (code == null || !code.isValid) {
+            // O GS3 usa o código só para achar o sensor; os outros dois precisam dele certo para calibrar.
+            if (code == null || !code.isValid || (type != DataSourceType.SIBIONICS_GS3 && !SibionicsQrParser.isConnectionCode(code.connectionCode))) {
                 appLogger.error(LOG, "Código da embalagem não reconhecido")
                 _state.value = SetupState.Failed(FailureReason.INVALID_CODE, type)
                 return@launch
@@ -851,17 +853,10 @@ class SensorSetupCoordinator @Inject constructor(
     }
 
     private suspend fun restartService() {
-        runCatching {
-            ServiceWatchdogWorker.cancel(context)
-            context.stopService(Intent(context, GluSyncService::class.java))
-            delay(SERVICE_RESTART_DELAY_MS)
-            context.startForegroundService(Intent(context, GluSyncService::class.java))
-        }.onFailure { e ->
+        restartReadingService(context).onFailure { e ->
             appLogger.error(LOG, "Falha ao reiniciar o serviço após configurar o sensor",
                 mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
         }
-        // Também na falha: se a pessoa saiu do app no meio, o Android nega a partida, e é o vigia quem liga depois.
-        ServiceWatchdogWorker.schedule(context)
     }
 
     /**

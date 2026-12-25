@@ -94,15 +94,12 @@ class SibionicsDecoder private constructor(
         const val TARGET_LOW   = 3.9
         const val TARGET_HIGH  = 10.0
 
-        /** A biblioteca copia exatamente 8 caracteres: menos que isso ela lê lixo, mais que isso ela ignora. */
-        const val CODE_LENGTH = 8
-
         /**
          * [code] = código de conexão de 8 caracteres (não o serial inteiro): é dele que sai a
          * sensibilidade de fábrica. Null se o código não servir — nunca segue com calibração errada.
          */
         fun create(code: String, logger: AppLogger? = null): SibionicsDecoder? {
-            if (code.length != CODE_LENGTH) {
+            if (!SibionicsQrParser.isConnectionCode(code)) {
                 logger?.error("SIBIONICS_V110", "Código do sensor precisa ter 8 caracteres", mapOf("codigo" to code))
                 return null
             }

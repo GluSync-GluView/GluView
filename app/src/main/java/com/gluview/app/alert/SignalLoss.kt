@@ -59,4 +59,21 @@ class SignalLossReader @Inject constructor(
             sensorConnected = statusHolder.status.value.connected
         )
     }.getOrDefault(SignalLossCause.UNKNOWN)
+
+    /**
+     * A fonte escolhida ainda tem de onde receber leitura? Depois de "Esquecer" ela continua escolhida, mas sem
+     * sensor salvo. Na dúvida, true: é o que mantém o "Sem sinal" valendo.
+     */
+    suspend fun expectsReadings(): Boolean = runCatching {
+        val source = DataSourceType.fromId(preferences.dataSource.first())
+        val saved = when {
+            preferences.isFollowerOnly.first() -> return@runCatching true
+            source.isSibionics -> listOf(preferences.sibionicsMac, preferences.sibionicsSerial)
+            source == DataSourceType.LIBRE2_PLUS -> listOf(preferences.libre2Mac, preferences.libre2Serial)
+            source == DataSourceType.LIBRE3 -> listOf(preferences.libre3Mac, preferences.libre3Serial)
+            source == DataSourceType.ACCU_CHEK_SMARTGUIDE -> listOf(preferences.accuChekMac, preferences.accuChekSerial)
+            else -> return@runCatching true
+        }
+        saved.any { it.first().isNotBlank() }
+    }.getOrDefault(true)
 }

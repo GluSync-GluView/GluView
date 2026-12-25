@@ -76,7 +76,7 @@ class StringsAuditTest {
                 val code = line.substringBefore(" // ")
                 val found = linkedSetOf<String>()
                 literal.findAll(code).map { it.groupValues[1] }
-                    .filter { accented.containsMatchIn(it) }
+                    .filter { accented.containsMatchIn(it) && "(?" !in it } // "(?" = expressão regular, nunca aparece na tela
                     .forEach { found += it }
                 uiSink.findAll(code).map { it.groupValues[1] }
                     .filter { isProse(it) }

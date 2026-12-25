@@ -62,5 +62,7 @@ data class EventLogEntity(
         const val SOURCE_BACKUP = "backup"
         /** Plano 25, L1.5 — veio do AndroidAPS deste celular: só leitura e nunca vai à nuvem pelo GluView. */
         const val SOURCE_AAPS = "aaps"
+        /** Exercício lido do Health Connect: fica só neste aparelho (é o que a tela e a política de privacidade prometem). */
+        const val SOURCE_HEALTH_CONNECT = "health_connect"
     }
 }

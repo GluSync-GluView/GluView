@@ -26,7 +26,8 @@ object LibreBridgeFramDecoder {
     data class Decoded(
         val mgdl: Int,
         val raw: Int,
-        val sensorTimeMinutes: Int,
+        /** Idade do sensor; null quando a memória veio cifrada e a biblioteca não disse o início. */
+        val sensorTimeMinutes: Int?,
         val serial: String,
         val reliableForLoop: Boolean = false // leitores acoplados = fonte não confiável para alça
     )
@@ -54,11 +55,18 @@ object LibreBridgeFramDecoder {
         // Tenta caminho nativo Abbott (Libre 2 decifrado via processScan) quando temos uid+patchInfo e ponte disponível.
         val uid = reading.patchUid ?: uidHex?.let { runCatching { hexToBytes(it) }.getOrNull() }
         val pi = reading.patchInfo ?: patchInfoHex?.let { runCatching { hexToBytes(it) }.getOrNull() }
+        // Os campos da memória (estado, idade) só dizem algo em claro; na do Libre 2, cifrada, são sorteio.
+        val clear = LibreBridgeUtils.verifyLibre1Frame(fram)
+        if (clear && !LibreBridgeUtils.isSensorReady(fram[4])) {
+            logger?.error(LOG, "Leitura recusada", mapOf("motivo" to "sensor não pronto ou vencido", "serial" to serial))
+            return null
+        }
         if (uid != null && uid.size >= 6 && pi != null && pi.isNotEmpty() && Libre2Native.available) {
             val scan = runCatching { Libre2Native.processScan(uid, pi, fram) }.getOrNull()
             val r = scan?.reading
             if (r != null && r.mgdl in 20..500) {
-                val sensorMin = LibreBridgeUtils.sensorTimeMinutes(fram) ?: 0
+                val sensorMin = sensorAge(scan.sensorStartMs, reading.captureTimeMs)
+                    ?: if (clear) LibreBridgeUtils.sensorTimeMinutes(fram) else null
                 logger?.usage(LOG, "FRAM decodificado via ponte nativa (Libre 2)", mapOf("mgdl" to r.mgdl, "serial" to serial))
                 return Decoded(r.mgdl, 0, sensorMin, serial)
             }
@@ -69,8 +77,7 @@ object LibreBridgeFramDecoder {
         // gravá-lo como glicemia podia errar muito. Sem o algoritmo oficial, a leitura é recusada.
         // (CRC e status continuam conferidos para o log dizer o motivo certo.)
         val motivo = when {
-            !LibreBridgeUtils.verifyLibre1Frame(fram) -> "checksum da memória inválido"
-            !LibreBridgeUtils.isSensorReady(fram.getOrNull(4) ?: 0) -> "sensor não pronto ou vencido"
+            !clear && (uid == null || pi == null) -> "checksum da memória inválido"
             uid == null || pi == null -> "leitor não informou UID/patchInfo do sensor"
             !Libre2Native.available -> "algoritmo oficial (biblioteca da Abbott) indisponível neste aparelho"
             else -> "algoritmo oficial não decodificou esta memória"
@@ -78,4 +85,12 @@ object LibreBridgeFramDecoder {
         logger?.error(LOG, "Leitura recusada: sem algoritmo oficial não há glicemia confiável", mapOf("motivo" to motivo, "serial" to serial))
         return null
     }
+
+    /** Minutos desde o início que a biblioteca informou; null sem início ou com um impossível (o Libre dura 14 dias). */
+    internal fun sensorAge(startMs: Long, atMs: Long): Int? {
+        if (startMs <= 0L) return null
+        return ((atMs - startMs) / 60_000L).takeIf { it in 0..MAX_AGE_MIN }?.toInt()
+    }
+
+    private const val MAX_AGE_MIN = 16 * 24 * 60L
 }

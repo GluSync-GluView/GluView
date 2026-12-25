@@ -43,7 +43,8 @@ class Libre2Source @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val appLogger: AppLogger,
     @ApplicationContext private val context: Context,
-    private val euSource: Libre2EuSource
+    private val euSource: Libre2EuSource,
+    private val sessionRestorer: Libre2SessionRestorer
 ) : Libre2BleManager.Listener, GlucoseSource {
 
     private companion object {
@@ -66,9 +67,7 @@ class Libre2Source @Inject constructor(
 
     // Contexto da sessão (carregado no start), lido na thread da GATT callback → @Volatile.
     @Volatile private var uid = ByteArray(0)
-    @Volatile private var patchInfo = ByteArray(0)
     @Volatile private var calibration = Libre2Calibration()
-    @Volatile private var anchor = 1.0
     @Volatile private var unlockCount = 0
 
     override fun start(type: DataSourceType) {
@@ -95,7 +94,6 @@ class Libre2Source @Inject constructor(
             val piHex    = preferences.libre2PatchInfo.first()
             val calJson  = preferences.libre2Calibration.first()
             val savedMac = preferences.libre2Mac.first()
-            anchor       = preferences.libre2CalFactor.first().takeIf { it > 0.0 } ?: 1.0
             unlockCount  = preferences.libre2UnlockCount.first()
             val persistedStartMs = preferences.libre2SensorStartMs.first()
 
@@ -113,7 +111,6 @@ class Libre2Source @Inject constructor(
             }
 
             uid         = runCatching { hexToBytes(uidHex) }.getOrDefault(ByteArray(0))
-            patchInfo   = runCatching { hexToBytes(piHex) }.getOrDefault(ByteArray(0))
             calibration = Libre2Calibration.fromJson(calJson)
             experimentalDecoder = Libre2ExperimentalDecoder(appLogger)
             appLogger.usage(LOG, "Tap experimental Libre2 habilitado em paralelo",
@@ -126,31 +123,7 @@ class Libre2Source @Inject constructor(
             // SEM re-encostar o sensor. O `address` não é necessário para o handshake (o MAC vem das prefs).
             val gen = preferences.libre2Gen.first()
             ble.euUnlock = null   // o europeu não passa por aqui (Libre2EuSource)
-            if (nativeOk && uid.isNotEmpty() && gen != 1) {
-                val authHex = preferences.libre2SessionKey.first()
-                val auth = runCatching { hexToBytes(authHex) }.getOrDefault(ByteArray(0))
-                val startMs = persistedStartMs
-                val fram = runCatching { hexToBytes(preferences.libre2Fram.first()) }.getOrDefault(ByteArray(0))
-                if (auth.isNotEmpty()) {
-                    Libre2Native.usEnabledStreaming(uid, patchInfo, auth, macToBytes(savedMac))
-                    if (fram.size >= 344) {
-                        val scan = Libre2Native.processScan(
-                            uid = uid,
-                            patchInfo = patchInfo,
-                            fram = fram,
-                            scanEpochSec = if (startMs > 0L) startMs / 1000 else System.currentTimeMillis() / 1000
-                        )
-                        appLogger.usage(LOG, "scanstate restaurado via processScan",
-                            mapOf("status" to (scan?.status ?: "null"), "mgdl" to (scan?.reading?.mgdl ?: 0)))
-                    }
-                    if (startMs > 0L) Libre2Native.setSensorStart(startMs / 1000)
-                    appLogger.usage(LOG, "Sessão nativa restaurada das prefs",
-                        mapOf("authBytes" to auth.size, "mac" to savedMac, "startMs" to startMs))
-                } else {
-                    appLogger.error(LOG, "Sessão nativa NÃO restaurada — auth ausente nas prefs; " +
-                        "re-ative o sensor por NFC")
-                }
-            }
+            if (nativeOk && uid.isNotEmpty() && gen != 1) sessionRestorer.restore()
 
             // O re-unlock do streaming é feito NATIVAMENTE (getStreamingUnlockPayload) durante a
             // ativação/reconexão na Fase 2 — não há mais payload placeholder aqui.
@@ -365,17 +338,4 @@ class Libre2Source @Inject constructor(
         delta > -15  -> "↓"
         else         -> "↓↓"
     }
-}
-
-/**
- * MAC "XX:XX:XX:XX:XX:XX" → bleAddress de 6 bytes com ordem invertida (inverso de
- * `Libre2NfcActivator.bytesToMac`/`setDeviceAddressB` do Juggluco). Vazio se o MAC for inválido —
- * o handshake BLE não usa o address (só uid+auth), então isto é só para consistência do nativo.
- */
-private fun macToBytes(mac: String): ByteArray {
-    val parts = mac.split(':')
-    if (parts.size != 6) return ByteArray(0)
-    return runCatching {
-        ByteArray(6) { parts[5 - it].toInt(16).toByte() }
-    }.getOrDefault(ByteArray(0))
 }

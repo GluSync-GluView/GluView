@@ -13,7 +13,8 @@ java {
 
 dependencies {
     // A curva P-256 e a aritmética de pontos vêm do BouncyCastle (o xDrip usa bcpkix 1.68).
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80.2")
+    // Variante "jdk15to18": é o mesmo código; a "jdk18on" traz classes de Java 25, que o Jetifier do Android não lê.
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.85")
     // O código original usa Lombok (val, @Getter...): só em tempo de compilação, não vai no APK.
     compileOnly("org.projectlombok:lombok:1.18.42")
     annotationProcessor("org.projectlombok:lombok:1.18.42")

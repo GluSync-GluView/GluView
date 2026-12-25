@@ -35,16 +35,17 @@ você aceita o aviso e preenche o perfil de terapia, em Ajustes › Calculadora 
   diário" apenas anota.
 - **Ela não sabe tudo.** Carboidrato contado errado, insulina que faltou no diário e leitura errada do
   sensor mudam o resultado. Exercício, doença e álcool não entram na conta.
-- **As proteções têm limite.** Com glicemia recente de 70 mg/dL ou menos, ela não sugere insulina. Mas,
-  sem uma leitura dos últimos 15 minutos, a conta segue só com o carboidrato e a insulina ativa, sem
+- **As proteções têm limite.** Se a última medição dos últimos 60 minutos, do sensor ou da ponta de dedo,
+  foi de 70 mg/dL ou menos, ela não sugere insulina até você medir de novo. Mas, sem uma leitura dos
+  últimos 15 minutos e sem baixa conhecida, a conta segue só com o carboidrato e a insulina ativa, sem
   saber se você está com hipoglicemia. A sugestão nunca passa do bolus máximo do perfil, o que não
   quer dizer que seja segura para você.
 - **A previsão das próximas 3 horas e o carboidrato indicado também são estimativas.**
 
 **Não use a calculadora** se você suspeita de hipoglicemia, se o sensor está em aquecimento, se a
 leitura não combina com o que você sente ou se você usa bomba de insulina: o GluView pode não saber o
-que a bomba já aplicou. Com a integração com o AndroidAPS ligada, ela não sugere dose; use a
-calculadora do AndroidAPS.
+que a bomba já aplicou. Com a integração com o AndroidAPS ligada, ou com o AndroidAPS ativo nas
+últimas 12 horas, ela não sugere dose; use a calculadora do AndroidAPS.
 
 ## Projeto independente, de boa-fé
 

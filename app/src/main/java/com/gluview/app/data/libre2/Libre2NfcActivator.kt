@@ -4,7 +4,9 @@ import android.nfc.Tag
 import android.nfc.tech.NfcV
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.util.AppLogger
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +22,8 @@ data class Libre2Session(
     val calibration: Libre2Calibration,
     val framHex: String,
     val sensorStartMs: Long,
+    /** Hora em que [framHex] foi lida do sensor (Gen2); 0 = desconhecida. */
+    val framTimeMs: Long = 0L,
     val streamingEnabled: Boolean,
     val scanReading: Libre2Reading? = null,
     /** Libre 2 europeu: o resultado do scan com o fluxo do Juggluco ([Libre2EuScanner]); null no Gen2. */
@@ -51,13 +55,16 @@ data class Libre2Session(
 class Libre2NfcActivator @Inject constructor(
     private val preferences: AppPreferences,
     private val appLogger: AppLogger,
-    private val euScanner: Libre2EuScanner
+    private val euScanner: Libre2EuScanner,
+    private val sessionRestorer: Libre2SessionRestorer
 ) {
     /**
      * Mirrors ScanNfcV.scan in Juggluco: read FRAM, call processScan, then perform the
      * activation/streaming branch selected by the scan result and stored sensor state.
      */
     suspend fun activate(tag: Tag): Result<Libre2Session> {
+        // Preenchido quando o processScan do Gen2 troca a identidade do nativo para o sensor encostado.
+        var scannedUidHex: String? = null
         return try {
             if (!Libre2Native.init(appLogger)) {
                 error("Abbott native bridge unavailable; libDataProcessing.so was not loaded")
@@ -95,7 +102,15 @@ class Libre2NfcActivator @Inject constructor(
                 val fram = withNfcV(tag, "read sensor memory") {
                     getUsPatch(it, uid, FRAM_START, FRAM_LEN)
                 } ?: error("Could not read sensor memory; keep the phone against the sensor and try again")
-                val scanResult = Libre2Native.processScan(uid, patchInfo, fram)
+                val framTimeMs = System.currentTimeMillis()
+                val previousUidHex = preferences.libre2Uid.first()
+                // O sensor em uso continua transmitindo durante a ativação de outro: os pacotes dele não
+                // podem ser calculados com a identidade do sensor encostado (ver Libre2BleManager). Se ativar,
+                // o aviso continua até o serviço reiniciar com o sensor novo; quem desliga é a tela.
+                Libre2Native.otherSensorOnNfc =
+                    previousUidHex.isNotBlank() && !previousUidHex.equals(uidHex, ignoreCase = true)
+                scannedUidHex = uidHex
+                val scanResult = Libre2Native.processScan(uid, patchInfo, fram, framTimeMs / 1000)
                     ?: error("Abbott processScan could not process the NFC reading")
                 if (scanResult.status == Libre2ScanResult.STATUS_FAILED) {
                     error("Abbott processScan rejected the NFC reading")
@@ -107,7 +122,6 @@ class Libre2NfcActivator @Inject constructor(
                           "processScanStatus" to scanResult.status,
                           "processScanMgdl" to (scanResult.reading?.mgdl ?: 0)))
 
-                val previousUidHex = preferences.libre2Uid.first()
                 val previousAuthHex = preferences.libre2SessionKey.first()
                 val previousMac = preferences.libre2Mac.first()
                 val previousStreamingValid = preferences.libre2StreamingValid.first()
@@ -169,6 +183,7 @@ class Libre2NfcActivator @Inject constructor(
                     calibration = calibration,
                     framHex = fram.toHex(),
                     sensorStartMs = sensorStartMs,
+                    framTimeMs = framTimeMs,
                     streamingEnabled = streamingEnabled,
                     scanReading = scanResult.reading
                 ))
@@ -178,6 +193,17 @@ class Libre2NfcActivator @Inject constructor(
         } catch (e: Throwable) {
             appLogger.error(LOG, "NFC activation failed",
                 mapOf("error" to (e.message ?: e::class.simpleName.orEmpty())))
+            // NonCancellable: se quem chamou cancelar no meio da ativação, o sensor em uso ficaria com a
+            // identidade do outro do mesmo jeito.
+            scannedUidHex?.let { touched ->
+                withContext(NonCancellable) {
+                    runCatching { sessionRestorer.restoreSensorInUse(touched) }.onFailure {
+                        appLogger.error(LOG, "Could not go back to the sensor in use",
+                            mapOf("error" to (it.message ?: it::class.simpleName.orEmpty())))
+                    }
+                }
+            }
+            Libre2Native.otherSensorOnNfc = false
             Result.failure(e)
         }
     }

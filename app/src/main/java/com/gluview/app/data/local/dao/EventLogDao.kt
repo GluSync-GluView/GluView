@@ -43,15 +43,18 @@ interface EventLogDao {
     /**
      * Pendentes de envio à nuvem (inclui os apagados que já tinham ido). O que veio do AndroidAPS
      * nunca sai daqui: o AAPS já sobe o dele, e reenviar faria ele contar a mesma dose duas vezes.
+     * O que veio do Health Connect também não sai; só a exclusão do que versões antigas já mandaram.
      */
-    @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND dirty = 1 AND source != 'aaps' ORDER BY occurredAt ASC LIMIT :limit")
+    @Query("""SELECT * FROM event_log WHERE ownerEmail = :owner AND dirty = 1 AND source != 'aaps'
+              AND (source != 'health_connect' OR (deleted = 1 AND remoteId IS NOT NULL)) ORDER BY occurredAt ASC LIMIT :limit""")
     suspend fun getDirty(owner: String, limit: Int = 200): List<EventLogEntity>
 
     /**
-     * Plano 27, E1 — vivos da janela para o Nightscout próprio. Sem os do AndroidAPS, pelo mesmo
-     * motivo de [getDirty]: o AAPS sobe os dele.
+     * Plano 27, E1 — vivos da janela para o Nightscout próprio. Sem os do AndroidAPS e os do Health
+     * Connect, pelos mesmos motivos de [getDirty].
      */
-    @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND deleted = 0 AND source != 'aaps' AND occurredAt >= :fromMs ORDER BY occurredAt ASC")
+    @Query("""SELECT * FROM event_log WHERE ownerEmail = :owner AND deleted = 0 AND source NOT IN ('aaps', 'health_connect')
+              AND occurredAt >= :fromMs ORDER BY occurredAt ASC""")
     suspend fun getLiveForExport(owner: String, fromMs: Long): List<EventLogEntity>
 
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND remoteId IS NOT NULL AND deleted = 0 AND occurredAt >= :fromMs")
@@ -62,6 +65,68 @@ interface EventLogDao {
 
     @Query("DELETE FROM event_log WHERE id = :id")
     suspend fun hardDelete(id: Long)
+
+    // ── Mudanças que disputam a mesma linha com a tela: sempre relidas dentro da transação ──
+
+    /**
+     * Tira [uuid] do diário. O que já foi à nuvem fica escondido até ela saber. O exercício do Health
+     * Connect fica escondido para sempre: sem essa marca, a próxima leitura traria ele de volta.
+     */
+    @Transaction
+    suspend fun remove(uuid: String, now: Long) {
+        val current = getByUuid(uuid) ?: return
+        if (current.remoteId == null && current.source != EventLogEntity.SOURCE_HEALTH_CONNECT) hardDelete(current.id)
+        else update(current.copy(deleted = true, dirty = current.remoteId != null, updatedAt = now))
+    }
+
+    /**
+     * A nuvem confirmou a gravação de [sent] como [remoteId]. A linha pode ter mudado durante o envio:
+     * corrigida continua pendente; apagada (ou com a dose trocada, [replaces]) deixa um apagado
+     * pendente para sair de lá também.
+     */
+    @Transaction
+    suspend fun confirmSaved(sent: EventLogEntity, remoteId: String?, newUuid: String, replaces: (EventLogEntity, EventLogEntity) -> Boolean) {
+        val current = getByUuid(sent.uuid)
+        val removedThere = sent.copy(id = 0, remoteId = remoteId, deleted = true, dirty = true)
+        when {
+            current == null -> if (remoteId != null) insert(removedThere)
+            current.updatedAt == sent.updatedAt && current.deleted == sent.deleted ->
+                update(current.copy(remoteId = remoteId, dirty = remoteId == null))
+            !current.deleted && remoteId != null && replaces(sent, current) -> {
+                update(current.copy(uuid = newUuid, remoteId = null, dirty = true))
+                insert(removedThere)
+            }
+            else -> update(current.copy(remoteId = remoteId, dirty = true))
+        }
+    }
+
+    /** A nuvem confirmou a exclusão de [sent]. */
+    @Transaction
+    suspend fun confirmDeleted(sent: EventLogEntity) {
+        if (sent.source == EventLogEntity.SOURCE_HEALTH_CONNECT) update(sent.copy(remoteId = null, dirty = false))
+        else hardDelete(sent.id)
+    }
+
+    @Query("UPDATE event_log SET remoteId = NULL WHERE id = :id")
+    suspend fun forgetRemote(id: Long)
+
+    /** Junta um registro que veio da nuvem com o que houver aqui. */
+    @Transaction
+    suspend fun mergeRemote(incoming: EventLogEntity) {
+        val local = getByUuid(incoming.uuid)
+        when {
+            local == null -> insert(incoming)
+            local.dirty && local.remoteId == null && incoming.remoteId != null ->
+                update(local.copy(remoteId = incoming.remoteId)) // segue sujo: vai como PUT
+            local.dirty -> Unit // a mudança local vence até ser enviada
+            local.deleted -> update(local.copy(remoteId = incoming.remoteId, dirty = incoming.remoteId != null))
+            incoming.updatedAt > local.updatedAt -> update(incoming.copy(id = local.id, ownerEmail = local.ownerEmail))
+            local.remoteId == null -> update(local.copy(remoteId = incoming.remoteId))
+        }
+    }
+
+    @Query("DELETE FROM event_log WHERE id = :id AND dirty = 0")
+    suspend fun deleteIfSynced(id: Long)
 
     /** Insulina basal registrada no intervalo? (lembrete "basal ainda não registrada", F2.4) */
     @Query("""SELECT COUNT(*) FROM event_log WHERE ownerEmail = :owner AND deleted = 0 AND type = 'insulin'

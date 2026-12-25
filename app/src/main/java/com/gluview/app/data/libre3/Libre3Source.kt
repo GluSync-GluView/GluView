@@ -3,6 +3,7 @@ package com.gluview.app.data.libre3
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
@@ -59,7 +60,7 @@ class Libre3Source @Inject constructor(
     @Volatile private var mac = ""
     @Volatile private var pin = ByteArray(4)
     @Volatile private var startMs = 0L
-    @Volatile private var lastSgv = -1
+    private val changes = ReadingDelta()
     @Volatile private var lastConnectedMs = 0L
     private val failures = AtomicInteger(0)
     private val lastLife = AtomicInteger(0)
@@ -87,7 +88,7 @@ class Libre3Source @Inject constructor(
                 appLogger.error(LOG, "Sem sessão do Libre 3: encoste o celular no sensor (ativação por NFC)")
                 return@launch
             }
-            if (startMs > 0L) statusHolder.update { it.copy(sensorStartMs = startMs, serial = serial) }
+            statusHolder.adoptSensor(serial, startMs)
             ble.setListener(this@Libre3Source, this@Libre3Source)
             connectNow()
         }
@@ -101,7 +102,7 @@ class Libre3Source @Inject constructor(
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        changes.reset()
         synchronized(storedLives) { storedLives.clear() }
     }
 
@@ -135,6 +136,13 @@ class Libre3Source @Inject constructor(
             reconnectJob?.cancel(); reconnectJob = null
             notificationHelper.cancelSensorWarning()
         } else scheduleReconnect()
+    }
+
+    override fun onBluetoothTurnedOn() {
+        if (stopped || mac.isBlank()) return
+        failures.set(0)
+        reconnectJob?.cancel()
+        reconnectJob = scope?.launch { connectNow() }
     }
 
     override fun onFailure(reason: String) {
@@ -245,7 +253,7 @@ class Libre3Source @Inject constructor(
     private suspend fun persist(mgdl: Int, atMs: Long, lifeCount: Int, arrow: String, makeCurrent: Boolean, mark: SensorRangeMark? = null) {
         if (!firstTime(lifeCount)) return
         val ageMin = lifeCount.coerceAtLeast(0)
-        val delta = if (makeCurrent && lastSgv >= 0 && mark == null) mgdl - lastSgv else 0
+        val delta = if (makeCurrent) changes.next(mac, atMs, mgdl.takeIf { mark == null })?.mgDl ?: 0 else 0
         repository.storeExternalReading(
             dateMs = atMs,
             sgvMgDl = mgdl.toDouble(),
@@ -259,10 +267,7 @@ class Libre3Source @Inject constructor(
             confirmed = null,
             rangeMark = mark
         )
-        if (makeCurrent) {
-            lastSgv = if (mark == null) mgdl else -1
-            statusHolder.onReading(ageMin, startMs, atMs)
-        }
+        if (makeCurrent) statusHolder.onReading(ageMin, startMs, atMs)
     }
 
     /** Seta do próprio sensor (1..5, a mesma escala de `trend2rate` do Juggluco); sem ela, pela taxa. */

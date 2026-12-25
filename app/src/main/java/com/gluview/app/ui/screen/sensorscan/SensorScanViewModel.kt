@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
+import com.gluview.app.alert.AlertManager
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.sibionics.SibionicsBleManager
@@ -13,10 +14,10 @@ import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import com.gluview.app.util.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +59,7 @@ class SensorScanViewModel @Inject constructor(
     private val preferences: AppPreferences,
     private val statusHolder: SibionicsStatusHolder,
     private val sensorHistory: SensorHistoryRepository,
+    private val alertManager: AlertManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -206,11 +208,7 @@ class SensorScanViewModel @Inject constructor(
             // Reinicia o serviço para aplicar a nova configuração do sensor imediatamente
             val dataSource = preferences.dataSource.first()
             if (DataSourceType.fromId(dataSource).isLocalSensor) {
-                ServiceWatchdogWorker.cancel(context)
-                context.stopService(Intent(context, GluSyncService::class.java))
-                delay(800)
-                context.startForegroundService(Intent(context, GluSyncService::class.java))
-                ServiceWatchdogWorker.schedule(context)
+                restartReadingService(context)
             }
         }
     }
@@ -235,11 +233,7 @@ class SensorScanViewModel @Inject constructor(
     fun reconnectSensor() {
         viewModelScope.launch {
             android.util.Log.d("SIBIONICS_SCAN", "reconnectSensor: reiniciando serviço")
-            ServiceWatchdogWorker.cancel(context)
-            context.stopService(Intent(context, GluSyncService::class.java))
-            delay(800)
-            context.startForegroundService(Intent(context, GluSyncService::class.java))
-            ServiceWatchdogWorker.schedule(context)
+            restartReadingService(context)
             _state.update { it.copy(reconnected = true) }
         }
     }
@@ -254,6 +248,7 @@ class SensorScanViewModel @Inject constructor(
             preferences.clearSibionicsSensor()
             ServiceWatchdogWorker.cancel(context)
             context.stopService(Intent(context, GluSyncService::class.java))
+            alertManager.onReadingStopped()
             _state.update {
                 it.copy(serial = "", customerId = "", savedMac = "", savedSerial = "",
                         savedCustomerId = "", devices = emptyList(), forgotten = true)

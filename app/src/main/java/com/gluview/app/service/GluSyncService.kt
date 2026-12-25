@@ -41,8 +41,6 @@ import com.gluview.app.data.source.SensorSourceRegistry
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
-import com.gluview.app.domain.model.GlucoseZone
-import com.gluview.app.util.liveArrow
 import com.gluview.app.util.personLabel
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.notification.NotificationHelper.Companion.NOTIF_ID_PERSISTENT
@@ -281,7 +279,9 @@ class GluSyncService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        when (intent?.action) {
+        // Se foi a ação que ligou o serviço, só obedecer a ela o deixava sem a conferência de cada minuto (alarmes) e
+        // sem os envios: nesse caso segue para o início completo, que já conecta, e o reenvio pedido vai junto.
+        if (visualRefreshTickJob != null) when (intent?.action) {
             ACTION_FORCE_UPLOAD_RECONNECT -> {
                 forceUploadReconnect()
                 return START_STICKY
@@ -292,6 +292,7 @@ class GluSyncService : LifecycleService() {
                 return START_STICKY
             }
         }
+        val resend = intent?.action == ACTION_FORCE_UPLOAD_RECONNECT
         appLogger.usage("SERVICE", "Serviço iniciado")
 
         // Reenvio do histórico de sensores que só existe no aparelho. Fica aqui, e não apenas na
@@ -323,6 +324,8 @@ class GluSyncService : LifecycleService() {
             }
             if (source.isLocalSensor && source.isUsableOnThisDevice) {
                 startLocalSensor(source)
+                // Foi a pessoa que pediu: vai também pelos dados móveis, como com o serviço já ligado.
+                if (resend) forceUploadReconnect()
             } else if (!localOnly) startCloud()
         }
         // F8 — visor da Mi Band: a cada leitura nova (qualquer fonte), tenta reenviar o visor;
@@ -431,8 +434,9 @@ class GluSyncService : LifecycleService() {
                 runCatching { updateNotificationForReading(reading) }
                     .onFailure { e -> appLogger.error("SERVICE", "Falha no tick de atualização visual",
                         mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
-                runCatching { miBandPusher.maybeAutoSend() }
-                // Em paralelo: o envio leva minutos, e este tique também confere o "Sem sinal".
+                // Em paralelo: o envio leva minutos, e este tique também confere o "Sem sinal". Cada um recusa
+                // um segundo envio enquanto o primeiro está em andamento.
+                launch { runCatching { miBandPusher.maybeAutoSend() } }
                 launch { runCatching { xiaomiFacePusher.maybeSendStale() } }
             }
         }
@@ -488,15 +492,15 @@ class GluSyncService : LifecycleService() {
         // envio vira lote periódico, e ao reconectar em Wi-Fi tudo pendente sai de uma vez.
         startMobileUploadCatchup()
         startWifiUploadCatchup()
-        localReadingJob = lifecycleScope.launch {
-            repository.currentReading.filterNotNull().collect { reading ->
-                alertManager.evaluate(reading)
-                updateNotificationForReading(reading)
-                maybeCleanup()
-                // Fonte BLE: o GluView é a ORIGEM dos dados → publica no GluSync via WebSocket.
-                uploadReadingToCloud(reading)
-            }
-        }
+        localReadingJob = lifecycleScope.launchReadingRoutes(
+            repository.currentReading.filterNotNull(),
+            alarm = { alertManager.evaluate(it) },
+            show = { updateNotificationForReading(it); maybeCleanup() },
+            // Fonte BLE: o GluView é a ORIGEM dos dados → publica no GluSync via WebSocket.
+            upload = { uploadReadingToCloud(it) },
+            onError = { route, e -> appLogger.error("SERVICE", "Falha ao tratar a leitura",
+                mapOf("destino" to route, "erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
+        )
     }
 
     /** Leituras vindas do GluSync: o que faltou, a consulta periódica e o tempo real. */
@@ -687,13 +691,21 @@ class GluSyncService : LifecycleService() {
         // F1/T05 — retenção dos logs do app (texto + Room), corte fixo de 7 dias. Independente
         // da retenção de glicemia (não é dado de glicemia) — sempre roda.
         appLogger.prune(now - TimeUnit.DAYS.toMillis(AppLogger.RETENTION_DAYS.toLong()))
+        withContext(Dispatchers.IO) { runCatching { com.gluview.app.util.ExportFiles.prune(this@GluSyncService) } }
         // Retenção dos logs de validação do oráculo Sibionics — corte de 7 dias (temporário).
         oracleLog.prune(now - TimeUnit.DAYS.toMillis(OracleLog.RETENTION_DAYS.toLong()))
     }
 
     // ── Envio ao GluSync via WebSocket (fonte BLE) ──────────────────────────────
 
-    @Volatile private var lastUploadedMs = 0L
+    private val uploads = CloudUploadQueue(
+        readings = { repository.getRecentReadings(it) },
+        send = ::uploadAndTrack,
+        loadCursor = { preferences.wsLastUploadedMs.first() },
+        saveCursor = { preferences.saveWsLastUploadedMs(it) },
+        onlyConfirmed = { GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY },
+        onBatch = { appLogger.usage("WS_UP", "Reenvio em lote", mapOf("qtd" to it)) }
+    )
 
     /**
      * Publica a leitura no GluSync (SignalR GravarLeitura) — só AO VIVO por Wi-Fi, pra poupar
@@ -706,10 +718,7 @@ class GluSyncService : LifecycleService() {
         if (reading.isStale) return
         if (!networkMonitor.isWifi()) return
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        dropFutureUploadCursor()
-        if (dateMs <= lastUploadedMs) return
-        if (uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven))
-            markUploaded(dateMs)
+        uploads.live(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven)
     }
 
     /**
@@ -766,47 +775,10 @@ class GluSyncService : LifecycleService() {
         lifecycleScope.launch { flushPendingUploads() }
     }
 
-    /**
-     * Uma leitura datada no futuro deixava o cursor adiantado e nada mais subia até a data chegar.
-     * Volta 24 h (a janela do reenvio); mandar de novo não duplica, o servidor junta pela data.
-     */
-    private suspend fun dropFutureUploadCursor() {
-        val now = System.currentTimeMillis()
-        if (lastUploadedMs <= now + 60_000L) return
-        lastUploadedMs = now - TimeUnit.HOURS.toMillis(24)
-        preferences.saveWsLastUploadedMs(lastUploadedMs)
-    }
-
-    private suspend fun markUploaded(dateMs: Long) {
-        if (dateMs > lastUploadedMs) {
-            lastUploadedMs = dateMs
-            preferences.saveWsLastUploadedMs(dateMs)
-        }
-    }
-
-    /**
-     * Reenvio em lote: envia ao GluSync as leituras gravadas localmente que ainda não subiram
-     * (app offline / servidor dormindo / segurando por causa de dados móveis). Cursor persistido
-     * (wsLastUploadedMs); cap de 24h e 300 leituras por flush. Upsert por (usuário, date) torna
-     * idempotente. Para na 1ª falha.
-     */
+    /** Reenvio em lote do que ficou só no aparelho (ver [CloudUploadQueue]). */
     private suspend fun flushPendingUploads() {
         if (preferences.localOnlyMode.first()) return
-        val now = System.currentTimeMillis()
-        lastUploadedMs = maxOf(lastUploadedMs, preferences.wsLastUploadedMs.first())
-        dropFutureUploadCursor()
-        val cursor = lastUploadedMs
-        val fromMs = maxOf(cursor + 1, now - TimeUnit.HOURS.toMillis(24))
-        val pending = repository.getRecentReadings(fromMs)
-            .filter { it.dateMs > cursor && it.dateMs <= now }
-            .sortedBy { it.dateMs }
-            .take(300)
-        if (pending.isEmpty()) return
-        appLogger.usage("WS_UP", "Reenvio em lote", mapOf("qtd" to pending.size))
-        for (e in pending) {
-            val ok = uploadAndTrack(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), EcoGlucoseEngine.isEcoSensor(e.sensorMac))
-            if (ok) markUploaded(e.dateMs) else break
-        }
+        uploads.flush()
     }
 
     /** Só flusha em dados móveis se a preferência permitir; por Wi-Fi sempre flusha. */
@@ -819,7 +791,7 @@ class GluSyncService : LifecycleService() {
     /**
      * Em dados móveis, manda só a leitura MAIS RECENTE a cada ciclo — visibilidade "ao vivo"
      * sem gastar dados reenviando tudo que ficou pendente. NÃO avança o cursor real
-     * ([markUploaded]/`wsLastUploadedMs`), então o que ficou pra trás (ex.: leituras 1-4 antes
+     * (`wsLastUploadedMs`), então o que ficou pra trás (ex.: leituras 1-4 antes
      * da 5 ser mandada como prévia) continua marcado como pendente e é reenviado por completo,
      * de uma vez, quando reconectar em Wi-Fi ([startWifiUploadCatchup]/[flushPendingUploads]).
      * Reenviar a mesma leitura depois é inofensivo — o servidor faz upsert por
@@ -915,26 +887,7 @@ class GluSyncService : LifecycleService() {
                 .build()
 
             connection.on("NovaMedicao", { dto: NovaMedicaoDto ->
-                // Auditoria 28 (mesma regra do seguidor, L8): datada pela MEDIÇÃO — antes era a hora
-                // em que chegou, e uma leitura atrasada aparecia (e alarmava) como atual; delta contra
-                // a anterior — antes repetia o delta da leitura anterior; e leitura igual ou mais
-                // velha que a atual (repetida pelo servidor ou já trazida pela consulta) é ignorada.
-                val measuredAtMs = dto.date.takeIf { it > 0 } ?: System.currentTimeMillis()
-                val previous = repository.currentReading.value
-                if (previous != null && measuredAtMs <= previous.epochMs) return@on
-                val arrow = liveArrow(dto.arrow, dto.direction)
-                val reading = GlucoseReading(
-                    sgvMgDl    = dto.sgv,
-                    direction  = dto.direction,
-                    arrow      = arrow,
-                    timestamp  = dto.timestamp.orEmpty(),
-                    zone       = zoneFromSgv(dto.sgv, arrow),
-                    delta      = previous?.let { (dto.sgv - it.sgvMgDl).toInt() } ?: 0,
-                    isStale    = false,
-                    minutesAgo = ((System.currentTimeMillis() - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
-                    epochMs    = measuredAtMs,
-                    unproven   = EcoGlucoseEngine.isEcoSensor(dto.device)
-                )
+                val reading = liveReading(dto, repository.currentReading.value, thresholds, System.currentTimeMillis()) ?: return@on
                 repository.updateReading(reading)
                 alertManager.evaluate(reading)
                 lifecycleScope.launch { updateNotificationForReading(reading) }
@@ -994,8 +947,6 @@ class GluSyncService : LifecycleService() {
 
     // Regra única de zona (GlucoseThresholds — a mesma do AlertEngine.ClassifyZone do GluSync),
     // com os limites do usuário; antes 55/70/180/250 fixos (L2).
-    private fun zoneFromSgv(sgv: Double, arrow: String = ""): GlucoseZone = thresholds.classify(sgv, arrow)
-
     // ── Renovação proativa do access token ──────────────────────────────────────
     // O access token dura 1h; se expirar sem nenhuma chamada REST no meio tempo (comum no modo
     // BLE puro), o SignalR passa a falhar com negotiate 401 pra sempre (ver TokenRefresher.kt).

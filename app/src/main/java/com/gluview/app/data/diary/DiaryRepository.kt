@@ -115,8 +115,7 @@ class DiaryRepository @Inject constructor(
         runCatching { aapsSend.get().onDeleted(current) }
         healthSync.onDiaryEntryDeleted(current)
         wearDaySync.request()
-        if (current.remoteId == null) dao.hardDelete(current.id)
-        else dao.update(current.copy(deleted = true, dirty = true, updatedAt = now))
+        dao.remove(entry.uuid, now)
         // Também quando só apagou aqui: o Nightscout próprio (plano 27, E2) pode ter o registro.
         syncScheduler.requestSync()
     }

@@ -8,6 +8,7 @@
     <string name="widget_chart_description">Gráfico de glicemia das últimas %1$d h</string>
     <string name="widget_chart_description_short">Gráfico de glicemia</string>
     <string name="miband_no_signal">sem sinal</string>
+    <string name="band_face_after_alert">Um alerta passou na frente do visor; ele vai no próximo envio.</string>
     <string name="notif_last_reading">Última leitura %1$s</string>
     <string name="notif_channel_error_name">Erros do serviço</string>
     <string name="notif_channel_error_desc">Notificações de falha na sincronização</string>
@@ -479,7 +480,7 @@
     <string name="alertsettings_after_snooze_toggle">Avisar quando a soneca acabar</string>
     <string name="alertsettings_after_snooze_desc">Se a glicemia ainda estiver fora da faixa no fim da soneca, o alerta toca. Usa só os tipos ligados em cada faixa.</string>
     <string name="alertsettings_keep_low_toggle">Manter o alarme de baixa sem sinal</string>
-    <string name="alertsettings_keep_low_desc">Se o sinal cair durante uma baixa, o alarme, a repetição e a ligação continuam por até 2 horas. Usa só os tipos ligados na faixa da baixa.</string>
+    <string name="alertsettings_keep_low_desc">Se o sinal cair durante uma baixa, o alarme, a repetição e a ligação continuam por até 2 horas. Vale também para a baixa que chega atrasada. Usa só os tipos ligados na faixa da baixa.</string>
     <string name="alertsettings_tts">Lê o valor e a zona em voz alta</string>
     <string name="alertsettings_tts_toggle">Falar valor e zona</string>
     <string name="alertsettings_quiet_toggle">Suprimir notificações leves</string>
@@ -648,7 +649,7 @@
     <string name="sensorscan_reconnect_sensor">Reconectar sensor</string>
     <string name="sensorscan_forget_sensor">Esquecer este sensor</string>
     <string name="sensorscan_fine_tune_title">Ajuste fino (opcional)</string>
-    <string name="sensorscan_fine_tune_desc">O sensor já mostra a glicemia de fábrica — não precisa mexer aqui. Só ajuste se, comparando com a ponta de dedo, notar que o valor está sistematicamente alto ou baixo.</string>
+    <string name="sensorscan_fine_tune_desc">O sensor já mostra a glicemia de fábrica — não precisa mexer aqui. Só ajuste se, comparando com a ponta de dedo, notar que o valor está sistematicamente alto ou baixo. Mudar este ajuste desliga as medidas de Calibração e suavização feitas antes neste sensor: vale uma correção só.</string>
     <string name="sensorscan_waiting_reading">Aguardando uma leitura do sensor…</string>
     <string name="sensorscan_meter_glucose_example">Ex.: 141</string>
     <string name="sensorscan_readjust">Reajustar</string>
@@ -677,7 +678,6 @@
     <string name="sensorscan_selected">Selecionado</string>
 
     <!-- Libre 2 Activation -->
-    <string name="libre2_calibration_saved_msg">Calibração salva.</string>
     <string name="libre2_activate_sensor">Ativar sensor</string>
     <string name="libre2_unavailable_on_device">Este aparelho não consegue ler o Libre 2: ele usa um sistema de 32 bits, e o leitor do sensor só existe para 64 bits.</string>
     <string name="libre2_activate_desc">Encoste o topo do celular no sensor para ler e habilitar o streaming Bluetooth. Faça isso uma vez; depois a leitura é automática.</string>
@@ -685,8 +685,7 @@
     <string name="libre2_tap_sensor_now">Encoste o sensor agora…</string>
     <string name="libre2_tap_sensor_nfc">Encostar sensor (NFC)</string>
     <string name="libre2_streaming_not_enabled">Este sensor não habilitou a transmissão por Bluetooth (pode ser uma versão regional sem transmissão).</string>
-    <string name="libre2_calibration_optional">Calibração (opcional)</string>
-    <string name="libre2_calibration_desc">Ajuste pelo valor de uma ponta de dedo. Sem calibrar, usa o valor de fábrica.</string>
+    <string name="libre2_calibration_where">Opcional. Toque para ajustar este sensor pela ponta de dedo. Sem ajuste, vale o valor de fábrica.</string>
     <string name="libre2_forget_sensor">Esquecer sensor Libre 2</string>
 
     <!-- Mi Band -->
@@ -1770,6 +1769,7 @@
     <string name="aaps_home_age">há %1$d min</string>
     <string name="aaps_home_desc">Estado do AndroidAPS</string>
     <string name="bolus_aaps_title">Use a calculadora do AndroidAPS</string>
+    <string name="bolus_aaps_recent_body">O AndroidAPS esteve ativo nas últimas 12 horas, e o GluView não sabe tudo o que a bomba aplicou. Até esse tempo passar, ele não sugere dose.</string>
     <string name="bolus_aaps_body">Com a integração com o AndroidAPS ligada, o GluView não sugere dose: ele não sabe tudo o que a bomba já aplicou, e duas calculadoras com insulina ativa diferente são perigosas.</string>
     <string name="diary_aaps_title">Registro do AndroidAPS</string>
     <string name="diary_aaps_body">Este registro veio do AndroidAPS e aqui é só para ver. Para mudar ou apagar a dose, faça no AAPS.</string>
@@ -1941,7 +1941,7 @@
     <string name="mirror_http_wifi">Também na rede Wi-Fi</string>
     <string name="mirror_http_wifi_desc">Desligado: só apps deste celular. Ligado: qualquer aparelho da rede com a senha.</string>
     <string name="mirror_http_secret">Senha do servidor</string>
-    <string name="mirror_http_secret_hint">Obrigatória na rede Wi-Fi, mínimo de 12 caracteres.</string>
+    <string name="mirror_http_secret_hint">Obrigatória na rede Wi-Fi, mínimo de 12 caracteres. Sem senha, qualquer app deste celular pode ler a glicemia.</string>
     <string name="mirror_http_port">Porta</string>
     <string name="mirror_http_recent">Últimos acessos (%1$d)</string>
     <string name="mirror_safety">Quem tem o código ou a senha consegue ver a sua glicemia. Compartilhe só com quem você confia. O seguidor recebe alerta quando a ligação cai, separado de \"sem sinal\" do sensor. Leitura velha nunca aparece como atual.</string>
@@ -2016,7 +2016,7 @@
     <string name="bolus_w_profile">O perfil tem um problema: a calculadora não sugere dose.</string>
     <string name="bolus_w_no_glucose">Sem glicemia: só o carboidrato entra na conta.</string>
     <string name="bolus_w_old">A última glicemia tem mais de 15 min: a correção ficou de fora.</string>
-    <string name="bolus_w_low">Glicemia baixa: nenhuma insulina é sugerida. Trate a hipoglicemia primeiro.</string>
+    <string name="bolus_w_low">A última glicemia medida é baixa: nenhuma insulina é sugerida. Trate a hipoglicemia e meça de novo.</string>
     <string name="bolus_w_warmup">Sensor em aquecimento: a correção ficou de fora.</string>
     <string name="bolus_w_unproven">A glicemia deste sensor ainda está em teste: a correção ficou de fora.</string>
     <string name="bolus_w_capped">A conta passou do bolus máximo: a sugestão parou no máximo.</string>
@@ -2639,6 +2639,11 @@
     <string name="alarm_health_silenced_title">Alertas silenciados</string>
     <string name="alarm_health_silenced_body">Você silenciou os alertas. Eles voltam sozinhos quando o tempo acabar.</string>
     <string name="alarm_health_unsilence">Reativar agora</string>
+    <string name="alarm_health_call_title">Ligação sem permissão</string>
+    <string name="alarm_health_call_body">Você ligou a ligação na baixa urgente, mas o Android não deixa o GluView telefonar. Libere “Telefone” nas permissões do app.</string>
+    <string name="alarm_health_sms_title">SMS sem permissão</string>
+    <string name="alarm_health_sms_body">Você ligou o SMS na baixa, mas o Android não deixa o GluView mandar mensagens. Libere “SMS” nas permissões do app.</string>
+    <string name="alertsettings_number_required">Sem um número, nada é enviado.</string>
     <string name="search_kw_alarm_health">não toca, sem som, volume, mudo, bloqueado, bateria, teste, testar</string>
 
     <!-- Cabeceira que volta sozinha e aviso de fim do sensor -->

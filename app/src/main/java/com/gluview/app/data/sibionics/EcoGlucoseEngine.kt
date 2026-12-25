@@ -41,6 +41,9 @@ internal class EcoGlucoseEngine(sensitivity: Double) {
         fun isEcoSensor(sensorMac: String?): Boolean =
             sensorMac != null && (sensorMac == DEVICE || EcoSensorCode.sensitivity(sensorMac) != null)
 
+        /** Leitura guardada que veio do GluSync: ele não diz o sensor, só marca a do Eco de outro celular ([DEVICE]). */
+        fun cameFromCloud(sensorMac: String?): Boolean = sensorMac == null || sensorMac == DEVICE
+
         private const val APP_FACTOR = 1.035f
         /**
          * Sinal abaixo de 1,0: transmissor fora do sensor (o SibionicsKit viu 0,1 com ele solto). Virar glicemia seria
