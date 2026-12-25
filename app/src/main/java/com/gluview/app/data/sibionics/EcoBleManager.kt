@@ -36,8 +36,7 @@ import javax.inject.Singleton
  * SmartGuide e do Smart 2.0: fila de escrita, reconexão sem prazo e busca pelo nome exato valem só para o Eco, e
  * o código que lê os GS1 não muda.
  *
- * Só leva e traz bytes; quem decide é o [EcoReader]. Tudo roda na thread "eco-ble". O log nunca recebe a chave, o
- * endereço inteiro nem os bytes enviados.
+ * Só leva e traz bytes; quem decide é o [EcoReader]. Tudo roda na thread "eco-ble".
  */
 @Singleton
 class EcoBleManager @Inject constructor(
@@ -97,7 +96,7 @@ class EcoBleManager @Inject constructor(
             release()
             // Com o Bluetooth desligado não há o que tentar: o EcoReader espera, e religar o acorda na hora.
             if (id != link || adapter?.isEnabled != true) return@post
-            appLogger.usage(LOG, "Conectando", mapOf("forma" to how.name, "final" to mac.takeLast(5)))
+            appLogger.usage(LOG, "Conectando", mapOf("forma" to how.name, "mac" to mac))
             when (how) {
                 EcoConnect.DIRECT -> connect(id, mac, auto = false)
                 EcoConnect.WAIT -> connect(id, mac, auto = true)

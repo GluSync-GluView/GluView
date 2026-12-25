@@ -190,14 +190,14 @@ internal class EcoReader(
     private suspend fun onPacket(bytes: ByteArray) {
         val reply = SibionicsV120Frames.decode(bytes)
         if (reply == null) {
-            logger.usage("Pacote descartado (tamanho ou soma errados)", mapOf("bytes" to bytes.size))
+            logger.usage("Pacote descartado (tamanho ou soma errados)", mapOf("bytes" to bytes.size, "hex" to bytes.hex()))
             session.onBadPacket()
             if (++badPackets >= MAX_BAD_PACKETS) drop()
             return
         }
         badPackets = 0
-        if (reply is V120Reply.Data && reply.records.isNotEmpty()) { onRecords(reply); return }
-        logger.usage("Resposta do transmissor", mapOf("resposta" to reply.toString()))
+        if (reply is V120Reply.Data && reply.records.isNotEmpty()) { onRecords(reply, bytes); return }
+        logger.usage("Resposta do transmissor", mapOf("resposta" to reply.toString(), "hex" to bytes.hex()))
         if (reply == V120Reply.WantsReset) logger.usage("O transmissor pede para encerrar a sessão; o GluView não envia isso", emptyMap())
         val before = session.state
         send(session.onReply(reply))
@@ -207,11 +207,11 @@ internal class EcoReader(
         if (session.state == SibionicsV120Session.State.REFUSED) drop()
     }
 
-    private suspend fun onRecords(reply: V120Reply.Data) {
+    private suspend fun onRecords(reply: V120Reply.Data, bytes: ByteArray) {
         silent = 0
         when (val verdict = validator.check(reply.records, clock.nowSecs())) {
             is EcoReadingValidator.Verdict.WrongClock -> {
-                logger.usage("Hora impossível no pacote", mapOf("hora" to verdict.timeSecs))
+                logger.usage("Hora impossível no pacote", mapOf("hora" to verdict.timeSecs, "hex" to bytes.hex()))
                 reopen(CLOCK, EcoStatus.Phase.WRONG_CLOCK)
             }
             is EcoReadingValidator.Verdict.OtherSession -> {
@@ -219,7 +219,7 @@ internal class EcoReader(
                 // foi feita no app oficial sem ler a caixa aqui.
                 val before = stored?.sensorCode.orEmpty()
                 val code = if (before.isEmpty() || before == sensorCode) "" else sensorCode
-                logger.usage("O transmissor está com outro sensor", mapOf("inicio" to verdict.startSecs, "vez" to ++switches))
+                logger.usage("O transmissor está com outro sensor", mapOf("inicio" to verdict.startSecs, "vez" to ++switches, "hex" to bytes.hex()))
                 use(store.open(transmitter, verdict.startSecs, code))
                 // Relógio do transmissor acertado no meio da sessão faria as duas se alternarem sem parar.
                 if (switches > MAX_SESSION_SWITCHES) reopen(CLOCK, EcoStatus.Phase.WRONG_CLOCK) else reopen(NOW)
@@ -230,12 +230,12 @@ internal class EcoReader(
                     // Já gravada: a do sensor anterior, ou a conferência de sensor trocado. Continua de onde parou.
                     logger.usage("Sessão já conhecida", mapOf("mesmoSensor" to (target.sensorCode == sensorCode), "proximo" to nextIndex))
                     reopen(NOW)
-                } else save(target, reply, verdict.records)
+                } else save(target, reply, verdict.records, bytes)
             }
         }
     }
 
-    private suspend fun save(target: EcoStoredSession, reply: V120Reply.Data, fresh: List<EcoRecord>) {
+    private suspend fun save(target: EcoStoredSession, reply: V120Reply.Data, fresh: List<EcoRecord>, bytes: ByteArray) {
         send(session.onReply(reply))
         val added = store.save(target.id, fresh, session.nextIndex)
         validator.markStored(fresh)
@@ -247,8 +247,10 @@ internal class EcoReader(
             lastIndex = maxOf(status.lastIndex, last.index), lastRecordSecs = maxOf(status.lastRecordSecs, last.timeSecs),
             pending = last.remaining, silentLinks = 0)
         received += reply.records.size
-        // Uma linha por pacote seriam 20 mil num sensor inteiro: no histórico, só o total.
-        if (last.remaining == 0) logger.usage("Registros em dia", mapOf("nestaConexao" to received, "novos" to added, "ultimo" to last.index))
+        // Uma linha por pacote seriam 20 mil num sensor inteiro: do histórico vai só o total, e os valores crus ficam
+        // no banco. Ao vivo, o pacote vai por inteiro.
+        if (last.remaining == 0) logger.usage("Registros em dia", mapOf("nestaConexao" to received, "novos" to added, "ultimo" to last.index,
+            "hex" to bytes.hex()))
         limit(if (last.remaining > 0) HISTORY_SILENCE_MS else LIVE_SILENCE_MS)
         if (session.needsRestart) { logger.usage("Buraco no histórico: pedindo de novo", mapOf("desde" to nextIndex)); drop() }
     }
@@ -311,9 +313,12 @@ internal class EcoReader(
 
     private fun send(commands: List<V120Command>) = commands.forEach {
         check(!it.changesSensor) { "leitura passiva não pode ${it.name}" }
-        logger.usage("Comando enviado", mapOf("comando" to it.name))
+        logger.usage("Comando enviado", mapOf("comando" to it.name, "hex" to it.wire.hex()))
         link.send(it)
     }
+
+    /** Como o pacote passou no ar (tools/sibionics-eco-log.py e [SibionicsV120Frames.crypt] decifram). */
+    private fun ByteArray.hex() = joinToString(" ") { "%02X".format(it) }
 
     private companion object {
         val NOW = EcoReconnectPolicy.Next(1_500, EcoConnect.DIRECT)

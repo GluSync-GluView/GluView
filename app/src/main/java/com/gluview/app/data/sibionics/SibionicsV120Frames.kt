@@ -11,8 +11,8 @@ enum class V120AppKey(internal val ascii: String) {
 }
 
 /**
- * Comando pronto para a característica FF32. [name] é o que vai para o log: os bytes da autenticação levam
- * a chave e o endereço. [changesSensor] = inicia, acerta ou encerra o sensor; a leitura passiva nunca envia.
+ * Comando pronto para a característica FF32. [name] identifica o comando no log. [changesSensor] = inicia, acerta
+ * ou encerra o sensor; a leitura passiva nunca envia.
  */
 class V120Command(val name: String, val plain: ByteArray, val changesSensor: Boolean = false) {
     val wire: ByteArray get() = SibionicsV120Frames.crypt(plain)

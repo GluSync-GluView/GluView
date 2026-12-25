@@ -126,7 +126,9 @@ class EcoReaderTest {
             if (live && newest > liveSent) { liveSent++; emitRecords(liveSent, liveSent, 0) }
         }
         private var pendingOpen = 0
-        fun reader(code: String = "SENSORAAAAAAAA") = EcoReader(MAC, "P225043KMM", code, this, store, this, onStatus = { statuses += it.phase })
+        val logged = mutableListOf<Pair<String, Map<String, Any>>>()
+        fun reader(code: String = "SENSORAAAAAAAA") = EcoReader(MAC, "P225043KMM", code, this, store, this,
+            onStatus = { statuses += it.phase }, logger = { message, extras -> logged += message to extras })
         val statuses = mutableListOf<EcoStatus.Phase>()
 
         private fun le(v: Int, size: Int) = ByteArray(size) { (v shr (8 * it)).toByte() }
@@ -259,6 +261,17 @@ class EcoReaderTest {
             w.sent.drop(sent).map { it.plain[1].toInt() and 0xFF })
         w.run(r, 90)
         assertComplete(records(), w.newest)
+    }
+
+    @Test fun `log guarda os comandos e os pacotes ao vivo por inteiro`() = runBlocking {
+        val w = World().apply { elapsed = 7_200_000 }
+        val r = w.reader(); r.start()
+        w.run(r, 130)
+        fun hex(message: String) = w.logged.filter { it.first == message }.map { (_, extras) ->
+            (extras.getValue("hex") as String).split(" ").map { it.toInt(16).toByte() }.toByteArray() }
+        assertEquals(w.sent.map { it.wire.toList() }, hex("Comando enviado").map { it.toList() })
+        val live = SibionicsV120Frames.decode(hex("Registros em dia").last()) as V120Reply.Data
+        assertEquals(w.newest, live.records.last().index)
     }
 
     @Test fun `registro que nao existe mais no transmissor nao prende a leitura`() = runBlocking {
