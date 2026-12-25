@@ -23,11 +23,18 @@ PURPOSE. See the [`LICENSE`](LICENSE) file.
 | [Strimma](https://github.com/psjostrom/strimma) — psjostrom (GPL-3) | Notification reader: package lists `CGM_PACKAGES`/`ONGOING_NOT_REQUIRED`, order of the texts (TextViews of the `contentView` → title → text → ticker), reading time (`when` → `postTime` → now) and the `GlucoseParser` rules; cases from `GlucoseParserTest`/`AttemptingNotificationTest` used as fixtures. Rewritten in Kotlin, no literal copy | `app/src/main/java/com/gluview/app/data/notificationsource/` |
 | [xDrip+](https://github.com/NightscoutFoundation/xDrip) — Nightscout Foundation and contributors | Notification reader: list `UiBasedCollector.coOptedPackages`/`coOptedPackagesAll`, the repeated-value lock (`isJammed`: 6 identical, Medtronic 9) and the format of the `BgEstimate` broadcast received from Juggluco/xDrip+. Rewritten in Kotlin | `data/notificationsource/`, `data/broadcast/XdripBroadcastIn.kt` |
 | [T1DMDROID](https://github.com/0xdeadf1sh/T1DMDROID) — 0xdeadf1sh (GPL-3) | Second opinion on the AiDEX X/LinX protocol (Smart 2.0): vectors from `aidex_session.rs`/`AidexSessionCodec` (IV, key request, session key, encrypted frame, command table, responses 0x110–0x123), used only in tests, and the rule of never reactivating a sensor in use (0x31/0x20). No code copied | `app/src/test/java/com/gluview/app/data/medlevensohn/MedLevensohnCrossCheckTest.kt`, `app/src/main/java/com/gluview/app/data/medlevensohn/MedLevensohnSession.kt` |
+| [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes | Sibionics GS1 Eco (V120): frame format, commands, order of the conversation and authentication keys (`Common/src/main/cpp/sibionics/`). Rewritten in Kotlin | `app/src/main/java/com/gluview/app/data/sibionics/SibionicsV120Frames.kt`, `SibionicsV120Session.kt` |
+| [JugglucoNG / Glucy](https://github.com/ctqvva/JugglucoNG) — ctqvva (GPL-3) | Sibionics GS1 Eco: decoding the sensitivity in the 14-character sensor code (`SibionicsProbeSensitivity.kt`, commit `62afd53`) | `app/src/main/java/com/gluview/app/data/sibionics/EcoSensorCode.kt` |
 
 Also based on [GlucoDataHandler](https://github.com/pachi81/GlucoDataHandler) — Michael Pach (MIT): the
 package list by prefix from `PackageUtils.getReceiverFilter()`, the interval of each app, the minimum
 50 s difference between readings and the IOB/COB rejection from `NotificationReceiver`, rewritten in
 Kotlin in `data/notificationsource/`. MIT license copyright notice: "Copyright (c) 2023 Michael Pach".
+
+The key of the international Sibionics GS1 Eco and the transmitter name format come from
+[SibionicsKit](https://github.com/ETolboom/SibionicsKit) (MIT, commit `4c64138`), and part of the box codes from
+[gs1-p2-bridge](https://github.com/igorsatsyuk/gs1-p2-bridge) (MIT, commit `76ca138`). MIT license copyright
+notices: "Copyright (c) 2026 Nightscout Foundation" and "Copyright (c) 2026 igorsatsyuk".
 
 Projects used as a protocol reference, with no code copied: Gadgetbridge (Mi Band), DiaBLE
 (identification of Libre sensors).

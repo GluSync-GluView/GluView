@@ -1,0 +1,138 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "e4ffd4bfa2a12df008888d771550203a",
+    "entities": [
+      {
+        "tableName": "eco_session",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `transmitter` TEXT NOT NULL, `startSecs` INTEGER NOT NULL, `sensorCode` TEXT NOT NULL, `nextIndex` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transmitter",
+            "columnName": "transmitter",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startSecs",
+            "columnName": "startSecs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sensorCode",
+            "columnName": "sensorCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextIndex",
+            "columnName": "nextIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_eco_session_transmitter_startSecs",
+            "unique": true,
+            "columnNames": [
+              "transmitter",
+              "startSecs"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_eco_session_transmitter_startSecs` ON `${TABLE_NAME}` (`transmitter`, `startSecs`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "eco_record",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sessionId` INTEGER NOT NULL, `idx` INTEGER NOT NULL, `timeSecs` INTEGER NOT NULL, `temperatureRaw` INTEGER NOT NULL, `dump` INTEGER NOT NULL, `currentRaw` INTEGER NOT NULL, `extra` INTEGER NOT NULL, PRIMARY KEY(`sessionId`, `idx`), FOREIGN KEY(`sessionId`) REFERENCES `eco_session`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idx",
+            "columnName": "idx",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timeSecs",
+            "columnName": "timeSecs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "temperatureRaw",
+            "columnName": "temperatureRaw",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dump",
+            "columnName": "dump",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentRaw",
+            "columnName": "currentRaw",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "extra",
+            "columnName": "extra",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sessionId",
+            "idx"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": [
+          {
+            "table": "eco_session",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "sessionId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e4ffd4bfa2a12df008888d771550203a')"
+    ]
+  }
+}

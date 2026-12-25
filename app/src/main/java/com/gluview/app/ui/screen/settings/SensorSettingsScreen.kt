@@ -33,9 +33,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
+import com.gluview.app.data.sibionics.EcoStatus
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.SensorVariantCatalog
+import com.gluview.app.ui.components.kit.Fact
+import com.gluview.app.ui.components.kit.FactList
+import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.Page
@@ -46,6 +50,8 @@ import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.components.label
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.TimeFormat
+import com.gluview.app.util.formatDateTime
 
 /** Estado do Sensor (para o harness desenhar sem ViewModel). */
 internal data class SensorUi(
@@ -69,7 +75,10 @@ internal data class SensorUi(
     /** Sensores usados neste aparelho (3 meses), o atual primeiro; veio dos ajustes avançados na 1.8.9. */
     val sensorHistory: List<com.gluview.app.data.local.entity.SensorHistoryEntity> = emptyList(),
     /** Avisar antes do prazo do fabricante. */
-    val endReminder: Boolean = true
+    val endReminder: Boolean = true,
+    /** GS1 Eco: andamento da leitura experimental. */
+    val eco: EcoStatus = EcoStatus(),
+    val timeFormat: TimeFormat = TimeFormat.H24
 )
 
 internal data class SensorActions(
@@ -122,6 +131,8 @@ fun SensorSettingsScreen(
     val sensorEndReminder  by viewModel.sensorEndReminder.collectAsState()
     val smartGuideSerial by viewModel.smartGuideSerial.collectAsState()
     val medLevSerial by viewModel.medLevSerial.collectAsState()
+    val ecoStatus by viewModel.ecoStatus.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
     val sensorHistory by viewModel.sensorHistory.collectAsState()
     val sibionicsGs3AccountId by viewModel.sibionicsGs3AccountId.collectAsState()
     val currentSerial by viewModel.currentSensorSerial.collectAsState()
@@ -144,6 +155,8 @@ fun SensorSettingsScreen(
             appBridgeLabel = notificationAppLabel,
             sensorHistory = sensorHistory,
             endReminder = sensorEndReminder,
+            eco = ecoStatus,
+            timeFormat = uiState.timeFormat,
             appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
             viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange,
@@ -247,6 +260,8 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
             CurrentSensorActions(ui, currentSource, actions)
         }
 
+        if (currentSource.isSibionicsEco) EcoReadingSection(ui.eco, ui.timeFormat)
+
         if (currentSource.hasKnownLife) {
             GluSection(stringResource(R.string.sensor_end_section)) {
                 GluCard {
@@ -311,6 +326,29 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
                     }
                 }
             }
+        }
+    }
+}
+
+/** GS1 Eco: sem glicemia para mostrar, é aqui que se vê se os registros estão chegando. */
+@Composable
+private fun EcoReadingSection(eco: EcoStatus, timeFormat: TimeFormat) {
+    GluSection(stringResource(R.string.eco_section)) {
+        GluCallout(stringResource(R.string.setup_eco_no_glucose), tone = Tone.Warning)
+        GluCard {
+            FactList(listOf(
+                Fact(stringResource(R.string.eco_state), stringResource(when (eco.phase) {
+                    EcoStatus.Phase.IDLE -> R.string.eco_state_idle
+                    EcoStatus.Phase.CONNECTING -> R.string.eco_state_connecting
+                    EcoStatus.Phase.AUTHENTICATING -> R.string.eco_state_authenticating
+                    EcoStatus.Phase.RECEIVING -> if (eco.pending > 0) R.string.eco_state_history else R.string.eco_state_receiving
+                    EcoStatus.Phase.REFUSED -> R.string.eco_state_refused
+                    EcoStatus.Phase.WRONG_CLOCK -> R.string.eco_state_wrong_clock
+                })),
+                Fact(stringResource(R.string.eco_stored), eco.stored.toString()),
+                Fact(stringResource(R.string.eco_missing), maxOf(eco.pending, eco.missing).toString()),
+                Fact(stringResource(R.string.eco_last_record), formatDateTime(eco.lastRecordSecs * 1000, timeFormat))
+            ))
         }
     }
 }

@@ -17,6 +17,10 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Quando o sensor mostra **LO** ou **HI** (abaixo ou acima do que ele mede), o GluView mostra LO ou HI e trata
   como baixa ou alta urgente. Antes a leitura era descartada.
 - Modo seguidor: a notificação, os widgets, os alertas, o relógio e as pulseiras dizem de quem é a glicemia.
+- **Sibionics GS1 Eco, em teste e ainda sem glicemia** (sem teste real): dá para escolher o sensor, escanear os
+  dois códigos da caixa e conectar. O GluView guarda os registros do transmissor e recupera os que perdeu, mas não
+  mostra glicemia nem dá alertas com ele. Enquanto o GluView estiver conectado, o app oficial também não recebe
+  leituras.
 
 **Corrigido**
 - Baixa que começa durante a soneca avisa quando ela termina, se a glicemia ainda estiver fora da faixa.

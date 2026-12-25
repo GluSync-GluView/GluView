@@ -13,6 +13,8 @@ import com.gluview.app.R
  *                         Em teste — implementado, ainda sem validação num sensor real.
  * - SIBIONICS_CHINES:     BLE direto, protocolo v1.1.2 com autenticação (hardware chinês)
  * - SIBIONICS_GS3:        BLE direto, protocolo GS3 (Kotlin puro, sem .so). Sem teste.
+ * - SIBIONICS_GS1_ECO:    BLE direto, protocolo V120, transmissor separado do sensor. Só guarda registros crus: a
+ *                         glicemia depende do algoritmo, ainda não confirmado.
  * - LIBRE2_PLUS:          BLE direto FreeStyle Libre 2 Plus (ativação NFC + streaming cifrado)
  * - LIBRE3:               BLE direto FreeStyle Libre 3 / Lingo (NFC + handshake cripto whitebox,
  *                         fresh/saved auth, kAuth 149B). Porte fiel Juggluco (GPLv3). Sem teste.
@@ -53,6 +55,7 @@ enum class DataSourceType(
     SIBIONICS_NACIONAL("SIBIONICS_NACIONAL", "Sibionics Brasil", R.string.data_source_sibionics_brasil),
     SIBIONICS_CHINES("SIBIONICS_CHINES", "Sibionics China", R.string.data_source_sibionics_china),
     SIBIONICS_GS3("SIBIONICS_GS3", "Sibionics GS3", R.string.data_source_sibionics_gs3),
+    SIBIONICS_GS1_ECO("SIBIONICS_GS1_ECO", "Sibionics GS1 Eco", R.string.data_source_sibionics_gs1_eco),
     LIBRE2_PLUS("LIBRE2_PLUS", "FreeStyle Libre 2 Plus", R.string.data_source_libre2_plus),
     LIBRE3("LIBRE3", "FreeStyle Libre 3 / Lingo", R.string.data_source_libre3),
     ACCU_CHEK_SMARTGUIDE("ACCU_CHEK_SMARTGUIDE", "Accu-Chek SmartGuide", R.string.data_source_accu_chek_smartguide),
@@ -77,6 +80,9 @@ enum class DataSourceType(
      */
     val isSibionics: Boolean get() = this == SIBIONICS_NACIONAL || this == SIBIONICS_CHINES || this == SIBIONICS_GS3
 
+    /** GS1 Eco: outra fonte (`SibionicsEcoSource`) e outra caixa, então fica fora de [isSibionics]. */
+    val isSibionicsEco: Boolean get() = this == SIBIONICS_GS1_ECO
+
     /** Dexcom G6/G7: configurado por código digitado (sem caixa para ler). */
     val isDexcom: Boolean get() = this == DEXCOM_G6 || this == DEXCOM_G7
 
@@ -94,10 +100,10 @@ enum class DataSourceType(
      * 60 min no Juggluco, `mkdatabaseAidexX`). Todos informam a idade em minutos, de onde sai a contagem.
      */
     val hasWarmupWindow: Boolean get() =
-        isSibionics || this == ACCU_CHEK_SMARTGUIDE || this == LIBRE3 || this == MEDLEVENSOHN_SMART2
+        isSibionics || isSibionicsEco || this == ACCU_CHEK_SMARTGUIDE || this == LIBRE3 || this == MEDLEVENSOHN_SMART2
 
     /** O app sabe o prazo do fabricante deste sensor (avisos de fim, `SensorEndNotifier`). */
-    val hasKnownLife: Boolean get() = isSibionics || isDexcom || isLibre3 || this == LIBRE2_PLUS || this == ACCU_CHEK_SMARTGUIDE
+    val hasKnownLife: Boolean get() = isSibionics || isSibionicsEco || isDexcom || isLibre3 || this == LIBRE2_PLUS || this == ACCU_CHEK_SMARTGUIDE
 
     /**
      * Verdadeiro para qualquer fonte de sensor lida localmente pelo aparelho (BLE direto):

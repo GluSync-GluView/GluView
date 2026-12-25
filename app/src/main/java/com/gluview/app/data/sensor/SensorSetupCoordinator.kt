@@ -13,6 +13,9 @@ import com.gluview.app.data.dexcom.DexcomGatt
 import com.gluview.app.data.medlevensohn.MedLevensohnBleManager
 import com.gluview.app.data.medlevensohn.MedLevensohnGatt
 import com.gluview.app.data.repository.SensorHistoryRepository
+import com.gluview.app.data.sibionics.EcoBleManager
+import com.gluview.app.data.sibionics.EcoStatus
+import com.gluview.app.data.sibionics.SibionicsEcoSource
 import com.gluview.app.data.sibionics.SibionicsQrParser
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
@@ -104,7 +107,12 @@ sealed interface SetupState {
 }
 
 /** Por que a leitura da caixa não aconteceu e o assistente voltou ao passo da caixa (L19). */
-enum class ScanNotice { PERMISSION_DENIED, SCAN_CANCELLED, CAMERA_FAILED }
+enum class ScanNotice {
+    PERMISSION_DENIED, SCAN_CANCELLED, CAMERA_FAILED,
+    // GS1 Eco: dois códigos, um por leitura ([EcoBox]).
+    ECO_NEEDS_TRANSMITTER, ECO_NEEDS_SENSOR, ECO_SENSOR_AGAIN, ECO_TRANSMITTER_AGAIN,
+    ECO_IS_GS1, ECO_IS_SIBIONICS_2, ECO_UNREADABLE
+}
 
 /** Motivos de falha — a UI traduz cada um em linguagem de gente. */
 enum class FailureReason {
@@ -132,6 +140,12 @@ enum class FailureReason {
     /** Dexcom G6: o transmissor não aceitou o Transmitter ID digitado (a chave sai dele). */
     WRONG_TRANSMITTER_ID,
 
+    /** GS1 Eco: o transmissor não apareceu, em geral porque o app oficial ainda está conectado a ele. */
+    ECO_NOT_FOUND,
+
+    /** GS1 Eco: conectou, mas o transmissor não mandou nenhum registro. */
+    ECO_REFUSED,
+
     /** Qualquer outra falha inesperada. */
     UNKNOWN
 }
@@ -154,6 +168,8 @@ class SensorSetupCoordinator @Inject constructor(
     private val medLevBle: MedLevensohnBleManager,
     private val dexcomBle: DexcomG6BleManager,
     private val dexcomG7Ble: com.gluview.app.data.dexcom.DexcomG7BleManager,
+    private val ecoBle: EcoBleManager,
+    private val ecoSource: SibionicsEcoSource,
     private val statusHolder: SibionicsStatusHolder,
     private val appLogger: AppLogger,
     @ApplicationContext private val context: Context
@@ -170,6 +186,9 @@ class SensorSetupCoordinator @Inject constructor(
     /** PIN digitado para o SmartGuide — guardado para "tentar de novo" sem digitar outra vez. */
     @Volatile private var pendingPin: String? = null
 
+    /** Códigos do GS1 Eco já lidos nesta configuração. */
+    @Volatile private var ecoBox = EcoBox()
+
     // ── Transições dirigidas pela UI ───────────────────────────────────────────
 
     fun startSensorChange() {
@@ -179,6 +198,7 @@ class SensorSetupCoordinator @Inject constructor(
     }
 
     fun chooseSensor(type: DataSourceType) {
+        ecoBox = EcoBox()
         // Dexcom não tem caixa para ler: vai direto ao código (G6: Transmitter ID; G7: código de
         // pareamento de 4 dígitos, PT-3).
         _state.value = when {
@@ -225,6 +245,7 @@ class SensorSetupCoordinator @Inject constructor(
         runningJob?.cancel()
         runningJob = null
         pendingPin = null
+        ecoBox = EcoBox()
         _state.value = SetupState.Idle
     }
 
@@ -357,6 +378,14 @@ class SensorSetupCoordinator @Inject constructor(
                 _state.value = SetupState.EnteringPin(type, pkg.toSensorCode(), pkg.expiryDate)
                 return@launch
             }
+            if (type == DataSourceType.SIBIONICS_GS1_ECO) {
+                val (box, notice) = ecoBox.read(rawValue)
+                ecoBox = box
+                appLogger.usage(LOG, "Código do Eco lido", mapOf("aviso" to (notice?.name ?: "completo")))
+                val code = box.code
+                if (code == null || notice != null) _state.value = SetupState.Instructions(type, notice) else runSearch(type, code)
+                return@launch
+            }
             val parsed = SibionicsQrParser.parse(rawValue)
             val code = parsed?.let {
                 SensorCode(
@@ -402,6 +431,10 @@ class SensorSetupCoordinator @Inject constructor(
         }
         if (type == DataSourceType.DEXCOM_G6) {
             runDexcomSetup(type, code)
+            return
+        }
+        if (type == DataSourceType.SIBIONICS_GS1_ECO) {
+            runEcoSearch(type, code)
             return
         }
 
@@ -542,6 +575,37 @@ class SensorSetupCoordinator @Inject constructor(
                 appLogger.usage(LOG, "G6 autenticado", mapOf("jaMedindo" to measuring, "aquecimentoMin" to warmupLeft))
                 _state.value = SetupState.Ready(type, warmupLeft, connectedOnly = !measuring && warmupLeft == 0)
             }
+        }
+    }
+
+    // ── Sibionics GS1 Eco ───────────────────────────────────────────────────────
+
+    /**
+     * Procura o transmissor pelo nome exato, guarda os códigos, reinicia o serviço e só termina quando o primeiro
+     * registro chega: conectar não prova nada, porque uma chave recusada também conecta.
+     */
+    private suspend fun runEcoSearch(type: DataSourceType, code: SensorCode) {
+        _state.value = SetupState.Searching(type, code)
+        val transmitter = code.connectionCode
+        // Se este transmissor já está conectado ao GluView, ele não anuncia: usa o endereço salvo.
+        val known = preferences.ecoMac.first().takeIf { it.isNotBlank() && preferences.ecoTransmitter.first() == transmitter }
+        val mac = known ?: ecoBle.find(transmitter, ECO_SCAN_WINDOW_MS)
+        if (mac == null) {
+            appLogger.error(LOG, "Transmissor do Eco não encontrado")
+            _state.value = SetupState.Failed(FailureReason.ECO_NOT_FOUND, type, code)
+            return
+        }
+        preferences.saveEcoSensor(transmitter, mac, code.serial)
+        if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
+        _state.value = SetupState.Pairing(type, code)
+        restartService()
+        val end = withTimeoutOrNull(ECO_FIRST_RECORD_MS) {
+            ecoSource.status.first { it.phase == EcoStatus.Phase.RECEIVING || it.phase == EcoStatus.Phase.REFUSED }
+        } ?: ecoSource.status.value
+        _state.value = when {
+            end.phase == EcoStatus.Phase.RECEIVING -> SetupState.Ready(type, 0, connectedOnly = true)
+            end.silentLinks > 0 || end.phase == EcoStatus.Phase.REFUSED -> SetupState.Failed(FailureReason.ECO_REFUSED, type, code)
+            else -> SetupState.Failed(FailureReason.ECO_NOT_FOUND, type, code)
         }
     }
 
@@ -714,6 +778,9 @@ class SensorSetupCoordinator @Inject constructor(
         const val DEXCOM_READING_AGE_MS = 10 * 60_000L
         const val DEXCOM_WARMUP_MS = 2 * 60 * 60_000L
         const val MEDLEV_SCAN_WINDOW_MS = 30_000L
+        const val ECO_SCAN_WINDOW_MS = 45_000L
+        /** Cobre as três conexões que o leitor tenta antes de concluir que o transmissor recusou. */
+        const val ECO_FIRST_RECORD_MS = 240_000L
         const val MEDLEV_SETTLE_MS = 1_500L
         /** Código de "qualquer sensor da família" (busca sem serial). */
         const val ANY_SERIAL = "****"

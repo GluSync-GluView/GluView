@@ -81,6 +81,10 @@ jobs:
       - name: Documentação nos dois idiomas
         run: python3 tools/check-docs-languages.py
 
+      # O decifrador das gravações do Sibionics GS1 Eco (tools/sibionics-eco-log.py).
+      - name: Testes das ferramentas em Python
+        run: python3 -m unittest discover -s tools/tests
+
   secrets-scan:
     runs-on: ubuntu-latest
     steps:

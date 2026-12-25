@@ -75,6 +75,27 @@ Cenários em `control-dexcom.txt`:
 | `unbond` | o transmissor esquece o pareamento (o app refaz KeepAlive + BondRequest) |
 | `normal` | sessão em andamento de novo (3 dias) |
 
+## Sibionics GS1 Eco — `eco.py`
+
+```
+./.venv/Scripts/python.exe -u eco.py --novo
+```
+
+Transmissor `P225043KMM` em `F0:A1:B2:C3:D4:EC`, com o sensor em uso há 2500 min (`--start-minute`). Escrito a partir
+das anotações do protocolo, não do código do app, e **ainda sem comparação com um GS1 Eco real**. Aceita a apresentação
+mesmo com a chave errada (só não manda dados e desliga em 30 s), derruba a conexão a cada página do histórico
+(`--page 1000`) e para de anunciar enquanto está conectado. Um comando que inicie ou encerre sensor aparece no log entre
+`!!!`: a leitura passiva nunca pode enviar um. O início do sensor fica em `eco-<nome>-inicio.txt`; `--novo` recomeça.
+
+O emulador não tem câmera para os códigos da caixa, então o build de depuração os recebe pelo adb:
+
+```
+adb -s emulator-5554 shell am broadcast -n com.gluview.app.eco/com.gluview.app.debug.Libre3SelfTestReceiver \
+  --es op ecobox --es transmitter P225043KMM --es sensor <código de 14 letras>
+```
+
+Cenários em `control-eco.txt`: `drop`, `away N` (minutos), `badsum N` e `lose N` (pacotes), `wrongkey`, `newsensor`, `normal`.
+
 ## Pulseira Huami virtual (Mi Band 6 e família) — `huami.py` (plano 21, F7.1/F7.2, 21/11/2026)
 
 Lado da pulseira do caminho que o GluView usa com a Mi Band 6 real (`MiBandUploader`, porte do

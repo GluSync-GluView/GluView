@@ -64,7 +64,7 @@ class SensorEndNotifier @Inject constructor(
             // Lido do próprio sensor na ativação por NFC (serve ao Libre 3, 3 Plus e Lingo).
             source.isLibre3 -> libre3WearMin
             // O prazo que a pessoa escolheu em Sensor › Aviso de saúde (padrão: 14 dias do rótulo).
-            source.isSibionics -> sibionicsDays * DAY_MIN
+            source.isSibionics || source.isSibionicsEco -> sibionicsDays * DAY_MIN
             // O sensor informa a duração; enquanto não informou, o status ainda traz o padrão do Sibionics.
             source == DataSourceType.ACCU_CHEK_SMARTGUIDE ->
                 status.expiryMinutes.takeIf { it != SibionicsSensorStatus.EXPIRY_MINUTES } ?: (14 * DAY_MIN)

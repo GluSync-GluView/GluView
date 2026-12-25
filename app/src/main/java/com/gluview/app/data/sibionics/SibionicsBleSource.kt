@@ -24,7 +24,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -66,26 +65,6 @@ class SibionicsBleSource @Inject constructor(
 
     private companion object {
         const val LOG = "SIBIONICS_SRC"
-        /**
-         * Grade de reconexão:
-         *   5 × 1 min + 3 × 5 min + 4 × 10 min = 12 tentativas em ~60 min.
-         * Cada tentativa tem 20 s para o handshake GATT antes da próxima espera.
-         */
-        val RECONNECT_SCHEDULE_MS = buildList {
-            repeat(5) { add(TimeUnit.MINUTES.toMillis(1)) }
-            repeat(3) { add(TimeUnit.MINUTES.toMillis(5)) }
-            repeat(4) { add(TimeUnit.MINUTES.toMillis(10)) }
-        }
-        private const val GATT_HANDSHAKE_MS = 20_000L
-
-        /**
-         * Tentativas de reconexão no endereço memorizado antes de procurar o sensor pela
-         * IDENTIDADE da embalagem. Cobre a fase 1 do backoff (5 × 1 min): falha rápida por sensor
-         * longe/Bluetooth ocupado se resolve sozinha nesse intervalo, sem custo de scan.
-         * Passando disso, o endereço memorizado provavelmente não é mais o sensor certo — e aí
-         * reescanear é o que devolve o app ao sensor correto sem intervenção do usuário.
-         */
-        private const val RESCAN_AFTER_ATTEMPTS = 5
     }
 
     // Lidos na GATT callback thread, escritos na IO/main thread → @Volatile obrigatório.
@@ -326,9 +305,9 @@ class SibionicsBleSource @Inject constructor(
         reconnectJob?.cancel()
         reconnectJob = scope?.launch {
             appLogger.usage(LOG, "Agenda de reconexão iniciada",
-                mapOf("mac" to mac, "tentativas" to RECONNECT_SCHEDULE_MS.size, "duracaoMinutos" to 60))
+                mapOf("mac" to mac, "tentativas" to SibionicsReconnectPolicy.SCHEDULE_MS.size, "duracaoMinutos" to 60))
 
-            RECONNECT_SCHEDULE_MS.forEachIndexed { idx, delayMs ->
+            SibionicsReconnectPolicy.SCHEDULE_MS.forEachIndexed { idx, delayMs ->
                 delay(delayMs)
                 if (!isActive) return@launch
 
@@ -338,12 +317,12 @@ class SibionicsBleSource @Inject constructor(
                     else     -> "3/3 (10 min)"
                 }
                 appLogger.usage(LOG, "Tentativa de reconexão BLE",
-                    mapOf("tentativa" to "${idx + 1}/${RECONNECT_SCHEDULE_MS.size}", "fase" to fase))
+                    mapOf("tentativa" to "${idx + 1}/${SibionicsReconnectPolicy.SCHEDULE_MS.size}", "fase" to fase))
 
                 ble.connect(mac)
 
                 // Janela para o handshake GATT completar antes da próxima espera
-                delay(GATT_HANDSHAKE_MS)
+                delay(SibionicsReconnectPolicy.HANDSHAKE_MS)
                 if (!isActive) return@launch
 
                 // Auto-cura: se o endereço memorizado não conecta há várias tentativas, ele pode
@@ -351,7 +330,7 @@ class SibionicsBleSource @Inject constructor(
                 // salvo, sensor substituído, endereço aleatorizado). A embalagem escaneada é a
                 // fonte da verdade — procuramos o rádio que casa com ELA e adotamos o endereço
                 // novo. Sem isso o app fica preso tentando um endereço que nunca vai responder.
-                if (idx + 1 == RESCAN_AFTER_ATTEMPTS && !statusHolder.status.value.connected) {
+                if (idx + 1 == SibionicsReconnectPolicy.RESCAN_AFTER_ATTEMPTS && !statusHolder.status.value.connected) {
                     val novoMac = rediscoverByIdentity()
                     if (novoMac != null && !novoMac.equals(mac, ignoreCase = true)) {
                         appLogger.usage(LOG, "Sensor reencontrado em outro endereço — adotando",
@@ -359,7 +338,7 @@ class SibionicsBleSource @Inject constructor(
                         currentMac = novoMac
                         preferences.saveSibionicsMac(novoMac)
                         ble.connect(novoMac)
-                        delay(GATT_HANDSHAKE_MS)
+                        delay(SibionicsReconnectPolicy.HANDSHAKE_MS)
                         if (!isActive) return@launch
                     }
                 }
@@ -368,7 +347,7 @@ class SibionicsBleSource @Inject constructor(
             // Todas as tentativas esgotadas
             if (!stopped) {
                 appLogger.error(LOG, "Sensor não reconectou após 60 min",
-                    mapOf("mac" to mac, "tentativas" to RECONNECT_SCHEDULE_MS.size))
+                    mapOf("mac" to mac, "tentativas" to SibionicsReconnectPolicy.SCHEDULE_MS.size))
                 notificationHelper.showSensorWarning(
                     R.string.sensor_warn_disconnected_title, R.string.sibionics_warn_disconnected_body)
             }
@@ -420,7 +399,7 @@ class SibionicsBleSource @Inject constructor(
      * (ver [SibionicsIdentityMatcher]).
      */
     private suspend fun rediscoverByIdentity(): String? {
-        if (sourceType != DataSourceType.SIBIONICS_CHINES) return null
+        if (!SibionicsReconnectPolicy.rescansByBox(sourceType)) return null
         val serial     = preferences.sibionicsSerial.first()
         val customerId = preferences.sibionicsCustomerId.first()
         val code = SensorCode(

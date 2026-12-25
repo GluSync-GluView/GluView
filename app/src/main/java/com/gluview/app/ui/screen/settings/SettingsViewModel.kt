@@ -63,6 +63,7 @@ class SettingsViewModel @Inject constructor(
     private val cloudAccess: CloudAccessRepository,
     private val accuChekBle: com.gluview.app.data.accuchek.AccuChekBleManager,
     private val medLevSource: com.gluview.app.data.medlevensohn.MedLevensohnSource,
+    ecoSource: com.gluview.app.data.sibionics.SibionicsEcoSource,
     @ApplicationContext private val context: Context,
     // Plano 17 (F1.7/F2.5) — o backup leva diário, cadastros e lembretes.
     private val diaryBackup: com.gluview.app.data.diary.DiaryBackup,
@@ -79,6 +80,9 @@ class SettingsViewModel @Inject constructor(
     /** Serial do Smart 2.0 configurado ("" = nenhum) — seção "Sensor atual". */
     val medLevSerial: StateFlow<String> = preferences.medLevensohnSerial
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    /** GS1 Eco: o que a leitura experimental está fazendo (não há glicemia para mostrar). */
+    val ecoStatus: StateFlow<com.gluview.app.data.sibionics.EcoStatus> = ecoSource.status
 
     /** Plano 27, A4 — nome do app oficial lido pela notificação ("" = nenhum escolhido). */
     val notificationAppLabel: StateFlow<String> = preferences.notificationAppPackage
@@ -98,10 +102,12 @@ class SettingsViewModel @Inject constructor(
     val currentSensorSerial: StateFlow<String> = combine(
         preferences.dataSource,
         combine(preferences.sibionicsSerial, preferences.libre2Serial, preferences.libre3Serial) { a, b, c -> Triple(a, b, c) },
+        preferences.ecoSensorCode,
         combine(preferences.accuChekSerial, preferences.medLevensohnSerial, preferences.dexcomG6TransmitterId) { a, b, c -> Triple(a, b, c) }
-    ) { source, (sib, l2, l3), (sg, ml, g6) ->
+    ) { source, (sib, l2, l3), eco, (sg, ml, g6) ->
         when (DataSourceType.fromId(source)) {
             DataSourceType.SIBIONICS_NACIONAL, DataSourceType.SIBIONICS_CHINES, DataSourceType.SIBIONICS_GS3 -> sib
+            DataSourceType.SIBIONICS_GS1_ECO -> eco
             DataSourceType.LIBRE2_PLUS -> l2   // pontes (MiaoMiao etc.) não gravam serial em prefs
             DataSourceType.LIBRE3 -> l3
             DataSourceType.ACCU_CHEK_SMARTGUIDE -> sg

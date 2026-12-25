@@ -230,6 +230,7 @@
     <string name="data_source_sibionics_brasil">Sibionics Brazil</string>
     <string name="data_source_sibionics_china">Sibionics China</string>
     <string name="data_source_sibionics_gs3">Sibionics GS3</string>
+    <string name="data_source_sibionics_gs1_eco" tools:ignore="Typos">Sibionics GS1 Eco</string>
     <string name="settings_sibionics_reuse_transmitter_title">Reused transmitter (GS2)</string>
     <string name="settings_sibionics_reuse_transmitter_desc">Only for the Sibionics GS2, where the transmitter is a separate part that can be moved to a new sensor. When it is put on a new sensor, the transmitter asks for a reset; with this on, GluView answers that request and the transmitter starts a new session. With a one-piece sensor, or if readings arrive normally, leave it off (the default).</string>
     <string name="settings_sibionics_reuse_transmitter_warning">The reset erases the previous session stored in the transmitter, and the old sensor can no longer be read. Turn this on only when putting the same transmitter on a new sensor, and turn it off again once readings from the new sensor start arriving.</string>
@@ -1381,6 +1382,35 @@
     <string name="setup_notice_permission">You can’t continue without the nearby devices permission. Tap “Scan the code” and allow it when your phone asks.</string>
     <string name="setup_notice_cancelled">Scanning was cancelled. When you have the box at hand, tap “Scan the code”.</string>
     <string name="setup_notice_camera">The camera couldn’t be opened. Try again or use the advanced setup.</string>
+    <!-- Sibionics GS1 Eco: dois códigos na caixa e leitura só de registros crus -->
+    <string name="setup_package_title_eco" tools:ignore="Typos">Scan both GS1 Eco codes</string>
+    <string name="setup_package_body_eco" tools:ignore="Typos">The GS1 Eco has one code for the sensor and another for the transmitter. Scan both, in any order.</string>
+    <string name="setup_eco_no_glucose" tools:ignore="Typos">Test mode: GluView stores the GS1 Eco records but doesn’t show glucose or give alerts from it yet. While GluView is connected, the official app doesn’t receive readings or alert you either. Keep checking with your meter.</string>
+    <string name="setup_notice_eco_needs_transmitter">Sensor code scanned. Now scan the transmitter code.</string>
+    <string name="setup_notice_eco_needs_sensor">Transmitter code scanned. Now scan the sensor code.</string>
+    <string name="setup_notice_eco_sensor_again">This is the sensor code. The transmitter code is still missing: it has 10 characters and starts with P.</string>
+    <string name="setup_notice_eco_transmitter_again">This is the transmitter code. The sensor code is still missing: it has 14 characters.</string>
+    <string name="setup_notice_eco_is_gs1" tools:ignore="Typos">This code is from a Sibionics GS1, not a GS1 Eco. Go back and choose Sibionics GS1.</string>
+    <string name="setup_notice_eco_is_sibionics2" tools:ignore="Typos">This code is from a Sibionics 2, not a GS1 Eco.</string>
+    <string name="setup_notice_eco_unreadable" tools:ignore="Typos">This isn’t the GS1 Eco sensor or transmitter code. Look for the square code of each one on the package.</string>
+    <string name="setup_pairing_body_eco">Keep the phone near the sensor. GluView is asking the transmitter for its records; this can take a few minutes.</string>
+    <string name="setup_ready_body_eco">GluView is receiving and storing the sensor records. Glucose doesn’t show here yet.</string>
+    <string name="setup_error_eco_notfound_title">We couldn’t find the transmitter</string>
+    <string name="setup_error_eco_notfound_body">Close the official Sibionics app: while it’s connected, GluView can’t see the transmitter. Then keep the phone near the sensor and try again.</string>
+    <string name="setup_error_eco_refused_title">The transmitter sent no records</string>
+    <string name="setup_error_eco_refused_body">GluView connected, but the transmitter didn’t answer the request. Nothing was changed on the sensor, and you can go back to the official app.</string>
+    <string name="eco_section" tools:ignore="Typos">GS1 Eco reading</string>
+    <string name="eco_state">Status</string>
+    <string name="eco_state_idle">Stopped</string>
+    <string name="eco_state_connecting">Connecting</string>
+    <string name="eco_state_authenticating">Connected, waiting for records</string>
+    <string name="eco_state_receiving">Receiving records</string>
+    <string name="eco_state_history">Receiving history</string>
+    <string name="eco_state_refused">The transmitter sent no records</string>
+    <string name="eco_state_wrong_clock">Wrong time on the phone or transmitter</string>
+    <string name="eco_stored">Stored records</string>
+    <string name="eco_missing">Missing records</string>
+    <string name="eco_last_record">Latest record</string>
     <string name="sensorscan_bluetooth_off">Bluetooth is off. Turn it on and search again.</string>
     <string name="sensorscan_scan_failed">Your phone wouldn’t allow a sensor search right now. Turn Bluetooth off and on and try again.</string>
     <string name="onboarding_open_settings">Open notification settings</string>

@@ -40,6 +40,7 @@ interface DebugDeps {
     fun alertManager(): com.gluview.app.alert.AlertManager
     fun mirrorManager(): com.gluview.app.mirror.MirrorManager
     fun mirrorStore(): com.gluview.app.mirror.MirrorStore
+    fun sensorSetup(): com.gluview.app.data.sensor.SensorSetupCoordinator
     fun xiaomiFacePusher(): com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher
 }
 
@@ -124,6 +125,21 @@ class Libre3SelfTestReceiver : BroadcastReceiver() {
                         pending.resultData = "ok=$ok | $lines"
                     } catch (e: Exception) {
                         pending.resultData = "ERRO ${e.message} | $lines"
+                    } finally { pending.finish() }
+                }
+                return
+            }
+            // GS1 Eco virtual (tools/virtual-sensors/eco.py): entrega os dois códigos da caixa como se a câmera
+            // tivesse lido, porque o emulador não tem como. Dali em diante é o mesmo caminho do app.
+            "ecobox" -> {
+                val setup = dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, DebugDeps::class.java).sensorSetup()
+                val codes = listOf("sensor", "transmitter").map { intent.getStringExtra(it) ?: return }
+                val pending = goAsync()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    try {
+                        setup.chooseSensor(com.gluview.app.data.source.DataSourceType.SIBIONICS_GS1_ECO)
+                        codes.forEach { setup.onPackageScanned(it); kotlinx.coroutines.delay(500) }
+                        pending.resultData = setup.state.value.toString()
                     } finally { pending.finish() }
                 }
                 return

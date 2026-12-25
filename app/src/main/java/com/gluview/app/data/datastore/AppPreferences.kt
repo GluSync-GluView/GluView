@@ -449,6 +449,9 @@ class AppPreferences @Inject constructor(
     val sibionicsAlgoIdx: Flow<Int>         = dataStore.data.safeMap(-1) { it[KEY_SIBIONICS_ALGO_IDX]     ?: -1 }
     val sibionicsAlgoCode: Flow<String>     = dataStore.data.safeMap("") { it[KEY_SIBIONICS_ALGO_CODE]    ?: "" }
     val sibionicsSensorStartMs: Flow<Long>  = dataStore.data.safeMap(0L) { it[KEY_SIBIONICS_SENSOR_START] ?: 0L }
+    val ecoTransmitter: Flow<String>        = dataStore.data.safeMap("") { it[KEY_ECO_TRANSMITTER] ?: "" }
+    val ecoMac: Flow<String>                = dataStore.data.safeMap("") { it[KEY_ECO_MAC] ?: "" }
+    val ecoSensorCode: Flow<String>         = dataStore.data.safeMap("") { it[KEY_ECO_SENSOR_CODE] ?: "" }
     val sibionicsBleName: Flow<String>      = dataStore.data.safeMap("") { it[KEY_SIBIONICS_BLE_NAME]     ?: "" }
     val sibionicsReuseTransmitter: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_SIBIONICS_REUSE_TRANSMITTER] ?: false }
     val sibionicsGs3AccountId: Flow<String> = dataStore.data.safeMap("") { it[KEY_SIBIONICS_GS3_ACCOUNT_ID] ?: "" }
@@ -921,6 +924,13 @@ class AppPreferences @Inject constructor(
     /** Troca o endereço do sensor mantendo código/serial — usado quando a busca por identidade
      *  encontra o mesmo sensor num endereço diferente do memorizado. */
     suspend fun saveSibionicsMac(mac: String) = dataStore.edit { it[KEY_SIBIONICS_MAC] = mac }
+
+    /** GS1 Eco: os dois códigos da caixa e o endereço achado na busca, sempre juntos. */
+    suspend fun saveEcoSensor(transmitter: String, mac: String, sensorCode: String) = dataStore.edit {
+        it[KEY_ECO_TRANSMITTER] = transmitter
+        it[KEY_ECO_MAC]         = mac
+        it[KEY_ECO_SENSOR_CODE] = sensorCode
+    }
 
     /** Esquece o sensor BLE configurado (MAC + serial + código + calibração + contexto algo). */
     suspend fun clearSibionicsSensor() = dataStore.edit {

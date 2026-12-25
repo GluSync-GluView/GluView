@@ -65,6 +65,10 @@ class SibionicsBleManager @Inject constructor(
         val WRITE_UUID:   UUID = UUID.fromString("0000ff32-0000-1000-8000-00805f9b34fb")
         val CCCD_UUID:    UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         private const val LOG = "SIBIONICS_BLE"
+
+        /** Nome que a busca aceita: a família "LT…" dos GS1. Preso por SibionicsScanFilterTest. */
+        internal fun acceptsScanName(name: String?): Boolean =
+            name != null && name.startsWith("LT", ignoreCase = true)
     }
 
     private val adapter: BluetoothAdapter? by lazy {
@@ -146,7 +150,7 @@ class SibionicsBleManager @Inject constructor(
                 val name = result.device.name
                     ?: result.scanRecord?.deviceName  // às vezes só vem no scan record
                 // Só loga/reporta sensores Sibionics (nome "LT…"): reduz ruído e flood de log.
-                if (name != null && name.startsWith("LT", ignoreCase = true)) {
+                if (acceptsScanName(name)) {
                     android.util.Log.d(LOG, "Scan: name='$name' " +
                         "mac=${result.device.address} rssi=${result.rssi}")
                     onFound(name, result.device.address, result.rssi)

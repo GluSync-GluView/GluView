@@ -291,18 +291,25 @@ internal fun SensorSetupContent(
             is SetupState.Searching -> WaitingStep(Icons.Default.BluetoothSearching,
                 stringResource(R.string.setup_searching_title), stringResource(R.string.setup_searching_body), onCancel)
             is SetupState.Pairing -> WaitingStep(Icons.Default.BluetoothConnected,
-                stringResource(R.string.setup_pairing_title),
-                stringResource(if (state.type == DataSourceType.DEXCOM_G6) R.string.setup_pairing_body_g6 else R.string.setup_pairing_body), onCancel)
+                stringResource(if (state.type.isSibionicsEco) R.string.setup_connecting_title else R.string.setup_pairing_title),
+                stringResource(when {
+                    state.type == DataSourceType.DEXCOM_G6 -> R.string.setup_pairing_body_g6
+                    state.type.isSibionicsEco -> R.string.setup_pairing_body_eco
+                    else -> R.string.setup_pairing_body
+                }), onCancel)
             is SetupState.Connecting -> WaitingStep(Icons.Default.BluetoothSearching,
                 stringResource(R.string.setup_connecting_title), stringResource(R.string.setup_connecting_body), null)
             is SetupState.Ready -> ReadyStep(state.warmupMinutes, onDone, connectedOnly = state.connectedOnly,
-                measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2, viaApp = state.type.isAppBridge)
+                measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2, viaApp = state.type.isAppBridge,
+                rawOnly = state.type.isSibionicsEco)
             is SetupState.AppSource ->
                 if (state.type == DataSourceType.NOTIFICATION_APP)
                     NotificationAppStep(appBridge, onOpenNotificationAccess, onOpenAppInfo, onSelectApp,
                         onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
                 else BroadcastStep(ownPackage, onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
-            is SetupState.Failed -> FailedStep(state.reason, onRetry, onAdvanced, onBluetoothSettings)
+            is SetupState.Failed -> FailedStep(state.reason, onRetry,
+                // O ajuste manual procura e grava um GS1: não serve para o Eco.
+                onAdvanced.takeUnless { state.type?.isSibionicsEco == true }, onBluetoothSettings)
         }
     }
 }
@@ -454,13 +461,16 @@ private fun ColumnScope.InstructionsStep(
     onEnterSerial: () -> Unit = {}
 ) {
     val smartGuide = type == DataSourceType.ACCU_CHEK_SMARTGUIDE
+    val eco = type.isSibionicsEco
     StepIcon(Icons.Default.QrCodeScanner)
     StepHeader(
-        stringResource(if (smartGuide) R.string.setup_package_title_smartguide else R.string.setup_package_title),
-        stringResource(if (smartGuide) R.string.setup_package_body_smartguide else R.string.setup_package_body)
+        stringResource(when { smartGuide -> R.string.setup_package_title_smartguide; eco -> R.string.setup_package_title_eco; else -> R.string.setup_package_title }),
+        stringResource(when { smartGuide -> R.string.setup_package_body_smartguide; eco -> R.string.setup_package_body_eco; else -> R.string.setup_package_body })
     )
     // Sensor ainda não validado em sensor real: dizer antes de parear, não depois (regra 6).
-    if (SensorVariantCatalog.defaultFor(type).maturity != SensorMaturity.WORKS) {
+    if (eco) {
+        GluCallout(stringResource(R.string.setup_eco_no_glucose), tone = Tone.Warning)
+    } else if (SensorVariantCatalog.defaultFor(type).maturity != SensorMaturity.WORKS) {
         GluCallout(stringResource(R.string.setup_unvalidated_warning), tone = Tone.Warning)
     }
     notice?.let {
@@ -468,7 +478,17 @@ private fun ColumnScope.InstructionsStep(
             ScanNotice.PERMISSION_DENIED -> R.string.setup_notice_permission
             ScanNotice.SCAN_CANCELLED -> R.string.setup_notice_cancelled
             ScanNotice.CAMERA_FAILED -> R.string.setup_notice_camera
-        }), tone = if (it == ScanNotice.SCAN_CANCELLED) Tone.Info else Tone.Warning, announce = true)
+            ScanNotice.ECO_NEEDS_TRANSMITTER -> R.string.setup_notice_eco_needs_transmitter
+            ScanNotice.ECO_NEEDS_SENSOR -> R.string.setup_notice_eco_needs_sensor
+            ScanNotice.ECO_SENSOR_AGAIN -> R.string.setup_notice_eco_sensor_again
+            ScanNotice.ECO_TRANSMITTER_AGAIN -> R.string.setup_notice_eco_transmitter_again
+            ScanNotice.ECO_IS_GS1 -> R.string.setup_notice_eco_is_gs1
+            ScanNotice.ECO_IS_SIBIONICS_2 -> R.string.setup_notice_eco_is_sibionics2
+            ScanNotice.ECO_UNREADABLE -> R.string.setup_notice_eco_unreadable
+        }), tone = when (it) {
+            ScanNotice.SCAN_CANCELLED, ScanNotice.ECO_NEEDS_TRANSMITTER, ScanNotice.ECO_NEEDS_SENSOR -> Tone.Info
+            else -> Tone.Warning
+        }, announce = true)
     }
     Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.setup_package_cta), textAlign = TextAlign.Center)
@@ -596,11 +616,14 @@ private fun ColumnScope.ReadyStep(
     measuringNoInterval: Boolean = false,
     /** Plano 27: a leitura vem de outro app — chega quando ele atualizar. */
     viaApp: Boolean = false,
+    /** GS1 Eco: os registros chegam, mas ainda não há glicemia para mostrar. */
+    rawOnly: Boolean = false
 ) {
     StepIcon(Icons.Default.CheckCircle, tone = Tone.Success)
     StepHeader(stringResource(R.string.setup_ready_title),
         when {
             viaApp -> stringResource(R.string.setup_ready_body_app)
+            rawOnly -> stringResource(R.string.setup_ready_body_eco)
             connectedOnly -> stringResource(R.string.setup_ready_body_connected)
             warmupMinutes > 0 -> stringResource(R.string.setup_ready_body, warmupMinutes)
             measuringNoInterval -> stringResource(R.string.setup_ready_body_measuring)
@@ -612,7 +635,7 @@ private fun ColumnScope.ReadyStep(
 }
 
 @Composable
-private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, onAdvanced: () -> Unit, onBluetoothSettings: () -> Unit) {
+private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, onAdvanced: (() -> Unit)?, onBluetoothSettings: () -> Unit) {
     StepIcon(Icons.Default.ErrorOutline, tone = Tone.Danger)
     StepHeader(
         title = stringResource(when (reason) {
@@ -623,6 +646,8 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_title
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_title
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_title
+            FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_title
+            FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_title
             FailureReason.G7_NOT_PAIRED         -> R.string.setup_g7_not_paired_title
             FailureReason.UNKNOWN               -> R.string.setup_error_unknown_title
         }),
@@ -634,6 +659,8 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_body
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_body
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_body
+            FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_body
+            FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_body
             FailureReason.G7_NOT_PAIRED         -> R.string.setup_g7_not_paired_body
             FailureReason.UNKNOWN               -> R.string.setup_error_unknown_body
         })
@@ -647,7 +674,7 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(if (reason == FailureReason.BLUETOOTH_PERMISSION) R.string.setup_allow_and_retry else R.string.setup_try_again))
     }
-    OutlinedButton(onClick = onAdvanced, modifier = Modifier.fillMaxWidth()) {
+    if (onAdvanced != null) OutlinedButton(onClick = onAdvanced, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.setup_advanced_link), textAlign = TextAlign.Center)
     }
 }

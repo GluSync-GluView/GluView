@@ -224,6 +224,11 @@ abstract class AppPreferenceKeys internal constructor() {
     // endereço sozinho não diz de qual sensor é, e foi exatamente isso que permitiu o app
     // ficar conectado ao rádio do sensor anterior sem perceber.
     val KEY_SIBIONICS_BLE_NAME     = stringPreferencesKey("sibionics_ble_name")
+    // GS1 Eco: nome (= código) e endereço do transmissor, e código de 14 letras do sensor. O início e o último
+    // registro ficam no banco, junto dos registros (EcoRecordDatabase).
+    val KEY_ECO_TRANSMITTER       = stringPreferencesKey("eco_transmitter")
+    val KEY_ECO_MAC               = stringPreferencesKey("eco_mac")
+    val KEY_ECO_SENSOR_CODE       = stringPreferencesKey("eco_sensor_code")
     // BLE FreeStyle Libre 2 Plus — sessão derivada na ativação por NFC + âncora de calibração.
     // A sessão (UID + patchInfo + chave BLE + params de calibração da FRAM) é lida UMA vez ao
     // encostar o sensor no celular; depois o streaming BLE roda headless (como o Sibionics).

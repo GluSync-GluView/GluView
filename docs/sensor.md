@@ -31,6 +31,7 @@ Each sensor appears on the list with an honest label:
 | Sibionics GS1 **CN** (China) | Works: Chinese box 硅基动感 |
 | Sibionics GS1 **SA** (South America) | In testing |
 | Sibionics GS3 | Not tested with a real sensor |
+| Sibionics GS1 Eco | Not tested with a real sensor: connects and stores the records, **does not show glucose yet**; see [below](#sibionics-gs1-eco) |
 | Accu-Chek SmartGuide | Works: tested with a real sensor |
 | Smart 2.0 Medlevensohn | Not tested with a real sensor |
 | Dexcom G6 | Not tested with a real sensor: asks for the transmitter ID (6 characters) |
@@ -78,6 +79,23 @@ not been tested with a real sensor yet**: check the readings with your meter.
 
 There is an **optional calibration**, off by default, on the Libre 2 screen: each fingerstick you log in the
 Diary becomes a calibration, and its effect fades over the days. It exists only for European sensors.
+
+## Sibionics GS1 Eco
+
+**GluView does not show glucose or give alerts from the GS1 Eco yet.** It connects, stores the transmitter's
+records and recovers the ones it missed. The calculation that turns those records into glucose has not been
+confirmed yet. Keep checking with your meter.
+
+1. Start the sensor with the official Sibionics app. GluView only reads: it does not start or end a sensor.
+2. Close the official app completely. While it is connected, GluView cannot see the transmitter.
+3. In GluView, choose **Sibionics GS1 Eco** and scan the two codes, in any order: the sensor's (14 characters) and
+   the transmitter's (10 characters, starts with P).
+4. Follow the progress on the Sensor tab: status, stored records and the latest record.
+
+While GluView is connected, **the official app does not receive readings or alert you**. To go back to it, tap
+**Stop using this sensor** in GluView and open the official app.
+
+You can help unlock glucose by [recording the official app's conversation](dev/sibionics-eco-capture.md).
 
 ## Through the sensor's official app
 

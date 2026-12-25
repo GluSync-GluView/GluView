@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.gluview.app.data.sensor.FailureReason
+import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SetupState
+import com.gluview.app.data.sibionics.EcoStatus
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.ui.screen.libre2.Libre2ActivationContent
 import com.gluview.app.ui.screen.libre2.Libre2ActivationUiState
@@ -20,6 +22,9 @@ import com.gluview.app.ui.screen.sensorscan.SensorScannerContent
 import com.gluview.app.ui.screen.sensorsetup.SensorOption
 import com.gluview.app.ui.screen.sensorsetup.buildSensorOptions
 import com.gluview.app.ui.screen.sensorsetup.SensorSetupContent
+import com.gluview.app.ui.screen.settings.SensorActions
+import com.gluview.app.ui.screen.settings.SensorContent
+import com.gluview.app.ui.screen.settings.SensorUi
 import com.gluview.app.util.TimeFormat
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -64,6 +69,30 @@ class SensorFlowCaptureTest {
     }
 
     private val now = GlucoseFixtures.FIXED_NOW
+
+    @Test fun eco() {
+        val options = buildSensorOptions(null, null) { true }
+        fun setup(state: SetupState) = @Composable { _: Variant ->
+            SensorSetupContent(state, options, {}, {}, {}, {}, {}, {}, {})
+        }
+        // Sibionics GS1 Eco: dois códigos na caixa e leitura só de registros crus.
+        val eco = DataSourceType.SIBIONICS_GS1_ECO
+        val ecoCode = SensorCode("P225043KMM", "2FNN4KKV1DG74N")
+        shoot("eco-caixa", setup(SetupState.Instructions(eco)))
+        shoot("eco-falta-transmissor", setup(SetupState.Instructions(eco, ScanNotice.ECO_NEEDS_TRANSMITTER)))
+        shoot("eco-outro-modelo", setup(SetupState.Instructions(eco, ScanNotice.ECO_IS_GS1)))
+        shoot("eco-conectando", setup(SetupState.Pairing(eco, ecoCode)))
+        shoot("eco-nao-achou", setup(SetupState.Failed(FailureReason.ECO_NOT_FOUND, eco, ecoCode)))
+        shoot("eco-recusou", setup(SetupState.Failed(FailureReason.ECO_REFUSED, eco, ecoCode)))
+        shoot("eco-pronto", setup(SetupState.Ready(eco, 0, connectedOnly = true)))
+        val reading = EcoStatus(EcoStatus.Phase.RECEIVING, stored = 8_412, lastIndex = 8_450, lastRecordSecs = now / 1000 - 40)
+        fun tab(status: EcoStatus) = @Composable { _: Variant ->
+            SensorContent(SensorUi(eco.id, true, 14, 20, currentSerial = ecoCode.serial, eco = status), SensorActions({}, {}, {}, {}, {}, {}), onBack = null)
+        }
+        shoot("eco-aba-lendo", tab(reading))
+        shoot("eco-aba-historico", tab(reading.copy(stored = 1_000, lastIndex = 1_000, pending = 7_450)))
+        shoot("eco-aba-parada", tab(EcoStatus()))
+    }
 
     @Test fun sensor() {
         // PT-1: lista sem beta, com o rótulo de validação de cada variante.

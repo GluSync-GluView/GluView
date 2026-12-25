@@ -6,6 +6,7 @@ import com.gluview.app.data.libre2.Libre2Source
 import com.gluview.app.data.libre3.Libre3Source
 import com.gluview.app.data.medlevensohn.MedLevensohnSource
 import com.gluview.app.data.sibionics.SibionicsBleSource
+import com.gluview.app.data.sibionics.SibionicsEcoSource
 import com.gluview.app.data.librebridge.LibreBridgeSource
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +25,7 @@ import javax.inject.Singleton
 @Singleton
 class SensorSourceRegistry @Inject constructor(
     private val sibionics: SibionicsBleSource,
+    private val sibionicsEco: SibionicsEcoSource,
     private val libre2: Libre2Source,
     private val libre3: Libre3Source,
     private val accuChek: AccuChekSource,
@@ -42,6 +44,7 @@ class SensorSourceRegistry @Inject constructor(
     fun forType(type: DataSourceType): GlucoseSource? = when {
         !type.isUsableOnThisDevice         -> null
         type.isSibionics                   -> sibionics
+        type.isSibionicsEco                -> sibionicsEco
         type == DataSourceType.LIBRE2_PLUS -> libre2
         type == DataSourceType.LIBRE3      -> libre3
         type == DataSourceType.ACCU_CHEK_SMARTGUIDE -> accuChek

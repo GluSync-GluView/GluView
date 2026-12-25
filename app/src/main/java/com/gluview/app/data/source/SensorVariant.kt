@@ -76,6 +76,8 @@ object SensorVariantCatalog {
         SensorVariant("SIBIONICS_GS1_CN", R.string.sensor_model_sibionics_gs1, SensorRegion.CN, DataSourceType.SIBIONICS_CHINES, SensorMaturity.WORKS),
         SensorVariant("SIBIONICS_GS1_SA", R.string.sensor_model_sibionics_gs1, SensorRegion.SA, DataSourceType.SIBIONICS_NACIONAL, SensorMaturity.TESTING),
         single(DataSourceType.SIBIONICS_GS3, SensorMaturity.UNTESTED),
+        // Conecta e guarda registros, mas ainda não mostra glicemia: o assistente e a aba Sensor avisam.
+        single(DataSourceType.SIBIONICS_GS1_ECO, SensorMaturity.UNTESTED),
         // Validado em sensor real pelo Felipe (S23, 28/11/2026): aquecimento, horário de início, calibração e leitura contínua.
         single(DataSourceType.ACCU_CHEK_SMARTGUIDE, SensorMaturity.WORKS),
         single(DataSourceType.MEDLEVENSOHN_SMART2, SensorMaturity.UNTESTED),

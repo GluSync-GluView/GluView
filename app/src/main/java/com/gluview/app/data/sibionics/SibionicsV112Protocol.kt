@@ -300,26 +300,6 @@ class SibionicsV112Protocol private constructor(
         val remaining: Int
     )
 
-    /**
-     * Comando "abrir broadcast" idêntico ao app oficial (a.b.a.b.a.f):
-     *   AA 55 07 + índice(2 bytes BAIXOS, little-endian) + MAC invertido(6B) + 00×8 + checksum.
-     *
-     * Confirmado por RE: `bArr3 = {vp2.b(i)[0], vp2.b(i)[1]}` = {i & 255, (i ushr 8) & 255}.
-     * O índice é o ponto de início que o sensor passa a transmitir (backfill a partir dele).
-     */
-    private fun buildOpenCommand(mac: String, index: Int): ByteArray {
-        val macBytes = runCatching {
-            mac.split(":").map { it.toInt(16).toByte() }.toByteArray()
-        }.getOrElse { ByteArray(6) }
-        val payload = byteArrayOf(0xAA.toByte(), 0x55, 0x07) +
-            byteArrayOf((index and 0xFF).toByte(), ((index ushr 8) and 0xFF).toByte()) +
-            macBytes.reversedArray() +
-            ByteArray(8)
-        var sum = 0
-        for (b in payload) sum += (b.toInt() and 0xFF)
-        return payload + byteArrayOf(((256 - (sum and 0xFF)) and 0xFF).toByte())
-    }
-
     companion object {
         private const val LOG = "SIBIONICS_V112"
         private const val MMOL_TO_MGDL = 18.0182
@@ -352,6 +332,26 @@ class SibionicsV112Protocol private constructor(
                 ))
             }
             return records
+        }
+
+        /**
+         * Comando "abrir broadcast" idêntico ao app oficial (a.b.a.b.a.f):
+         *   AA 55 07 + índice(2 bytes BAIXOS, little-endian) + MAC invertido(6B) + 00×8 + checksum.
+         *
+         * Confirmado por RE: `bArr3 = {vp2.b(i)[0], vp2.b(i)[1]}` = {i & 255, (i ushr 8) & 255}.
+         * O índice é o ponto de início que o sensor passa a transmitir (backfill a partir dele).
+         */
+        internal fun buildOpenCommand(mac: String, index: Int): ByteArray {
+            val macBytes = runCatching {
+                mac.split(":").map { it.toInt(16).toByte() }.toByteArray()
+            }.getOrElse { ByteArray(6) }
+            val payload = byteArrayOf(0xAA.toByte(), 0x55, 0x07) +
+                byteArrayOf((index and 0xFF).toByte(), ((index ushr 8) and 0xFF).toByte()) +
+                macBytes.reversedArray() +
+                ByteArray(8)
+            var sum = 0
+            for (b in payload) sum += (b.toInt() and 0xFF)
+            return payload + byteArrayOf(((256 - (sum and 0xFF)) and 0xFF).toByte())
         }
 
         /**

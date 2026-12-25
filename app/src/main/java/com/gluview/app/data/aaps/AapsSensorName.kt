@@ -26,6 +26,8 @@ object AapsSensorName {
         DataSourceType.DEXCOM_G7 -> "G7"
         DataSourceType.SIBIONICS_NACIONAL, DataSourceType.SIBIONICS_CHINES -> "GS1Sb"
         DataSourceType.SIBIONICS_GS3 -> "GS3"
+        // Ainda não entrega glicemia; o nome fica para quando o algoritmo for confirmado.
+        DataSourceType.SIBIONICS_GS1_ECO -> UNKNOWN
         DataSourceType.ACCU_CHEK_SMARTGUIDE -> "AccuChek"
         // Leitores de Libre 1: nomes que o AAPS conhece como Libre 1 (sem filtragem avançada).
         DataSourceType.LIBRE_BRIDGE_MIAOMIAO -> "Tomato"

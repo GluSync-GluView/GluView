@@ -25,6 +25,7 @@ sensor_model_lingo
 sensor_model_sibionics_gs1
 data_source_sibionics_china
 data_source_sibionics_gs3
+data_source_sibionics_gs1_eco
 data_source_libre2_plus
 data_source_libre3
 data_source_accu_chek_smartguide

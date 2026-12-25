@@ -25,6 +25,7 @@ using it.
 - [Architecture](dev/architecture.md): what is in each folder and the path of a reading
 - [Plans and decisions mentioned in the code](dev/plans-and-decisions.md)
 - [Native sensor libraries](build-native-libs.md)
+- [Record the Sibionics GS1 Eco conversation](dev/sibionics-eco-capture.md): support is under development and needs recordings
 - [Verify the APK](verify-apk.md): compare the published app with the public code
 - [Contributing](../CONTRIBUTING.md)
 

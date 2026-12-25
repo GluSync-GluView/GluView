@@ -32,6 +32,7 @@ Cada sensor aparece na lista com um rótulo honesto:
 | Sibionics GS1 **CN** (China) | Funciona — caixa chinesa 硅基动感 |
 | Sibionics GS1 **SA** (América do Sul) | Em teste |
 | Sibionics GS3 | Sem teste com sensor real |
+| Sibionics GS1 Eco | Sem teste com sensor real — conecta e guarda os registros, **ainda não mostra glicemia**; veja [abaixo](#sibionics-gs1-eco) |
 | Accu-Chek SmartGuide | Funciona — testado com sensor real |
 | Smart 2.0 Medlevensohn | Sem teste com sensor real |
 | Dexcom G6 | Sem teste com sensor real — pede o ID do transmissor (6 caracteres) |
@@ -81,6 +82,23 @@ Juggluco faz. **Ainda não foi testado com sensor real**: confira as leituras co
 Há uma **calibração opcional**, desligada de fábrica, na tela do Libre 2: cada glicemia de ponta de dedo
 registrada no Diário vira uma calibração, e o efeito diminui com os dias. Ela só existe para os sensores
 europeus.
+
+## Sibionics GS1 Eco
+
+**O GluView ainda não mostra glicemia nem dá alertas com o GS1 Eco.** Ele conecta, guarda os registros do
+transmissor e recupera os que perdeu. O cálculo que transforma esses registros em glicemia ainda não foi
+confirmado. Acompanhe com o glicosímetro.
+
+1. Inicie o sensor pelo app oficial da Sibionics. O GluView só lê: não inicia nem encerra sensor.
+2. Feche o app oficial por completo. Enquanto ele está conectado, o transmissor não aparece para o GluView.
+3. No GluView, escolha **Sibionics GS1 Eco** e escaneie os dois códigos, em qualquer ordem: o do sensor
+   (14 caracteres) e o do transmissor (10 caracteres, começa com P).
+4. Veja o andamento na aba Sensor: situação, registros guardados e o último registro.
+
+Enquanto o GluView estiver conectado, **o app oficial não recebe leituras nem avisa**. Para voltar a ele, toque em
+**Parar de usar este sensor** no GluView e abra o app oficial.
+
+Você pode ajudar a liberar a glicemia [gravando a conversa do app oficial](dev/sibionics-eco-capture.pt-BR.md).
 
 ## Pelo app oficial do sensor
 
