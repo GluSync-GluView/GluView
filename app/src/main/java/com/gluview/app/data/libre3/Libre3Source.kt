@@ -4,6 +4,7 @@ import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.ReadingDelta
+import com.gluview.app.data.sensor.SteadyOffset
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
@@ -46,6 +47,8 @@ class Libre3Source @Inject constructor(
 ) : GlucoseSource, Libre3BleManager.Listener, Libre3BleManager.Counters {
 
     private companion object {
+        /** Folga entre a hora de chegada e a esperada para o mesmo minuto. */
+        const val SAME_MINUTE_MS = 60_000L
         const val LOG = "LIBRE3_SRC"
         /** 5, 10, 20 s e depois a cada 60 s (Juggluco: recuo 5→10→20 s; sensor manda 1 leitura/min). */
         val RETRY_MS = longArrayOf(5_000L, 10_000L, 20_000L)
@@ -61,6 +64,7 @@ class Libre3Source @Inject constructor(
     @Volatile private var pin = ByteArray(4)
     @Volatile private var startMs = 0L
     private val changes = ReadingDelta()
+    private val steadyOffset = SteadyOffset()
     @Volatile private var lastConnectedMs = 0L
     private val failures = AtomicInteger(0)
     private val lastLife = AtomicInteger(0)
@@ -103,6 +107,7 @@ class Libre3Source @Inject constructor(
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
         changes.reset()
+        steadyOffset.reset()
         synchronized(storedLives) { storedLives.clear() }
     }
 
@@ -166,6 +171,7 @@ class Libre3Source @Inject constructor(
 
     override fun onMinute(minute: Libre3Protocol.OneMinute, receivedAtMs: Long) {
         scope?.launch {
+            steadyOffset.observe(minute.lifeCount, receivedAtMs - timeOf(minute.lifeCount))?.let { moveStart(startMs + it) }
             val expected = timeOf(minute.lifeCount)
             val at = if (receivedAtMs - expected > 15_000L) expected else receivedAtMs
             val mgdl = minute.currentMgDl
@@ -237,6 +243,21 @@ class Libre3Source @Inject constructor(
 
     // ------------------------------------------------------------------ gravação
     private fun timeOf(lifeCount: Int): Long = startMs + lifeCount * 60_000L
+
+    override suspend fun onWallClockJump(jumpMs: Long) = moveStart(startMs + jumpMs)
+
+    /** O início guardado foi medido com outra hora do celular: ele e as leituras já gravadas deste sensor vão para a hora certa. */
+    private suspend fun moveStart(newStartMs: Long) {
+        val old = startMs
+        if (old <= 0L) return
+        startMs = newStartMs
+        preferences.moveLibre3SensorStart(newStartMs)
+        statusHolder.moveAnchor(newStartMs)
+        changes.reset()
+        val moved = repository.realignSensorReadings(mac, newStartMs, SAME_MINUTE_MS, old)
+        appLogger.usage(LOG, "Hora do celular mudou — início do sensor ajustado",
+            mapOf("ajusteMin" to (newStartMs - old) / 60_000, "inicioMs" to newStartMs, "leiturasReacertadas" to moved))
+    }
 
     /**
      * Um lifeCount = uma leitura (no Juggluco cada minuto tem uma posição só). Sem isto, o mesmo

@@ -135,7 +135,7 @@ class OwnNightscoutSync(
         if (com.gluview.app.demo.DemoMode.active) return@withLock Result.SKIPPED // P5: nada sai na demonstração
         if (!store.settings().sendGlucose) return@withLock Result.SKIPPED
         val cfg = savedConfig() ?: return@withLock Result.SKIPPED
-        var cursor = cursorFor(cfg)
+        var cursor = cursorFor(cfg, now)
         if (store.fromCloud()) {
             if (now > cursor) store.saveCursor(cfg.baseUrl, now)
             store.saveHandledUpTo(now)
@@ -165,9 +165,10 @@ class OwnNightscoutSync(
         Result.OK
     }
 
-    private suspend fun cursorFor(cfg: OwnNsConfig): Long {
+    private suspend fun cursorFor(cfg: OwnNsConfig, now: Long): Long {
         val (url, ms) = store.cursor()
-        return if (url == cfg.baseUrl) ms else 0L
+        // Uma leitura datada no futuro deixava o cursor adiantado, e nada mais subia até a data chegar.
+        return if (url == cfg.baseUrl && ms <= now + 60_000L) ms else 0L
     }
 
     private suspend fun pendingCount(cursor: Long, now: Long): Int {
@@ -257,7 +258,7 @@ class OwnNightscoutSync(
     suspend fun pending(now: Long = System.currentTimeMillis()): Pending = mutex.withLock {
         val cfg = savedConfig() ?: return@withLock Pending(0, 0)
         val s = store.settings()
-        val readings = if (s.sendGlucose && !store.fromCloud()) pendingCount(cursorFor(cfg), now) else 0
+        val readings = if (s.sendGlucose && !store.fromCloud()) pendingCount(cursorFor(cfg, now), now) else 0
         val diary = if (s.sendDiary) diaryPlan(cfg, now, commit = false).size else 0
         Pending(readings, diary)
     }

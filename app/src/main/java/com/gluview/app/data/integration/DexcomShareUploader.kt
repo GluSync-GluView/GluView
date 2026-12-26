@@ -6,6 +6,7 @@ import com.gluview.app.util.UiText
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +56,7 @@ class DexcomShareUploader @Inject constructor(
         if (com.gluview.app.demo.DemoMode.active) return@withLock // Plano 24, P5: nada sai do aparelho na demonstração.
         if (reading.patientId != null) return@withLock // modo seguidor: é a glicemia de outra pessoa
         if (!preferences.dexcomUploadEnabled.first()) return@withLock
+        if (lastSentMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastSentMs = 0L // o relógio do celular voltou
         if (reading.epochMs <= lastSentMs || reading.sgvMgDl < 39) return@withLock
         val cfg = config() ?: run { status(STATUS_INCOMPLETE, false); return@withLock }
         val ok = withContext(Dispatchers.IO) { runCatching { upload(cfg, listOf(reading)) }.getOrElse {

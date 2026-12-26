@@ -57,6 +57,8 @@ class NotificationAppSource @Inject constructor(
         gate.reset(); writer.reset()
     }
 
+    override suspend fun onWallClockJump(jumpMs: Long) { gate.reset(); writer.onWallClockJump(jumpMs) }
+
     fun onNotification(event: Event) {
         scope.launch {
             runCatching { handle(event, System.currentTimeMillis()) }
@@ -102,7 +104,8 @@ class NotificationAppSource @Inject constructor(
                     appLogger.error(LOG, "App repete o mesmo valor há muito tempo — parei de gravar até mudar",
                         mapOf("app" to event.pkg, "mgdl" to parsed.mgDl))
                 }
-            }
+            } else appLogger.usage(LOG, "Notificação não virou leitura", mapOf("app" to event.pkg, "mgdl" to parsed.mgDl,
+                "motivo" to decision.verdict.name, "horaMs" to decision.atMs))
             return
         }
         loggedOnce.remove("travado:${event.pkg}")

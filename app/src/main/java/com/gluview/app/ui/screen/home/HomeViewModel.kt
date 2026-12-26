@@ -18,6 +18,7 @@ import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.sibionics.SensorWarning
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseReading
+import com.gluview.app.util.isFromFuture
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.ui.theme.ThemeMode
 import com.gluview.app.util.GlucoseUnit
@@ -41,12 +42,12 @@ data class HomeUiState(
     val dayStats:   DayStats?       = null,
     val isLoading:  Boolean         = false,
     val error:      String?         = null,
-    // Epoch ms do último recebimento bem-sucedido — usado para exibir "X min sem sinal"
-    val lastSyncMs: Long            = 0L,
     // Hora da medição mais nova recebida, mesmo a provisória que o gráfico esconde no modo
     // "Precisas a cada 5min" (e o ponto translúcido do modo com marcações): glicemia estável não
     // é sensor sem sinal. 0 = só [reading].
     val lastSignalMs: Long          = 0L,
+    // Minutos sem medição para "sem sinal": o mesmo ajuste das outras telas e do aviso.
+    val noSignalMin: Int            = 20,
     val timeFormat: TimeFormat      = TimeFormat.H24
 )
 
@@ -235,16 +236,14 @@ class HomeViewModel @Inject constructor(
     private val sensorWarningBase: Flow<SensorWarning> = combine(
         statusHolder.status,
         preferences.sensorWarnEnabled,
-        preferences.sensorAgingDays,
-        repository.currentReading,
+        combine(preferences.sensorAgingDays, preferences.sensorNoSignalMin, ::Pair),
+        repository.newestMeasurementMs,
         flow { while (true) { emit(System.currentTimeMillis()); delay(60_000L) } }
-    ) { status, warnEnabled, agingDays, lastDbReading, nowMs ->
+    ) { status, warnEnabled, (agingDays, noSignalMin), newestMs, nowMs ->
         if (!warnEnabled) return@combine SensorWarning.NONE
-        val effectiveStatus = if (status.lastReadingMs == 0L && lastDbReading != null && lastDbReading.epochMs > 0L) {
-            status.copy(lastReadingMs = lastDbReading.epochMs)
-        } else status
+        val effectiveStatus = if (status.lastReadingMs == 0L && newestMs > 0L) status.copy(lastReadingMs = newestMs) else status
         effectiveStatus.evaluateWarning(
-            noSignalMin    = 15,
+            noSignalMin    = noSignalMin,
             checkSensorMin = 60,
             agingDays      = agingDays,
             nowMs          = nowMs
@@ -300,8 +299,6 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    private val _lastSyncMs = MutableStateFlow(0L)
-
     // Espelha a última linha do histórico local (Room) — mesma fonte do gráfico. No sensor
     // BLE, só a leitura de maior índice de CADA pacote vira "atual" (ver
     // SibionicsBleSource.persist/makeCurrent); se o algoritmo do sensor entregar essa leitura
@@ -323,8 +320,7 @@ class HomeViewModel @Inject constructor(
         .map { GlucoseDisplayMode.fromId(it) != GlucoseDisplayMode.ALL }
         .distinctUntilChanged()
 
-    private val latestDbReading: StateFlow<GlucoseReading?> = followsConfirmed
-        .flatMapLatest { only -> if (only) repository.latestConfirmedFromDb else repository.latestFromDb }
+    private val latestDbReading: StateFlow<GlucoseReading?> = repository.latestFromDb
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // currentReading, mas nunca mais velha do que o histórico local (mesma fonte do gráfico)
@@ -335,12 +331,13 @@ class HomeViewModel @Inject constructor(
         combine(
             repository.currentReading,
             latestDbReading,
-            repository.latestFromDb.map { it.epochMs }.onStart { emit(0L) },   // banco vazio não emite
+            repository.newestMeasurementMs,
             followsConfirmed
         ) { reading, latestDb, anyDbMs, only ->
             // No modo com marcações a fonte promove também a provisória a leitura atual (o resto
             // do app — notificação, relógio — segue igual); o card a ignora.
-            val shown = pickFreshestReading(reading?.takeUnless { only && it.confirmed == false }, latestDb)
+            // Datada no futuro (o relógio do celular voltou) também não: não dá para saber a idade dela.
+            val shown = pickFreshestReading(reading?.takeUnless { (only && it.confirmed == false) || it.isFromFuture() }, latestDb)
             shown to maxOf(shown?.epochMs ?: 0L, anyDbMs)
         }
 
@@ -348,9 +345,9 @@ class HomeViewModel @Inject constructor(
         combine(freshestReading, dbChecked, syncError) { freshest, checked, err -> Triple(freshest, checked, err) },
         preferences.glucoseUnit,
         repository.observeLast24hStats(),
-        _lastSyncMs,
+        preferences.sensorNoSignalMin,
         preferences.timeFormat
-    ) { (freshestPair, checked, err), unitStr, stats, lastSyncMs, timeFormatStr ->
+    ) { (freshestPair, checked, err), unitStr, stats, noSignalMin, timeFormatStr ->
         val (freshest, lastSignalMs) = freshestPair
         HomeUiState(
             reading    = freshest,
@@ -361,7 +358,7 @@ class HomeViewModel @Inject constructor(
             isLoading  = freshest == null && !checked,
             // L5: a falha da busca na nuvem aparece quando não há leitura para mostrar.
             error      = if (freshest == null) err else null,
-            lastSyncMs = lastSyncMs,
+            noSignalMin = noSignalMin,
             timeFormat = TimeFormat.fromString(timeFormatStr)
         )
     }.stateIn(
@@ -376,17 +373,10 @@ class HomeViewModel @Inject constructor(
         // leitura do banco para mostrar o último valor conhecido imediatamente.
         viewModelScope.launch {
             if (repository.currentReading.value == null) {
-                // Consulta única: latestFromDb nunca emite com o banco vazio (firstOrNull esperava para sempre).
-                // Mesmo filtro do card (1.8.8/1.8.9): fora do "Todas as medições", a última confirmada.
-                val seed = if (followsConfirmed.first()) repository.getLatestConfirmedOnce() else repository.getLatestOnce()
-                seed?.let { repository.updateReading(it) }
+                // A mesma regra do card e de todas as outras telas.
+                repository.getLatestOnce()?.let { repository.updateReading(it) }
             }
             dbChecked.value = true
-        }
-        viewModelScope.launch {
-            repository.currentReading
-                .filterNotNull()
-                .collect { _lastSyncMs.value = System.currentTimeMillis() }
         }
         // Sessões feitas antes do modo seguidor existir nunca gravaram `myRoles` no
         // AppPreferences (só login/registro gravam) — sem isso, uma conta seguidora-apenas

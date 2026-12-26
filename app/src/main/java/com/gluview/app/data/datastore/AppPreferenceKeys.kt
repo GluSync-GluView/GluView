@@ -326,6 +326,7 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_MEDLEVENSOHN_SESSION_KEY = stringPreferencesKey("medlevensohn_session_key")
     // Chave-mestra (f001) — é ela que se guarda; a sessão é derivada de novo a cada conexão (Juggluco).
     val KEY_MEDLEVENSOHN_MASTER_KEY  = stringPreferencesKey("medlevensohn_master_key")
+    val KEY_MEDLEVENSOHN_CLOCK_OFFSET = longPreferencesKey("medlevensohn_clock_offset_sec") // hora do celular − hora do sensor
     val KEY_MEDLEVENSOHN_START_SEC   = longPreferencesKey("medlevensohn_start_sec")    // início do sensor (0x121)
     val KEY_MEDLEVENSOHN_LAST_ID     = intPreferencesKey("medlevensohn_last_id")       // último minuto gravado
     val KEY_MEDLEVENSOHN_HAS_TIME    = booleanPreferencesKey("medlevensohn_has_time")

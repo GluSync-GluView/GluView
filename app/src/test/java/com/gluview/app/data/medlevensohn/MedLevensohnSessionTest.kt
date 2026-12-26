@@ -310,7 +310,11 @@ class MedLevensohnSessionTest {
         assertTrue(MedLevensohnSession.onCurrent(current(1, 600, 120), MedLevState(), now).disconnect)
         val bad = current(1, 600, 120).also { it[6] = 0x7F }
         assertTrue(MedLevensohnSession.onCurrent(bad, s, now).disconnect)
-        assertTrue(MedLevensohnSession.onCurrent(current(1, 700, 120), s, now).readings.isEmpty())
+        // Relógio do celular atrás do sensor: a leitura vale, com a hora de agora (a fonte acerta a diferença).
+        val ahead = MedLevensohnSession.onCurrent(current(1, 700, 120), s, now)
+        assertEquals(700, ahead.readings.single().id)
+        assertEquals(now, MedLevensohnSession.readingTimeMs(s, 700, now))
+        assertEquals((now - 5 * 60_000L).toDouble(), MedLevensohnSession.readingTimeMs(s.copy(clockOffsetSec = -6000), 695, now).toDouble(), 999.0)
         assertTrue(MedLevensohnSession.onCurrent(current(4, 600, 120), s, now).readings.isEmpty())
     }
 }

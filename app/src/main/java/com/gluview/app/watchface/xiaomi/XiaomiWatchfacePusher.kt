@@ -102,7 +102,7 @@ class XiaomiWatchfacePusher @Inject constructor(
     suspend fun maybeSendStale() {
         if (com.gluview.app.demo.DemoMode.active) return
         if (!prefs.xiaomiBandFace.first()) return
-        val reading = repository.currentReading.value ?: repository.getLatestOnce() ?: return
+        val reading = repository.latest() ?: return
         val now = System.currentTimeMillis()
         val minMs = prefs.miBandDayIntervalMin.first().coerceAtLeast(1) * 60_000L
         if (!needsStaleFace(reading, now, prefs.sensorNoSignalMin.first(), shownStaleMs, lastAttemptMs, minMs)) return
@@ -118,7 +118,7 @@ class XiaomiWatchfacePusher @Inject constructor(
             val mac = prefs.xiaomiBandMac.first().trim()
             val key = prefs.xiaomiBandKey.first().trim()
             if (mac.isBlank() || key.isBlank()) { log("Pulseira Xiaomi não pareada."); return false }
-            val reading = repository.currentReading.value ?: repository.getLatestOnce()
+            val reading = repository.latest()
                 ?: run { log("Nenhuma leitura ainda."); return false }
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
             val model = XiaomiBandModel.fromId(prefs.xiaomiBandModel.first())

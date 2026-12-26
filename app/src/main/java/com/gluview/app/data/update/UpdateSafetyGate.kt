@@ -130,7 +130,7 @@ class UpdateSafetyGate @Inject constructor(
 
     suspend fun evaluate(): UpdateSafetyRules.Decision {
         val now = System.currentTimeMillis()
-        val latest = glucoseRepository.currentReading.value ?: glucoseRepository.getLatestOnce()
+        val latest = glucoseRepository.latest()
         val recent = runCatching {
             glucoseRepository.getRecentReadings(now - UpdateSafetyRules.RECENT_LOW_WINDOW_MS).map { it.sgvMgDl }
         }.getOrDefault(emptyList())

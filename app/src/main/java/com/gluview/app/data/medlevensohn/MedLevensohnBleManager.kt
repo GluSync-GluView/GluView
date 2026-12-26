@@ -392,6 +392,9 @@ class MedLevensohnBleManager @Inject constructor(
         }
     }
 
+    /** A diferença entre a hora do celular e a do sensor mudou (na thread do Bluetooth, como o resto do estado). */
+    fun setClockOffset(sec: Long) { handler.post { state = state.copy(clockOffsetSec = sec) } }
+
     private fun decrypt(value: ByteArray): ByteArray? {
         val key = sessionKey ?: run { appLogger.error(LOG, "Mensagem sem chave de sessão"); return null }
         return runCatching { MedLevensohnCrypto.aesCfb128Decrypt(value, key, iv) }.getOrNull()

@@ -143,6 +143,11 @@ data class MedLevState(
     val hasTime: Boolean = false,
     /** Início do sensor (epoch s), vindo do 0x121. 0 = desconhecido. */
     val startSec: Long = 0L,
+    /**
+     * Quanto a hora deste celular está à frente da que o sensor recebeu ao ser ativado. [startSec] é o do sensor (ele
+     * o repete a cada conexão) e não muda com o relógio do celular.
+     */
+    val clockOffsetSec: Long = 0L,
     /** 0 = normal; 1 = sensor sem hora (0x121 com ano < 2010); 2 = depois de 0x120. */
     val time0: Int = 0,
     /** Sessão aberta sem chave salva + pareamento (`keywhenconnecting == false`). */
@@ -153,7 +158,10 @@ data class MedLevState(
     val lastHistoricPos: Int = 0,
     val unpairPending: Boolean = false,
     val clearPending: Boolean = false
-)
+) {
+    /** Início do sensor na hora deste celular. */
+    val phoneStartSec: Long get() = startSec + clockOffsetSec
+}
 
 /**
  * Resposta 0x110 (Juggluco `deviceInfo`: só vai para o log, não muda o fluxo). Layout igual nos dois
@@ -392,9 +400,8 @@ object MedLevensohnSession {
         if (plain.size - 2 != CURRENT_SIZE) return MedLevStep(state)
         val cur = CurrentGlucose.parse(plain) ?: return MedLevStep(state)
         if (!state.hasTime) return MedLevStep(state, disconnect = true)
-        val nowSec = nowMs / 1000
-        val eventSec = state.startSec + cur.minFromStart * 60L
-        if (eventSec > nowSec + 30) return MedLevStep(state) // leitura "no futuro": relógio desalinhado
+        // "No futuro" = a hora do celular está atrás da do sensor: a leitura vale, com a hora de agora
+        // ([readingTimeMs]), e a fonte acerta a diferença. Descartada, o app ficava sem glicemia nenhuma.
         var s = state
         val readings = mutableListOf<MedLevReading>()
         if (plausible(cur.valid, cur.glucoseMgDl)) {
@@ -407,5 +414,5 @@ object MedLevensohnSession {
 
     /** Hora de uma leitura: início + minutos, nunca mais que 30 s no futuro (`saveGlucose`). */
     fun readingTimeMs(state: MedLevState, id: Int, nowMs: Long): Long =
-        minOf((state.startSec + id * 60L) * 1000L, nowMs)
+        minOf((state.phoneStartSec + id * 60L) * 1000L, nowMs)
 }

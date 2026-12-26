@@ -99,7 +99,7 @@ class VoiceGlucoseSpeaker @Inject constructor(
         val res = context.withAppLanguage(lang)
         // P5: o atalho de voz não fala valor fictício.
         if (com.gluview.app.demo.DemoMode.isRuntime) { speak(com.gluview.app.demo.DemoMode.blockedMessage(res), lang); return }
-        val reading = repository.getLatestOnce()
+        val reading = repository.latest()
         // Modo seguidor: faixa do paciente, não a de quem pergunta.
         val th = preferences.followedLastReading.first()?.takeIf { it.patientId == reading?.patientId }?.limits
             ?: preferences.glucoseThresholds.first()

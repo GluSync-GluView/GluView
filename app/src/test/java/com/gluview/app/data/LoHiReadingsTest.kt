@@ -115,7 +115,7 @@ class LoHiReadingsTest {
     // ── Notificação de outro app e broadcast (mesmo gravador) ────────────────
 
     @Test fun `notificacao e broadcast gravam LO sem inventar variacao nem seta`() = runBlocking {
-        val writer = AppBridgeWriter(store.repo)
+        val writer = AppBridgeWriter(store.repo, store.logger)
         val t = System.currentTimeMillis() - 15 * 60_000L
         writer.store(60.0, t, null, "app:x")
         writer.store(39.0, t + 5 * 60_000L, null, "app:x", SensorRangeMark.LO)
@@ -127,7 +127,7 @@ class LoHiReadingsTest {
     }
 
     @Test fun `39 medido de verdade continua sendo 39`() = runBlocking {
-        AppBridgeWriter(store.repo).store(39.0, System.currentTimeMillis(), "→", "app:x")
+        AppBridgeWriter(store.repo, store.logger).store(39.0, System.currentTimeMillis(), "→", "app:x")
         assertNull(current!!.rangeMark)
         assertTrue(shown()!!.startsWith("39"))
     }

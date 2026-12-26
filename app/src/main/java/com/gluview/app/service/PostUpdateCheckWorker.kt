@@ -54,7 +54,7 @@ class PostUpdateCheckWorker(ctx: Context, params: WorkerParameters) : CoroutineW
 
         val serviceRunning = isServiceRunning()
         val repo = deps.glucoseRepository()
-        val latest = repo.currentReading.value ?: repo.getLatestOnce()
+        val latest = repo.latest()
         val hasRecentReading = latest != null && latest.epochMs > 0 &&
             System.currentTimeMillis() - latest.epochMs <= RECENT_READING_MS
 

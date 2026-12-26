@@ -33,5 +33,11 @@ data class GlucoseEntity(
     val uncalibratedMgDl: Double? = null,
     // "LO" (-1) ou "HI" (1): o sensor não mediu um número e sgvMgDl é só o valor de apoio (ver
     // SensorRangeMark). Null = leitura comum.
-    val rangeMark: Int? = null
+    val rangeMark: Int? = null,
+    // O que se pode fazer com esta leitura (ver ReadingQuality): nem toda leitura gravada pode ser a atual ou valer
+    // para dose.
+    val quality: Int = 0,
+    // Período do sensor que a mediu (o startedAt dele em sensor_history). O endereço não basta: no GS2 o transmissor
+    // passa de um sensor para o outro. Null = de antes desta coluna, ou de fonte que não registra o início.
+    val sensorSession: Long? = null
 )

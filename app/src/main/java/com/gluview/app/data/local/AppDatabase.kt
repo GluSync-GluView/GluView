@@ -51,7 +51,7 @@ import com.gluview.app.data.local.entity.WatchFaceEntity
         HealthRecordEntity::class,
         OwnNsTreatmentEntity::class
     ],
-    version   = 19,
+    version   = 20,
     // E8 do plano OTA: esquema exportado em app/schemas (versionado) para testar migrações futuras
     // com MigrationTestHelper. Os esquemas 1–12 não foram guardados na época; daqui pra frente sim.
     exportSchema = true
@@ -318,6 +318,19 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_18_19 = object : Migration(18, 19) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sensor_history ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * Qualidade e período do sensor em cada leitura (ver ReadingQuality e GlucoseEntity.sensorSession). As do
+         * Sibionics (as únicas com `confirmed`) dos primeiros 15 minutos do sensor já eram gravadas sem virar a atual,
+         * mas voltavam como atual ao reabrir o app.
+         */
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE glucose_readings ADD COLUMN quality INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE glucose_readings ADD COLUMN sensorSession INTEGER")
+                db.execSQL("UPDATE glucose_readings SET quality = 1 WHERE confirmed IS NOT NULL AND sensorAgeMin < 15")
             }
         }
     }

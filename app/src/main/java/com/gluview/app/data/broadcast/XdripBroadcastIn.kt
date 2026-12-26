@@ -10,6 +10,7 @@ import com.gluview.app.data.notificationsource.NotificationReadingGate
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import com.gluview.app.domain.model.SensorRangeMark
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +91,8 @@ class XdripBroadcastSource @Inject constructor(
 
     override fun stop() { lastAtMs = 0L; writer.reset() }
 
+    override suspend fun onWallClockJump(jumpMs: Long) { lastAtMs = 0L; writer.onWallClockJump(jumpMs) }
+
     internal suspend fun handle(reading: IncomingXdripReading) {
         val source = DataSourceType.fromId(preferences.dataSource.first())
         if (source != DataSourceType.XDRIP_BROADCAST_IN) {
@@ -99,7 +102,11 @@ class XdripBroadcastSource @Inject constructor(
             }
             return
         }
-        if (lastAtMs > 0 && reading.atMs - lastAtMs < NotificationReadingGate.MIN_GAP_MS) return
+        if (lastAtMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastAtMs = 0L // o relógio do celular voltou
+        if (lastAtMs > 0 && reading.atMs - lastAtMs < NotificationReadingGate.MIN_GAP_MS) {
+            appLogger.usage(LOG, "Leitura repetida pelo broadcast", mapOf("mgdl" to reading.mgDl, "horaMs" to reading.atMs))
+            return
+        }
         val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "xdrip:${reading.sourceDesc ?: "?"}", reading.mark)
         lastAtMs = maxOf(lastAtMs, reading.atMs)
         status.onReading(reading.atMs, null, null)

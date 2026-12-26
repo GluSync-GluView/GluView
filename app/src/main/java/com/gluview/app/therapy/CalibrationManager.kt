@@ -92,8 +92,8 @@ class CalibrationManager @Inject constructor(
             .filter { !it.sensorMac.isNullOrBlank() && it.sensorMac != EcoGlucoseEngine.DEVICE }.maxByOrNull { it.dateMs }
 
     /** Quando o sensor em uso começou; null = o GluView não sabe, e a calibração por ponta de dedo não vale. */
-    private suspend fun sensorStart(sensorKey: String?): Long? =
-        sensorHistoryDao.getActive()?.takeIf { it.mac == sensorKey }?.startedAt
+    suspend fun sensorStart(sensorKey: String?): Long? =
+        if (sensorKey.isNullOrBlank()) null else sensorHistoryDao.getActive()?.takeIf { it.mac == sensorKey }?.startedAt
 
     /** O sensor atual aceita ponta de dedo? Só os que têm o início registrado (null = nenhum sensor agora). */
     suspend fun supported(): Boolean? = currentSensorKey()?.let { sensorStart(it) != null }

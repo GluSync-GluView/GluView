@@ -486,6 +486,14 @@ class SibionicsBleSource @Inject constructor(
             notificationHelper.showSensorWarning(R.string.sensor_warn_code_title, R.string.sensor_warn_code_body)
     }
 
+    /** Num processo novo o estado em memória está vazio: a última leitura e a idade do sensor saem do que está gravado. */
+    private suspend fun SibionicsSensorStatus.orFromHistory(): SibionicsSensorStatus {
+        if (lastReadingMs > 0L) return this
+        val newest = repository.newestMeasurementMs.first().takeIf { it > 0L && it >= sensorStartMs } ?: return this
+        val index = if (lastIndex < 0 && sensorStartMs > 0L) ((newest - sensorStartMs) / 60_000L).toInt() else lastIndex
+        return copy(lastReadingMs = newest, lastIndex = index)
+    }
+
     private suspend fun warningLoop() {
         while (true) {
             runCatching {
@@ -496,7 +504,7 @@ class SibionicsBleSource @Inject constructor(
                 } else {
                     val agingDays   = preferences.sensorAgingDays.first()
                     val noSignalMin = preferences.sensorNoSignalMin.first()
-                    val status      = statusHolder.status.value
+                    val status      = statusHolder.status.value.orFromHistory()
                     // Sensor recém-inserido: os 60 min de aquecimento são silêncio ESPERADO
                     // (ver SibionicsSensorStatus.WARMUP_MINUTES). Alarmar aqui seria alarme
                     // falso a cada troca de sensor; a Home sinaliza o aquecimento no lugar.
@@ -511,7 +519,8 @@ class SibionicsBleSource @Inject constructor(
                                   "faltamMin" to status.warmupMinutesLeft(pairedMs)))
                     }
                     when (status.evaluateWarning(noSignalMin, agingDays, warmingUp = warmingUp)) {
-                        SensorWarning.NONE      -> notificationHelper.cancelSensorWarning()
+                        // Sem leitura nenhuma para conferir, o aviso de que o sensor não reconecta continua valendo.
+                        SensorWarning.NONE      -> if (status.connected || status.lastReadingMs > 0L) notificationHelper.cancelSensorWarning()
                         SensorWarning.NO_SIGNAL -> {
                             val min = status.minutesSinceReading() ?: 0
                             appLogger.usage(LOG, "Aviso: sem sinal", mapOf("minutosDesde" to min))

@@ -41,6 +41,8 @@ class DexcomG7Source @Inject constructor(
 ) : DexcomG7BleManager.Listener, GlucoseSource {
 
     private companion object {
+        /** O início é calculado a cada leitura e balança; a idade gravada é em minutos inteiros. */
+        const val SAME_START_MS = 2 * 60_000L
         const val LOG = "DEXCOM_G7_SRC"
         const val MMOL_TO_MGDL = 18.0182
         const val PERIOD_MS = 5 * 60_000L
@@ -217,6 +219,19 @@ class DexcomG7Source @Inject constructor(
             items.forEach { store(it, makeCurrent = false) }
             appLogger.usage(LOG, "Histórico do G7 gravado", mapOf("leituras" to items.size))
         }
+    }
+
+    override suspend fun onWallClockJump(jumpMs: Long) {
+        val mac = currentMac ?: return
+        if (sensorStartMs <= 0L) return
+        sensorStartMs += jumpMs
+        statusHolder.moveAnchor(sensorStartMs)
+        backfillWindow = null
+        changes.reset()
+        val moved = repository.realignSensorReadings(mac, sensorStartMs, SAME_START_MS, null)
+        // Com o histórico na hora nova, o buraco a pedir ao sensor também se mede nela.
+        if (moved > 0 || jumpMs < 0) lastStoredMs += jumpMs
+        appLogger.usage(LOG, "Hora do celular mudou", mapOf("puloS" to jumpMs / 1000, "leiturasReacertadas" to moved))
     }
 
     private suspend fun handle(r: G7Reading, now: Long) {

@@ -1,6 +1,7 @@
 package com.gluview.app.data.sibionics
 
 import android.app.Application
+import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.sibionics.SibionicsProtocol.Reading
 import com.gluview.app.testing.ReadingStore
 import kotlinx.coroutines.CoroutineScope
@@ -110,6 +111,40 @@ class SibionicsRecorderTest {
         // O app reinicia e o sensor manda de novo o que já estava gravado, com alguns segundos de diferença.
         recorder().dump(640..681, now + min - 3_000, tells = true) { 95 }
         assertEquals("cada minuto uma vez", (500..681).toList(), rows().map { it.sensorAgeMin })
+    }
+
+    /** Um dia de sensor, minuto a minuto, com o relógio do celular voltando 2 h no meio e sendo corrigido 3 h depois. */
+    @Test fun `relogio que volta e depois e corrigido nao deixa leitura fora do lugar`() = runBlocking {
+        store.db.sensorHistoryDao().insert(SensorHistoryEntity(mac = mac, serial = "S", customerId = null, source = "X", startedAt = now - 2 * 1440 * min))
+        val r = recorder()
+        val start = now - 1100 * min
+        for (i in 1..1100) {
+            val real = start + i * min
+            // A entrega atrasa alguns segundos, cada vez um pouco: o início calculado balança.
+            r.record(listOf(reading(i, 0)), real + (i % 7) * 1_000L - if (i in 500..680) 120 * min else 0, mac)
+        }
+        val rows = rows()
+        assertEquals((1..1100).toList(), rows.map { it.sensorAgeMin })
+        assertEquals("fora do lugar", 0, rows.count { kotlin.math.abs(it.dateMs - (start + it.sensorAgeMin!! * min)) > min })
+    }
+
+    @Test fun `40 minutos com o mesmo valor continuam com leitura atual`() = runBlocking {
+        val r = recorder()
+        for (i in 500..540) {
+            r.record(listOf(reading(i, 0, 104).copy(confirmed = i == 500)), now - (540 - i) * min, mac)
+            val age = now - (540 - i) * min - store.repo.currentReading.value!!.epochMs
+            assertTrue("no minuto $i a atual tinha ${age / min} min", age < 5 * min)
+        }
+        assertEquals("uma confirmada a cada 5 min", (500..540 step 5).toList(), rows().filter { it.confirmed == true }.map { it.sensorAgeMin })
+    }
+
+    @Test fun `pacote do historico nao diz que o sensor esta conectado agora`() = runBlocking {
+        val r = recorder()
+        r.record(listOf(reading(500, 120, 90)), now, mac)
+        assertTrue(!holder.status.value.connected)
+        assertEquals(now - 120 * min, holder.status.value.lastReadingMs)
+        r.record(listOf(reading(620, 0, 90)), now, mac)
+        assertTrue(holder.status.value.connected); assertEquals(now, holder.status.value.lastReadingMs)
     }
 
     @Test fun `variacao so contra leitura proxima`() = runBlocking {

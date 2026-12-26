@@ -44,7 +44,7 @@ class WidgetUpdater @Inject constructor(
         if (com.gluview.app.demo.DemoMode.isRuntime) return // P5: o widget da tela inicial nunca mostra valor fictício.
         // O botão "Registrar no diário" não tem dado: só precisa ser desenhado.
         runCatching { GluViewQuickAddWidgetReceiver.refreshAll(context) }
-        val latest = repository.currentReading.value ?: repository.getLatestOnce()
+        val latest = repository.latest()
         if (latest == null) {
             // Sem leitura nenhuma: desenha o estado "Sem sinal" em vez de deixar o widget em branco.
             clear()

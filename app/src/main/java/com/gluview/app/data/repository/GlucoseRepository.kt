@@ -8,6 +8,10 @@ import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.domain.model.ReadingQuality
+import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
+import com.gluview.app.util.isFromFuture
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.SensorRangeMark
@@ -23,7 +27,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -54,23 +58,27 @@ class GlucoseRepository @Inject constructor(
     // logada (AppPreferences.userEmail) via flatMapLatest — troca de conta re-consulta sozinho,
     // sem listener manual. Gravação tagueia ownerEmail na hora de montar o GlucoseEntity (ver
     // fetchAndStore/storeExternalReading/backfillIfNeeded abaixo).
-    // Zona recalculada com os limites ATUAIS (mudar um limite em Alertas reclassifica na hora).
-    val latestFromDb: Flow<GlucoseReading> =
-        combine(preferences.userEmail.flatMapLatest { owner -> dao.observeLatest(owner) }, preferences.glucoseThresholds) { e, t ->
-            e?.toDomain(t)
-        }.mapNotNull { it }
 
-    /** Como [latestFromDb], mas sem as provisórias do Sibionics — a última que o gráfico mostra
-     *  no modo "Precisas a cada 5min". */
-    val latestConfirmedFromDb: Flow<GlucoseReading> =
-        combine(preferences.userEmail.flatMapLatest { owner -> dao.observeLatestConfirmed(owner) }, preferences.glucoseThresholds) { e, t ->
-            e?.toDomain(t)
-        }.mapNotNull { it }
+    /** "Precisas a cada 5min" e "Todas, com as confirmadas marcadas": a leitura atual é a última confirmada (Sibionics). */
+    private val confirmedOnly: Flow<Boolean> = preferences.glucoseDisplayMode
+        .map { GlucoseDisplayMode.fromId(it) != GlucoseDisplayMode.ALL }.distinctUntilChanged()
 
-    /** Consulta única de [latestConfirmedFromDb] (null com o banco vazio). */
-    suspend fun getLatestConfirmedOnce(): GlucoseReading? =
-        if (preferences.isFollowerOnly.first()) followedLatest()
-        else dao.getLatestConfirmed(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+    /** Anda com o relógio: uma leitura no futuro só entra quando a hora dela chega. */
+    private val upToNow: Flow<Long> = flow { while (true) { emit(System.currentTimeMillis() + FUTURE_TOLERANCE_MS); delay(60_000L) } }
+
+    /**
+     * A leitura atual segundo o banco: a mesma regra em todo lugar (ver [getLatestOnce]). Zona recalculada com os
+     * limites ATUAIS (mudar um limite em Alertas reclassifica na hora).
+     */
+    val latestFromDb: Flow<GlucoseReading?> =
+        combine(combine(preferences.userEmail, upToNow, confirmedOnly) { owner, until, only -> Triple(owner, until, only) }
+            .flatMapLatest { (owner, until, only) -> dao.observeCurrent(owner, until, only) }.distinctUntilChanged(),
+            preferences.glucoseThresholds) { e, t -> e?.toDomain(t) }
+
+    /** Hora da medição mais nova recebida, mesmo a que não vira a atual (0 = nenhuma): se o sensor segue mandando. */
+    val newestMeasurementMs: Flow<Long> =
+        combine(preferences.userEmail, upToNow) { owner, until -> owner to until }
+            .flatMapLatest { (owner, until) -> dao.observeNewestMs(owner, until) }.map { it ?: 0L }.distinctUntilChanged()
 
     // S27 — estatísticas do dia para o HomeScreen
     fun observeDayStats(startMs: Long): Flow<DayStats> =
@@ -89,13 +97,21 @@ class GlucoseRepository @Inject constructor(
         dao.getFrom(preferences.userEmail.first(), fromMs)
 
     /**
-     * A leitura mais nova guardada no aparelho, ou null se não há nenhuma (consulta única; L5). No modo
+     * A leitura atual, para quem mostra ou confere a glicemia de agora: a da memória ou, num processo novo, a do
+     * banco. A da memória datada no futuro (o relógio do celular voltou) não conta.
+     */
+    suspend fun latest(): GlucoseReading? = currentReading.value?.takeUnless { it.isFromFuture() } ?: getLatestOnce()
+
+    /**
+     * A leitura mais nova guardada no aparelho, ou null se não há nenhuma (consulta única; L5). Ignora a datada no
+     * futuro, a de antes de o sensor estabilizar e, conforme o modo de exibição, a provisória. No modo
      * seguidor é a do paciente acompanhado: o banco só tem leituras do próprio usuário, que podem ter
      * sobrado de quando ele usava um sensor e não podem aparecer no lugar das de quem ele segue.
      */
     suspend fun getLatestOnce(): GlucoseReading? =
         if (preferences.isFollowerOnly.first()) followedLatest()
-        else dao.getLatest(preferences.userEmail.first())?.toDomain(preferences.glucoseThresholds.first())
+        else dao.getCurrent(preferences.userEmail.first(), System.currentTimeMillis() + FUTURE_TOLERANCE_MS, confirmedOnly.first())
+            ?.toDomain(preferences.glucoseThresholds.first())
 
     private suspend fun followedLatest(): GlucoseReading? {
         val patient = preferences.activeFollowedPatient.first() ?: return null
@@ -236,6 +252,7 @@ class GlucoseRepository @Inject constructor(
         // Ajuste fino do Sibionics já aplicado a sgvMgDl: a calibração por ponta de dedo só entra por cima
         // se tiver sido feita com ele.
         fineTune: Double = 1.0,
+        quality: ReadingQuality = ReadingQuality.NORMAL,
         onNotStored: () -> Unit = {}
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
@@ -267,7 +284,9 @@ class GlucoseRepository @Inject constructor(
                 confirmed    = confirmed,
                 ownerEmail   = preferences.userEmail.first(),
                 uncalibratedMgDl = sensorValue,
-                rangeMark    = rangeMark?.code
+                rangeMark    = rangeMark?.code,
+                quality      = quality.code,
+                sensorSession = runCatching { calibration.sensorStart(sensorMac) }.getOrNull()
             )
         ) }.onFailure { if (it is CancellationException) throw it }.isSuccess
         _storageFailing.value = !stored
@@ -315,11 +334,20 @@ class GlucoseRepository @Inject constructor(
     }
 
     /**
-     * O início do sensor [sensorMac] é [startMs]: reacerta as leituras gravadas com início mais de
-     * [toleranceMs] depois dele e, se vier, as gravadas com [oldStartMs]. Devolve quantas mudaram.
+     * O início do sensor [sensorMac] é [startMs]: reacerta as leituras deste período do sensor gravadas com início
+     * a mais de [toleranceMs] dele, para antes ou para depois (ver o DAO para as sem período). Devolve quantas mudaram.
      */
     suspend fun realignSensorReadings(sensorMac: String, startMs: Long, toleranceMs: Long, oldStartMs: Long?): Int =
-        if (sensorMac.isBlank()) 0 else dao.realignSensorReadings(sensorMac, startMs, toleranceMs, oldStartMs ?: Long.MIN_VALUE)
+        if (sensorMac.isBlank()) 0
+        else dao.realignSensorReadings(sensorMac, calibration.sensorStart(sensorMac), startMs, toleranceMs, oldStartMs ?: Long.MIN_VALUE)
+
+    /**
+     * Mudou o relógio do celular e a fonte já reposicionou o histórico: a leitura em memória com data no futuro dá
+     * lugar à do banco.
+     */
+    suspend fun onWallClockJump() {
+        if (_currentReading.value?.isFromFuture() == true) _currentReading.value = getLatestOnce()
+    }
 
     /** Minutos de vida do sensor [sensorMac] já gravados com data em [fromMs, toMs]. */
     suspend fun storedSensorMinutes(sensorMac: String, fromMs: Long, toMs: Long): Set<Int> =
@@ -345,7 +373,7 @@ class GlucoseRepository @Inject constructor(
         // Build demo: banco vazio na primeira abertura também puxa as últimas 24h, para o gráfico
         // já nascer cheio (no app real, sem leitura local não há buraco a preencher).
         val owner = preferences.userEmail.first()
-        if (dao.getLatest(owner) == null && !com.gluview.app.demo.DemoMode.active) return
+        if (dao.getLatestAtOrBefore(owner, Long.MAX_VALUE) == null && !com.gluview.app.demo.DemoMode.active) return
         // Falha silenciosa — o buraco fica, mas não impede o app de funcionar.
         runCatching { syncFromCloudSince(minGapMs = TimeUnit.MINUTES.toMillis(5)) }
     }

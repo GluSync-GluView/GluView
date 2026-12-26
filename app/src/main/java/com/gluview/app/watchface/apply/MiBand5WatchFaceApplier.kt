@@ -93,7 +93,7 @@ class MiBand5WatchFaceApplier @Inject constructor(
     }
 
     private suspend fun snapshotRuntime(): WatchFaceRuntimeData {
-        val reading = glucoseRepository.currentReading.value ?: glucoseRepository.getLatestOnce()
+        val reading = glucoseRepository.latest()
         val calFactor = preferences.sibionicsCalFactor.first()
         val fromMs = System.currentTimeMillis() - 3 * 3_600_000L
         // L11: modo de exibição do Sibionics também no visor.

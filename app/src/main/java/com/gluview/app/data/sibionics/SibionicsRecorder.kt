@@ -2,6 +2,7 @@ package com.gluview.app.data.sibionics
 
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -25,6 +26,9 @@ class SibionicsRecorder(
     private val waiting = ArrayList<SibionicsProtocol.Reading>()
     private var lastIndex = -1
     private var lastMgdl = 0
+
+    /** Minuto da última confirmada (-1 = nenhuma ainda neste processo). */
+    private var confirmedIndex = -1
 
     /** Valor da última leitura que virou a atual (0 = nenhuma ainda neste processo). */
     private var shownMgdl = 0
@@ -53,7 +57,10 @@ class SibionicsRecorder(
         waiting += store(batch, newest, startMs, atMs, mac)
 
         val liveIndex = newest.index + (newest.remaining ?: 0)
-        statusHolder.onReading(liveIndex, startMs, atMs, newest.batteryMv)
+        // Pacote do histórico, ou que esperava na fila quando a conexão caiu: não é sinal de agora.
+        val measuredMs = startMs + newest.index * 60_000L
+        val live = atMs - measuredMs <= LIVE_MAX_AGE_MS
+        statusHolder.onReading(liveIndex, startMs, if (live) atMs else measuredMs, newest.batteryMv, live)
     }
 
     private suspend fun moveStart(mac: String, oldStartMs: Long, startMs: Long, index: Int) {
@@ -117,8 +124,14 @@ class SibionicsRecorder(
             // mais restritivo: não exibe valor nenhum antes do índice 60.
             val settled = r.index >= STABILIZATION_MIN_INDEX
             val live = r.index == newest.index && atMs - dateMs <= LIVE_MAX_AGE_MS
+            // O algoritmo calcula um valor novo a cada 5 minutos e o repete entre um e outro. Quando o novo é igual ao
+            // anterior, contar só a mudança deixava a glicemia estável sem confirmada nenhuma: a leitura atual parava
+            // no tempo e, com o sensor funcionando, vinha o "Sem sinal".
+            if (confirmedIndex !in 0..r.index) confirmedIndex = r.index
+            val confirmed = r.confirmed || r.index - confirmedIndex >= CONFIRM_EVERY_MIN
+            if (confirmed) confirmedIndex = r.index
             val current = live && settled &&
-                (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || r.confirmed || mgdl != shownMgdl)
+                (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || confirmed || mgdl != shownMgdl)
             if (current) shownMgdl = mgdl
             repository.storeExternalReading(
                 dateMs       = dateMs,
@@ -131,7 +144,8 @@ class SibionicsRecorder(
                 fineTune     = anchor,
                 sensorMac    = mac,
                 sensorAgeMin = r.index,
-                confirmed    = r.confirmed,
+                confirmed    = confirmed,
+                quality      = if (settled) ReadingQuality.NORMAL else ReadingQuality.UNSETTLED,
                 onNotStored  = { refused += r }
             )
             lastIndex = r.index
@@ -168,6 +182,9 @@ class SibionicsRecorder(
          * mas não é promovida.
          */
         private const val STABILIZATION_MIN_INDEX = 15
+
+        /** De quanto em quanto tempo o algoritmo calcula um valor novo. */
+        private const val CONFIRM_EVERY_MIN = 5
 
         /** Leitura mais velha que isso é histórico: entra no gráfico, mas não vira a atual nem toca alarme. */
         private const val LIVE_MAX_AGE_MS = 5 * 60_000L

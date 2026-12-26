@@ -46,6 +46,8 @@ class DexcomG6Source @Inject constructor(
 ) : DexcomG6BleManager.Listener, GlucoseSource {
 
     private companion object {
+        /** A idade gravada é em minutos inteiros. */
+        const val SAME_START_MS = 2 * 60_000L
         const val LOG = "DEXCOM_G6_SRC"
         const val MMOL_TO_MGDL = 18.0182
         /** O xDrip pergunta a hora a cada 2 h (e sempre no aquecimento ou sem sessão conhecida). */
@@ -90,7 +92,8 @@ class DexcomG6Source @Inject constructor(
             val transmitterId = preferences.dexcomG6TransmitterId.first()
             val savedMac = preferences.dexcomG6Mac.first()
             txStartMs = preferences.dexcomG6TxStartMs.first()
-            lastStoredMs = preferences.dexcomG6LastReadingMs.first()
+            // Gravada com a hora do celular adiantada, faria as leituras de agora parecerem velhas.
+            lastStoredMs = minOf(preferences.dexcomG6LastReadingMs.first(), System.currentTimeMillis())
             lastTimeQueryMs = 0L
             lastState = null
             warnedWrongId = false
@@ -277,6 +280,24 @@ class DexcomG6Source @Inject constructor(
     }
 
     // ── Persistência ─────────────────────────────────────────────────────────────────────────
+
+    override suspend fun onWallClockJump(jumpMs: Long) {
+        if (txStartMs > 0L) {
+            txStartMs += jumpMs
+            preferences.saveDexcomG6TxStartMs(txStartMs)
+            lastTimeQueryMs = 0L // confere com o transmissor na próxima conexão
+        }
+        val mac = currentMac ?: return
+        val start = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: return
+        statusHolder.moveAnchor(start + jumpMs)
+        changes.reset()
+        val moved = repository.realignSensorReadings(mac, start + jumpMs, SAME_START_MS, null)
+        if (moved > 0 || jumpMs < 0) {
+            lastStoredMs += jumpMs
+            preferences.saveDexcomG6LastReadingMs(lastStoredMs)
+        }
+        appLogger.usage(LOG, "Hora do celular mudou", mapOf("puloS" to jumpMs / 1000, "leiturasReacertadas" to moved))
+    }
 
     private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean) {
         val mark = DexcomRange.markOf(mgdl)

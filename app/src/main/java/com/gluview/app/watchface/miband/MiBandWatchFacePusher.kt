@@ -115,8 +115,7 @@ class MiBandWatchFacePusher @Inject constructor(
                 logger("Auth key da Mi Band inválida/não configurada."); return false
             }
 
-            val reading = repository.currentReading.value
-                ?: repository.getLatestOnce()
+            val reading = repository.latest()
                 ?: run { logger("Nenhuma leitura de glicemia disponível ainda."); return false }
 
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())

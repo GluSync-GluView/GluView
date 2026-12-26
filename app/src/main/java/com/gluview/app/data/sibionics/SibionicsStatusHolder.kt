@@ -22,16 +22,20 @@ class SibionicsStatusHolder @Inject constructor() {
     fun set(status: SibionicsSensorStatus) { _status.value = status }
     fun update(transform: (SibionicsSensorStatus) -> SibionicsSensorStatus) = _status.update(transform)
 
-    /** Registra uma leitura recebida agora (atualiza início/index/último-dado). */
+    /**
+     * Registra uma leitura recebida (atualiza início/index/último-dado). [live] = medida agora; a do histórico não diz
+     * que o sensor está conectado, e [nowMs] é a hora em que foi medida.
+     */
     fun onReading(
         index: Int,
         sensorStartMs: Long,
         nowMs: Long = System.currentTimeMillis(),
-        batteryMv: Int = 0
+        batteryMv: Int = 0,
+        live: Boolean = true
     ) = _status.update {
         it.copy(
-            connected     = true,
-            lastReadingMs = nowMs,
+            connected     = live || it.connected,
+            lastReadingMs = if (live) nowMs else maxOf(it.lastReadingMs, nowMs),
             lastIndex     = index,
             // Mantém o início já conhecido; só adota o reconstruído se ainda não temos um
             sensorStartMs = if (it.sensorStartMs > 0L) it.sensorStartMs else sensorStartMs,

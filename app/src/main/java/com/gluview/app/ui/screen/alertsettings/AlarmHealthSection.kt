@@ -85,7 +85,7 @@ internal fun openAlarmIssueSetting(context: Context, issue: AlarmIssue, channelI
         AlarmIssue.DND_BLOCKING -> Intent("android.settings.ZEN_MODE_SETTINGS")
         AlarmIssue.BATTERY_OPTIMIZED -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
         AlarmIssue.BACKGROUND_RESTRICTED, AlarmIssue.CALL_NOT_ALLOWED, AlarmIssue.SMS_NOT_ALLOWED -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
-        AlarmIssue.URGENT_LOW_OFF, AlarmIssue.SERVICE_STOPPED, AlarmIssue.SILENCED -> return
+        AlarmIssue.URGENT_LOW_OFF, AlarmIssue.SERVICE_STOPPED, AlarmIssue.SILENCED, AlarmIssue.SMS_FAILED -> return
     }
     runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .onFailure {

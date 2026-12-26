@@ -63,7 +63,7 @@ object Scenarios {
     private fun home(dark: Boolean) = PatientHomeState(
         uiState = HomeUiState(
             reading = reading(current), unit = GlucoseUnit.MG_DL, dayStats = dayStats,
-            isLoading = false, lastSyncMs = now - MIN, timeFormat = TimeFormat.H24
+            isLoading = false, lastSignalMs = now - MIN, timeFormat = TimeFormat.H24
         ),
         homeReadings = GlucoseFixtures.series(now, hours = 3),
         homeHours = 3,
@@ -85,7 +85,7 @@ object Scenarios {
         "fonte_glusync" to { d -> home(d).copy(isSensorSource = false) },
         "sem_sinal_22min" to { d ->
             home(d).copy(
-                uiState = home(d).uiState.copy(reading = reading(current, minutesAgo = 22, stale = true), lastSyncMs = now - 22 * MIN),
+                uiState = home(d).uiState.copy(reading = reading(current, minutesAgo = 22, stale = true), lastSignalMs = now - 22 * MIN),
                 sensorStatus = SibionicsSensorStatus(connected = false, sensorStartMs = now - 6 * DAY, lastReadingMs = now - 22 * MIN)
             )
         },
@@ -109,7 +109,7 @@ object Scenarios {
         },
         "verifique_sensor" to { d ->
             home(d).copy(
-                uiState = home(d).uiState.copy(reading = reading(current, minutesAgo = 14, stale = true), lastSyncMs = now - 14 * MIN),
+                uiState = home(d).uiState.copy(reading = reading(current, minutesAgo = 14, stale = true), lastSignalMs = now - 14 * MIN),
                 sensorWarning = SensorWarning.CHECK_SENSOR
             )
         },

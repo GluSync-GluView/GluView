@@ -18,22 +18,21 @@ interface GlucoseDao {
     // Isolamento por conta (ver GlucoseEntity.ownerEmail) — toda leitura filtra pela conta
     // logada no momento; a gravação (insertReading/insertIfNotExists) já vem com o ownerEmail
     // certo no próprio GlucoseEntity, não precisa de parâmetro extra aqui.
-    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner ORDER BY dateMs DESC LIMIT 1")
-    fun observeLatest(owner: String): Flow<GlucoseEntity?>
-
-    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner ORDER BY dateMs DESC LIMIT 1")
-    suspend fun getLatest(owner: String): GlucoseEntity?
-
     /**
-     * A mais nova que o gráfico mostra no modo "Precisas a cada 5min" (CONFIRMED_ONLY): sem as
-     * provisórias do Sibionics (confirmed = 0, que só repetem o valor anterior). Null = fonte
-     * sem esse conceito, sempre aparece. Ver GraphReadingMapper.applyDisplayMode.
+     * A leitura atual: a mais nova até [atOrBeforeMs] (uma linha "no futuro", de relógio adiantado, prenderia o lugar)
+     * cuja qualidade permite ser a glicemia de agora (os códigos de ReadingQuality com canBeCurrent = false ficam fora).
+     * [confirmedOnly]: sem as provisórias do Sibionics (confirmed = 0, que só repetem o valor anterior), que o gráfico
+     * também não mostra. Null em `confirmed` = fonte sem esse conceito, sempre aparece.
      */
-    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND (confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
-    fun observeLatestConfirmed(owner: String): Flow<GlucoseEntity?>
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs AND quality NOT IN (1, 2) AND (:confirmedOnly = 0 OR confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
+    fun observeCurrent(owner: String, atOrBeforeMs: Long, confirmedOnly: Boolean): Flow<GlucoseEntity?>
 
-    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND (confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
-    suspend fun getLatestConfirmed(owner: String): GlucoseEntity?
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs AND quality NOT IN (1, 2) AND (:confirmedOnly = 0 OR confirmed IS NULL OR confirmed != 0) ORDER BY dateMs DESC LIMIT 1")
+    suspend fun getCurrent(owner: String, atOrBeforeMs: Long, confirmedOnly: Boolean): GlucoseEntity?
+
+    /** Hora da medição mais nova até [atOrBeforeMs], mesmo a provisória: diz se o sensor segue medindo. */
+    @Query("SELECT MAX(dateMs) FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs AND quality != 2")
+    fun observeNewestMs(owner: String, atOrBeforeMs: Long): Flow<Long?>
 
     /** A mais nova até [atOrBeforeMs] — ignora linha "no futuro" deixada por relógio adiantado. */
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs <= :atOrBeforeMs ORDER BY dateMs DESC LIMIT 1")
@@ -67,21 +66,22 @@ interface GlucoseDao {
     @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND dateMs > :afterMs")
     suspend fun deleteSensorReadingsAfter(mac: String, afterMs: Long): Int
 
-    // Sibionics: a hora de cada leitura é "início do sensor + minuto do sensor". Uma leitura cujo
-    // início implícito fica DEPOIS do início verdadeiro foi datada errado (um sensor anterior no mesmo
-    // endereço sempre começou antes). [exactStartMs] pega também as gravadas com o início anterior.
-    @Query("SELECT * FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND (dateMs - sensorAgeMin * 60000 > :latestStartMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)")
-    suspend fun sensorReadingsStartedAfter(mac: String, latestStartMs: Long, exactStartMs: Long): List<GlucoseEntity>
+    // Sibionics: a hora de cada leitura é "início do sensor + minuto do sensor". As deste período ([session]) com outro
+    // início foram datadas errado, para qualquer lado. Nas de antes da coluna do período só dá para afirmar isso das que
+    // começariam DEPOIS do início verdadeiro (um sensor anterior no mesmo endereço sempre começou antes) e das gravadas
+    // com o início anterior ([exactStartMs]).
+    @Query("SELECT * FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR ((sensorSession IS NULL OR :session IS NULL) AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
+    suspend fun misdatedSensorReadings(mac: String, session: Long?, startMs: Long, toleranceMs: Long, exactStartMs: Long): List<GlucoseEntity>
 
-    @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND (dateMs - sensorAgeMin * 60000 > :latestStartMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)")
-    suspend fun deleteSensorReadingsStartedAfter(mac: String, latestStartMs: Long, exactStartMs: Long): Int
+    @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR ((sensorSession IS NULL OR :session IS NULL) AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
+    suspend fun deleteMisdatedSensorReadings(mac: String, session: Long?, startMs: Long, toleranceMs: Long, exactStartMs: Long): Int
 
     /** Leva as leituras mal datadas de [mac] para a hora certa; a que já existir na hora certa vence. */
     @Transaction
-    suspend fun realignSensorReadings(mac: String, startMs: Long, toleranceMs: Long, exactStartMs: Long): Int {
-        val rows = sensorReadingsStartedAfter(mac, startMs + toleranceMs, exactStartMs)
+    suspend fun realignSensorReadings(mac: String, session: Long?, startMs: Long, toleranceMs: Long, exactStartMs: Long): Int {
+        val rows = misdatedSensorReadings(mac, session, startMs, toleranceMs, exactStartMs)
         if (rows.isEmpty()) return 0
-        deleteSensorReadingsStartedAfter(mac, startMs + toleranceMs, exactStartMs)
+        deleteMisdatedSensorReadings(mac, session, startMs, toleranceMs, exactStartMs)
         rows.forEach { insertIfNotExists(it.copy(dateMs = startMs + it.sensorAgeMin!! * 60_000L)) }
         return rows.size
     }

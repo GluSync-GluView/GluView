@@ -1,5 +1,7 @@
 package com.gluview.app.data.notificationsource
 
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
+
 /**
  * Plano 27, A3 — decide se uma glicemia lida de notificação vira leitura nova, e com que hora.
  * Puro (sem Android); uma instância guarda o estado de todos os pacotes.
@@ -44,6 +46,8 @@ class NotificationReadingGate {
 
     @Synchronized
     fun offer(pkg: String, mgdl: Double, whenMs: Long, postTimeMs: Long, nowMs: Long, ongoing: Boolean, marked: Boolean = false): Decision {
+        // A última aceita ficou no futuro: o relógio do celular voltou, e tudo o que chega pareceria reentrega antiga.
+        states[pkg]?.let { if (it.lastAtMs > nowMs + FUTURE_TOLERANCE_MS) { it.lastAtMs = 0L; it.lastMgdl = Double.NaN; it.repeats = 0 } }
         val st = states.getOrPut(pkg) { PkgState() }
         val at = resolveTimestamp(whenMs, postTimeMs, nowMs)
         if (ongoing) st.sawOngoing = true

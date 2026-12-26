@@ -2,6 +2,9 @@ package com.gluview.app.data.notificationsource
 
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.domain.model.SensorRangeMark
+import com.gluview.app.util.AppLogger
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
+import com.gluview.app.util.isFromFuture
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -16,15 +19,20 @@ import kotlin.math.roundToInt
  */
 @Singleton
 class AppBridgeWriter @Inject constructor(
-    private val repository: GlucoseRepository
+    private val repository: GlucoseRepository,
+    private val appLogger: AppLogger
 ) {
     @Volatile private var lastMgdl: Double? = null
     @Volatile private var lastAtMs: Long = 0L
     @Volatile private var lastMarked = false
+    @Volatile private var lastTag = ""
 
     /** Devolve true se a leitura virou a atual. */
     suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String, mark: SensorRangeMark? = null): Boolean {
-        val current = repository.currentReading.value
+        // A que ficou datada no futuro (o relógio do celular voltou) não pode barrar as leituras de agora.
+        val current = repository.currentReading.value?.takeUnless { it.isFromFuture() }
+        if (lastAtMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) reset()
+        lastTag = sourceTag
         val prevMgdl = lastMgdl ?: current?.sgvMgDl
         val prevAt = if (lastMgdl != null) lastAtMs else current?.epochMs ?: 0L
         val makeCurrent = atMs >= (current?.epochMs ?: 0L)
@@ -50,6 +58,13 @@ class AppBridgeWriter @Inject constructor(
         )
         if (makeCurrent) { lastMgdl = mgdl; lastAtMs = atMs; lastMarked = mark != null }
         return makeCurrent
+    }
+
+    /** O relógio do celular voltou: as leituras gravadas com ele adiantado vão para a hora certa. */
+    suspend fun onWallClockJump(jumpMs: Long) {
+        reset()
+        val moved = repository.shiftFutureSensorReadings(lastTag, System.currentTimeMillis(), jumpMs)
+        appLogger.usage("SENSOR", "Hora do celular mudou", mapOf("fonte" to lastTag, "puloS" to jumpMs / 1000, "leiturasReacertadas" to moved))
     }
 
     fun reset() { lastMgdl = null; lastAtMs = 0L; lastMarked = false }

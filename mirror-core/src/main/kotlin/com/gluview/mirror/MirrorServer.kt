@@ -89,7 +89,8 @@ class MirrorServer(
             pinger.execute {
                 sessions.keys.forEach { s ->
                     synchronized(s) {
-                        if (reading.epochMs > s.lastSentEpoch) sendReadings(s, listOf(reading))
+                        // Marca no futuro: o relógio deste celular voltou depois do último envio.
+                        if (reading.epochMs > s.lastSentEpoch || s.lastSentEpoch > clock() + FollowerState.FUTURE_TOLERANCE_MS) sendReadings(s, listOf(reading))
                     }
                 }
             }
@@ -155,7 +156,8 @@ class MirrorServer(
             if (first.seq != 1L || hello.str("t") != "hello") throw IOException("início inválido")
             deadline?.cancel(false); leave(from); stranger = false
             val challenge = hello.str("c") ?: throw IOException("sem desafio")
-            val since = (hello.long("since") ?: 0L).coerceAtLeast(clock() - 24 * 3_600_000L)
+            val since = (hello.long("since") ?: 0L).let { val now = clock(); if (it > now + FollowerState.FUTURE_TOLERANCE_MS) 0L else it }
+                .coerceAtLeast(clock() - 24 * 3_600_000L)
 
             val s = Session(first.pairId, key, sock, out)
             session = s

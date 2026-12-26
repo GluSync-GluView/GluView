@@ -14,6 +14,7 @@ import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
+import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.inAppLanguage
 import com.gluview.app.util.withAppLanguage
@@ -202,12 +203,14 @@ class MirrorManager @Inject constructor(
         shareServer?.stop(); shareServer = null; shareConfig = null
         httpServer?.stop(); httpServer = null; httpConfig = null
         stopNsd()
+        lastPublished = 0L
         _status.value = MirrorServerStatus()
     }
 
     /** Nova leitura deste celular (chamado pelo serviço, só fora do modo seguidor). */
     fun publish(reading: GlucoseReading) {
         val server = shareServer ?: return
+        if (lastPublished - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastPublished = 0L // o relógio do celular voltou
         if (reading.epochMs <= 0L || reading.isStale || reading.epochMs <= lastPublished) return
         lastPublished = reading.epochMs
         server.publish(MirrorReading(reading.epochMs, reading.sgvMgDl, arrowToDirection(reading.arrow, reading.direction), reading.delta))

@@ -79,7 +79,7 @@ class AlertWakeUpReceiver : BroadcastReceiver() {
             try {
                 withTimeoutOrNull(MAX_MS) {
                     if (intent.action == WakeUpSlot.MIRROR.name) mirror.checkAlerts()
-                    else alerts.checkNow(repository.currentReading.value ?: repository.getLatestOnce(), warmup.isWarmingUp())
+                    else alerts.checkNow(repository.latest(), warmup.isWarmingUp())
                 }
             } catch (_: Exception) {
                 // O serviço confere tudo de novo no próximo minuto.

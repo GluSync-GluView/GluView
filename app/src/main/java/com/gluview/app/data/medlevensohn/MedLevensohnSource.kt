@@ -3,6 +3,7 @@ package com.gluview.app.data.medlevensohn
 import android.content.Context
 import android.content.Intent
 import com.gluview.app.data.sensor.ReadingDelta
+import com.gluview.app.data.sensor.SteadyOffset
 import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.SmartGuideRules
@@ -69,6 +70,7 @@ class MedLevensohnSource @Inject constructor(
             repeat(4) { add(TimeUnit.MINUTES.toMillis(10)) }
         }
         const val GATT_HANDSHAKE_MS = 30_000L
+        const val SAME_MINUTE_MS = 60_000L
         val RECONNECT_STEADY_MS = TimeUnit.MINUTES.toMillis(10)
     }
 
@@ -81,6 +83,9 @@ class MedLevensohnSource @Inject constructor(
     private val liveChanges = ReadingDelta()
     private val historyChanges = ReadingDelta()
     @Volatile private var knownStartSec = 0L
+    /** Hora deste celular − hora do sensor (ver [MedLevState.clockOffsetSec]). */
+    @Volatile private var clockOffsetSec = 0L
+    private val steadyOffset = SteadyOffset()
     /** O sensor confirmou o desparear/limpar: o aviso "liberado" fica na tela mesmo com a fonte parando. */
     @Volatile private var released = false
     private val mutex = Mutex()
@@ -97,10 +102,12 @@ class MedLevensohnSource @Inject constructor(
             val persisted = MedLevState(
                 hasTime = preferences.medLevensohnHasTime.first(),
                 startSec = preferences.medLevensohnStartSec.first(),
+                clockOffsetSec = preferences.medLevensohnClockOffsetSec.first(),
                 lastReceivedId = preferences.medLevensohnLastId.first()
             )
             knownStartSec = persisted.startSec
-            if (persisted.startSec > 0) statusHolder.restoreAnchor(serial, persisted.startSec * 1000) else statusHolder.resetForNewSensor(serial)
+            clockOffsetSec = persisted.clockOffsetSec
+            if (persisted.startSec > 0) statusHolder.restoreAnchor(serial, persisted.phoneStartSec * 1000) else statusHolder.resetForNewSensor(serial)
             ble.setListener(this@MedLevensohnSource)
             appLogger.usage(LOG, "Iniciando Smart 2.0 (MedLevensohn)", mapOf(
                 "serialSalvo" to serial.isNotBlank(), "enderecoSalvo" to mac.isNotBlank(),
@@ -127,7 +134,7 @@ class MedLevensohnSource @Inject constructor(
             scope?.launch {
                 preferences.saveMedLevensohnSensor(found, foundMac)
                 val state = if (isNew) MedLevState() else persisted
-                if (isNew) { knownStartSec = 0; statusHolder.resetForNewSensor(found) }
+                if (isNew) { knownStartSec = 0; clockOffsetSec = 0; statusHolder.resetForNewSensor(found) }
                 ble.configure(found, if (isNew) null else preferences.medLevensohnMasterKey.first().ifBlank { null }, state)
                 ble.connect(foundMac)
             }
@@ -171,7 +178,7 @@ class MedLevensohnSource @Inject constructor(
             if (state.startSec > 0 && state.startSec != knownStartSec) {
                 appLogger.usage(LOG, "Início do sensor definido pelo sensor", mapOf("inicioSec" to state.startSec, "anterior" to knownStartSec))
                 knownStartSec = state.startSec
-                statusHolder.moveAnchor(state.startSec * 1000)
+                statusHolder.moveAnchor((state.startSec + clockOffsetSec) * 1000)
             }
         }
     }
@@ -213,6 +220,11 @@ class MedLevensohnSource @Inject constructor(
         if (state.startSec <= 0) return
         val now = System.currentTimeMillis()
         val newestId = readings.maxOf { it.id }
+        readings.lastOrNull { it.live }?.let { r ->
+            steadyOffset.observe(r.id, now - (state.startSec + clockOffsetSec + r.id * 60L) * 1000L)
+                ?.let { moveClock(state.startSec, clockOffsetSec + it / 1000) }
+        }
+        @Suppress("NAME_SHADOWING") val state = state.copy(clockOffsetSec = clockOffsetSec)
         for (r in readings.sortedBy { it.id }) {
             val atMs = MedLevensohnSession.readingTimeMs(state, r.id, now)
             val isCurrent = r.live && r.id == newestId && now - atMs <= LIVE_MAX_AGE_MS
@@ -232,10 +244,28 @@ class MedLevensohnSource @Inject constructor(
             )
             if (isCurrent) {
                 statusHolder.onRawMmol(mmol)
-                statusHolder.onReading(r.id, state.startSec * 1000, atMs)
+                statusHolder.onReading(r.id, state.phoneStartSec * 1000, atMs)
             }
         }
         appLogger.usage(LOG, "Leituras gravadas", mapOf("quantidade" to readings.size, "ultimoMinuto" to newestId))
+    }
+
+    override suspend fun onWallClockJump(jumpMs: Long) = mutex.withLock {
+        if (knownStartSec > 0) moveClock(knownStartSec, clockOffsetSec + jumpMs / 1000)
+    }
+
+    /** Leva o início e as leituras já gravadas para a hora atual do celular. Com o [mutex] na mão. */
+    private suspend fun moveClock(startSec: Long, offsetSec: Long) {
+        val oldStartMs = (startSec + clockOffsetSec) * 1000
+        val newStartMs = (startSec + offsetSec) * 1000
+        clockOffsetSec = offsetSec
+        ble.setClockOffset(offsetSec)
+        preferences.saveMedLevensohnClockOffset(offsetSec)
+        statusHolder.moveAnchor(newStartMs)
+        liveChanges.reset(); historyChanges.reset()
+        val moved = repository.realignSensorReadings(mac, newStartMs, SAME_MINUTE_MS, oldStartMs)
+        appLogger.usage(LOG, "Hora do celular mudou — início do sensor ajustado",
+            mapOf("ajusteMin" to (newStartMs - oldStartMs) / 60_000, "diferencaS" to offsetSec, "leiturasReacertadas" to moved))
     }
 
     /** Período no histórico de sensores (Room + GluSync) quando o ativo não é este sensor. */

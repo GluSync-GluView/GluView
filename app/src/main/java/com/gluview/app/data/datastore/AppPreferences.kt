@@ -624,6 +624,7 @@ class AppPreferences @Inject constructor(
     val medLevensohnMac: Flow<String>        = dataStore.data.safeMap("") { it[KEY_MEDLEVENSOHN_MAC]         ?: "" }
     val medLevensohnMasterKey: Flow<String>  = dataStore.data.safeMap("") { it[KEY_MEDLEVENSOHN_MASTER_KEY]  ?: "" }
     val medLevensohnStartSec: Flow<Long>     = dataStore.data.safeMap(0L) { it[KEY_MEDLEVENSOHN_START_SEC]   ?: 0L }
+    val medLevensohnClockOffsetSec: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_MEDLEVENSOHN_CLOCK_OFFSET] ?: 0L }
     val medLevensohnLastId: Flow<Int>        = dataStore.data.safeMap(-1) { it[KEY_MEDLEVENSOHN_LAST_ID]     ?: -1 }
     val medLevensohnHasTime: Flow<Boolean>   = dataStore.data.safeMap(false) { it[KEY_MEDLEVENSOHN_HAS_TIME] ?: false }
 
@@ -1247,6 +1248,9 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    /** A hora do celular mudou: o mesmo sensor, com o início na hora certa. */
+    suspend fun moveLibre3SensorStart(startMs: Long) = dataStore.edit { it[KEY_LIBRE3_SENSOR_START] = startMs }
+
     /** Autorização salva (kAuth, 149 bytes em hex) — vazia = fazer autorização nova no próximo contato. */
     suspend fun saveLibre3SavedAuth(hex: String) =
         dataStore.edit { if (hex.isBlank()) it.remove(KEY_LIBRE3_SAVED_AUTH) else it[KEY_LIBRE3_SAVED_AUTH] = hex }
@@ -1358,6 +1362,7 @@ class AppPreferences @Inject constructor(
         if (isNewSensor) {
             it.remove(KEY_MEDLEVENSOHN_MASTER_KEY)
             it.remove(KEY_MEDLEVENSOHN_START_SEC)
+            it.remove(KEY_MEDLEVENSOHN_CLOCK_OFFSET)
             it.remove(KEY_MEDLEVENSOHN_LAST_ID)
             it.remove(KEY_MEDLEVENSOHN_HAS_TIME)
         }
@@ -1376,6 +1381,8 @@ class AppPreferences @Inject constructor(
         it[KEY_MEDLEVENSOHN_HAS_TIME] = hasTime
     }
 
+    suspend fun saveMedLevensohnClockOffset(sec: Long) = dataStore.edit { it[KEY_MEDLEVENSOHN_CLOCK_OFFSET] = sec }
+
     /** Esquece o sensor Smart 2.0 configurado. */
     suspend fun clearMedLevensohnSensor() = dataStore.edit {
         it.remove(KEY_MEDLEVENSOHN_SERIAL)
@@ -1385,6 +1392,7 @@ class AppPreferences @Inject constructor(
         it.remove(KEY_MEDLEVENSOHN_START_SEC)
         it.remove(KEY_MEDLEVENSOHN_LAST_ID)
         it.remove(KEY_MEDLEVENSOHN_HAS_TIME)
+        it.remove(KEY_MEDLEVENSOHN_CLOCK_OFFSET)
     }
 
     // ── Dexcom G6 ──────────────────────────────────────────────────────────────

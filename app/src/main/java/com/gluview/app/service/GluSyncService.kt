@@ -26,6 +26,7 @@ import com.gluview.app.util.GluSyncConstants
 import com.gluview.app.watchface.miband.MiBandWatchFacePusher
 import com.gluview.app.util.NetworkMonitor
 import com.gluview.app.util.ServiceMonitor
+import com.gluview.app.util.WallClock
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.toGraphReading
 import com.gluview.app.data.remote.GluSyncUploader
@@ -207,6 +208,8 @@ class GluSyncService : LifecycleService() {
         }
         ServiceWatchdogWorker.schedule(this)
         GapBackfillWorker.schedule(this)
+        androidx.core.content.ContextCompat.registerReceiver(this, timeChangeReceiver,
+            android.content.IntentFilter(Intent.ACTION_TIME_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         androidx.core.content.ContextCompat.registerReceiver(this, bedsidePowerReceiver,
             android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         // Celular reiniciou, app atualizou ou o Android matou o processo com a cabeceira aberta: volta a ela.
@@ -236,6 +239,32 @@ class GluSyncService : LifecycleService() {
                 }
             }
         }
+    }
+
+    private val wallClock = WallClock()
+    private val timeChangeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            lifecycleScope.launch(appLogger.crashGuard("SERVICE")) { checkWallClock() }
+        }
+    }
+
+    /**
+     * A hora do celular foi acertada: a fonte ativa leva o início do sensor e as leituras gravadas para a hora nova,
+     * e todo lugar que mostra a glicemia volta à leitura certa. Conferido também a cada minuto, se o aviso do Android
+     * não chegar.
+     */
+    private suspend fun checkWallClock() {
+        val jump = wallClock.jump()
+        if (jump == 0L) return
+        appLogger.usage("SERVICE", "Hora do celular mudou", mapOf("puloS" to jump / 1000))
+        withContext(Dispatchers.IO) {
+            runCatching { activeSource?.onWallClockJump(jump) }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                appLogger.error("SERVICE", "Falha ao acertar as leituras com a hora nova", mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
+            }
+            repository.onWallClockJump()
+        }
+        repository.latest()?.let { updateNotificationForReading(it) }
     }
 
     /** Leitura síncrona de uma única chave do DataStore; em falha, assume fonte da nuvem. */
@@ -424,11 +453,12 @@ class GluSyncService : LifecycleService() {
         visualRefreshTickJob = lifecycleScope.launch {
             while (true) {
                 delay(TimeUnit.MINUTES.toMillis(1))
+                runCatching { checkWallClock() }
                 // Auditoria 28 (S0): sem leitura nova há N min → alerta "Sem sinal" de Ajustes › Alertas,
                 // para qualquer fonte. Depois de reiniciar o processo a leitura em memória ainda é nula:
                 // usa a mais nova do banco, senão um sensor morto antes do reinício nunca alarmaria.
                 runCatching {
-                    val latest = repository.currentReading.value ?: repository.getLatestOnce()
+                    val latest = repository.latest()
                     alertManager.evaluateStaleness(latest, warmingUp = sensorWarmup.isWarmingUp())
                 }.onFailure { e -> appLogger.error("ALERT", "Falha ao conferir sinal",
                     mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
@@ -437,7 +467,8 @@ class GluSyncService : LifecycleService() {
                 runCatching { sensorEndNotifier.check() }
                     .onFailure { e -> appLogger.error("SENSOR", "Falha ao conferir o prazo do sensor",
                         mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
-                val reading = repository.currentReading.value ?: continue
+                // Processo novo, sem leitura desde que subiu: a do banco também envelhece na notificação e nos widgets.
+                val reading = repository.latest() ?: continue
                 runCatching { updateNotificationForReading(reading) }
                     .onFailure { e -> appLogger.error("SERVICE", "Falha no tick de atualização visual",
                         mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
@@ -1052,6 +1083,7 @@ class GluSyncService : LifecycleService() {
         alive = false
         appLogger.usage("SERVICE", "Serviço encerrado")
         runCatching { unregisterReceiver(bedsidePowerReceiver) }
+        runCatching { unregisterReceiver(timeChangeReceiver) }
         floatingWindow.shutdown()
         mirrorManager.stop()
         sourceSetupJob?.cancel()

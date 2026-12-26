@@ -68,6 +68,7 @@ import com.gluview.app.util.GraphReading
 import com.gluview.app.util.GraphTheme
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.epochMsToTimeOfDay
+import com.gluview.app.util.isFromFuture
 import kotlinx.coroutines.delay
 
 /**
@@ -300,16 +301,9 @@ internal fun PatientHomeContent(
         while (true) { nowMs = clock(); delay(10_000L) }
     }
 
-    // Contador real-time: quantos minutos desde a última sincronização
-    var minutesSinceSync by remember { mutableLongStateOf(-1L) }
-    LaunchedEffect(uiState.lastSyncMs) {
-        while (true) {
-            minutesSinceSync = if (uiState.lastSyncMs > 0L)
-                (clock() - uiState.lastSyncMs) / 60_000L
-            else -1L
-            delay(30_000L)
-        }
-    }
+    // Minutos desde a medição mais nova (não desde que a tela abriu).
+    val lastSignalMs = maxOf(uiState.lastSignalMs, uiState.reading?.epochMs ?: 0L)
+    val minutesSinceSignal = if (lastSignalMs > 0L) (nowMs - lastSignalMs) / 60_000L else -1L
 
     Scaffold(
         topBar = {
@@ -378,8 +372,8 @@ internal fun PatientHomeContent(
                     if (sensorWarmup.active) {
                         // Aquecimento: a ausência de dados é esperada — informativo, não alarme.
                         GluCallout(stringResource(R.string.home_sensor_warmup_banner, sensorWarmup.minutesLeft), tone = Tone.Info)
-                    } else if (minutesSinceSync >= 15 && uiState.reading != null) {
-                        GluCallout(stringResource(R.string.home_no_update_warning, minutesSinceSync), tone = Tone.Danger, announce = true)
+                    } else if (minutesSinceSignal >= uiState.noSignalMin && uiState.reading != null) {
+                        GluCallout(stringResource(R.string.home_no_update_warning, minutesSinceSignal), tone = Tone.Danger, announce = true)
                     }
                     if (state.appBridgeAccessMissing) {
                         GluCallout(stringResource(R.string.home_notif_access_missing), tone = Tone.Warning,
@@ -411,6 +405,7 @@ internal fun PatientHomeContent(
                                 sensorBehindLow    = reading.sensorValueBehindLow(com.gluview.app.domain.model.GlucoseThresholds(
                                     state.urgentLowThreshold, hipoThreshold, hiperThreshold, state.urgentHighThreshold)),
                                 lastSignalMs       = uiState.lastSignalMs,
+                                noSignalMin        = uiState.noSignalMin,
                                 unit               = uiState.unit,
                                 nowMs              = nowMs,
                                 timeFormat         = uiState.timeFormat,
@@ -704,6 +699,7 @@ private fun GlucoseCard(
     nowMs: Long,
     /** Medição mais nova recebida, mesmo a provisória escondida do gráfico (0 = a do [reading]). */
     lastSignalMs: Long = 0L,
+    noSignalMin: Int,
     timeFormat: TimeFormat,
     isSensorSource: Boolean,
     sensorStatus: SibionicsSensorStatus,
@@ -724,9 +720,9 @@ private fun GlucoseCard(
     val signalAgeSec = if (lastSignalMs > measuredAtMs) ((nowMs - lastSignalMs) / 1_000L).toInt().coerceAtLeast(0) else ageSec
     val connected = sensorStatus.connected
     val sensorDays = sensorStatus.ageDays(nowMs)
-    // Sem sinal: a fonte marcou a leitura como velha OU nenhuma leitura nova chegou há
-    // NO_SIGNAL_MIN minutos (o relógio da tela anda, o valor não: não pode parecer atual).
-    val noSignal = reading.isStale || signalAgeSec >= NO_SIGNAL_MIN * 60
+    // Sem sinal: a fonte marcou a leitura como velha, nenhuma medição nova chegou no prazo de Ajustes (o relógio da
+    // tela anda, o valor não: não pode parecer atual) ou ela está datada no futuro.
+    val noSignal = reading.isStale || signalAgeSec >= noSignalMin * 60 || reading.isFromFuture(nowMs)
 
     GlucoseHeroCard(
         valueText = with(unit) { reading.valueText() },
@@ -824,9 +820,6 @@ private fun GlucoseCard(
     )
 }
 
-
-/** Minutos sem leitura nova para a Home tratar o valor como "sem sinal" (o mesmo do aviso do sensor). */
-private const val NO_SIGNAL_MIN = 15
 
 /**
  * Diário de hoje na Home (plano 17, F1.6): carboidrato e insulina do dia numa linha só e os atalhos

@@ -23,4 +23,11 @@ interface GlucoseSource {
 
     /** Para a leitura e libera recursos (GATT, protocolo, jobs). Idempotente. */
     fun stop()
+
+    /**
+     * A hora do celular foi acertada em [jumpMs] (negativo = voltou). Quem data pela hora de início guardada ou
+     * compara com a última leitura leva as duas junto; sem isso, as leituras seguintes ficam no passado ou são
+     * descartadas como repetidas. Chamado com a hora nova já valendo.
+     */
+    suspend fun onWallClockJump(jumpMs: Long) {}
 }
