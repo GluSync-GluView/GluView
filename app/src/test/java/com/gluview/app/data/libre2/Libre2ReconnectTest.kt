@@ -1,6 +1,7 @@
 package com.gluview.app.data.libre2
 
 import android.app.Application
+import android.bluetooth.BluetoothGatt
 import android.os.Looper
 import com.gluview.app.data.sensor.FakeRadio
 import com.gluview.app.data.sensor.FakeSensor
@@ -37,9 +38,17 @@ class Libre2ReconnectTest {
     /** A biblioteca da Abbott aceita qualquer desafio, menos quando [refuses]. */
     private class Abbott : Libre2BleManager.Bridge {
         var refuses = false
+        /** Contextos abertos na biblioteca e ainda não liberados. */
+        val open = mutableListOf<Int>()
+        private var last = 6
         override fun sensorIdent() = ByteArray(8)
         override fun streamingAuthData() = ByteArray(12)
-        override fun v1(op: Int, i2: Int, a: ByteArray?, b: ByteArray?) = when (op) { 28960 -> 7; 29465 -> if (refuses) 1 else 0; else -> 0 }
+        override fun v1(op: Int, i2: Int, a: ByteArray?, b: ByteArray?) = when (op) {
+            28960 -> (++last).also { open += it }
+            29465 -> if (refuses) 1 else 0
+            37400 -> { open -= i2; 0 }
+            else -> 0
+        }
         override fun v2(op: Int, i2: Int, a: ByteArray?, b: ByteArray?) = if (op == 6505) ByteArray(19) else ByteArray(46)
         override fun processTooth(packet: ByteArray) = 1200L
         override fun consumeHistory(): LongArray? = null
@@ -99,6 +108,15 @@ class Libre2ReconnectTest {
         abbott.refuses = false
         talk(); pass(120); sensor.drop()
         assertEquals(4, sensor.rejoins)
+    }
+
+    @Test fun `cada conexao libera o contexto da anterior, e a prioridade alta dura so a conversa`() {
+        ble.connect(mac); sensor.accept()
+        assertEquals(BluetoothGatt.CONNECTION_PRIORITY_HIGH, sensor.priority)
+        repeat(3) { talk(); sensor.drop() }
+        talk()
+        assertEquals(1, abbott.open.size)
+        assertEquals(BluetoothGatt.CONNECTION_PRIORITY_BALANCED, sensor.priority)
     }
 
     @Test fun `parada de vez nao reconecta`() {

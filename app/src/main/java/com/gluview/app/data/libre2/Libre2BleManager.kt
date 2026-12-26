@@ -495,7 +495,8 @@ class Libre2BleManager @Inject constructor(
         dataNotifyAttempt = 0
         dataNotifyPending = false
         loginChar = null; dataChar = null
-        conphase = 0; contactint = 0; tovalue = 0
+        // contactint fica: é o contexto que a biblioteca abriu, e a próxima autenticação o libera antes de abrir outro.
+        conphase = 0; tovalue = 0
         phase3Bytes = 0; pack1 = false; pack2 = false
     }
 
@@ -636,6 +637,8 @@ class Libre2BleManager @Inject constructor(
                     ready = true
                     failedLinks = 0
                     appLogger.usage(LOG, "BLE pronto — streaming iniciado")
+                    // A prioridade alta serve à conversa inicial; um pacote por minuto não precisa dela.
+                    runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
                     // Só agora: um sensor que atende e recusa a conversa não está conectado.
                     listener?.onConnectionChanged(true)
                     listener?.onReady()
