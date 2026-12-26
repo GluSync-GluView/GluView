@@ -1,5 +1,6 @@
 package com.gluview.app.data.librebridge
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -103,32 +104,26 @@ class LibreBridgeProtocolTest {
     @Test
     fun tomatoDecoder_assemblesFramFromPackets() {
         val dec = TomatoDecoder(null)
-        // pacote inicial 0x28, tamanho esperado = FRAM(344)+header(18)+1 = 363 (exemplo); total buffer = expected + 6
-        val expected = 344 + 18 + 1
-        val start = ByteArray(18)
-        start[0] = 0x28
-        start[1] = (expected and 0xFF).toByte()
-        start[2] = ((expected shr 8) and 0xFF).toByte()
-        // patchUid/serial em [5,13)
-        for (i in 5 until 13) start[i] = (0xA0 + i).toByte()
-        start[13] = 77 // bateria
-        val (r1, f1) = dec.decode(start, 1000)
-        assertTrue(r1.stillWaitingForData || f1 == null)
+        val fram = ByteArray(344) { (it * 7).toByte() }
+        val patchInfo = byteArrayOf(0x9D.toByte(), 0x08, 0x30, 0x01, 0x4C, 0x15)
+        // 0x28, tamanho com o byte ALTO primeiro (cabeçalho + memória + fim), cinco bytes adiante o serial, e a bateria
+        val expected = 18 + 344 + 1
+        val header = ByteArray(18)
+        header[0] = 0x28
+        header[1] = (expected shr 8).toByte()
+        header[2] = expected.toByte()
+        for (i in 5 until 13) header[i] = (0xA0 + i).toByte()
+        header[13] = 77
+        val (first, none) = dec.decode(header, 1000)
+        assertTrue(first.stillWaitingForData); assertNull(none)
 
-        // envia corpo FRAM em chunks até completar baseNeed
-        val fram = ByteArray(344) { (it and 0x7F).toByte() }
-        val payload = ByteArray(expected)
-        // copia header já contado: precisamos acumular mais expected-18 bytes? accumulated já tem 18
-        System.arraycopy(fram, 0, payload, 18, 344)
-        payload[payload.size - 1] = 0x29
-        // envia em dois pedaços (restante)
-        val rest = payload.copyOfRange(18, payload.size)
-        val mid = rest.size / 2
-        val (r2, f2) = dec.decode(rest.copyOfRange(0, mid), 1500)
-        val (r3, f3) = dec.decode(rest.copyOfRange(mid, rest.size), 1600)
-        val out = f2 ?: f3
-        assertNotNull(out)
-        assertEquals(344, out!!.fram.size)
+        val rest = fram + 0x29 + patchInfo
+        val half = rest.size / 2
+        assertNull(dec.decode(rest.copyOfRange(0, half), 1500).second)
+        val (last, out) = dec.decode(rest.copyOfRange(half, rest.size), 1600)
+        assertTrue(last.gotAllData)
+        assertArrayEquals(fram, out!!.fram)
+        assertArrayEquals(patchInfo, out.patchInfo)
         assertEquals(77, out.bridgeBattery)
         assertTrue(out.serial.isNotEmpty())
     }
@@ -136,36 +131,20 @@ class LibreBridgeProtocolTest {
     @Test
     fun bubbleDecoder_assemblesFramFrom82Packets() {
         val dec = BubbleDecoder(null)
-        dec.decode(byteArrayOf(0x80.toByte(), 0, 2, 6, 85, 0, 1, 0)) // info/bateria/fw -> ack
-        val uid = byteArrayOf(0xC0.toByte(), 0, 1,2,3,4,5,6,7,8)
-        dec.decode(uid)
-        // 0x82 data: [0]=82 [1..3]=hdr [4..]=payload; total FRAM 344 + footer 8
-        val total = 344 + 8
-        val fram = ByteArray(344) { (it % 100).toByte() }
-        var sent = 0
-        var result: BridgeFramReading? = null
-        while (sent < total) {
-            val chunk = minOf(20, total - sent) // inclui os 4 bytes de cabeçalho no primeiro pacote
-            val pkt = ByteArray(4 + chunk)
-            pkt[0] = 0x82.toByte()
-            val end = (sent + chunk).coerceAtMost(344)
-            val srcStart = sent
-            val copyLen = (end - srcStart).coerceAtLeast(0)
-            if (copyLen > 0) System.arraycopy(fram, srcStart, pkt, 4, copyLen)
-            val (_, r) = dec.decode(pkt)
-            if (r != null) result = r
-            sent += chunk
+        dec.decode(byteArrayOf(0x80.toByte(), 0, 2, 6, 85, 0, 1, 0)) // bateria e versão
+        dec.decode(byteArrayOf(0xC0.toByte(), 0, 1, 2, 3, 4, 5, 6, 7, 8))
+        // Cada pacote 0x82 leva 4 bytes de cabeçalho e um pedaço da memória; depois dela vêm 8 bytes de fim.
+        val fram = ByteArray(344) { (it * 7).toByte() }
+        fun packets() = (fram + ByteArray(8) { 0x55 }).toList().chunked(16).map { byteArrayOf(0x82.toByte(), 9, 9, 9) + it.toByteArray() }
+        repeat(2) { round -> // a segunda leitura começa do zero
+            val answers = packets().map { dec.decode(it) }
+            assertTrue("leitura $round: só o último pacote completa", answers.dropLast(1).all { it.second == null })
+            val (reply, out) = answers.last()
+            assertTrue(reply.gotAllData)
+            assertArrayEquals(fram, out!!.fram)
+            assertEquals(85, out.bridgeBattery)
+            assertTrue(out.serial.isNotEmpty())
         }
-        // pode precisar de envio exato; garante que montagem não quebre com fluxo completo
-        if (result == null) {
-            // envia bloco completo em um pacote grande
-            val pkt = ByteArray(4 + total)
-            pkt[0] = 0x82.toByte()
-            System.arraycopy(fram, 0, pkt, 4, 344)
-            result = dec.decode(pkt).second
-        }
-        // montagem depende de atingir exatamente lens; se não atingiu, ao menos não deve corromper
-        // valida comportamento básico de parsing de UID
         assertTrue(dec.decode(byteArrayOf(0xBF.toByte())).first.hasError)
     }
 

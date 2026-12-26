@@ -61,5 +61,5 @@ The Garmin and Zepp OS apps use their own tools: see [`garmin/`](../garmin/READM
 ./gradlew :app:testDebugUnitTest --tests "*Agp*"  # only a part
 ```
 
-CI also runs the tests of the other modules, lint, the tests of the Zepp apps (`node --test`) and the secret scan. The full list
-is in [`ci.yml`](../.github/workflows/ci.yml).
+CI also runs the tests of the other modules, lint, the unsigned release build, the tests of the Zepp apps (`node --test`) and
+the secret scan. The full list is in [`ci.yml`](../.github/workflows/ci.yml).
