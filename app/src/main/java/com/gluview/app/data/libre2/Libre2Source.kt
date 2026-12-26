@@ -32,7 +32,8 @@ import javax.inject.Singleton
  * Pré-requisito: a sessão já ter sido lida por NFC (ver [Libre2NfcActivator]) e salva em preferences.
  * Sem sessão, loga erro claro e não conecta.
  *
- * Reutiliza a MESMA grade de reconexão do Sibionics (5×1min + 3×5min + 4×10min ≈ 60 min).
+ * Quem reconecta é o [Libre2BleManager], na hora da queda. A grade daqui (5×1min + 3×5min + 4×10min ≈ 60 min,
+ * a mesma do Sibionics) é o reforço, e no fim dela sai o aviso de sensor desconectado.
  */
 @Singleton
 class Libre2Source @Inject constructor(
@@ -56,7 +57,14 @@ class Libre2Source @Inject constructor(
             repeat(4) { add(TimeUnit.MINUTES.toMillis(10)) }
         }
         const val GATT_HANDSHAKE_MS = 20_000L
+        // Conversas seguidas que o sensor derrubou no meio, até pedir um novo toque por NFC.
+        const val WARN_AFTER_BROKEN_HANDSHAKES = 5
     }
+
+    // Parar e conectar vêm de threads diferentes: sem a trava, uma parada no meio do início deixava uma conexão aberta.
+    private val linkLock = Any()
+    @Volatile private var brokenHandshakes = 0
+    @Volatile private var warned = false
 
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var reconnectJob: Job? = null
@@ -131,12 +139,11 @@ class Libre2Source @Inject constructor(
                 mapOf("temParamsFabrica" to calibration.hasFactoryParams, "unlockCount" to unlockCount,
                       "macSalvo" to savedMac.isNotBlank()))
 
-            ble.setListener(this@Libre2Source)
             if (savedMac.isNotBlank()) {
                 appLogger.usage(LOG, "Conectando com MAC salvo (sem scan)", mapOf("mac" to savedMac))
-                currentMac = savedMac
-                ble.connect(savedMac)
+                connect(savedMac)
             } else {
+                synchronized(linkLock) { if (stopped) return@launch; ble.setListener(this@Libre2Source) }
                 // Sem MAC: descobre pelo nome "ABBOTT…" / serviço fde3 e persiste. Passa o MAC
                 // derivado pelo NFC (Libre2Native.deviceAddress) como fallback de casamento exato —
                 // cobre a família "7F", que anuncia o próprio MAC como nome.
@@ -146,7 +153,6 @@ class Libre2Source @Inject constructor(
                 ble.startScan(savedMac = nfcMac) { name, mac, _ ->
                     ble.stopScan()
                     appLogger.usage(LOG, "Sensor encontrado", mapOf("name" to (name ?: "?"), "mac" to mac))
-                    currentMac = mac
                     s.launch { preferences.saveLibre2Session(
                         mac = mac,
                         serial = preferences.libre2Serial.first(),
@@ -156,20 +162,33 @@ class Libre2Source @Inject constructor(
                         framHex = preferences.libre2Fram.first(),
                         sensorStartMs = preferences.libre2SensorStartMs.first()
                     ) }
-                    ble.connect(mac)
+                    connect(mac)
                 }
             }
         }
     }
 
+    /** Primeira conexão desta partida; a grade já conta os 60 minutos do aviso, mesmo que o sensor nunca apareça. */
+    private fun connect(mac: String) = synchronized(linkLock) {
+        if (stopped) return@synchronized
+        ble.setListener(this)
+        currentMac = mac
+        ble.connect(mac)
+        startReconnect(mac)
+    }
+
     override fun stop() {
         appLogger.usage(LOG, "Parando Libre 2 Plus")
-        stopped = true
         euSource.stop()
-        reconnectJob?.cancel(); reconnectJob = null
-        ble.setListener(null)
-        ble.stopScan()
-        ble.disconnect()
+        synchronized(linkLock) {
+            stopped = true
+            reconnectJob?.cancel(); reconnectJob = null
+            ble.setListener(null)
+            ble.stopScan()
+            ble.disconnect()
+        }
+        brokenHandshakes = 0
+        warned = false
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
@@ -183,11 +202,9 @@ class Libre2Source @Inject constructor(
     override fun onConnectionChanged(connected: Boolean) {
         statusHolder.onConnectionChanged(connected)
         if (connected) {
-            reconnectJob?.cancel(); reconnectJob = null
-            notificationHelper.cancelSensorWarning()
-            appLogger.usage(LOG, "Sensor conectado (GATT + serviços OK)")
+            appLogger.usage(LOG, "Sensor conectado (glicemia ligada)")
         } else if (!stopped) {
-            appLogger.usage(LOG, "Sensor desconectado — agendando reconexão", mapOf("mac" to (currentMac ?: "?")))
+            appLogger.usage(LOG, "Sensor desconectado — o GATT reconecta", mapOf("mac" to (currentMac ?: "?")))
             currentMac?.let { startReconnect(it) }
         }
     }
@@ -201,15 +218,13 @@ class Libre2Source @Inject constructor(
      * Rádio do sistema religado (ver [Libre2BleManager.Listener.onBluetoothTurnedOn]). Enquanto
      * ele esteve desligado, a conexão pode ter caído sem nunca disparar [onConnectionChanged]
      * (bug conhecido do stack BLE de vários aparelhos) — sem isto, o app ficaria preso esperando
-     * um callback que nunca chega. Cancela qualquer backoff em andamento e tenta na hora; se
-     * falhar, [onConnectionChanged] reagenda o cronograma normal a partir do zero.
+     * um callback que nunca chega. Tenta na hora; a grade segue contando até a glicemia voltar.
      */
     override fun onBluetoothTurnedOn() {
         if (stopped) return
         val mac = currentMac ?: return
         appLogger.usage(LOG, "Bluetooth religado pelo sistema — reconectando imediatamente", mapOf("mac" to mac))
-        reconnectJob?.cancel(); reconnectJob = null
-        ble.connect(mac)
+        connect(mac)
     }
 
     override fun onRawPacket(uuid: UUID, value: ByteArray) {
@@ -223,12 +238,21 @@ class Libre2Source @Inject constructor(
 
     override fun onReady() {
         appLogger.usage(LOG, "BLE pronto (unlock escrito) — aguardando pacotes")
+        reconnectJob?.cancel(); reconnectJob = null
+        brokenHandshakes = 0
+        warned = false
+        notificationHelper.cancelSensorWarning()
         scope?.launch { preferences.saveLibre2StreamingValid(true) }
     }
 
     override fun onHandshakeFailed() {
         appLogger.error(LOG, "Handshake BLE falhou — sessão persistida marcada inválida; novo NFC exigirá 0x1b/0x1e")
         scope?.launch { preferences.saveLibre2StreamingValid(false) }
+        if (++brokenHandshakes == WARN_AFTER_BROKEN_HANDSHAKES && !stopped) {
+            appLogger.error(LOG, "Sensor recusa a conversa — é preciso encostar o celular", mapOf("vezes" to brokenHandshakes))
+            warned = true
+            notificationHelper.showSensorWarning(R.string.libre2_warn_scan_title, R.string.libre2_warn_scan_body)
+        }
     }
 
     override fun onReading(reading: Libre2Reading, atMs: Long) {
@@ -304,23 +328,25 @@ class Libre2Source @Inject constructor(
                   "sensorDias" to "%.1f".format((atMs - startMs) / 86_400_000.0)))
     }
 
-    // ── Reconexão (mesma grade do Sibionics) ──────────────────────────────────────
+    // ── Reforço da reconexão (mesma grade do Sibionics) ───────────────────────────
 
+    /** Só a glicemia ligada ([onReady]) encerra a grade: uma falha no meio não recomeça a contagem do aviso. */
     private fun startReconnect(mac: String) {
-        reconnectJob?.cancel()
+        if (reconnectJob?.isActive == true) return
         reconnectJob = scope?.launch {
             appLogger.usage(LOG, "Agenda de reconexão iniciada",
                 mapOf("mac" to mac, "tentativas" to RECONNECT_SCHEDULE_MS.size))
             RECONNECT_SCHEDULE_MS.forEachIndexed { idx, delayMs ->
                 delay(delayMs)
                 if (!isActive) return@launch
+                val tried = synchronized(linkLock) { !stopped && ble.retry(mac) }
                 appLogger.usage(LOG, "Tentativa de reconexão BLE",
-                    mapOf("tentativa" to "${idx + 1}/${RECONNECT_SCHEDULE_MS.size}"))
-                ble.connect(mac)
+                    mapOf("tentativa" to "${idx + 1}/${RECONNECT_SCHEDULE_MS.size}", "conversaEmAndamento" to !tried))
                 delay(GATT_HANDSHAKE_MS)
                 if (!isActive) return@launch
             }
-            if (!stopped) {
+            if (!stopped && !warned) {
+                warned = true
                 appLogger.error(LOG, "Sensor não reconectou após 60 min", mapOf("mac" to mac))
                 notificationHelper.showSensorWarning(
                     R.string.sensor_warn_disconnected_title, R.string.libre2_warn_disconnected_body)

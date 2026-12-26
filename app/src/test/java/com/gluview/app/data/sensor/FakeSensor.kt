@@ -32,8 +32,15 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
     var status = BluetoothGatt.GATT_SUCCESS
     val written = mutableListOf<Pair<UUID, ByteArray>>()
     val subscribed = mutableSetOf<UUID>()
+    /** Quantas vezes o app pôs a MESMA conexão para esperar o sensor de novo. */
+    var rejoins = 0
+    /** A última prioridade de conexão pedida pelo app. */
+    var priority = BluetoothGatt.CONNECTION_PRIORITY_BALANCED
 
     init { sensors[mac] = this }
+
+    /** A conexão mais nova que o app abriu; guarde para derrubar mais tarde uma que ele já largou. */
+    fun link(): BluetoothGatt = link
 
     private val link: BluetoothGatt get() = shadowOf(BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac)).bluetoothGatts.last()
     private val callback: BluetoothGattCallback get() = Shadow.extract<Gatt>(link).gattCallback
@@ -42,7 +49,10 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
     /** O sensor atende a última conexão que o app abriu. */
     fun accept() { subscribed.clear(); callback.onConnectionStateChange(link, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED); idle() }
 
-    fun drop(status: Int = 8) { callback.onConnectionStateChange(link, status, BluetoothProfile.STATE_DISCONNECTED); idle() }
+    fun drop(status: Int = 8) = drop(link, status)
+    fun drop(which: BluetoothGatt, status: Int = 8) {
+        Shadow.extract<Gatt>(which).gattCallback.onConnectionStateChange(which, status, BluetoothProfile.STATE_DISCONNECTED); idle()
+    }
 
     /** Pacote do sensor. Sem a inscrição confirmada, ou com a conexão fechada, não chega: devolve false. */
     fun send(characteristic: UUID, bytes: ByteArray): Boolean {
@@ -86,6 +96,16 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
             s.answer(this) { gattCallback.onCharacteristicWrite(real, characteristic, s.status) }
             return BluetoothStatusCodes.SUCCESS
         }
+        @Implementation override fun writeCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
+            @Suppress("DEPRECATION") val value = characteristic.value.copyOf()
+            return writeCharacteristic(characteristic, value, characteristic.writeType) == BluetoothStatusCodes.SUCCESS
+        }
+        /** Fica esperando o sensor; quem o faz atender é [accept]. */
+        @Implementation override fun connect(): Boolean { sensor.rejoins++; return true }
+        @Implementation override fun disconnect() {
+            sensor.answer(this) { gattCallback.onConnectionStateChange(real, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED) }
+        }
+        @Implementation override fun requestConnectionPriority(priority: Int): Boolean { sensor.priority = priority; return true }
         @Implementation protected fun readRemoteRssi(): Boolean {
             sensor.answer(this) { gattCallback.onReadRemoteRssi(real, -60, BluetoothGatt.GATT_SUCCESS) }
             return true

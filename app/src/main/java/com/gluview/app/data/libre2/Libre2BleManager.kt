@@ -65,9 +65,9 @@ class Libre2BleManager @Inject constructor(
          */
         fun onHistoricalReadings(entries: List<Pair<Libre2Reading, Long>>) {}
         fun onRssi(rssi: Int)
-        /** GATT pronto — notify em f002 habilitado, streaming iniciado. */
+        /** GATT pronto — notify em f002 habilitado, streaming iniciado. Vem logo depois de `onConnectionChanged(true)`. */
         fun onReady()
-        /** A sessão persistida deixou de ser válida durante auth/phase3/CCCD f002. */
+        /** A conexão caiu no meio de auth/phase3/CCCD f002: a sessão guardada pode não valer mais. */
         fun onHandshakeFailed() {}
         /**
          * O rádio Bluetooth do SISTEMA acabou de ser ligado pelo usuário (Configurações/painel
@@ -79,6 +79,17 @@ class Libre2BleManager @Inject constructor(
          */
         fun onBluetoothTurnedOn() {}
     }
+
+    /** O que a conexão pede à biblioteca da Abbott, que só existe no celular: nos testes entra um dublê. */
+    internal interface Bridge {
+        fun sensorIdent(): ByteArray? = Libre2Native.sensorIdent()
+        fun streamingAuthData(): ByteArray? = Libre2Native.streamingAuthData()
+        fun v1(op: Int, i2: Int, a: ByteArray?, b: ByteArray?): Int = Libre2Native.v1(op, i2, a, b)
+        fun v2(op: Int, i2: Int, a: ByteArray?, b: ByteArray?): ByteArray? = Libre2Native.v2(op, i2, a, b)
+        fun processTooth(packet: ByteArray): Long = Libre2Native.processTooth(packet)
+        fun consumeHistory(): LongArray? = Libre2Native.consumeHistory()
+    }
+    internal var bridge: Bridge = object : Bridge {}
 
     companion object {
         // Serviço ADC customizado do Libre 2 / 2 Plus (Gen2). Juggluco: mADCCustomServiceUUID.
@@ -94,6 +105,17 @@ class Libre2BleManager @Inject constructor(
         private const val LOG = "LIBRE2_BLE"
         private const val MAX_HANDSHAKE_RETRIES = 5
         private const val HANDSHAKE_RETRY_DELAY_MS = 100L
+        // Sem o callback de desconexão neste prazo, a queda é tratada à mão.
+        private const val DROP_FALLBACK_MS = 10_000L
+        private const val MIN_RECONNECT_GAP_MS = 1_000L
+        // Mais do que isto atendido sem chegar à glicemia: a conversa travou.
+        private const val TALK_LIMIT_MS = 60_000L
+        // Conexão que acaba antes disto sem abrir: o rádio recusou, não foi o sensor que estava longe.
+        private const val QUICK_FAIL_MS = 5_000L
+        // Espera antes de tentar de novo quando o sensor atende e a conversa não chega à glicemia.
+        private val FAILED_LINK_WAIT_MS = longArrayOf(1_000L, 5_000L, 15_000L, 60_000L, 60_000L, 60_000L, 300_000L)
+        // Fiel ao Juggluco SuperGattCallback: autoconnect = getAndroid13().
+        private val AUTO_CONNECT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
         // Seletores de operação V1/V2 (Juggluco Gen2.java / Libre2GattCallback.java).
         private const val OP_CONTACT_RESET = 37400 // V1: libera o contexto de sessão anterior
@@ -176,7 +198,15 @@ class Libre2BleManager @Inject constructor(
     private var loginChar: BluetoothGattCharacteristic? = null
     private var dataChar:  BluetoothGattCharacteristic? = null
     private var listener: Listener? = null
+    // O sensor que esta conexão persegue; null = parada de vez, nada reconecta.
     @Volatile private var targetMac: String? = null
+    // Abrir, derrubar e trocar a conexão: vêm do serviço, da thread principal e dos callbacks do Bluetooth.
+    private val linkLock = Any()
+    private var linkUp = false                      // o sensor atendeu esta conexão
+    private var ready = false                       // e a glicemia está ligada
+    private var failedLinks = 0                     // conexões seguidas que não chegaram à glicemia
+    private var dropRunnable: Runnable? = null
+    private var reconnectRunnable: Runnable? = null
 
     // Estado do handshake / sessão (na thread da GATT callback).
     private var conphase = 0
@@ -301,22 +331,37 @@ class Libre2BleManager @Inject constructor(
     }
 
     // ── Conexão ──────────────────────────────────────────────────────────────
+    /** Conecta com [mac] agora, largando a conexão que houver. */
+    fun connect(mac: String) = synchronized(linkLock) { open(mac, AUTO_CONNECT) }
+
+    /**
+     * Reforço da agenda de reconexão: conecta de novo, a não ser que o sensor já tenha atendido e a conversa
+     * esteja no meio. Devolve false quando deixou como estava.
+     */
+    fun retry(mac: String): Boolean = synchronized(linkLock) {
+        val talking = linkUp && SystemClock.elapsedRealtime() - connectStartMs < TALK_LIMIT_MS
+        if (!talking) open(mac, AUTO_CONNECT)
+        !talking
+    }
+
+    /**
+     * [autoConnect]: a conexão fica pendente no rádio, que atende quando o sensor aparece, mesmo com o celular
+     * dormindo. O Libre 2 Plus anuncia de forma intermitente; um connect direto (false) expira com status 147 se
+     * o sensor não estiver anunciando naquele instante. Chamar com o [linkLock] na mão.
+     */
     @SuppressLint("MissingPermission")
-    fun connect(mac: String) {
+    private fun open(mac: String, autoConnect: Boolean) {
         val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter==null (Bluetooth desligado?)"); return }
         if (!a.isEnabled) appLogger.error(LOG, "Bluetooth DESLIGADO — não é possível conectar")
         cancelWatchdog()
+        cancelReconnect()
         gatt?.let { runCatching { it.close() } }
+        gatt = null
         resetState()
         targetMac = mac
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run {
             appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return
         }
-        // autoConnect=true no Android 13+ (fiel ao Juggluco SuperGattCallback: autoconnect=getAndroid13()).
-        // O Libre 2 Plus anuncia de forma intermitente; um connect one-shot (autoConnect=false) expira com
-        // status 147 se o sensor não estiver anunciando naquele instante. Com autoConnect o stack conecta
-        // em segundo plano quando o sensor aparece — essencial logo após a ativação (warm-up).
-        val autoConnect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         // Sem a permissão de Bluetooth (Android 12+) o Android lança exceção até para ler o pareamento.
         val bondState: Any = runCatching { device.bondState }.getOrElse { it::class.simpleName ?: "?" }
         appLogger.usage(LOG, "Conectando",
@@ -336,19 +381,113 @@ class Libre2BleManager @Inject constructor(
         }
     }
 
+    /** Para de vez (fonte parando ou Bluetooth desligado): fecha o GATT, sem reconectar. */
     @SuppressLint("MissingPermission")
     fun disconnect() {
-        appLogger.usage(LOG, "Desconectando", mapOf("faseAoDesconectar" to conphase))
-        cancelWatchdog()
-        gatt?.let { runCatching { it.disconnect(); it.close() } }
-        gatt = null
-        resetState()
+        synchronized(linkLock) {
+            appLogger.usage(LOG, "Desconectando", mapOf("faseAoDesconectar" to conphase))
+            cancelWatchdog()
+            cancelReconnect()
+            targetMac = null
+            failedLinks = 0
+            gatt?.let { runCatching { it.disconnect(); it.close() } }
+            gatt = null
+            resetState()
+        }
         listener?.onConnectionChanged(false)
+    }
+
+    /**
+     * Falha no meio da conversa: derruba a conexão e deixa o callback de desconexão reconectar. Se o callback
+     * não vier, faz o mesmo à mão.
+     */
+    @SuppressLint("MissingPermission")
+    private fun dropConnection(reason: String) = synchronized(linkLock) {
+        val g = gatt ?: return@synchronized
+        appLogger.error(LOG, "Derrubando a conexão", mapOf("motivo" to reason, "fase" to conphase))
+        cancelWatchdog()
+        cancelDrop()
+        val r = Runnable {
+            dropRunnable = null
+            if (isCurrent(g)) {
+                appLogger.error(LOG, "Sem callback de desconexão — tratando como desconectado")
+                onLinkLost(g, -1)
+            }
+        }
+        dropRunnable = r
+        watchdog.postDelayed(r, DROP_FALLBACK_MS)
+        runCatching { g.disconnect() }
+        Unit
+    }
+
+    private fun isCurrent(g: BluetoothGatt): Boolean = synchronized(linkLock) { gatt === g }
+
+    private fun cancelDrop() {
+        dropRunnable?.let { watchdog.removeCallbacks(it) }
+        dropRunnable = null
+    }
+
+    private fun cancelReconnect() {
+        reconnectRunnable?.let { watchdog.removeCallbacks(it) }
+        reconnectRunnable = null
+    }
+
+    /**
+     * A conexão caiu. Volta na hora, com a conexão pendente no rádio: antes esperava 60 segundos numa contagem que
+     * parava com o celular dormindo. Só espera quando o sensor atende e a conversa não chega à glicemia
+     * ([FAILED_LINK_WAIT_MS]), para não ficar pedindo sem parar a um sensor que recusa.
+     */
+    @SuppressLint("MissingPermission")
+    private fun onLinkLost(g: BluetoothGatt, status: Int) {
+        val handshakeBroken: Boolean
+        synchronized(linkLock) {
+            if (gatt !== g) { runCatching { g.close() }; return }
+            val now = SystemClock.elapsedRealtime()
+            handshakeBroken = conphase in 2..3 || (conphase == 4 && dataNotifyPending)
+            appLogger.error(LOG, "DESCONECTADO",
+                mapOf("gattStatus" to status, "faseAoDesconectar" to conphase, "duracaoMs" to (now - connectStartMs),
+                      "handshakeFalhou" to handshakeBroken, "falhasSeguidas" to failedLinks))
+            if (ready) failedLinks = 0
+            else if (linkUp || now - connectStartMs < QUICK_FAIL_MS) failedLinks++
+            cancelWatchdog()
+            resetState()
+            val mac = targetMac
+            if (mac == null || adapter?.isEnabled != true) {
+                runCatching { g.close() }; gatt = null
+            } else {
+                val wait = if (failedLinks > 0) FAILED_LINK_WAIT_MS[minOf(failedLinks, FAILED_LINK_WAIT_MS.size) - 1]
+                    else (MIN_RECONNECT_GAP_MS - (now - connectStartMs)).coerceAtLeast(0L)
+                // No Android 13+ o MESMO GATT volta a esperar o sensor (Juggluco `bluetoothGatt.connect()`).
+                if (!AUTO_CONNECT) { runCatching { g.close() }; gatt = null }
+                scheduleReconnect(mac, gatt, wait)
+            }
+        }
+        if (handshakeBroken) listener?.onHandshakeFailed()
+        listener?.onConnectionChanged(false)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun scheduleReconnect(mac: String, waiting: BluetoothGatt?, waitMs: Long) {
+        cancelReconnect()
+        val r = Runnable {
+            synchronized(linkLock) {
+                reconnectRunnable = null
+                if (gatt !== waiting || targetMac != mac) return@synchronized
+                val same = waiting != null && runCatching { waiting.connect() }.getOrDefault(false)
+                appLogger.usage(LOG, "Reconexão: esperando o sensor", mapOf("mac" to mac, "mesmoGatt" to same))
+                if (same) connectStartMs = SystemClock.elapsedRealtime() else open(mac, autoConnect = true)
+            }
+        }
+        if (waitMs == 0L) { r.run(); return }
+        reconnectRunnable = r
+        watchdog.postDelayed(r, waitMs)
     }
 
     private fun resetState() {
         authRetryRunnable?.let { watchdog.removeCallbacks(it) }
         dataNotifyRetryRunnable?.let { watchdog.removeCallbacks(it) }
+        cancelDrop()
+        linkUp = false; ready = false
         authRetryRunnable = null
         dataNotifyRetryRunnable = null
         pendingAuthResponse = null
@@ -417,8 +556,12 @@ class Libre2BleManager @Inject constructor(
                 mapOf("mac" to (targetMac ?: "?"), "state" to stateName, "gattStatus" to status,
                       "desdeConexaoMs" to (SystemClock.elapsedRealtime() - connectStartMs)))
             if (newState == BluetoothProfile.STATE_CONNECTED) {
+                if (!isCurrent(g)) { runCatching { g.close() }; return }
                 if (status != BluetoothGatt.GATT_SUCCESS)
                     appLogger.error(LOG, "CONNECTED com status de erro", mapOf("gattStatus" to status))
+                connectStartMs = SystemClock.elapsedRealtime()
+                linkUp = true
+                armWatchdog("descoberta de serviços", 20_000L)
                 val priorityOk = runCatching {
                     g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 }.getOrElse { e ->
@@ -433,24 +576,15 @@ class Libre2BleManager @Inject constructor(
                 }
                 appLogger.usage(LOG, "discoverServices chamado", mapOf("ok" to discoverOk))
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                val failedHandshake = conphase in 2..3 || (conphase == 4 && dataNotifyPending)
-                appLogger.error(LOG, "DESCONECTADO",
-                    mapOf("gattStatus" to status, "faseAoDesconectar" to conphase,
-                          "duracaoMs" to (SystemClock.elapsedRealtime() - connectStartMs),
-                          "handshakeFalhou" to failedHandshake))
-                cancelWatchdog()
-                if (failedHandshake) listener?.onHandshakeFailed()
-                resetState()
-                runCatching { g.close() }
-                gatt = null
-                listener?.onConnectionChanged(false)
+                onLinkLost(g, status)
             }
         }
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (!isCurrent(g)) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                appLogger.error(LOG, "Descoberta de serviços falhou", mapOf("status" to status)); disconnect(); return
+                dropConnection("descoberta de serviços falhou (status $status)"); return
             }
             g.services.forEach { svc ->
                 val chars = svc.characteristics.joinToString(", ") { "${it.uuid}(props=${it.properties})" }
@@ -458,29 +592,28 @@ class Libre2BleManager @Inject constructor(
             }
             val service = g.getService(SERVICE_UUID) ?: run {
                 appLogger.error(LOG, "Serviço fde3 NÃO encontrado. Serviços: ${g.services.map { it.uuid }}")
-                disconnect(); return
+                dropConnection("serviço fde3 ausente"); return
             }
             loginChar = service.getCharacteristic(LOGIN_UUID)
             dataChar  = service.getCharacteristic(DATA_UUID)
             if (loginChar == null || dataChar == null) {
                 appLogger.error(LOG, "Características f001/f002 ausentes",
                     mapOf("f001" to (loginChar != null), "f002" to (dataChar != null)))
-                disconnect(); return
+                dropConnection("características ausentes"); return
             }
             appLogger.usage(LOG, "Características f001/f002 encontradas",
                 mapOf("f001props" to loginChar!!.properties, "f002props" to dataChar!!.properties))
-            listener?.onConnectionChanged(true)
             g.readRemoteRssi()
 
             // m2831x (Gen1/EU): conphase=5, escreve a chave de desbloqueio em f001.
             euUnlock?.let { unlock ->
                 val key = unlock() ?: run {
-                    appLogger.error(LOG, "EU: sem chave de desbloqueio (biblioteca devolveu null)"); disconnect(); return
+                    appLogger.error(LOG, "EU: sem chave de desbloqueio (biblioteca devolveu null)"); dropConnection("sem chave de desbloqueio"); return
                 }
                 conphase = 5
                 val ok = writeChar(loginChar!!, key)
                 appLogger.usage(LOG, "EU: chave de desbloqueio escrita em f001", mapOf("ok" to ok, "bytes" to key.size))
-                if (ok) armWatchdog("confirmação da chave de desbloqueio (EU)", 12_000L) else disconnect()
+                if (ok) armWatchdog("confirmação da chave de desbloqueio (EU)", 12_000L) else dropConnection("chave de desbloqueio não escrita")
                 return
             }
 
@@ -492,6 +625,7 @@ class Libre2BleManager @Inject constructor(
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (!isCurrent(g)) return
             appLogger.usage(LOG, "CCCD escrito",
                 mapOf("char" to descriptor.characteristic.uuid, "status" to status, "fase" to conphase))
             if (descriptor.characteristic.uuid == DATA_UUID && conphase == 4 && dataNotifyPending) {
@@ -499,7 +633,11 @@ class Libre2BleManager @Inject constructor(
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     dataNotifyAttempt = 0
                     dataNotifyRetryRunnable = null
+                    ready = true
+                    failedLinks = 0
                     appLogger.usage(LOG, "BLE pronto — streaming iniciado")
+                    // Só agora: um sensor que atende e recusa a conversa não está conectado.
+                    listener?.onConnectionChanged(true)
                     listener?.onReady()
                 } else {
                     appLogger.error(LOG, "CCCD f002 falhou; repetindo habilitação",
@@ -508,31 +646,32 @@ class Libre2BleManager @Inject constructor(
                 }
                 return
             }
-            if (status != BluetoothGatt.GATT_SUCCESS) { disconnect(); return }
+            if (status != BluetoothGatt.GATT_SUCCESS) { dropConnection("inscrição recusada (status $status)"); return }
             when (conphase) {
                 1 -> writeBLELogin()                 // notify f001 OK → pede o challenge
             }
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
-            handleCharChanged(ch.uuid, value)
+            if (isCurrent(g)) handleCharChanged(ch.uuid, value)
         }
 
         @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, ch: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) ch.value?.let { handleCharChanged(ch.uuid, it) }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && isCurrent(g)) ch.value?.let { handleCharChanged(ch.uuid, it) }
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (!isCurrent(g)) return
             appLogger.usage(LOG, "onCharacteristicWrite", mapOf("uuid" to ch.uuid, "status" to status, "fase" to conphase))
             // EU (Juggluco onCharacteristicWrite, sensorgen != 2): chave aceita → notify em f002.
             if (ch.uuid == LOGIN_UUID && conphase == 5) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     appLogger.error(LOG, "EU: escrita da chave de desbloqueio falhou", mapOf("status" to status))
-                    disconnect(); return
+                    dropConnection("chave de desbloqueio recusada"); return
                 }
-                val ch2 = dataChar ?: run { disconnect(); return }
+                val ch2 = dataChar ?: run { dropConnection("f002 ausente"); return }
                 conphase = 4
                 pack1 = false; pack2 = false
                 dataNotifyAttempt = 0
@@ -554,7 +693,7 @@ class Libre2BleManager @Inject constructor(
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) listener?.onRssi(rssi)
+            if (status == BluetoothGatt.GATT_SUCCESS && isCurrent(g)) listener?.onRssi(rssi)
         }
     }
 
@@ -563,7 +702,7 @@ class Libre2BleManager @Inject constructor(
         conphase = 2
         val ok = loginChar?.let { writeChar(it, CHALLENGE_REQUEST) } ?: false
         appLogger.usage(LOG, "Challenge request [0x20] enviado", mapOf("ok" to ok))
-        if (ok) armWatchdog("challenge de 14 bytes do sensor (notify f001)", 12_000L) else disconnect()
+        if (ok) armWatchdog("challenge de 14 bytes do sensor (notify f001)", 12_000L) else dropConnection("challenge request não escrito")
     }
 
     private fun handleCharChanged(uuid: UUID, value: ByteArray) {
@@ -588,9 +727,9 @@ class Libre2BleManager @Inject constructor(
                 if (value.size != 14) {
                     appLogger.error(LOG, "phase2: challenge de tamanho inesperado",
                         mapOf("esperado" to 14, "recebido" to value.size, "hex" to value.hexDump()))
-                    disconnect(); return
+                    dropConnection("challenge de tamanho inesperado"); return
                 }
-                val response = authenticateStream(value) ?: run { disconnect(); return }
+                val response = authenticateStream(value) ?: run { dropConnection("sem resposta de autenticação"); return }
                 pendingAuthResponse = response.copyOf()
                 authWriteAttempt = 0
                 writeAuthResponse()
@@ -617,7 +756,7 @@ class Libre2BleManager @Inject constructor(
                 tovalue = i
                 if (i <= 0) {
                     appLogger.error(LOG, "phase3: falha ao criar contexto de sessão", mapOf("contactint" to i))
-                    disconnect(); return
+                    dropConnection("sessão recusada"); return
                 }
                 appLogger.usage(LOG, "Sessão Gen2 estabelecida", mapOf("sessao" to i))
                 val g = gatt ?: return
@@ -637,7 +776,7 @@ class Libre2BleManager @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun writeAuthResponse() {
         val response = pendingAuthResponse ?: return
-        val ch = loginChar ?: run { disconnect(); return }
+        val ch = loginChar ?: run { dropConnection("f001 ausente"); return }
         val attempt = authWriteAttempt
         val ok = writeChar(ch, response)
         appLogger.usage(LOG, "phase2: resposta de auth (19B) enviada",
@@ -655,7 +794,7 @@ class Libre2BleManager @Inject constructor(
         if (authWriteAttempt + 1 >= MAX_HANDSHAKE_RETRIES) {
             appLogger.error(LOG, "Resposta de auth falhou após tentativas",
                 mapOf("tentativas" to MAX_HANDSHAKE_RETRIES))
-            disconnect()
+            dropConnection("escrita recusada $MAX_HANDSHAKE_RETRIES vezes")
             return
         }
         authWriteAttempt++
@@ -688,7 +827,7 @@ class Libre2BleManager @Inject constructor(
         if (dataNotifyAttempt + 1 >= MAX_HANDSHAKE_RETRIES) {
             appLogger.error(LOG, "CCCD f002 falhou após tentativas",
                 mapOf("tentativas" to MAX_HANDSHAKE_RETRIES))
-            disconnect()
+            dropConnection("escrita recusada $MAX_HANDSHAKE_RETRIES vezes")
             return
         }
         dataNotifyAttempt++
@@ -719,7 +858,7 @@ class Libre2BleManager @Inject constructor(
                 // Gen2: descriptografa o pacote de 46B com a chave de sessão via V2(773) — lib da Abbott.
                 // EU (Gen1): o pacote vai cru; o processStream da biblioteca trata (Juggluco linha 462).
                 val decrypted = if (euUnlock != null) packetCopy
-                    else Libre2Native.v2(OP_DECRYPT_PACKET, tovalue, packetCopy, null)
+                    else bridge.v2(OP_DECRYPT_PACKET, tovalue, packetCopy, null)
                 if (decrypted == null) {
                     appLogger.error(LOG, "Decrypt do pacote retornou null — sessão inválida?"); return
                 }
@@ -728,7 +867,7 @@ class Libre2BleManager @Inject constructor(
                 if (Libre2Native.otherSensorOnNfc) {
                     appLogger.usage(LOG, "Pacote ignorado: outro sensor sendo ativado por NFC"); return
                 }
-                val res = Libre2Native.processTooth(decrypted)
+                val res = bridge.processTooth(decrypted)
                 notifyHistoricalReadings(atMs)  // trend embutido no pacote — independente do resultado da leitura atual
                 if (res == 1L) {
                     appLogger.usage(LOG, "processTooth: pacote duplicado")
@@ -753,7 +892,7 @@ class Libre2BleManager @Inject constructor(
      * SEMPRE após `processTooth` (consome o buffer nativo mesmo se a leitura atual for descartada).
      */
     private fun notifyHistoricalReadings(nowMs: Long) {
-        val raw = Libre2Native.consumeHistory()
+        val raw = bridge.consumeHistory()
         if (raw == null || raw.isEmpty()) return
         val entries = ArrayList<Pair<Libre2Reading, Long>>(raw.size)
         for (packed: Long in raw) {
@@ -772,9 +911,9 @@ class Libre2BleManager @Inject constructor(
 
     /** Deriva a resposta de 19 bytes ao challenge, usando ident+authData da sessão e V1/V2. */
     private fun authenticateStream(challenge: ByteArray): ByteArray? {
-        if (contactint > 0) { Libre2Native.v1(OP_CONTACT_RESET, contactint, null, null); contactint = 0 }
-        val ident = Libre2Native.sensorIdent() ?: run { appLogger.error(LOG, "authenticateStream: sensorIdent==null (sessão NFC ausente / nativo pendente)"); return null }
-        val auth = Libre2Native.streamingAuthData() ?: run { appLogger.error(LOG, "authenticateStream: streamingAuthData==null"); return null }
+        if (contactint > 0) { bridge.v1(OP_CONTACT_RESET, contactint, null, null); contactint = 0 }
+        val ident = bridge.sensorIdent() ?: run { appLogger.error(LOG, "authenticateStream: sensorIdent==null (sessão NFC ausente / nativo pendente)"); return null }
+        val auth = bridge.streamingAuthData() ?: run { appLogger.error(LOG, "authenticateStream: streamingAuthData==null"); return null }
         val numb = when {
             auth.size == 12 -> ((auth[11].toInt() shl 8) or auth[10].toInt()) and 0xFFFF
             auth.size < 10  -> { appLogger.error(LOG, "authenticateStream: authData curto (${auth.size})"); return null }
@@ -790,12 +929,12 @@ class Libre2BleManager @Inject constructor(
 
     /** Gen2.authlastv1v2: V1(28960) → V2(6505) produzindo os 19 bytes em [out19]. Retorna o handle P1. */
     private fun authlastv1v2(i: Int, ident: ByteArray, bArr2: ByteArray, out19: ByteArray, numb: Int): Int {
-        val p1 = Libre2Native.v1(OP_AUTH_P1, numb, ident, null)
+        val p1 = bridge.v1(OP_AUTH_P1, numb, ident, null)
         if (p1 < 0) return p1
         val opArr = byteArrayOf(1, i.toByte())
-        val p2 = Libre2Native.v2(OP_AUTH_P2, p1, opArr, bArr2)
+        val p2 = bridge.v2(OP_AUTH_P2, p1, opArr, bArr2)
         if (p2 == null) {
-            Libre2Native.v1(OP_CONTACT_RESET, p1, null, null); return -99
+            bridge.v1(OP_CONTACT_RESET, p1, null, null); return -99
         }
         System.arraycopy(p2, 0, out19, 0, minOf(p2.size, 19))
         return p1
@@ -804,11 +943,11 @@ class Libre2BleManager @Inject constructor(
     /** Gen2.v1check: V1(29465). Retorna 0 quando o contexto de sessão é válido. */
     private fun v1check(i: Int, i2: Int, bArr: ByteArray): Int {
         val i2Arr = byteArrayOf(i2.toByte())
-        val result = Libre2Native.v1(OP_V1CHECK, i, i2Arr, bArr)
+        val result = bridge.v1(OP_V1CHECK, i, i2Arr, bArr)
         return result
     }
 
-    private fun contactintZero(i: Int) { Libre2Native.v1(OP_CONTACT_RESET, i, null, null); contactint = 0 }
+    private fun contactintZero(i: Int) { bridge.v1(OP_CONTACT_RESET, i, null, null); contactint = 0 }
 }
 
 private fun ByteArray.hexDump(maxBytes: Int = size): String =
