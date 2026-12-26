@@ -127,11 +127,17 @@ public:
         return nullptr;
     }
     bool good() const { return const_cast<multimmap*>(this)->get(MESS); }
+    // Null = não cabe (ou o mmap falhou): escrever mesmo assim derrubava o app ou estragava a memória vizinha.
     data_t* alloc(int len) {
+        const size_t need = len < 0 ? map.size() + 1 : (size_t)alignstart<int64_t>(sizeof(data_t) + len);
+        if (!map.data() || (size_t)freepos + need > map.size()) {
+            LOGGER("alloc(%d): sem espaco (%d de %d)\n", len, freepos, (int)map.size());
+            return nullptr;
+        }
         int was = freepos;
         data_t* dat = reinterpret_cast<data_t*>(map.data() + was);
         dat->len = len;
-        freepos += alignstart<int64_t>(sizeof(data_t) + len);
+        freepos += (int)need;
         return dat;
     }
     void reset() {

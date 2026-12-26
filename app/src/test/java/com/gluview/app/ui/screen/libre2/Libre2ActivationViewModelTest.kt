@@ -8,10 +8,12 @@ import com.gluview.app.alert.AlertWearables
 import com.gluview.app.alert.SignalLossReader
 import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.data.libre2.Libre2EuCalibrator
+import com.gluview.app.data.libre2.Libre2EuScanOutcome
 import com.gluview.app.data.libre2.Libre2EuScanner
 import com.gluview.app.data.libre2.Libre2History
 import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2NfcController
+import com.gluview.app.data.libre2.Libre2Reading
 import com.gluview.app.data.libre2.Libre2SessionRestorer
 import com.gluview.app.data.remote.IftttWebhookClient
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -103,5 +105,37 @@ class Libre2ActivationViewModelTest {
         nfc.busy = false
         vm.stopNfc()
         assertFalse(nfc.readerMode.value)
+    }
+
+    private fun scanned(noStreaming: Boolean = false) = runBlocking {
+        vm.onEuScan(Libre2EuScanOutcome(Libre2EuScanOutcome.Kind.GLUCOSE, "OUTRO", Libre2Reading(135, 0f, 0), noStreaming = noStreaming), emptyList())
+        vm.uiState.value.euScan!!
+    }
+    private fun stored() = runBlocking { store.repo.getRecentReadings(0L) }.map { it.sgvMgDl }
+
+    @Test fun `europeu de outra pessoa aparece na tela e nao vira a glicemia desta`() {
+        runBlocking { store.prefs.saveDataSource(DataSourceType.LIBRE2_PLUS.id) }
+        val ui = scanned(noStreaming = true)
+        assertTrue(ui.notFollowed); assertTrue("135" in ui.glucoseText)
+        assertEquals(emptyList<Double>(), stored()); assertNull(store.repo.currentReading.value)
+    }
+
+    @Test fun `europeu que nao transmite vale quando nao ha outro sensor`() {
+        runBlocking { store.prefs.clearLibre2Sensor(); store.prefs.saveDataSource(DataSourceType.GLUSYNC.id) }
+        assertFalse(scanned(noStreaming = true).notFollowed)
+        assertEquals(listOf(135.0), stored())
+    }
+
+    @Test fun `sensor europeu novo so e ativado depois de confirmado`() {
+        runBlocking { vm.onEuScan(Libre2EuScanOutcome(Libre2EuScanOutcome.Kind.NEW_SENSOR, "NOVO", uidHex = "E0AA"), emptyList()) }
+        assertEquals(Libre2EuScanOutcome.Kind.NEW_SENSOR, vm.uiState.value.euScan?.kind)
+        assertEquals("o acompanhado continua o mesmo", "e007", runBlocking { store.prefs.libre2Uid.first() })
+    }
+
+    @Test fun `a geracao do sensor e gravada junto com a sessao`() = runBlocking {
+        store.prefs.saveLibre2Session("AA:BB:CC:DD:EE:05", "EU", "e008", "9d08", "", "", "", 1L, gen = 1, blueStartSec = 5L, euFramTimeSec = 7L)
+        assertEquals(listOf(1, 7L), listOf(store.prefs.libre2Gen.first(), store.prefs.libre2EuFramTimeSec.first()))
+        store.prefs.saveLibre2Session("AA:BB:CC:DD:EE:04", "BR", "e007", "2b0a", "00", "{}", "", 1L, 1L)
+        assertEquals(2, store.prefs.libre2Gen.first())
     }
 }

@@ -1149,9 +1149,20 @@ class AppPreferences @Inject constructor(
         calibrationJson: String,
         framHex: String = "",
         sensorStartMs: Long,
-        framTimeMs: Long = 0L
+        framTimeMs: Long = 0L,
+        gen: Int = 2,
+        blueStartSec: Long = 0L,
+        euFramTimeSec: Long = 0L
     ) = dataStore.edit {
         val isNewSensor = it[KEY_LIBRE2_UID] != uidHex
+        // Na mesma gravação do resto: o app fechado entre duas deixava o sensor novo com a geração do anterior.
+        it[KEY_LIBRE2_GEN]          = gen
+        it[KEY_LIBRE2_BLUE_START]   = blueStartSec
+        if (gen == 1) {
+            it[KEY_LIBRE2_EU_BLUETOOTH_ON] = 1
+            it[KEY_LIBRE2_EU_FINISHED]     = false
+            it[KEY_LIBRE2_EU_FRAM_TIME]    = euFramTimeSec
+        }
         it[KEY_LIBRE2_MAC]          = mac
         it[KEY_LIBRE2_SERIAL]       = serial
         it[KEY_LIBRE2_UID]          = uidHex
@@ -1173,30 +1184,6 @@ class AppPreferences @Inject constructor(
     /** Persiste o contador de unlock do streaming (incrementa a cada reconexão de sessão). */
     suspend fun saveLibre2UnlockCount(count: Int) =
         dataStore.edit { it[KEY_LIBRE2_UNLOCK_COUNT] = count }
-
-    /**
-     * Libre 2 / 2 Plus europeu (F6.2): geração do sensor (1 = EU/"Gen1", 2 = EUA/Brasil) e a hora (s)
-     * em que o Bluetooth foi ligado por NFC — o desbloqueio de cada conexão usa a MESMA hora e o mesmo
-     * patchInfo (Juggluco getbluedata/unlockKeySensor). O contador de desbloqueio NÃO volta a zero ao
-     * religar o mesmo sensor (Juggluco setbluetooth só troca a hora); sensor novo zera em saveLibre2Session.
-     */
-    suspend fun saveLibre2Eu(gen: Int, blueStartSec: Long) = dataStore.edit {
-        it[KEY_LIBRE2_GEN] = gen
-        it[KEY_LIBRE2_BLUE_START] = blueStartSec
-    }
-
-    /**
-     * Libre 2 europeu (fluxo do Juggluco): o Bluetooth foi ligado agora por NFC. Grava a geração, a hora
-     * do enable (base do desbloqueio), `bluetoothOn` = 1, sensor não terminado e a hora da FRAM salva.
-     * Chamar depois de [saveLibre2Session], que zera o contador de desbloqueio quando o sensor é novo.
-     */
-    suspend fun saveLibre2EuStreaming(blueStartSec: Long, framTimeSec: Long) = dataStore.edit {
-        it[KEY_LIBRE2_GEN] = 1
-        it[KEY_LIBRE2_BLUE_START] = blueStartSec
-        it[KEY_LIBRE2_EU_BLUETOOTH_ON] = 1
-        it[KEY_LIBRE2_EU_FINISHED] = false
-        it[KEY_LIBRE2_EU_FRAM_TIME] = framTimeSec
-    }
 
     /** Libre 2 europeu: a última FRAM lida por NFC do sensor salvo, com a hora da leitura. */
     suspend fun saveLibre2EuFram(framHex: String, framTimeSec: Long, sensorStartMs: Long) = dataStore.edit {

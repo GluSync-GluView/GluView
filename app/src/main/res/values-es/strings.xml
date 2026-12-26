@@ -1150,6 +1150,10 @@
     <!-- Libre 2 europeu: resultado do encostar (fluxo do Juggluco) -->
     <string name="libre2_tap_again">Acercar de nuevo</string>
     <string name="libre2_scan_glucose_title">Glucosa leída</string>
+    <string name="libre2_activate_this_sensor">Activar este sensor</string>
+    <string name="libre2_scan_new_title">Sensor nuevo</string>
+    <string name="libre2_scan_new_body">Este sensor aún no se ha activado. Activarlo empieza a contar los días de uso y no se puede deshacer. Para continuar, toca Activar este sensor y acerca el móvil de nuevo.</string>
+    <string name="libre2_scan_not_followed">Este no es el sensor que GluView sigue. La glucosa se muestra solo aquí: no entra en el historial ni en las alarmas.</string>
     <string name="libre2_scan_activated_body">Acerca el teléfono al sensor una vez más para iniciarlo.</string>
     <string name="libre2_scan_activation_failed_title">El sensor no se activó</string>
     <string name="libre2_scan_warmup_title">Sensor calentándose</string>

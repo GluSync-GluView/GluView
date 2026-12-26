@@ -121,7 +121,7 @@ class Libre2SessionRestorerTest {
 
     @Test fun `sensor europeu em uso nao passa por aqui`() {
         save()
-        runBlocking { store.prefs.saveLibre2Eu(gen = 1, blueStartSec = 1L); restorer.restoreSensorInUse(other) }
+        runBlocking { store.prefs.saveLibre2Session("C1:B2:A3:94:85:76", "0M00A1B2C3D", inUse, "2b0a3a081fe1", "", "{}", "", 1L, gen = 1, blueStartSec = 1L); restorer.restoreSensorInUse(other) }
         assertTrue(bridge.calls.isEmpty())
     }
 

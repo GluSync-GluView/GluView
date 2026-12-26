@@ -87,10 +87,12 @@ data class Libre2EuScanUi(
     /** Tentou ligar o Bluetooth do sensor e ele não confirmou. */
     val streamingFailed: Boolean = false,
     /** O sensor não tem transmissão por Bluetooth. */
-    val noStreaming: Boolean = false
+    val noStreaming: Boolean = false,
+    /** Não é o sensor que o GluView acompanha: a glicemia só aparece aqui. */
+    val notFollowed: Boolean = false
 )
 
-internal fun Libre2EuScanOutcome.toUi(unit: GlucoseUnit, calibratedMgdl: Int? = null) = Libre2EuScanUi(
+internal fun Libre2EuScanOutcome.toUi(unit: GlucoseUnit, calibratedMgdl: Int? = null, notFollowed: Boolean = false) = Libre2EuScanUi(
     kind = kind,
     glucoseText = reading?.let { formatGlucoseWithUnit((calibratedMgdl ?: it.mgdl).toDouble(), unit) }.orEmpty(),
     uncalibratedText = reading?.takeIf { calibratedMgdl != null && calibratedMgdl != it.mgdl }
@@ -99,7 +101,8 @@ internal fun Libre2EuScanOutcome.toUi(unit: GlucoseUnit, calibratedMgdl: Int? = 
     replaceCode = replaceCode,
     streamingEnabled = streamingEnabled,
     streamingFailed = streamingFailed,
-    noStreaming = noStreaming
+    noStreaming = noStreaming,
+    notFollowed = notFollowed
 )
 
 /**
@@ -126,6 +129,8 @@ class Libre2ActivationViewModel @Inject constructor(
     val uiState: StateFlow<Libre2ActivationUiState> = _state.asStateFlow()
 
     private var nfcJob: Job? = null
+    /** Libre 2 europeu novo, encostado e ainda não ativado: o próximo toque no botão é a confirmação. */
+    private var newSensorUid: String? = null
 
     init {
         viewModelScope.launch {
@@ -154,6 +159,8 @@ class Libre2ActivationViewModel @Inject constructor(
         if (_state.value.waitingForTag || controller.busy) return
         _state.update { it.copy(waitingForTag = true, readFailure = null, activated = false) }
         _state.update { it.copy(euScan = null) }   // resultado do europeu sai ao encostar de novo
+        val activateUid = newSensorUid
+        newSensorUid = null
         controller.setReaderMode(true)
         nfcJob?.cancel()
         nfcJob = viewModelScope.launch {
@@ -162,7 +169,7 @@ class Libre2ActivationViewModel @Inject constructor(
             // deixaria a sessão nova sem gravar, ou o serviço parado sem ninguém para religar.
             controller.busy = true
             withContext(NonCancellable) {
-                try { onTagScanned(tag) } finally { Libre2Native.otherSensorOnNfc = false; controller.busy = false }
+                try { onTagScanned(tag, activateUid) } finally { Libre2Native.otherSensorOnNfc = false; controller.busy = false }
             }
         }
     }
@@ -185,11 +192,11 @@ class Libre2ActivationViewModel @Inject constructor(
         _state.update { it.copy(waitingForTag = false) }
     }
 
-    private suspend fun onTagScanned(tag: Tag) {
+    private suspend fun onTagScanned(tag: Tag, activateUid: String?) {
         _state.update { it.copy(waitingForTag = false, activating = true) }
         // Mantém o reader mode ativo durante toda a leitura — desabilitar antes do activate()
         // chama disableReaderMode() na MainActivity e mata a sessão NFC imediatamente.
-        val result = withContext(Dispatchers.IO) { activator.activate(tag) }
+        val result = withContext(Dispatchers.IO) { activator.activate(tag, activateUid) }
         controller.setReaderMode(false)
         result.onSuccess { session ->
             // Libre 2 europeu: o scan (fluxo do Juggluco) já salvou o que precisava.
@@ -254,8 +261,10 @@ class Libre2ActivationViewModel @Inject constructor(
      * acompanhado e mostra o resultado (Juggluco ScanNfcV). O serviço só reinicia quando a sessão do
      * Bluetooth mudou.
      */
-    private suspend fun onEuScan(outcome: Libre2EuScanOutcome, points: List<Pair<Libre2Reading, Long>>) {
-        val calibrated = outcome.reading?.let { storeEuScanReading(it, outcome) }
+    internal suspend fun onEuScan(outcome: Libre2EuScanOutcome, points: List<Pair<Libre2Reading, Long>>) {
+        newSensorUid = outcome.uidHex.takeIf { outcome.kind == Libre2EuScanOutcome.Kind.NEW_SENSOR }
+        val notFollowed = outcome.reading != null && !isFollowed(outcome)
+        val calibrated = outcome.reading?.takeUnless { notFollowed }?.let { storeEuScanReading(it, outcome) }
         if (outcome.activeSensor) history.store(points, preferences.libre2Mac.first(), euCalibrator::calibrate)
         val switchSource = outcome.activeSensor &&
             preferences.dataSource.first() != DataSourceType.LIBRE2_PLUS.id
@@ -263,10 +272,18 @@ class Libre2ActivationViewModel @Inject constructor(
         val unit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
         _state.update {
             it.copy(activating = false, serial = outcome.serial, streamingSupported = true,
-                euScan = outcome.toUi(unit, calibrated))
+                euScan = outcome.toUi(unit, calibrated, notFollowed))
         }
         if (outcome.restartService || switchSource) restartReadingService(context)
     }
+
+    /**
+     * O sensor encostado é o da pessoa? O de outra pessoa não vira a glicemia atual nem entra no histórico. Um que não
+     * transmite por Bluetooth nunca chega a ser o acompanhado: vale quando não há outro.
+     */
+    private suspend fun isFollowed(outcome: Libre2EuScanOutcome): Boolean = outcome.activeSensor ||
+        outcome.noStreaming && preferences.libre2Uid.first().isBlank() &&
+        DataSourceType.fromId(preferences.dataSource.first()) in setOf(DataSourceType.GLUSYNC, DataSourceType.LIBRE2_PLUS)
 
     /**
      * A glicemia do NFC europeu entra no histórico como a atual (Juggluco guarda cada scan). Devolve a

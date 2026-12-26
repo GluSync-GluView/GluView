@@ -320,6 +320,10 @@ static bool initializeScanState(data_t* ident, data_t* info, data_t* scan, uint3
             return false;
         }
         data_t* copy = activated->alloc(messwas->length());
+        if (!copy) {
+            delete activated;
+            return false;
+        }
         memcpy(copy->data(), messwas->data(), messwas->length());
         activated->setpos(MESS, copy);
     }
@@ -964,6 +968,10 @@ static scanstate* euInitializeScanState(data_t* ident, data_t* info, data_t* sca
             return nullptr;
         }
         data_t* copy = activated->alloc(messwas->length());
+        if (!copy) {
+            delete activated;
+            return nullptr;
+        }
         memcpy(copy->data(), messwas->data(), messwas->length());
         activated->setpos(MESS, copy);
     }

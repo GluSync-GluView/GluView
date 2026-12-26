@@ -17,6 +17,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -54,6 +56,8 @@ class Libre2EuSource @Inject constructor(
     private companion object {
         const val LOG = "LIBRE2_EU_SRC"
         val PLAUSIBLE_MGDL = 20..600
+        /** Prazo para gravar o contador de desbloqueio; passado ele, a conexão segue assim mesmo. */
+        const val UNLOCK_SAVE_MS = 1_000L
         /** Sem glicemia por este tempo → aviso de sensor desconectado (o GATT segue tentando). */
         val NO_READING_WARN_MS = TimeUnit.MINUTES.toMillis(60)
         const val MMOL_TO_MGDL = 18.0182
@@ -147,8 +151,9 @@ class Libre2EuSource @Inject constructor(
 
             ble.euUnlock = {
                 // Juggluco unlockKeySensor: a mesma hora do enable + contador que sobe a cada conexão.
+                // Gravado antes do uso: com o app fechado no meio, o número repetido faria o sensor recusar a conexão.
                 val n = unlockCount++
-                scope?.launch { preferences.saveLibre2UnlockCount(unlockCount) }
+                runBlocking { withTimeoutOrNull(UNLOCK_SAVE_MS) { preferences.saveLibre2UnlockCount(n + 1) } }
                 Libre2Native.euStreamingUnlockPayload(uid, patchInfo, blueStartSec, n)
             }
             if (stopped) return@launch

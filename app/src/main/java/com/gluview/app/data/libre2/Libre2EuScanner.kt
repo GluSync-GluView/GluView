@@ -117,10 +117,13 @@ data class Libre2EuScanOutcome(
     /** A sessão do Bluetooth mudou (streaming ligado agora, ou o sensor passou a terminado): reiniciar o serviço. */
     val restartService: Boolean = false,
     /** Código do processScan (diagnóstico). */
-    val code: Int = 0
+    val code: Int = 0,
+    /** [Kind.NEW_SENSOR]: o que a confirmação da pessoa vai ativar. */
+    val uidHex: String = ""
 ) {
     enum class Kind {
         GLUCOSE,            // glicemia
+        NEW_SENSOR,         // sensor novo, ainda não ativado: a pessoa confirma e encosta de novo
         ACTIVATED,          // sensor novo ativado agora: encostar de novo
         ACTIVATION_FAILED,  // o sensor não confirmou a ativação
         WARMUP,             // aquecendo ("Sensor ready in %d minutes")
@@ -212,8 +215,9 @@ class Libre2EuScanner @Inject constructor(
      * Lê o sensor europeu já identificado ([uid], [patchInfo], [serial]) e faz o que o código do
      * algoritmo pede. Salva a sessão quando o streaming é ligado agora; com o sensor já acompanhado,
      * salva a FRAM e o estado do streaming. Falhas de leitura saem como exceção (o ativador as mostra).
+     * [activateUid]: o sensor novo que a pessoa confirmou ativar; ativar não tem volta, e o Juggluco ativa o que encostar.
      */
-    suspend fun scan(tag: Tag, uid: ByteArray, patchInfo: ByteArray, serial: String): Libre2Session {
+    suspend fun scan(tag: Tag, uid: ByteArray, patchInfo: ByteArray, serial: String, activateUid: String? = null): Libre2Session {
         Libre2Native.euSetStateDir(File(context.filesDir, Libre2Native.EU_STATE_DIR))
         val uidHex = uid.toHex()
         LibrePatchInfo.detectedVariantId(patchInfo, preferences.sensorVariantId.first())?.let {
@@ -240,7 +244,9 @@ class Libre2EuScanner @Inject constructor(
                   "ligarStreaming" to plan.enableStreaming))
 
         var kind = plan.kind
-        if (plan.activate) {
+        if (plan.activate && !uidHex.equals(activateUid, ignoreCase = true)) {
+            kind = Libre2EuScanOutcome.Kind.NEW_SENSOR
+        } else if (plan.activate) {
             // AlgNfcV.activate: nfctry, ativação e enableStreaming. O sensor ainda não tem estado do
             // algoritmo, então nada é guardado: o próximo encostar inicializa o estado (5/7 | 0x80) e
             // liga o streaming de vez.
@@ -274,9 +280,11 @@ class Libre2EuScanner @Inject constructor(
                 sessionKeyHex = "",
                 calibrationJson = calibration.toJson(),
                 framHex = fram.toHex(),
-                sensorStartMs = sensorStartMs
+                sensorStartMs = sensorStartMs,
+                gen = 1,
+                blueStartSec = enabled.blueStartSec,
+                euFramTimeSec = scanTimeSec
             )
-            preferences.saveLibre2EuStreaming(blueStartSec = enabled.blueStartSec, framTimeSec = scanTimeSec)
             appLogger.usage(LOG, "EU streaming ligado e sessao salva",
                 mapOf("mac" to bleMac, "blueStart" to enabled.blueStartSec))
         } else if (known) {
@@ -303,7 +311,8 @@ class Libre2EuScanner @Inject constructor(
             replaceCode = if (kind != Libre2EuScanOutcome.Kind.REPLACE_SENSOR) 0
                 else if (result.kind == Libre2EuScanResult.REPLACE_SENSOR) 365 else 368,
             restartService = address != null || finishedChanged,
-            code = result.code
+            code = result.code,
+            uidHex = uidHex
         )
         return Libre2Session(
             serial = serial,

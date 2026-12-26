@@ -63,8 +63,9 @@ class Libre2NfcActivator @Inject constructor(
     /**
      * Mirrors ScanNfcV.scan in Juggluco: read FRAM, call processScan, then perform the
      * activation/streaming branch selected by the scan result and stored sensor state.
+     * [activateUid]: European sensor the person already confirmed to activate (see [Libre2EuScanner.scan]).
      */
-    suspend fun activate(tag: Tag): Result<Libre2Session> {
+    suspend fun activate(tag: Tag, activateUid: String? = null): Result<Libre2Session> {
         // Preenchido quando o processScan do Gen2 troca a identidade do nativo para o sensor encostado.
         var scannedUidHex: String? = null
         return try {
@@ -91,7 +92,7 @@ class Libre2NfcActivator @Inject constructor(
                     mapOf("uid" to uidHex, "patchInfo" to patchInfo.toHex(),
                           "gen" to gen, "fam" to fam, "serial" to serial))
                 // Gen1 = Libre 2/2 Plus europeu (inclui a família 7F): o scan do Juggluco, em Libre2EuScanner.
-                if (gen == 1) return Result.success(euScanner.scan(tag, uid, patchInfo, serial))
+                if (gen == 1) return Result.success(euScanner.scan(tag, uid, patchInfo, serial, activateUid))
                 if (gen != 2) error("Unsupported Libre sensor generation: $gen")
                 // Região de comercialização pelo patchInfo: ajusta a variante mostrada na lista
                 // (ex.: "FreeStyle Libre 2 Plus NA" → "SA"), sem mudar o código de leitura.
@@ -173,7 +174,6 @@ class Libre2NfcActivator @Inject constructor(
                     streamingEnabled = true
                     Libre2Native.usEnabledStreaming(uid, patchInfo, auth, address)
                     Libre2Native.setSensorStart(sensorStartMs / 1000L)
-                    preferences.saveLibre2Eu(gen = 2, blueStartSec = 0L)
                     appLogger.usage(LOG, "Streaming enabled and stored natively",
                         mapOf("auth" to streamingAuthHex, "mac" to bleMac))
                 }

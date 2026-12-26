@@ -192,6 +192,7 @@ internal fun Libre2ActivationContent(
                             Icon(Icons.Default.Nfc, null, modifier = Modifier.size(18.dp))
                             Text(stringResource(when {
                                     state.readFailure != null -> R.string.setup_try_again
+                                    state.euScan?.kind == Libre2EuScanOutcome.Kind.NEW_SENSOR -> R.string.libre2_activate_this_sensor
                                     state.euScan?.kind in EU_TAP_AGAIN -> R.string.libre2_tap_again
                                     else -> R.string.libre2_tap_sensor_nfc
                                 }),
@@ -236,6 +237,11 @@ private fun EuScanResult(scan: Libre2EuScanUi) {
             title = stringResource(R.string.libre2_scan_glucose_title)
             body = if (scan.uncalibratedText.isBlank()) scan.glucoseText
                 else scan.glucoseText + "\n" + stringResource(R.string.libre2_eu_cal_uncalibrated, scan.uncalibratedText)
+        }
+        Libre2EuScanOutcome.Kind.NEW_SENSOR -> {
+            tone = Tone.Warning
+            title = stringResource(R.string.libre2_scan_new_title)
+            body = stringResource(R.string.libre2_scan_new_body)
         }
         Libre2EuScanOutcome.Kind.ACTIVATED -> {
             tone = Tone.Success
@@ -284,6 +290,7 @@ private fun EuScanResult(scan: Libre2EuScanUi) {
         scan.streamingFailed -> GluCallout(stringResource(R.string.libre2_scan_streaming_failed), tone = Tone.Warning)
         scan.noStreaming -> GluCallout(stringResource(R.string.libre2_streaming_not_enabled), tone = Tone.Warning)
     }
+    if (scan.notFollowed) GluCallout(stringResource(R.string.libre2_scan_not_followed), tone = Tone.Info)
 }
 
 /** No máximo estas pontas de dedo na tela (as mais novas). */
