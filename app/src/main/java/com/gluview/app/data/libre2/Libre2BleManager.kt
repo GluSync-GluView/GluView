@@ -863,12 +863,14 @@ class Libre2BleManager @Inject constructor(
                     appLogger.error(LOG, "Decrypt do pacote retornou null — sessão inválida?"); return
                 }
                 // Outro sensor encostado no celular agora: o nativo está com a identidade dele, e a glicemia
-                // deste pacote sairia errada. O pacote do minuto seguinte traz este ponto no histórico.
-                if (Libre2Native.otherSensorOnNfc) {
-                    appLogger.usage(LOG, "Pacote ignorado: outro sensor sendo ativado por NFC"); return
-                }
-                val res = bridge.processTooth(decrypted)
-                notifyHistoricalReadings(atMs)  // trend embutido no pacote — independente do resultado da leitura atual
+                // deste pacote sairia errada. Este minuto se perde: o histórico do sensor só guarda um ponto
+                // a cada 15 minutos.
+                var history: LongArray? = null
+                val res = Libre2Native.unlessOtherSensor {
+                    bridge.processTooth(decrypted).also { history = bridge.consumeHistory() }
+                } ?: run { appLogger.usage(LOG, "Pacote ignorado: outro sensor sendo ativado por NFC"); return }
+                // O histórico vem no pacote mesmo quando a leitura atual é repetida ou inválida.
+                decodeLibre2History(history).takeIf { it.isNotEmpty() }?.let { listener?.onHistoricalReadings(it) }
                 if (res == 1L) {
                     appLogger.usage(LOG, "processTooth: pacote duplicado")
                     return
@@ -883,28 +885,6 @@ class Libre2BleManager @Inject constructor(
             }
             else -> appLogger.usage(LOG, "Chunk de tamanho inesperado", mapOf("len" to value.size))
         }
-    }
-
-    /**
-     * Trend/histórico embutido no pacote que acabou de ser processado (21/07/2026) — glicemias
-     * de quando o app esteve desconectado, com o timestamp real já calculado nativamente (ver
-     * `libre2_stream.cpp::packHistory`, mesma fórmula do Juggluco `addStreamHistory`). Chamado
-     * SEMPRE após `processTooth` (consome o buffer nativo mesmo se a leitura atual for descartada).
-     */
-    private fun notifyHistoricalReadings(nowMs: Long) {
-        val raw = bridge.consumeHistory()
-        if (raw == null || raw.isEmpty()) return
-        val entries = ArrayList<Pair<Libre2Reading, Long>>(raw.size)
-        for (packed: Long in raw) {
-            val epochSec: Long = packed ushr 32
-            val mgLx10: Int = (packed and 0xFFFFFFFFL).toInt()
-            val mgdl: Int = ((mgLx10 / 10.0f) + 0.5f).toInt()
-            if (mgdl <= 0) continue
-            entries.add(Libre2Reading(mgdl = mgdl, rate = 0f, alarm = 0) to epochSec * 1000L)
-        }
-        if (entries.isEmpty()) return
-        appLogger.usage(LOG, "Histórico do sensor", mapOf("pontos" to entries.size, "nowMs" to nowMs))
-        listener?.onHistoricalReadings(entries)
     }
 
     // ── Cripto de auth (Kotlin, fiel a Libre2GattCallback.authenticateStream + Gen2.authlastv1v2/v1check) ──

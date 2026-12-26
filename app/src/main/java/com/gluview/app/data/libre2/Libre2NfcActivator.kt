@@ -26,6 +26,8 @@ data class Libre2Session(
     val framTimeMs: Long = 0L,
     val streamingEnabled: Boolean,
     val scanReading: Libre2Reading? = null,
+    /** As 8 horas que o sensor guarda, com a hora de cada ponto. */
+    val history: List<Pair<Libre2Reading, Long>> = emptyList(),
     /** Libre 2 europeu: o resultado do scan com o fluxo do Juggluco ([Libre2EuScanner]); null no Gen2. */
     val eu: Libre2EuScanOutcome? = null
 )
@@ -115,11 +117,13 @@ class Libre2NfcActivator @Inject constructor(
                 if (scanResult.status == Libre2ScanResult.STATUS_FAILED) {
                     error("Abbott processScan rejected the NFC reading")
                 }
+                val history = decodeLibre2History(Libre2Native.consumeHistory())
                 val calibration = Libre2Calibration.fromFram(fram)
                 appLogger.usage(LOG, "FRAM/processScan completed before activation",
                     mapOf("bytes" to fram.size,
                           "factoryParams" to calibration.hasFactoryParams,
                           "processScanStatus" to scanResult.status,
+                          "historico" to history.size,
                           "processScanMgdl" to (scanResult.reading?.mgdl ?: 0)))
 
                 val previousAuthHex = preferences.libre2SessionKey.first()
@@ -185,7 +189,8 @@ class Libre2NfcActivator @Inject constructor(
                     sensorStartMs = sensorStartMs,
                     framTimeMs = framTimeMs,
                     streamingEnabled = streamingEnabled,
-                    scanReading = scanResult.reading
+                    scanReading = scanResult.reading,
+                    history = history
                 ))
             } finally {
                 runCatching { nfcv.close() }

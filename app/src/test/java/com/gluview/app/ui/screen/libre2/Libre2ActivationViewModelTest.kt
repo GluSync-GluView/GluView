@@ -9,6 +9,7 @@ import com.gluview.app.alert.SignalLossReader
 import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.data.libre2.Libre2EuCalibrator
 import com.gluview.app.data.libre2.Libre2EuScanner
+import com.gluview.app.data.libre2.Libre2History
 import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.libre2.Libre2SessionRestorer
@@ -68,7 +69,8 @@ class Libre2ActivationViewModelTest {
         val alerts = AlertManager(NotificationHelper(app), prefs, store.repo, store.db.alertLogDao(), IftttWebhookClient(app, prefs),
             noWrist, log, SignalLossReader(app, prefs, status), noAlarm, app, scope) { System.currentTimeMillis() }
         vm = Libre2ActivationViewModel(nfc, Libre2NfcActivator(prefs, log, Libre2EuScanner(prefs, log, app), Libre2SessionRestorer(prefs, log)),
-            prefs, store.repo, status, app, Libre2EuCalibrator(prefs, store.db.glucoseDao(), store.db.eventLogDao(), log), alerts)
+            prefs, store.repo, status, app, Libre2EuCalibrator(prefs, store.db.glucoseDao(), store.db.eventLogDao(), log),
+            Libre2History(store.repo, status, log), alerts)
         runBlocking { prefs.saveLibre2Session("AA:BB:CC:DD:EE:04", "0M00A1B2C3D", "e007", "2b0a", "00", "{}", "", 1L, 1L) }
     }
     @After fun tearDown() { scope.cancel(); store.close() }

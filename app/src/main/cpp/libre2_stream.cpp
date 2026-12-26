@@ -191,7 +191,9 @@ static char g_last_history_detail[256] = {0};   // "id:qual:valor id:qual:valor 
 // o início do sensor, 1 unidade = 1 minuto). Grava em `g_history_buf` (consumido 1x por
 // nativeConsumeHistory) em vez de retornar direto, pra não mudar a assinatura de nativeProcessTooth
 // (zero risco pro caminho já validado da leitura atual).
-static void packHistory(const AlgorithmResults* alg, uint32_t nutime, int nuid) {
+//
+// Leitura sem glicemia atual (nuid 0): a hora sai do início do sensor (`startSinceBase`, 0 = desconhecido → nada).
+static void packHistory(const AlgorithmResults* alg, uint32_t nutime, int nuid, jint startSinceBase) {
     g_history_buf.clear();
     g_last_history_raw = 0;
     g_last_history_valid = 0;
@@ -215,7 +217,10 @@ static void packHistory(const AlgorithmResults* alg, uint32_t nutime, int nuid) 
         g_last_history_valid++;
         const int id = entry.getId();
         if (id == nuid) continue;              // é a leitura atual, já tratada por packReading
-        const time_t was = (time_t)nutime - (time_t)(nuid - id) * 60;
+        if (nuid <= 0 && !startSinceBase) continue;
+        const time_t was = nuid > 0 ? (time_t)nutime - (time_t)(nuid - id) * 60
+                                    : (time_t)BASESECS + startSinceBase + (time_t)id * 60;
+        if (was > (time_t)nutime) continue;
         const uint32_t mgL = (uint32_t)(entry.getValue() * 10);
         g_history_buf.push_back(((jlong)(uint32_t)was << 32) | mgL);
     }
@@ -283,10 +288,11 @@ static bool initializeScanState(data_t* ident, data_t* info, data_t* scan, uint3
         ident, info, scan, &empty, &firstState, 0, nutime, warmup, wear, &starttime, &endtime, &person);
     if (!alg) return false;
 
+    const jint startminbase = starttime.toint();
     *packed = packReading(alg);
+    packHistory(alg, nutime, alg->currentglucose().getId(), startminbase);
     delete alg;
 
-    const jint startminbase = starttime.toint();
     g_start_since_base = startminbase;
     if (startEpochSec) *startEpochSec = (jlong)BASESECS + startminbase;
 
@@ -412,12 +418,14 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeResetBluetooth(JNIEnv*, jobj
 }
 
 // processScan: scan NFC/FRAM (344B) -> inicializa/atualiza o scanstate como no Juggluco.
-// Retorna long[3] = {glicemia empacotada ou 0, sensorStartEpochSec, status}
+// Retorna long[3] = {glicemia empacotada ou 0, sensorStartEpochSec, status}; as 8 horas de histórico que o sensor
+// guarda ficam para nativeConsumeHistory.
 // status: 0=scan processado, 1=estado inicializado, -1=falha.
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessScan(
         JNIEnv* env, jobject, jbyteArray uid, jbyteArray patchInfo, jbyteArray fram, jlong scanEpochSec) {
     std::lock_guard<std::mutex> lock(g_mtx);
+    g_history_buf.clear();
     if (!ensureResolved() || !p_processScan || !p_activationComplete) {
         LOGE("processScan: simbolos ausentes processScan=%p activationComplete=%p",
              (void*)p_processScan, (void*)p_activationComplete);
@@ -478,6 +486,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessScan(
             &starttime, &endtime, &person);
         if (alg) {
             packed = packReading(alg);
+            packHistory(alg, nutime, alg->currentglucose().getId(), startsincebase);
             delete alg;
             delete g_state;
             g_state = newstate;
@@ -505,6 +514,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessScan(
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessTooth(JNIEnv* env, jobject, jbyteArray packet) {
     std::lock_guard<std::mutex> lock(g_mtx);
+    g_history_buf.clear();
     if (!g_has_session) { LOGE("processTooth: sem sessão"); return 0; }
     if (!ensureResolved()) return 0;
 
@@ -575,7 +585,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessTooth(JNIEnv* env, jo
             const int gid  = gl.getId();
             const float drate = gl.rate();
             LOGI("processStream id=%d qual=%d mgdl=%d rate=%.2f", gid, qual, gluc, drate);
-            packHistory(alg, nutime, gid);   // trend/histórico do pacote (21/07/2026) — sempre, mesmo se duplicado
+            packHistory(alg, nutime, gid, startsincebase);   // trend/histórico do pacote (21/07/2026) — sempre, mesmo se duplicado
             if (!qual && gluc) {
                 if (gid == g_last_id) {
                     out = 1;                     // duplicado
@@ -597,9 +607,9 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeProcessTooth(JNIEnv* env, jo
     return out;
 }
 
-// ── nativeConsumeHistory: trend/histórico do último processTooth (21/07/2026). ─────────────
+// ── nativeConsumeHistory: trend/histórico do último processTooth ou processScan. ─────────────
 // Cada elemento: bits 32-63 = timestamp epoch (segundos), bits 0-31 = mg/dL×10. Consome (limpa) o
-// buffer ao ler — chamar sempre logo após nativeProcessTooth, na mesma thread do GATT callback.
+// buffer ao ler — chamar sempre logo depois do pacote ou da leitura por NFC.
 // Kotlin decide o que fazer com cada ponto (Libre2BleManager/Libre2Source) — aqui só extrai o que a
 // própria `.so` da Abbott já calculou, nunca inventa nada.
 extern "C" JNIEXPORT jlongArray JNICALL
@@ -926,9 +936,10 @@ static scanstate* euInitializeScanState(data_t* ident, data_t* info, data_t* sca
     AlgorithmResults* alg = callProcessScan(
         ident, info, scan, &empty, &firstState, 0, nutime, warmup, wear, &starttime, &endtime, &person);
     if (!alg) return nullptr;
+    const jint startminbase = starttime.toint();
+    packHistory(alg, nutime, alg->currentglucose().getId(), startminbase);
     delete alg;
 
-    const jint startminbase = starttime.toint();
     scanstate* activated = new scanstate(defaultscanstate);
     jnidata_t sub = {&envbuf, activated};
     JNIEnv* subenvp = (JNIEnv*)&sub;
@@ -1059,6 +1070,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeEuProcessScan(
         JNIEnv* env, jobject, jbyteArray uid, jbyteArray patchInfo, jbyteArray fram, jlong scanEpochSec,
         jint bluetoothOn, jboolean finished) {
     std::lock_guard<std::mutex> lock(g_mtx);
+    g_history_buf.clear();
     if (!ensureResolved() || !p_processScan || !p_activationComplete) {
         LOGE("EU processScan: simbolos ausentes processScan=%p activationComplete=%p",
              (void*)p_processScan, (void*)p_activationComplete);
@@ -1139,6 +1151,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeEuProcessScan(
                 keep = newstate;
                 const GlucoseNow& gl = alg->currentglucose();
                 const int gluval = gl.getValue();
+                packHistory(alg, nutime, gl.getId(), startsincebase);
                 if (gluval) {
                     packed = euPackGlucose(gluval, gl.rate());
                     ret = (setbluetoothon || bluetoothOn == 0 || finished) ? ((8 << 16) | gluval) : gluval;
@@ -1282,7 +1295,7 @@ Java_com_gluview_app_data_libre2_Libre2Native_nativeEuProcessTooth(JNIEnv* env, 
                 if (attenu.ptr)    newstate->setpos(ATTE, static_cast<data_t*>(attenu.ptr));    else newstate->makenull(ATTE);
                 if (messstate.ptr) newstate->setpos(MESS, static_cast<data_t*>(messstate.ptr)); else newstate->makenull(MESS);
                 delete g_eu_state; g_eu_state = newstate; newstate = nullptr;
-                packHistory(alg, nutime, gid);
+                packHistory(alg, nutime, gid, startsincebase);
                 out = euPackGlucose(gluc, drate);
                 constexpr uint32_t SAVE_EVERY = 60 * 60;
                 if (!g_eu_next_state_save) {

@@ -374,6 +374,10 @@ class GlucoseRepository @Inject constructor(
     suspend fun storedSensorMinutes(sensorMac: String, fromMs: Long, toMs: Long): Set<Int> =
         if (sensorMac.isBlank()) emptySet() else dao.sensorMinutesBetween(sensorMac, fromMs, toMs).toHashSet()
 
+    /** Hora das leituras do sensor [sensorMac] já gravadas em [fromMs, toMs]. */
+    suspend fun storedReadingTimes(sensorMac: String, fromMs: Long, toMs: Long): List<Long> =
+        dao.sensorTimesBetween(sensorMac, fromMs, toMs)
+
     // ── Backfill ──────────────────────────────────────────────────────────────
     //
     // Problema: quando o serviço fica offline (app fechado, SO matou o processo),

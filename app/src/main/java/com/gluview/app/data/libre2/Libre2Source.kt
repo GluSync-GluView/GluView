@@ -46,7 +46,8 @@ class Libre2Source @Inject constructor(
     private val appLogger: AppLogger,
     @ApplicationContext private val context: Context,
     private val euSource: Libre2EuSource,
-    private val sessionRestorer: Libre2SessionRestorer
+    private val sessionRestorer: Libre2SessionRestorer,
+    private val history: Libre2History
 ) : Libre2BleManager.Listener, GlucoseSource {
 
     private companion object {
@@ -259,33 +260,11 @@ class Libre2Source @Inject constructor(
 
     /**
      * Pontos de trend/histórico do sensor (21/07/2026) — glicemias de quando o app esteve
-     * desconectado, com timestamp real (não "agora"). Persiste no MESMO pipeline de `persist()`
-     * mas com `makeCurrent=false` (nunca sobrescreve a leitura atual exibida) e sem tendência
-     * própria (o algoritmo da Abbott não devolve `rate`/`trendArrow` pra pontos históricos —
-     * mesma escolha do Juggluco em `savehistory.cpp::addStreamHistory`, `trend=0`).
+     * desconectado, com timestamp real (não "agora"). Nunca viram a leitura atual, e só entram os que
+     * faltam ([Libre2History]).
      */
     override fun onHistoricalReadings(entries: List<Pair<Libre2Reading, Long>>) {
-        scope?.launch { entries.forEach { (reading, atMs) -> persistHistorical(reading, atMs) } }
-    }
-
-    private suspend fun persistHistorical(reading: Libre2Reading, atMs: Long) {
-        val mgdl = reading.mgdl
-        if (mgdl !in PLAUSIBLE_MGDL) return
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
-        val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
-        repository.storeExternalReading(
-            dateMs       = atMs,
-            sgvMgDl      = mgdl.toDouble(),
-            arrow        = "",
-            delta        = 0,
-            makeCurrent  = false,
-            rawMmol      = mgdl / 18.0182,
-            calibFactor  = 1.0,
-            sensorMac    = currentMac ?: "",
-            sensorAgeMin = ageMin,
-            confirmed    = null
-        )
-        appLogger.usage(LOG, "Glicemia histórica salva", mapOf("mgdl" to mgdl, "atMs" to atMs))
+        scope?.launch { history.store(entries, currentMac.orEmpty()) }
     }
 
     // ── Persistência ─────────────────────────────────────────────────────────────

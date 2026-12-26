@@ -10,6 +10,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.libre2.Libre2EuCalibrationEntry
 import com.gluview.app.data.libre2.Libre2EuCalibrator
 import com.gluview.app.data.libre2.Libre2EuScanOutcome
+import com.gluview.app.data.libre2.Libre2History
 import com.gluview.app.data.libre2.Libre2Native
 import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2Reading
@@ -115,6 +116,7 @@ class Libre2ActivationViewModel @Inject constructor(
     private val statusHolder: SibionicsStatusHolder,
     @ApplicationContext private val context: Context,
     private val euCalibrator: Libre2EuCalibrator,
+    private val history: Libre2History,
     private val alertManager: AlertManager
 ) : ViewModel() {
 
@@ -191,7 +193,7 @@ class Libre2ActivationViewModel @Inject constructor(
         controller.setReaderMode(false)
         result.onSuccess { session ->
             // Libre 2 europeu: o scan (fluxo do Juggluco) já salvou o que precisava.
-            session.eu?.let { onEuScan(it); return@onSuccess }
+            session.eu?.let { onEuScan(it, session.history); return@onSuccess }
             val mac = session.bleMac.ifBlank { preferences.libre2Mac.first() }
             preferences.saveLibre2Session(
                 // MAC autoritativo vem do enable-streaming (bleAddress); se ausente, preserva o já descoberto.
@@ -229,6 +231,7 @@ class Libre2ActivationViewModel @Inject constructor(
                     statusHolder.onReading(ageMin, startMs, nowMs)
                 }
             }
+            history.store(session.history, mac)
             preferences.saveDataSource(DataSourceType.LIBRE2_PLUS.id)
             _state.update {
                 it.copy(
@@ -251,8 +254,9 @@ class Libre2ActivationViewModel @Inject constructor(
      * acompanhado e mostra o resultado (Juggluco ScanNfcV). O serviço só reinicia quando a sessão do
      * Bluetooth mudou.
      */
-    private suspend fun onEuScan(outcome: Libre2EuScanOutcome) {
+    private suspend fun onEuScan(outcome: Libre2EuScanOutcome, points: List<Pair<Libre2Reading, Long>>) {
         val calibrated = outcome.reading?.let { storeEuScanReading(it, outcome) }
+        if (outcome.activeSensor) history.store(points, preferences.libre2Mac.first(), euCalibrator::calibrate)
         val switchSource = outcome.activeSensor &&
             preferences.dataSource.first() != DataSourceType.LIBRE2_PLUS.id
         if (switchSource) preferences.saveDataSource(DataSourceType.LIBRE2_PLUS.id)

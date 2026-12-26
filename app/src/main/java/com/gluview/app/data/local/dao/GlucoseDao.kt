@@ -91,6 +91,9 @@ interface GlucoseDao {
     @Query("SELECT sensorAgeMin FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND dateMs BETWEEN :fromMs AND :toMs")
     suspend fun sensorMinutesBetween(mac: String, fromMs: Long, toMs: Long): List<Int>
 
+    @Query("SELECT dateMs FROM glucose_readings WHERE sensorMac = :mac AND dateMs BETWEEN :fromMs AND :toMs")
+    suspend fun sensorTimesBetween(mac: String, fromMs: Long, toMs: Long): List<Long>
+
     // S27 — estatísticas do dia (min, max, avg, contagem) desde :startMs
     @Query("SELECT MIN(sgvMgDl) AS min_sgv, MAX(sgvMgDl) AS max_sgv, AVG(sgvMgDl) AS avg_sgv, COUNT(*) AS count FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :startMs")
     fun observeDayStats(owner: String, startMs: Long): Flow<DayStats>

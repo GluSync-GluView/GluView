@@ -47,7 +47,8 @@ class Libre2EuSource @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val appLogger: AppLogger,
     @ApplicationContext private val context: Context,
-    private val calibrator: Libre2EuCalibrator
+    private val calibrator: Libre2EuCalibrator,
+    private val history: Libre2History
 ) : Libre2EuBleManager.Listener {
 
     private companion object {
@@ -255,29 +256,7 @@ class Libre2EuSource @Inject constructor(
 
     /** Pontos do histórico do pacote, com a hora real e sem tendência (Juggluco addStreamHistory: trend 0). */
     override fun onHistoricalReadings(entries: List<Pair<Libre2Reading, Long>>) {
-        scope?.launch { entries.forEach { (reading, atMs) -> persistHistorical(reading, atMs) } }
-    }
-
-    private suspend fun persistHistorical(reading: Libre2Reading, atMs: Long) {
-        val raw = reading.mgdl
-        if (raw !in PLAUSIBLE_MGDL) return
-        val calibrated = calibrator.calibrate(raw, atMs)
-        val mgdl = calibrated ?: raw
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
-        val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
-        repository.storeExternalReading(
-            dateMs       = atMs,
-            sgvMgDl      = mgdl.toDouble(),
-            arrow        = "",
-            delta        = 0,
-            makeCurrent  = false,
-            rawMmol      = raw / MMOL_TO_MGDL,
-            calibFactor  = if (calibrated != null) mgdl.toDouble() / raw else 1.0,
-            sensorMac    = currentMac ?: "",
-            sensorAgeMin = ageMin,
-            confirmed    = null,
-            uncalibratedMgDl = calibrated?.let { raw.toDouble() }
-        )
+        scope?.launch { history.store(entries, currentMac.orEmpty(), calibrator::calibrate) }
     }
 
     /**

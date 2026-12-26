@@ -231,10 +231,11 @@ class Libre2EuScanner @Inject constructor(
         val finished = known && preferences.libre2EuFinished.first()
         val result = Libre2Native.euProcessScan(uid, patchInfo, fram, scanTimeSec, bluetoothOn, finished)
             ?: error("Abbott processScan could not process the NFC reading")
+        val history = decodeLibre2History(Libre2Native.consumeHistory())
         val plan = Libre2EuScanPolicy.plan(result)
         appLogger.usage(LOG, "EU processScan",
             mapOf("codigo" to "0x%08x".format(result.code), "status" to "0x%02x".format(result.status),
-                  "mgdl" to result.mgdl, "conhecido" to known, "bluetoothOn" to bluetoothOn,
+                  "mgdl" to result.mgdl, "historico" to history.size, "conhecido" to known, "bluetoothOn" to bluetoothOn,
                   "terminado" to finished, "plano" to plan.kind, "ativar" to plan.activate,
                   "ligarStreaming" to plan.enableStreaming))
 
@@ -315,6 +316,7 @@ class Libre2EuScanner @Inject constructor(
             sensorStartMs = sensorStartMs,
             streamingEnabled = address != null,
             scanReading = outcome.reading,
+            history = history,
             eu = outcome
         )
     }

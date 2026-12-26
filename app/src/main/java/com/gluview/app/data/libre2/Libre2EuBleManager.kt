@@ -584,7 +584,8 @@ class Libre2EuBleManager @Inject constructor(
                     1L -> { appLogger.usage(LOG, "processTooth: pacote duplicado"); return }
                     2L -> { listener?.onNoAlgorithmState(); return }
                 }
-                notifyHistoricalReadings(atMs)
+                decodeLibre2History(Libre2Native.consumeHistory()).takeIf { it.isNotEmpty() }
+                    ?.let { listener?.onHistoricalReadings(it) }
                 val reading = decodeLibre2EuReading(res) ?: run {
                     appLogger.usage(LOG, "processTooth: sem glicemia neste pacote")
                     return
@@ -595,22 +596,5 @@ class Libre2EuBleManager @Inject constructor(
             }
             else -> appLogger.usage(LOG, "Chunk de tamanho inesperado", mapOf("len" to value.size))
         }
-    }
-
-    /** Pontos de histórico do pacote recém-processado, com a hora real calculada pelo nativo. */
-    private fun notifyHistoricalReadings(nowMs: Long) {
-        val raw = Libre2Native.consumeHistory()
-        if (raw == null || raw.isEmpty()) return
-        val entries = ArrayList<Pair<Libre2Reading, Long>>(raw.size)
-        for (packed: Long in raw) {
-            val epochSec: Long = packed ushr 32
-            val mgLx10: Int = (packed and 0xFFFFFFFFL).toInt()
-            val mgdl: Int = ((mgLx10 / 10.0f) + 0.5f).toInt()
-            if (mgdl <= 0) continue
-            entries.add(Libre2Reading(mgdl = mgdl, rate = 0f, alarm = 0) to epochSec * 1000L)
-        }
-        if (entries.isEmpty()) return
-        appLogger.usage(LOG, "Histórico do sensor", mapOf("pontos" to entries.size, "nowMs" to nowMs))
-        listener?.onHistoricalReadings(entries)
     }
 }

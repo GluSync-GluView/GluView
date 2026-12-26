@@ -41,8 +41,16 @@ object Libre2Native {
      * sensor encostado até a ativação falhar ou o serviço reiniciar com ele. Ligado pelo [Libre2NfcActivator];
      * desligado por ele na falha e pela tela de ativação no fim, sempre.
      */
-    @Volatile
     var otherSensorOnNfc = false
+        get() = synchronized(identity) { field }
+        set(value) = synchronized(identity) { field = value }
+    private val identity = Any()
+
+    /**
+     * Calcula com a identidade do sensor em uso; null = outro está sendo lido por NFC. A troca de identidade espera
+     * a conta terminar: o aviso é ligado antes dela.
+     */
+    fun <T : Any> unlessOtherSensor(block: () -> T): T? = synchronized(identity) { if (otherSensorOnNfc) null else block() }
 
     @Volatile private var warned = false
     private var logger: AppLogger? = null
@@ -135,11 +143,11 @@ object Libre2Native {
         if (available) nativeProcessTooth(packet) else { pending("processTooth"); 0L }
 
     /**
-     * Trend/histórico embutido no ÚLTIMO pacote processado por [processTooth] (21/07/2026) — o
+     * Trend/histórico do ÚLTIMO pacote ([processTooth]) ou da última leitura por NFC ([processScan], 8 horas) — o
      * pacote BLE do Libre 2 Plus já carrega pontos históricos (a própria `.so` da Abbott decodifica,
      * ver `AlgorithmResults::history()`), só nunca eram extraídos aqui. Cada elemento do array:
-     * bits 32-63 = timestamp epoch (segundos), bits 0-31 = mg/dL×10. Chamar sempre logo depois de
-     * `processTooth` (consome/limpa o buffer nativo ao ler — não é idempotente).
+     * bits 32-63 = timestamp epoch (segundos), bits 0-31 = mg/dL×10 ([decodeLibre2History]). Chamar logo
+     * depois deles (consome/limpa o buffer nativo ao ler — não é idempotente).
      */
     fun consumeHistory(): LongArray? =
         if (available) nativeConsumeHistory() else null
