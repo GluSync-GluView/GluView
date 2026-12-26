@@ -33,6 +33,7 @@ class AlarmHealthTest {
             AlarmIssue.SMS_FAILED to ok.copy(smsFailed = true),
             AlarmIssue.CHANNEL_SILENT to ch(AlarmChannel.ALERT, ChannelSound.SILENT),
             AlarmIssue.BATTERY_OPTIMIZED to ok.copy(batteryExempt = false),
+            AlarmIssue.EXACT_ALARM_OFF to ok.copy(exactAlarmsAllowed = false),
             AlarmIssue.SILENCED to ok.copy(silencedUntilMs = ok.nowMs + 1)
         )
         assertEquals("todo problema tem caso", AlarmIssue.entries.toSet(), cases.keys)

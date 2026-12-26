@@ -198,6 +198,7 @@
     <string name="reminder_notif_medication">Time for your medication.</string>
     <string name="reminder_notif_medication_named">Time for your medication: %1$s.</string>
     <string name="reminder_notif_basal_check">Today\'s basal insulin hasn\'t been logged in the diary yet.</string>
+    <string name="reminder_notif_late">Late: it was due at %1$s.</string>
     <string name="reminder_notif_custom">GluView reminder.</string>
     <string name="reminder_action_done">Done</string>
     <string name="reminder_action_done_register">Done (log it)</string>

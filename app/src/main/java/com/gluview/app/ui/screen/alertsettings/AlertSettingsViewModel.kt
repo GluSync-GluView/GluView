@@ -134,6 +134,7 @@ class AlertSettingsViewModel @Inject constructor(
     /** Resultado do teste (some depois de alguns segundos): a tela traduz o texto pelo [TestResult.ok]. */
     private val _iftttTestResult = MutableStateFlow<TestResult?>(null)
     val iftttTestResult: StateFlow<TestResult?> = _iftttTestResult.asStateFlow()
+    val iftttLastSend: StateFlow<IftttWebhookClient.LastSend?> = iftttClient.lastSend
 
     private val _pushoverTestResult = MutableStateFlow<TestResult?>(null)
     val pushoverTestResult: StateFlow<TestResult?> = _pushoverTestResult.asStateFlow()

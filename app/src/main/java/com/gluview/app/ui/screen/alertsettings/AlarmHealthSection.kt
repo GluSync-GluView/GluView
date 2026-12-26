@@ -36,6 +36,7 @@ internal enum class AlarmIssueText(@StringRes val title: Int, @StringRes val bod
     SMS_NOT_ALLOWED(R.string.alarm_health_sms_title, R.string.alarm_health_sms_body, R.string.alarm_health_open),
     SMS_FAILED(R.string.alarm_health_sms_failed_title, R.string.alarm_health_sms_failed_body, null),
     CHANNEL_SILENT(R.string.alarm_health_silent_title, R.string.alarm_health_silent_body, R.string.alarm_health_open),
+    EXACT_ALARM_OFF(R.string.alarm_health_exact_title, R.string.alarm_health_exact_body, R.string.alarm_health_open),
     BATTERY_OPTIMIZED(R.string.alarm_health_battery_title, R.string.alarm_health_battery_body, R.string.alarm_health_open),
     SILENCED(R.string.alarm_health_silenced_title, R.string.alarm_health_silenced_body, R.string.alarm_health_unsilence);
 
@@ -83,6 +84,8 @@ internal fun openAlarmIssueSetting(context: Context, issue: AlarmIssue, channelI
         AlarmIssue.CHANNEL_SILENT -> channel(blockedChannel ?: AlarmChannel.ALERT)
         AlarmIssue.ALARM_VOLUME_LOW -> Intent(Settings.ACTION_SOUND_SETTINGS)
         AlarmIssue.DND_BLOCKING -> Intent("android.settings.ZEN_MODE_SETTINGS")
+        // A tela só existe do Android 12 em diante, o mesmo em que o problema pode aparecer.
+        AlarmIssue.EXACT_ALARM_OFF -> Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", pkg)
         AlarmIssue.BATTERY_OPTIMIZED -> @Suppress("BatteryLife") Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
         AlarmIssue.BACKGROUND_RESTRICTED, AlarmIssue.CALL_NOT_ALLOWED, AlarmIssue.SMS_NOT_ALLOWED -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
         AlarmIssue.URGENT_LOW_OFF, AlarmIssue.SERVICE_STOPPED, AlarmIssue.SILENCED, AlarmIssue.SMS_FAILED -> return

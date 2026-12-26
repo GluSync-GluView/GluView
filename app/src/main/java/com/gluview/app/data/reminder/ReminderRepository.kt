@@ -52,13 +52,24 @@ class ReminderRepository @Inject constructor(
     /** O alarme tocou. Remarca o próximo e mostra a notificação (ou não, no lembrete de basal já feita). */
     suspend fun onFired(id: Long, scheduledAt: Long, snoozed: Boolean, now: Long = System.currentTimeMillis()) {
         val r = dao.get(id) ?: return
+        val mine = scheduler.claim(id, scheduledAt, snoozed)
         if (!snoozed) scheduler.schedule(r, now)
+        if (mine) deliver(r, scheduledAt, late = !snoozed && now - scheduledAt > ReminderSchedule.LATE_NOTICE_MS, now)
+    }
+
+    /** Remarca todos e entrega, com aviso de atraso, o que venceu há pouco sem tocar (celular desligado, por exemplo). */
+    suspend fun rescheduleAll(now: Long = System.currentTimeMillis()) = scheduler.rescheduleAll(now).forEach {
+        deliver(it.reminder, it.scheduledAt, late = now - it.dueMs > ReminderSchedule.LATE_NOTICE_MS, now)
+    }
+
+    private suspend fun deliver(r: ReminderEntity, scheduledAt: Long, late: Boolean, now: Long) {
+        val id = r.id
         if (!r.enabled) return
         if (ReminderKind.of(r.kind) == ReminderKind.BASAL_CHECK && diary.hasBasalOn(LocalDate.now(ZoneId.systemDefault()))) {
             dao.log(ReminderLogEntity(reminderId = id, scheduledAt = scheduledAt, action = ACTION_SUPPRESSED, at = now))
             return
         }
-        notifier.show(r, scheduledAt, linkedName(r))
+        notifier.show(r, scheduledAt, linkedName(r), late)
         wearDaySync.request()
         dao.log(ReminderLogEntity(reminderId = id, scheduledAt = scheduledAt, action = ACTION_FIRED, at = now))
     }

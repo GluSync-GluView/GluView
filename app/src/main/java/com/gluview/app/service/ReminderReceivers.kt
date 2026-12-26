@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.gluview.app.data.reminder.ReminderRepository
-import com.gluview.app.data.reminder.ReminderScheduler
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +78,6 @@ class ReminderActionReceiver : BroadcastReceiver() {
  */
 @AndroidEntryPoint
 class ReminderRescheduleReceiver : BroadcastReceiver() {
-    @Inject lateinit var scheduler: ReminderScheduler
     @Inject lateinit var reminders: ReminderRepository
     @Inject lateinit var appLogger: AppLogger
 
@@ -87,7 +85,7 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
         // Só as ações do manifesto (auditoria 28): o receiver não é exportado, mas a conferência deixa isso explícito.
         if (intent.action !in ACTIONS) return
         runAsync(appLogger) {
-            scheduler.rescheduleAll()
+            reminders.rescheduleAll()
             reminders.pruneLog()
         }
     }

@@ -177,6 +177,8 @@ private fun typeLabel(type: String): String = stringResource(when (type) {
     "dnd_suprimido"     -> R.string.alerthistory_type_dnd_suppressed
     "dnd_sem_permissao" -> R.string.alerthistory_type_dnd_no_access
     "dnd_silencio_total" -> R.string.alerthistory_type_dnd_total_silence
+    "silencio_noturno"  -> R.string.alerthistory_type_quiet
+    "bloqueado"         -> R.string.alerthistory_type_blocked
     else    -> R.string.alertsettings_type_notification
 })
 

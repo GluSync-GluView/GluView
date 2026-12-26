@@ -59,11 +59,13 @@ class DexcomShareUploader @Inject constructor(
         if (lastSentMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastSentMs = 0L // o relógio do celular voltou
         if (reading.epochMs <= lastSentMs || reading.sgvMgDl < 39) return@withLock
         val cfg = config() ?: run { status(STATUS_INCOMPLETE, false); return@withLock }
-        val ok = withContext(Dispatchers.IO) { runCatching { upload(cfg, listOf(reading)) }.getOrElse {
+        val result = withContext(Dispatchers.IO) { runCatching { if (upload(cfg, listOf(reading))) STATUS_SENT else STATUS_FAILED }.getOrElse {
             appLogger.error(LOG, "Envio ao Dexcom Share falhou", mapOf("erro" to (it.message ?: it::class.simpleName.orEmpty())))
-            false
+            if (it is BadCredentials) STATUS_BAD_LOGIN else STATUS_FAILED
         } }
-        if (ok) { lastSentMs = reading.epochMs; status(STATUS_SENT, true) }
+        // A falha também fica na tela, com a hora: antes ela seguia mostrando o último "Enviado".
+        if (result == STATUS_SENT) lastSentMs = reading.epochMs
+        status(result, result == STATUS_SENT)
     }
 
     /** Teste da tela de ajustes: só faz o login e a ligação do receptor, sem enviar leitura. */
@@ -173,6 +175,8 @@ class DexcomShareUploader @Inject constructor(
 
 const val STATUS_SENT = "sent"
 const val STATUS_INCOMPLETE = "incomplete"
+const val STATUS_FAILED = "failed"
+const val STATUS_BAD_LOGIN = "bad_login"
 
 /**
  * Frase do estado guardado pelo envio. Até a 1.8.0 o texto pronto em português era gravado; ele
@@ -182,5 +186,7 @@ const val STATUS_INCOMPLETE = "incomplete"
 fun dexcomStatusRes(code: String): Int? = when (code) {
     STATUS_SENT, "Enviado" -> R.string.dexcom_status_sent
     STATUS_INCOMPLETE, "Configuração incompleta (conta, senha e série do receptor)" -> R.string.dexcom_status_incomplete
+    STATUS_FAILED -> R.string.dexcom_status_failed
+    STATUS_BAD_LOGIN -> R.string.dexcom_status_bad_login
     else -> null
 }

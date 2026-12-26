@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -110,8 +109,10 @@ class AlertManager internal constructor(
     /** Já avisou que está caindo rápido nesta permanência na zona de baixa. */
     private var fastDropAlerted = false
 
-    /** Há uma soneca cujo fim ainda não foi tratado (ver [afterSnooze]). */
+    /** Há uma soneca cujo fim ainda não foi tratado (ver [afterSilence]). */
     @Volatile private var snoozePending = false
+    /** O silêncio noturno calou o aviso da zona atual, e nada dela tocou: vale conferir quando ele acabar. */
+    private var quietPending = false
 
     // Auditoria 28: a hipo prevista avisa UMA vez por episódio de queda (antes tocava a cada leitura).
     @Volatile private var predictiveActive = false
@@ -217,6 +218,7 @@ class AlertManager internal constructor(
         lastPredictiveAtMs = 0L
         reAlarm = null
         staleReAlarm = null
+        quietPending = false
         callDueMs = null
         lastCallMs = 0L
         localState.edit().remove(KEY_LAST_SMS_AT).remove(KEY_LAST_URGENT_SMS_AT).apply()
@@ -236,7 +238,7 @@ class AlertManager internal constructor(
     }
 
     /**
-     * Confere tudo o que tem hora: fim da soneca, repetição, ligação e "Sem sinal". Chamado pelo serviço a
+     * Confere tudo o que tem hora: fim da soneca e do silêncio noturno, repetição, ligação e "Sem sinal". Chamado pelo serviço a
      * cada minuto e pelo despertador do Android ([AlertWakeUp]), que funciona com o celular dormindo.
      */
     suspend fun checkNow(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = clock()) {
@@ -268,7 +270,7 @@ class AlertManager internal constructor(
      * Os interruptores são relidos aqui: quem desligou depois que a baixa começou não quer o que estava marcado.
      */
     private suspend fun runDue() {
-        afterSnooze()
+        afterSilence()
         callDueMs?.let { due ->
             if (clock() < due) return@let
             callDueMs = null
@@ -303,10 +305,10 @@ class AlertManager internal constructor(
     private suspend fun scheduleNext() {
         timerJob?.cancel()
         // Nenhuma leitura conhecida (processo novo, saiu da conta, esqueceu o sensor): não há o que avisar nem no
-        // fim da soneca. O despertador fica como está: num processo novo, ainda vale o que o anterior marcou.
+        // fim da soneca ou do silêncio. O despertador fica como está: num processo novo, ainda vale o que o anterior marcou.
         if (newestReadingMs <= 0L) return
         val now = clock()
-        val timed = listOfNotNull(silencedUntil.takeIf { snoozePending }, callDueMs, reAlarm?.dueMs, staleReAlarm?.dueMs).minOrNull()
+        val timed = listOfNotNull(silencedUntil.takeIf { snoozePending }, quietEndMs(now), callDueMs, reAlarm?.dueMs, staleReAlarm?.dueMs).minOrNull()
         timerJob = timed?.let { due ->
             scope.launch {
                 delay((due - now).coerceAtLeast(0L))
@@ -361,14 +363,17 @@ class AlertManager internal constructor(
     }
 
     /**
-     * Fim da soneca, pelo tempo ou porque a pessoa cancelou: se a glicemia continua fora da faixa, o
-     * alerta toca agora. Antes a baixa que começava durante a soneca nunca tocava: a zona já constava
-     * como avisada quando o silêncio acabava. Respeita os tipos ligados em cada faixa e a opção
-     * "Avisar quando a soneca acabar". Chamar com o [mutex] na mão.
+     * Fim da soneca, pelo tempo ou porque a pessoa cancelou, ou do silêncio noturno que calou um aviso: se a
+     * glicemia continua fora da faixa, o alerta toca agora. Antes a baixa que começava ali nunca tocava: a zona
+     * já constava como avisada quando o silêncio acabava. Respeita os tipos ligados em cada faixa e a opção
+     * "Avisar no fim da soneca e do silêncio noturno". Chamar com o [mutex] na mão.
      */
-    private suspend fun afterSnooze() {
-        if (!snoozePending || isSilenced()) return
+    private suspend fun afterSilence() {
+        if (isSilenced()) return
+        val quietOver = quietPending && !isInQuietPeriod()
+        if (!snoozePending && !quietOver) return
         snoozePending = false
+        quietPending = false
         if (!preferences.alertAfterSnooze.first()) return
         val low = heldLow?.takeIf { AlertRules.heldLowStillValid(it, clock()) }
         if (low != null) fireZoneAlert(low, low.zone)
@@ -379,7 +384,10 @@ class AlertManager internal constructor(
         // é a exceção: com a opção de manter o alarme sem sinal, ela toca com a idade da leitura.
         if (zone != GlucoseZone.STALE && isOld(reading) &&
             !(zone in AlertRules.LOW_ZONES && preferences.keepLowAlarmWithoutSignal.first())) return
-        appLogger.usage("ALERT", "Fim da soneca com a glicemia fora da faixa", mapOf("zona" to zone.name))
+        appLogger.usage("ALERT", if (quietOver) "Fim do silencio noturno com a glicemia fora da faixa"
+                                 else "Fim da soneca com a glicemia fora da faixa", mapOf("zona" to zone.name))
+        // A repetição conta deste aviso: sem isto as duas podiam tocar com segundos de diferença.
+        reAlarm?.let { it.dueMs = maxOf(it.dueMs, clock() + it.everyMs) }
         fireZoneAlert(reading, zone, besideLow = low != null)
     }
 
@@ -401,11 +409,21 @@ class AlertManager internal constructor(
     }
 
     fun isSilenced() = clock() < silencedUntil
+
+    /** Num processo que acabou de nascer, espera a soneca guardada: antes dela [isSilenced] diria que não há nenhuma. */
+    suspend fun awaitSnooze() = snoozeRestored.join()
+
+    /** Bloco rápido: silencia por [hours], ou cancela a soneca que houver. */
+    fun toggleSilence(hours: Int): Job = scope.launch {
+        awaitSnooze()
+        if (isSilenced()) clearSilence() else silenceFor(hours)
+    }
+
     fun clearSilence() {
         silencedUntil = 0L
         wearables.clearSilence()
         scope.launch { runCatching { preferences.saveAlertSilencedUntilMs(0L) } }
-        scope.launch { mutex.withLock { afterSnooze(); scheduleNext() } }
+        scope.launch { mutex.withLock { afterSilence(); scheduleNext() } }
     }
 
     // ── Lógica central ────────────────────────────────────────────────────────
@@ -456,7 +474,7 @@ class AlertManager internal constructor(
         // nova (mais nova que o limite de Ajustes › Sensor) encerra o "Sem sinal".
         if (lastZone == GlucoseZone.STALE && zone != GlucoseZone.STALE && isOld(reading)) {
             if (isUnseen(reading)) onLateReading(reading)
-            afterSnooze()
+            afterSilence()
             return
         }
 
@@ -465,7 +483,7 @@ class AlertManager internal constructor(
         if (zone != GlucoseZone.STALE && isOld(reading) && !(zone in AlertRules.LOW_ZONES &&
                 AlertRules.heldLowStillValid(reading, clock()) && preferences.keepLowAlarmWithoutSignal.first())) {
             noteNewest(reading)
-            afterSnooze()
+            afterSilence()
             return
         }
 
@@ -474,6 +492,7 @@ class AlertManager internal constructor(
         if (zone == lastZone && zone in AlertRules.LOW_ZONES && AlertRules.heldLowStillValid(reading, clock()) &&
             lastLowReading?.let { AlertRules.heldLowStillValid(it, clock()) } == false) lastZone = null
 
+        val unseen = isUnseen(reading)
         lastReading = reading
         noteNewest(reading)
         if (zone in AlertRules.LOW_ZONES) lastLowReading = reading
@@ -486,8 +505,11 @@ class AlertManager internal constructor(
             if (zone in AlertRules.LOW_ZONES && !fastDropAlerted && AlertRules.isFastDrop(reading.arrow)) {
                 fastDropAlerted = true
                 fireZoneAlert(reading, zone, bands = listOf(GlucoseZone.QUICK_DROP))
+            } else if (unseen && zone != GlucoseZone.NORMAL && zone != GlucoseZone.STALE) {
+                // O aviso que está na tela segue com o valor de agora, sem tocar de novo.
+                notificationHelper.updateShownAlerts(alertTitle(reading, zone), buildMessage(reading, zone))
             }
-            afterSnooze()
+            afterSilence()
         }
 
         // S14 — preditivo: roda em toda leitura NORMAL, depois da troca de zona (antes rodava antes,
@@ -525,6 +547,7 @@ class AlertManager internal constructor(
     private suspend fun enterZone(reading: GlucoseReading) {
         reAlarm = null
         staleReAlarm = null
+        quietPending = false
         // Oscilar entre baixa urgente e baixa não é melhora: o prazo da ligação só cai quando a baixa passa.
         if (reading.zone !in AlertRules.LOW_ZONES) { callDueMs = null; lastCallMs = 0L }
         // O alarme da zona anterior para de tocar (o de alarme toca até ser atendido): sair de
@@ -608,15 +631,14 @@ class AlertManager internal constructor(
         besideLow: Boolean = false
     ) {
         suspend fun on(type: AlertType) = bands.any { preferences.isAlertEnabled(it, type) }
-        val fastDrop = zone in AlertRules.LOW_ZONES && AlertRules.isFastDrop(reading.arrow)
-        val plainTitle = if (fastDrop) "${zoneTitle(zone)} · ${zoneTitle(GlucoseZone.QUICK_DROP)}" else zoneTitle(zone)
-        val title   = withSubject(plainTitle, reading)
+        val fastDrop = isFastDropIn(zone, reading)
+        val title   = alertTitle(reading, zone)
         val message = buildMessage(reading, zone)
         val silenced = isSilenced()
         val quiet    = isInQuietPeriod()
 
-        var fired = false
-        var highestType = AlertType.NOTIFICATION
+        /** O que foi publicado, do mais alto para o mais baixo. */
+        val posted = mutableListOf<AlarmChannel>()
 
         // PT-5 — Não Perturbe: a escolha da faixa (furar ou respeitar; vibrar ou não) decide; o
         // Android decide se o canal de furar pode mesmo ignorar o DND (sem acesso, não finge).
@@ -627,28 +649,37 @@ class AlertManager internal constructor(
             wantsBypass      = wantsBypass,
             vibrateWhenQuiet = on(AlertType.DND_VIBRATE),
             bypassReady      = dndState.active && wantsBypass && notificationHelper.dndBypassReady(),
-            alarmsAllowed    = dndState == DndState.PRIORITY && notificationHelper.dndAllowsAlarms()
+            alarmsAllowed    = dndState == DndState.PRIORITY && notificationHelper.dndAllowsAlarms(),
+            alarmOn          = on(AlertType.ALARM)
         )
 
         // Cada tipo é independente — todos os habilitados disparam
         if (!silenced && decision.postBypassChannel) {
             notificationHelper.showAlertNotification(title, message, NotificationHelper.CHANNEL_DND,
                 if (besideLow) NotificationHelper.NOTIF_ID_STALE_BESIDE_DND else NotificationHelper.NOTIF_ID_ALERT_DND)
-            fired = true; highestType = AlertType.DND
+            posted += AlarmChannel.DND
         }
         if (!silenced && on(AlertType.ALARM)) {
             notificationHelper.showAlertNotification(title, message, NotificationHelper.CHANNEL_ALARM,
                 if (besideLow) NotificationHelper.NOTIF_ID_STALE_BESIDE_ALARM else NotificationHelper.NOTIF_ID_ALERT_ALARM)
-            fired = true; if (highestType == AlertType.NOTIFICATION) highestType = AlertType.ALARM
+            posted += AlarmChannel.ALARM
         }
         if (!silenced && !quiet && on(AlertType.NOTIFICATION)) {
             notificationHelper.showAlertNotification(title, message, NotificationHelper.CHANNEL_ALERT,
                 if (besideLow) NotificationHelper.NOTIF_ID_STALE_BESIDE_NOTIFICATION else NotificationHelper.NOTIF_ID_ALERT_NOTIFICATION)
-            fired = true
+            posted += AlarmChannel.ALERT
         }
-        if (!silenced && fired && decision.vibrate) notificationHelper.vibrateAlert()
+        if (posted.isNotEmpty() && decision.vibrate) notificationHelper.vibrateAlert()
 
-        if (!fired) return
+        if (posted.isEmpty()) {
+            // Calado pelo silêncio noturno: fica no histórico (uma vez, não a cada repetição) e é conferido no fim dele.
+            if (!silenced && quiet && !besideLow && !quietPending && on(AlertType.NOTIFICATION)) {
+                quietPending = true
+                logAlert(reading, zone.name, LOG_QUIET)
+            }
+            return
+        }
+        quietPending = false
 
         // F7.1: também no pulso/relógio (Huami, Xiaomi, Wear OS, Garmin, Zepp), cada um com a vibração
         // escolhida para esta zona — em paralelo, nunca atrasa o alerta acima.
@@ -670,18 +701,31 @@ class AlertManager internal constructor(
 
         // S18 — log no Room. Com o Não Perturbe ligado, o histórico diz o que aconteceu de fato
         // (tocou furando, só vibrou, ficou mudo por escolha, ou não conseguiu furar).
-        logAlert(AlertLogEntity(
-            sgvMgDl   = reading.sgvMgDl,
-            zone      = zone.name,
-            alertType = decision.outcome.logType ?: highestType.name.lowercase(),
-            // No modo seguidor o histórico diz de quem era a glicemia (podem ser várias pessoas).
-            title     = reading.patientName,
-            message   = reading.rangeMark?.label
-        ))
+        logAlert(reading, zone.name, shownAs(posted) { decision.outcome.logType ?: it.type.name.lowercase() })
 
         // IFTTT — à parte: a internet lenta não pode segurar o próximo alarme.
-        scope.launch { for (band in bands) runCatching { iftttClient.triggerZone(band, reading) } }
+        scope.launch {
+            for (band in bands) if (runCatching { iftttClient.triggerZone(band, reading) }.getOrDefault(false) == false) logIftttFailure(band.name)
+        }
     }
+
+    private fun logIftttFailure(event: String) =
+        appLogger.error("ALERT", "Aviso ao IFTTT nao enviado: sem internet ou chave recusada", mapOf("evento" to event))
+
+    private fun isFastDropIn(zone: GlucoseZone, reading: GlucoseReading) =
+        zone in AlertRules.LOW_ZONES && AlertRules.isFastDrop(reading.arrow)
+
+    private suspend fun alertTitle(reading: GlucoseReading, zone: GlucoseZone): String = withSubject(
+        if (isFastDropIn(zone, reading)) "${zoneTitle(zone)} · ${zoneTitle(GlucoseZone.QUICK_DROP)}" else zoneTitle(zone), reading)
+
+    /** O histórico diz o que apareceu de fato: canal ou app bloqueado nos ajustes do Android não mostra nada. */
+    private fun shownAs(posted: List<AlarmChannel>, type: (AlarmChannel) -> String): String =
+        posted.takeIf { notificationHelper.notificationsEnabled() }
+            ?.firstOrNull { notificationHelper.channelSound(it) != ChannelSound.BLOCKED }?.let(type) ?: LOG_BLOCKED
+
+    // No modo seguidor o histórico diz de quem era a glicemia (podem ser várias pessoas).
+    private suspend fun logAlert(reading: GlucoseReading, zone: String, type: String) = logAlert(AlertLogEntity(
+        sgvMgDl = reading.sgvMgDl, zone = zone, alertType = type, title = reading.patientName, message = reading.rangeMark?.label))
 
     /** Histórico de alertas. Sem espaço no celular o banco recusa, e isso não pode parar o alarme. */
     private suspend fun logAlert(entry: AlertLogEntity) {
@@ -716,7 +760,9 @@ class AlertManager internal constructor(
             if (now - lastPredictiveAtMs < TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_COOLDOWN_MIN)) return
             lastPredictiveAtMs = now
             predictivePending = true
-            scope.launch { runCatching { iftttClient.triggerPredictive(reading, minutesToHypo) } }
+            scope.launch {
+                if (runCatching { iftttClient.triggerPredictive(reading, minutesToHypo) }.getOrDefault(false) == false) logIftttFailure("PREDICTIVE")
+            }
         }
         if (!predictivePending) return
         // Soneca vale também para a previsão (antes só o relógio respeitava). Se ela acabar com a queda
@@ -740,13 +786,7 @@ class AlertManager internal constructor(
             notifId = NotificationHelper.NOTIF_ID_PREDICTIVE
         )
         wearables.alert(com.gluview.wearables.core.WearableAlertKind.PREDICTIVE, title, msg)
-        logAlert(AlertLogEntity(
-            sgvMgDl   = reading.sgvMgDl,
-            zone      = "PREDICTIVE",
-            alertType = AlertType.ALARM.name.lowercase(),
-            title     = reading.patientName,
-            message   = reading.rangeMark?.label
-        ))
+        logAlert(reading, "PREDICTIVE", shownAs(listOf(AlarmChannel.ALARM)) { it.type.name.lowercase() })
     }
 
     // ── S16 — Ligação ─────────────────────────────────────────────────────────
@@ -847,13 +887,16 @@ class AlertManager internal constructor(
 
     // ── S15 — Período de silêncio ─────────────────────────────────────────────
 
-    private suspend fun isInQuietPeriod(): Boolean {
-        if (!preferences.quietPeriodEnabled.first()) return false
-        val hour  = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val start = preferences.quietStartHour.first()
-        val end   = preferences.quietEndHour.first()
-        return if (start <= end) hour in start until end
-               else hour >= start || hour < end  // período noturno que passa da meia-noite
+    private suspend fun quietHours(): QuietHours? =
+        if (preferences.quietPeriodEnabled.first()) QuietHours(preferences.quietStartHour.first(), preferences.quietEndHour.first()) else null
+
+    private suspend fun isInQuietPeriod(): Boolean = quietHours()?.contains(clock()) == true
+
+    /** Quando conferir o aviso que o silêncio noturno calou; null se não há o que conferir. */
+    private suspend fun quietEndMs(now: Long): Long? {
+        // Com soneca, é o fim dela que confere.
+        if (!quietPending || isSilenced() || !preferences.alertAfterSnooze.first()) return null
+        return quietHours()?.takeIf { it.contains(now) }?.endAfter(now) ?: now
     }
 
     // ── S15 — TTS ─────────────────────────────────────────────────────────────
@@ -867,10 +910,14 @@ class AlertManager internal constructor(
         }
         val current = tts
         if (current == null) {
-            tts = TextToSpeech(context) { status ->
+            var failed = false
+            val engine = TextToSpeech(context) { status ->
                 ttsReady = status == TextToSpeech.SUCCESS
-                if (ttsReady) tts?.let(::say)
+                // A voz que não subiu agora (motor atualizando, celular ligando) é tentada de novo no próximo alerta.
+                if (ttsReady) tts?.let(::say) else { failed = true; tts = null }
             }
+            // Sem nenhum motor de voz, o aviso de falha chega antes de o construtor voltar.
+            if (failed) runCatching { engine.shutdown() } else tts = engine
         } else if (ttsReady) {
             say(current)
         }
@@ -928,6 +975,9 @@ class AlertManager internal constructor(
 
     private companion object {
         const val STALE_RECHECK_MIN = 5L
+        /** Tipos do histórico para o alerta que não chegou à pessoa (os do Não perturbe estão em [DndOutcome]). */
+        const val LOG_QUIET = "silencio_noturno"
+        const val LOG_BLOCKED = "bloqueado"
         /** Folga para o serviço terminar de parar (ver [onReadingStopped]). */
         const val SERVICE_STOP_MS = 2_000L
         const val KEY_FORGOTTEN_AT = "sensor_forgotten_at"

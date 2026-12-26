@@ -26,11 +26,15 @@ class BedsideAlarmPlayer(private val context: Context) {
 
     fun start(volume: Float) {
         if (player != null) return
+        restoreAfterCrash(context)
         val am = audio
         runCatching {
             val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            savedAlarmVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
-            am.setStreamVolume(AudioManager.STREAM_ALARM, (max * volume).roundToInt().coerceIn(1, max), 0)
+            val original = am.getStreamVolume(AudioManager.STREAM_ALARM)
+            val chosen = (max * volume).roundToInt().coerceIn(1, max)
+            savedAlarmVolume = original
+            marks(context).edit().putInt(KEY_ORIGINAL, original).putInt(KEY_CHOSEN, chosen).apply()
+            am.setStreamVolume(AudioManager.STREAM_ALARM, chosen, 0)
         }
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -56,6 +60,7 @@ class BedsideAlarmPlayer(private val context: Context) {
         player = null
         savedAlarmVolume?.let { v -> runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } }
         savedAlarmVolume = null
+        marks(context).edit().clear().apply()
         runCatching { vibrator()?.cancel() }
     }
 
@@ -77,6 +82,27 @@ class BedsideAlarmPlayer(private val context: Context) {
                 @Suppress("DEPRECATION")
                 v.vibrate(effect, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
             }
+        }
+    }
+
+    companion object {
+        private const val KEY_ORIGINAL = "original"
+        private const val KEY_CHOSEN = "chosen"
+        private fun marks(context: Context) = context.getSharedPreferences("bedside_alarm_volume", Context.MODE_PRIVATE)
+
+        /**
+         * O app foi encerrado com o alarme tocando: o volume de alarme do celular ficou no da cabeceira. Volta ao que
+         * era, a não ser que a pessoa já tenha mexido nele.
+         */
+        fun restoreAfterCrash(context: Context) {
+            val marks = marks(context)
+            if (!marks.contains(KEY_ORIGINAL)) return
+            runCatching {
+                val audio = context.getSystemService(AudioManager::class.java)
+                if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == marks.getInt(KEY_CHOSEN, -1))
+                    audio.setStreamVolume(AudioManager.STREAM_ALARM, marks.getInt(KEY_ORIGINAL, 0), 0)
+            }
+            marks.edit().clear().apply()
         }
     }
 }

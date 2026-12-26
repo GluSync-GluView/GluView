@@ -44,12 +44,13 @@ class ReminderNotifier @Inject constructor(
 
     private suspend fun localized(): Context = context.withAppLanguage(preferences.appLanguage.first())
 
-    suspend fun show(r: ReminderEntity, scheduledAt: Long, linkedName: String) {
+    /** [late]: passou da hora (celular desligado, por exemplo), e o texto diz que hora era. */
+    suspend fun show(r: ReminderEntity, scheduledAt: Long, linkedName: String, late: Boolean = false) {
         val res = localized()
         createChannels(res)
         val kind = ReminderKind.of(r.kind)
         val dose = if (r.dose > 0) DecimalFormat("0.##").format(r.dose) else ""
-        val body = when (kind) {
+        val text = when (kind) {
             ReminderKind.MEASURE -> res.getString(R.string.reminder_notif_measure)
             ReminderKind.INSULIN -> if (linkedName.isNotBlank() && dose.isNotBlank())
                 res.getString(R.string.reminder_notif_insulin_dose, linkedName, dose) else res.getString(R.string.reminder_notif_insulin)
@@ -58,6 +59,8 @@ class ReminderNotifier @Inject constructor(
             ReminderKind.BASAL_CHECK -> res.getString(R.string.reminder_notif_basal_check)
             ReminderKind.CUSTOM -> res.getString(R.string.reminder_notif_custom)
         }
+        val body = if (!late) text else
+            res.getString(R.string.reminder_notif_late, android.text.format.DateFormat.getTimeFormat(res).format(java.util.Date(scheduledAt))) + " " + text
         val canRegister = r.dose > 0 && r.linkedUuid.isNotBlank() &&
             kind in setOf(ReminderKind.INSULIN, ReminderKind.MEDICATION, ReminderKind.BASAL_CHECK)
         val diaryType = when (kind) {

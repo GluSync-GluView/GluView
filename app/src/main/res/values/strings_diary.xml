@@ -199,6 +199,7 @@
     <string name="reminder_notif_medication">Hora do remédio.</string>
     <string name="reminder_notif_medication_named">Hora do remédio: %1$s.</string>
     <string name="reminder_notif_basal_check">A insulina basal de hoje ainda não foi registrada no diário.</string>
+    <string name="reminder_notif_late">Atrasado: era para as %1$s.</string>
     <string name="reminder_notif_custom">Lembrete do GluView.</string>
     <string name="reminder_action_done">Feito</string>
     <string name="reminder_action_done_register">Feito (registrar)</string>

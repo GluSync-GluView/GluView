@@ -56,5 +56,12 @@ object ReminderSchedule {
         return null
     }
 
+    /** Até quando um lembrete perdido (celular desligado, app encerrado) ainda é entregue: depois disso só atrapalha. */
+    const val LATE_LIMIT_MS = 2 * 3_600_000L
+    /** Daqui em diante a notificação diz que atrasou; menos que isso é o normal do Android. */
+    const val LATE_NOTICE_MS = 5 * 60_000L
+
+    fun isWorthDelivering(dueMs: Long, nowMs: Long): Boolean = dueMs <= nowMs && nowMs - dueMs <= LATE_LIMIT_MS
+
     fun formatMinutes(m: Int): LocalTime = LocalTime.of(m / 60, m % 60)
 }

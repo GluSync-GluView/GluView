@@ -472,8 +472,8 @@
     <string name="alertsettings_predictive_minutes_label">Minutes ahead</string>
     <string name="alertsettings_realarm_toggle">Re-alarm if unresolved</string>
     <string name="alertsettings_realarm_interval_label">Interval between alarms</string>
-    <string name="alertsettings_after_snooze_toggle">Alert when the snooze ends</string>
-    <string name="alertsettings_after_snooze_desc">If glucose is still out of range when the snooze ends, the alert goes off. It only uses the types turned on for each range.</string>
+    <string name="alertsettings_after_snooze_toggle">Alert when the silence ends</string>
+    <string name="alertsettings_after_snooze_desc">If glucose is still out of range when the snooze or the period without light notifications ends, the alert goes off. It only uses the types turned on for each range.</string>
     <string name="alertsettings_keep_low_toggle">Keep the low alarm when signal is lost</string>
     <string name="alertsettings_keep_low_desc">If signal is lost during a low, the alarm, its repeats and the phone call go on for up to 2 hours. The same goes for a low that arrives late. It only uses the types turned on for that low range.</string>
     <string name="alertsettings_tts">Reads the value and zone aloud</string>
@@ -1017,6 +1017,8 @@
     <string name="alertsettings_ifttt_event_name">Event: %1$s</string>
     <string name="alertsettings_ifttt_test_ok">Event sent. Check the applet in IFTTT.</string>
     <string name="alertsettings_ifttt_test_fail">Could not send. Check the key and the prefix.</string>
+    <string name="alertsettings_ifttt_last_ok">Last alert: %1$s, sent</string>
+    <string name="alertsettings_ifttt_last_fail">Last alert: %1$s, not sent. Check the internet and the key.</string>
     <string name="alertsettings_pushover_title">Pushover</string>
     <string name="alertsettings_pushover_toggle">Turn on Pushover notifications</string>
     <string name="alertsettings_pushover_key_label">Pushover user key</string>
@@ -1858,6 +1860,8 @@
     <string name="settings_aaps_subtitle">Pump and loop through AndroidAPS on this phone; turns on the AAPS tab</string>
     <string name="aaps_setting_connect">On this phone</string>
     <string name="alerthistory_type_dnd_total_silence">Total silence: did not sound (only tried to vibrate)</string>
+    <string name="alerthistory_type_quiet">Did not sound: period without light notifications</string>
+    <string name="alerthistory_type_blocked">Not shown: blocked in Android settings</string>
     <string name="settings_home_title">Home</string>
     <string name="settings_home_subtitle">What shows on the home screen</string>
     <string name="settings_home_intro">Glucose and the chart always show. Rows you hide give the chart more room. On the home screen, a long press on a row also hides it.</string>
@@ -2186,10 +2190,12 @@
     <string name="dexcom_upload_us">United States account</string>
     <string name="dexcom_upload_save">Save</string>
     <string name="dexcom_upload_test">Test login</string>
-    <string name="dexcom_upload_last">Last upload: %1$s</string>
+    <string name="dexcom_upload_last">Last attempt: %1$s</string>
     <!-- Estado do envio e teste de login do Dexcom Share -->
     <string name="dexcom_status_sent">Sent</string>
     <string name="dexcom_status_incomplete">Setup incomplete (account, password and receiver serial number)</string>
+    <string name="dexcom_status_failed">Not sent: no internet or rejected by Dexcom</string>
+    <string name="dexcom_status_bad_login">Not sent: Dexcom rejected the account or password</string>
     <string name="dexcom_test_fill">Fill in the account, password and receiver serial number.</string>
     <string name="dexcom_test_ok">Dexcom accepted the sign-in.</string>
     <string name="dexcom_test_failed">Failed: %1$s</string>
@@ -2272,7 +2278,7 @@
     <string name="search_kw_alertsettings_glucose_zones">alarm, sound, vibrate, do not disturb</string>
     <string name="search_kw_alertsettings_predictive_toggle">prediction, predictive</string>
     <string name="search_kw_alertsettings_realarm_toggle">repeat, snooze</string>
-    <string name="search_kw_alertsettings_after_snooze_toggle">snooze, silence, end</string>
+    <string name="search_kw_alertsettings_after_snooze_toggle">snooze, silence, end, night, morning</string>
     <string name="search_kw_alertsettings_keep_low_toggle">no signal, hypo, disconnected</string>
     <string name="search_kw_alertsettings_tts_toggle">voice, speak, tts</string>
     <string name="search_kw_alertsettings_quiet_toggle">quiet, night, sleep</string>
@@ -2633,6 +2639,8 @@
     <string name="alarm_health_silent_body">A GluView alert channel is set to “silent” in Android: the alert shows but does not sound.</string>
     <string name="alarm_health_battery_title">Battery saving is on</string>
     <string name="alarm_health_battery_body">Android may delay readings and alerts overnight to save battery.</string>
+    <string name="alarm_health_exact_title">Exact alarms not allowed</string>
+    <string name="alarm_health_exact_body">Without the “Alarms &amp; reminders” permission, repeated alarms, the call and the no signal alert may be several minutes late while the phone is idle.</string>
     <string name="alarm_health_silenced_title">Alerts silenced</string>
     <string name="alarm_health_silenced_body">You silenced the alerts. They come back on their own when the time is up.</string>
     <string name="alarm_health_unsilence">Turn back on now</string>

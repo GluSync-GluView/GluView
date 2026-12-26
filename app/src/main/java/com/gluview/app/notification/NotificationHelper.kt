@@ -57,6 +57,9 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_ALERT_ALARM          = 3
         const val NOTIF_ID_ALERT_DND            = 4
         const val NOTIF_ID_PREDICTIVE           = 5
+        /** O aviso da faixa atual, em cada canal. */
+        private val ZONE_ALERTS = listOf(NOTIF_ID_ALERT_NOTIFICATION to CHANNEL_ALERT, NOTIF_ID_ALERT_ALARM to CHANNEL_ALARM,
+            NOTIF_ID_ALERT_DND to CHANNEL_DND)
         const val NOTIF_ID_ERROR                = 6
         const val NOTIF_ID_SENSOR               = 7
         const val NOTIF_ID_CAREGIVER_INVITE     = 8
@@ -118,6 +121,8 @@ class NotificationHelper @Inject constructor(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
                 )
+                // Vale para quem instala agora: num canal que já existe, quem manda na vibração é a pessoa.
+                enableVibration(true)
             },
             NotificationChannel(
                 CHANNEL_DND,
@@ -487,7 +492,9 @@ class NotificationHelper @Inject constructor(
         channel: String = CHANNEL_ALERT,
         notifId: Int = NOTIF_ID_ALERT_NOTIFICATION,
         /** Some (e para de tocar) sozinho depois disto; null = fica até a pessoa atender. */
-        timeoutMs: Long? = null
+        timeoutMs: Long? = null,
+        /** Só troca o texto do aviso que já está na tela: não toca nem vibra de novo. */
+        quietUpdate: Boolean = false
     ) {
         // Auditoria 28: tocar no alerta abre o app (antes não tinha ação nenhuma e o aviso ficava ali).
         val open = PendingIntent.getActivity(
@@ -501,6 +508,7 @@ class NotificationHelper @Inject constructor(
             .setContentText(message)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(quietUpdate)
             .apply { timeoutMs?.let { setTimeoutAfter(it) } }
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Canal de furar o DND: categoria alarme, para passar também no modo "só alarmes".
@@ -522,6 +530,15 @@ class NotificationHelper @Inject constructor(
         manager.notify(notifId, notification)
     }
 
+    /**
+     * O alerta que ainda está na tela passa a mostrar o valor de agora (antes ficava o da entrada na faixa: 54
+     * enquanto a glicemia caía). O que a pessoa dispensou não volta.
+     */
+    fun updateShownAlerts(title: String, message: String) {
+        val shown = runCatching { manager.activeNotifications.map { it.id } }.getOrDefault(emptyList())
+        ZONE_ALERTS.forEach { (id, channel) -> if (id in shown) showAlertNotification(title, message, channel, id, quietUpdate = true) }
+    }
+
     fun cancelAllAlerts() {
         manager.cancel(NOTIF_ID_ALERT_NOTIFICATION)
         manager.cancel(NOTIF_ID_ALERT_ALARM)
@@ -539,6 +556,7 @@ class NotificationHelper @Inject constructor(
 
     fun showErrorNotification(sessionExpired: Boolean = false) {
         val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("gluview://diagnostic")).apply {
+            setClass(context, MainActivity::class.java)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pending = PendingIntent.getActivity(
@@ -680,6 +698,7 @@ class NotificationHelper @Inject constructor(
      */
     fun showCaregiverNotification(title: String, message: String, notifId: Int) {
         val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("gluview://caregiver")).apply {
+            setClass(context, MainActivity::class.java)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pending = PendingIntent.getActivity(
@@ -704,6 +723,7 @@ class NotificationHelper @Inject constructor(
      */
     fun showUploadErrorNotification(title: String, message: String) {
         val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse("gluview://alerthistory")).apply {
+            setClass(context, MainActivity::class.java)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pending = PendingIntent.getActivity(

@@ -33,6 +33,8 @@ enum class AlarmIssue(val severity: AlarmSeverity) {
     SMS_FAILED(AlarmSeverity.HIGH),
     /** Algum canal em uso foi posto em “silencioso” no Android: aparece, mas não faz som. */
     CHANNEL_SILENT(AlarmSeverity.MEDIUM),
+    /** Sem "Alarmes e lembretes" no Android: repetição, ligação e "Sem sinal" podem atrasar com o celular parado. */
+    EXACT_ALARM_OFF(AlarmSeverity.MEDIUM),
     /** A economia de bateria vale para o GluView: o Android pode atrasar as leituras de madrugada. */
     BATTERY_OPTIMIZED(AlarmSeverity.MEDIUM),
     /** A pessoa silenciou os alertas até certa hora. */
@@ -61,6 +63,8 @@ data class AlarmHealthState(
     val urgentLowDnd: DndOutcome = DndOutcome.NORMAL,
     val backgroundRestricted: Boolean = false,
     val batteryExempt: Boolean = true,
+    /** O Android deixa marcar alarme na hora exata ("Alarmes e lembretes"). */
+    val exactAlarmsAllowed: Boolean = true,
     /** Ligação e SMS: false só quando a opção está ligada e o Android não deixa. */
     val callAllowed: Boolean = true,
     val smsAllowed: Boolean = true,
@@ -96,6 +100,7 @@ object AlarmHealth {
         else if (s.smsFailed) add(AlarmIssue.SMS_FAILED)
         if (s.backgroundRestricted) add(AlarmIssue.BACKGROUND_RESTRICTED)
         else if (!s.batteryExempt) add(AlarmIssue.BATTERY_OPTIMIZED)
+        if (!s.exactAlarmsAllowed && s.typesInUse.isNotEmpty()) add(AlarmIssue.EXACT_ALARM_OFF)
         if (s.silencedUntilMs > s.nowMs) add(AlarmIssue.SILENCED)
     }.sortedBy { it.severity }
 

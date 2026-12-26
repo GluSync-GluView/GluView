@@ -670,8 +670,9 @@ fun AlertIftttScreen(onBack: () -> Unit, viewModel: AlertSettingsViewModel = hil
     val state by viewModel.uiState.collectAsState()
     val unit by viewModel.glucoseUnit.collectAsState()
     val result by viewModel.iftttTestResult.collectAsState()
+    val lastSend by viewModel.iftttLastSend.collectAsState()
     IftttContent(state, unit, result, IftttActions(viewModel::saveIftttEnabled, viewModel::saveIftttApiKey,
-        viewModel::saveIftttPrefix, viewModel::setIftttZone, viewModel::setIftttPredictive, viewModel::testIfttt), onBack)
+        viewModel::saveIftttPrefix, viewModel::setIftttZone, viewModel::setIftttPredictive, viewModel::testIfttt), onBack, lastSend)
 }
 
 internal data class IftttActions(
@@ -685,11 +686,18 @@ internal data class IftttActions(
 
 /** IFTTT: a chave como segredo (antes em texto aberto), zonas em linhas tocáveis com o nome do evento. */
 @Composable
-internal fun IftttContent(state: AlertSettingsUiState, unit: GlucoseUnit, result: TestResult?, actions: IftttActions, onBack: () -> Unit) {
+internal fun IftttContent(state: AlertSettingsUiState, unit: GlucoseUnit, result: TestResult?, actions: IftttActions, onBack: () -> Unit,
+                          lastSend: com.gluview.app.data.remote.IftttWebhookClient.LastSend? = null) {
     var showHelp by remember { mutableStateOf(false) }
     val title = stringResource(R.string.alertsettings_ifttt_section)
     Page(title = title, onBack = onBack, actions = { HelpAction(title) { showHelp = true } }) {
         GluCard { SwitchRow(stringResource(R.string.alertsettings_ifttt_toggle), state.iftttEnabled, actions.onEnabled) }
+        lastSend?.takeIf { state.iftttEnabled }?.let {
+            val time = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it.atMs))
+            if (it.ok) Text(stringResource(R.string.alertsettings_ifttt_last_ok, time), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else GluCallout(stringResource(R.string.alertsettings_ifttt_last_fail, time), tone = Tone.Danger)
+        }
         if (state.iftttEnabled) {
             val prefix = state.iftttEventPrefix.ifBlank { DEFAULT_IFTTT_PREFIX }
             GluSection(stringResource(R.string.alertsettings_ifttt_key_section)) {

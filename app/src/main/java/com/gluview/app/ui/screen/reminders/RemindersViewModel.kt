@@ -62,7 +62,7 @@ class RemindersViewModel @Inject constructor(
     fun refreshPermissions() {
         _exactAllowed.value = scheduler.canScheduleExact()
         _notificationsAllowed.value = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        viewModelScope.launch { scheduler.rescheduleAll() }
+        viewModelScope.launch { repo.rescheduleAll() }
     }
 
     fun save(r: ReminderEntity) { viewModelScope.launch { repo.save(r) } }

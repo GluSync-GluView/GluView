@@ -3,7 +3,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="pt">
     <string name="wearable_alerts_title">Alertas no pulso e no relógio</string>
     <string name="wearable_alerts_nav_subtitle">Vibração de cada alerta na pulseira ou no relógio</string>
-    <string name="wearable_alerts_intro">Os alertas do GluView também podem vibrar na pulseira ou no relógio, cada um com o padrão que você escolher. É sempre um aviso a mais: o alerta do celular continua igual.</string>
+    <string name="wearable_alerts_intro">Os alertas do GluView também podem vibrar na pulseira ou no relógio, cada um com o padrão que você escolher. É sempre um aviso a mais: o alerta do celular continua igual. Se todos os tipos de alerta de uma faixa estiverem desligados no celular, ela também não vibra no pulso.</string>
     <string name="wearable_alerts_snooze_section">Soneca pelo pulso</string>
     <string name="wearable_alerts_snooze_desc">Na Mi Band e na Amazfit, o alerta \"Chamada\" toca até você recusar. Recusar silencia os alertas (no celular também) por este tempo.</string>
     <string name="wearable_alerts_minutes">%1$d min</string>

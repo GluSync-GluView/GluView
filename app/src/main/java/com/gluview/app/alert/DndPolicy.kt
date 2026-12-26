@@ -46,6 +46,8 @@ enum class DndState {
 enum class DndOutcome(val logType: String?) {
     /** DND desligado: dispara como sempre. */
     NORMAL(null),
+    /** DND ligado, a faixa não fura, mas o Alarme dela está ligado e o DND deixa alarmes passarem: toca. */
+    ALARM_PASSED(null),
     /** DND ligado, faixa configurada para furar e o canal pode ignorar o DND: toca. */
     BYPASS("dnd"),
     /** DND ligado, faixa respeita o DND com "vibrar": só vibra. */
@@ -75,13 +77,15 @@ object DndPolicy {
      * @param vibrateWhenQuiet a faixa está com "Vibrar no Não Perturbe" ligado.
      * @param bypassReady o canal de furar o DND pode, de fato, ignorar o DND agora.
      * @param alarmsAllowed a política do Não Perturbe deixa alarmes passarem no modo prioridade.
+     * @param alarmOn a faixa está com "Alarme" ligado: ele sai pelo canal de alarme, que o DND costuma liberar.
      */
     fun decide(
         dnd: DndState,
         wantsBypass: Boolean,
         vibrateWhenQuiet: Boolean,
         bypassReady: Boolean,
-        alarmsAllowed: Boolean = false
+        alarmsAllowed: Boolean = false,
+        alarmOn: Boolean = false
     ): DndDecision {
         if (!dnd.active) return DndDecision(DndOutcome.NORMAL, postBypassChannel = wantsBypass, vibrate = false)
         if (wantsBypass) {
@@ -98,6 +102,9 @@ object DndPolicy {
             // Quis furar e não dá: o mais perto da intenção é vibrar (tentativa) e registrar o porquê.
             val why = if (dnd == DndState.TOTAL_SILENCE) DndOutcome.TOTAL_SILENCE_BLOCKED else DndOutcome.BYPASS_UNAVAILABLE
             return DndDecision(why, postBypassChannel = true, vibrate = true)
+        }
+        if (alarmOn && (dnd == DndState.ALARMS_ONLY || (dnd == DndState.PRIORITY && alarmsAllowed))) {
+            return DndDecision(DndOutcome.ALARM_PASSED, postBypassChannel = false, vibrate = vibrateWhenQuiet)
         }
         return if (vibrateWhenQuiet) DndDecision(DndOutcome.VIBRATE_ONLY, postBypassChannel = false, vibrate = true)
         else DndDecision(DndOutcome.SUPPRESSED, postBypassChannel = false, vibrate = false)

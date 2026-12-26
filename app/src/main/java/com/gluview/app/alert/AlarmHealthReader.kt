@@ -2,6 +2,7 @@ package com.gluview.app.alert
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.AlarmManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -36,7 +37,8 @@ class AlarmHealthReader @Inject constructor(
             dnd = dnd, wantsBypass = bypass,
             vibrateWhenQuiet = toggles[GlucoseZone.URGENT_LOW to AlertType.DND_VIBRATE] == true,
             bypassReady = dnd.active && bypass && notificationHelper.dndBypassReady(),
-            alarmsAllowed = dnd == DndState.PRIORITY && notificationHelper.dndAllowsAlarms()
+            alarmsAllowed = dnd == DndState.PRIORITY && notificationHelper.dndAllowsAlarms(),
+            alarmOn = toggles[GlucoseZone.URGENT_LOW to AlertType.ALARM] == true
         )
         return AlarmHealthState(
             notificationsEnabled = notificationHelper.notificationsEnabled(),
@@ -52,6 +54,8 @@ class AlarmHealthReader @Inject constructor(
             batteryExempt = runCatching {
                 context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
             }.getOrDefault(true),
+            exactAlarmsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                runCatching { context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }.getOrDefault(true),
             callAllowed = !preferences.callAlertEnabled.first() || granted(Manifest.permission.CALL_PHONE),
             smsAllowed = !preferences.smsAlertEnabled.first() || granted(Manifest.permission.SEND_SMS),
             smsFailed = preferences.smsAlertEnabled.first() && alerts.lastSmsFailed,

@@ -130,7 +130,7 @@ fun DexcomUploadSection(vm: DexcomUploadViewModel = hiltViewModel()) {
                 }
                 ui.testResult?.let { Text(it.asString(), style = MaterialTheme.typography.bodyMedium) }
                 if (ui.statusAtMs > 0) {
-                    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ui.statusAtMs))
+                    val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(ui.statusAtMs))
                     val label = dexcomStatusRes(ui.statusCode)?.let { stringResource(it) } ?: ui.statusCode
                     Text(stringResource(R.string.dexcom_upload_last, "$time — $label"), style = MaterialTheme.typography.bodySmall,
                         color = if (ui.statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)

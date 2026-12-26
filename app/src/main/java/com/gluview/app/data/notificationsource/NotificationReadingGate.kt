@@ -12,7 +12,8 @@ import com.gluview.app.util.FUTURE_TOLERANCE_MS
  * `postTime` (app que reaproveita a notificação sem atualizar o `when`) cai para o `postTime`.
  *
  * **Repetição** — muitos apps repintam a notificação a cada minuto com o mesmo valor:
- *  - leitura com hora igual ou anterior à última aceita: reentrega, descarta;
+ *  - leitura com hora igual ou anterior à última aceita: reentrega, descarta — a não ser que o valor tenha mudado
+ *    e a notificação seja mais nova (app que não atualiza o `when`): vale o `postTime`;
  *  - valor DIFERENTE do último: aceita se passou ≥ [MIN_GAP_MS] (o `minDiff` de 50 s do GDH);
  *  - valor IGUAL: só depois do intervalo do app menos 30 s (5 min → 4 min 30 s; regras do GDH em
  *    [NotificationAppCatalog.intervalMinutes]). Não depende da "fase" do app, então cobre sozinho o
@@ -49,7 +50,9 @@ class NotificationReadingGate {
         // A última aceita ficou no futuro: o relógio do celular voltou, e tudo o que chega pareceria reentrega antiga.
         states[pkg]?.let { if (it.lastAtMs > nowMs + FUTURE_TOLERANCE_MS) { it.lastAtMs = 0L; it.lastMgdl = Double.NaN; it.repeats = 0 } }
         val st = states.getOrPut(pkg) { PkgState() }
-        val at = resolveTimestamp(whenMs, postTimeMs, nowMs)
+        var at = resolveTimestamp(whenMs, postTimeMs, nowMs)
+        // Valor novo numa notificação publicada depois da última aceita, com o `when` parado: vale a hora em que saiu.
+        if (st.lastAtMs > 0 && at <= st.lastAtMs && mgdl != st.lastMgdl && postTimeMs in (st.lastAtMs + 1)..nowMs) at = postTimeMs
         if (ongoing) st.sawOngoing = true
         else if (st.sawOngoing || !NotificationAppCatalog.allowsNonOngoing(pkg)) return Decision(Verdict.NOT_ONGOING, at)
 

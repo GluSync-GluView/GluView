@@ -11,6 +11,8 @@ import com.gluview.app.util.withAppLanguage
 import com.gluview.app.util.personLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -32,6 +34,21 @@ class IftttWebhookClient @Inject constructor(
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .build()
+
+    /** Último aviso ao IFTTT (não o de teste): a hora e se ele aceitou. Fica só neste celular. */
+    data class LastSend(val atMs: Long, val ok: Boolean)
+    private val local by lazy { context.getSharedPreferences("ifttt_status", Context.MODE_PRIVATE) }
+    private val _lastSend by lazy {
+        MutableStateFlow(local.getLong(KEY_AT, 0L).takeIf { it > 0L }?.let { LastSend(it, local.getBoolean(KEY_OK, false)) })
+    }
+    val lastSend: StateFlow<LastSend?> get() = _lastSend
+
+    private fun record(ok: Boolean): Boolean {
+        val last = LastSend(System.currentTimeMillis(), ok)
+        local.edit().putLong(KEY_AT, last.atMs).putBoolean(KEY_OK, ok).apply()
+        _lastSend.value = last
+        return ok
+    }
 
     private val jsonMedia = "application/json".toMediaType()
 
@@ -60,33 +77,33 @@ class IftttWebhookClient @Inject constructor(
     /** Os valores vão no idioma do app: o applet do IFTTT os mostra como chegam. */
     private suspend fun localized(): Context = context.withAppLanguage(prefs.appLanguage.first())
 
-    /** Dispara webhook para uma zona de alerta. Erros são silenciados — nunca bloqueia alertas locais. */
-    suspend fun triggerZone(zone: GlucoseZone, reading: GlucoseReading) {
-        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
-        if (!prefs.iftttEnabled.first()) return
-        if (!prefs.iftttZoneEnabled(zone).first()) return
+    /** Dispara webhook para uma zona de alerta. null = não era para enviar; false = não chegou ao IFTTT. */
+    suspend fun triggerZone(zone: GlucoseZone, reading: GlucoseReading): Boolean? {
+        if (com.gluview.app.demo.DemoMode.active) return null // Plano 24, P5: nada sai do aparelho na demonstração.
+        if (!prefs.iftttEnabled.first()) return null
+        if (!prefs.iftttZoneEnabled(zone).first()) return null
         val key = prefs.iftttApiKey.first().trim()
-        if (key.isBlank()) return
+        if (key.isBlank()) return null
         val prefix = prefs.iftttEventPrefix.first().trim().ifBlank { "gluview_" }
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
         val v1 = with(unit) { listOfNotNull(reading.personLabel(), "${reading.valueText()} $label").joinToString(" · ") }
         val v2 = "${reading.arrow} ${with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) }}"
-        post("$prefix${zoneSlug(zone)}", key, v1, v2, zoneLabelRes(zone)?.let { localized().getString(it) }.orEmpty())
+        return record(post("$prefix${zoneSlug(zone)}", key, v1, v2, zoneLabelRes(zone)?.let { localized().getString(it) }.orEmpty()))
     }
 
-    /** Dispara webhook para o alerta preditivo. */
-    suspend fun triggerPredictive(reading: GlucoseReading, minutesToHypo: Int) {
-        if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
-        if (!prefs.iftttEnabled.first()) return
-        if (!prefs.iftttPredictiveEnabled.first()) return
+    /** Dispara webhook para o alerta preditivo. Devolve como [triggerZone]. */
+    suspend fun triggerPredictive(reading: GlucoseReading, minutesToHypo: Int): Boolean? {
+        if (com.gluview.app.demo.DemoMode.active) return null // Plano 24, P5: nada sai do aparelho na demonstração.
+        if (!prefs.iftttEnabled.first()) return null
+        if (!prefs.iftttPredictiveEnabled.first()) return null
         val key = prefs.iftttApiKey.first().trim()
-        if (key.isBlank()) return
+        if (key.isBlank()) return null
         val prefix = prefs.iftttEventPrefix.first().trim().ifBlank { "gluview_" }
         val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
         val v1 = with(unit) { listOfNotNull(reading.personLabel(), "${reading.valueText()} $label").joinToString(" · ") }
         val res = localized()
         val v2 = res.getString(R.string.ifttt_predictive_value, reading.arrow, minutesToHypo)
-        post("${prefix}predictive", key, v1, v2, res.getString(R.string.alerthistory_zone_predictive))
+        return record(post("${prefix}predictive", key, v1, v2, res.getString(R.string.alerthistory_zone_predictive)))
     }
 
     /** Envia evento de teste com valores fictícios. true só se o IFTTT aceitou: chave errada volta 401. */
@@ -114,6 +131,8 @@ class IftttWebhookClient @Inject constructor(
         }.getOrDefault(false)
 
     private companion object {
+        const val KEY_AT = "last_at"
+        const val KEY_OK = "last_ok"
         val BASE = "https://maker.ifttt.com/".toHttpUrl()
     }
 }

@@ -8,6 +8,9 @@ import com.gluview.app.R
 import com.gluview.app.alert.AlertManager
 import com.gluview.app.util.inAppLanguage
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @RequiresApi(Build.VERSION_CODES.N)
@@ -16,19 +19,23 @@ class GluViewTileService : TileService() {
 
     @Inject lateinit var alertManager: AlertManager
 
+    private val scope = MainScope()
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    // O bloco costuma ser quem acorda o app: antes de ler a soneca guardada, ele diria que não há nenhuma.
     override fun onStartListening() {
         super.onStartListening()
-        refreshTile()
+        scope.launch { alertManager.awaitSnooze(); refreshTile() }
     }
 
     override fun onClick() {
         super.onClick()
-        if (alertManager.isSilenced()) {
-            alertManager.clearSilence()
-        } else {
-            alertManager.silenceFor(2)
-        }
-        refreshTile()
+        val done = alertManager.toggleSilence(hours = 2)
+        scope.launch { done.join(); refreshTile() }
     }
 
     private fun refreshTile() {

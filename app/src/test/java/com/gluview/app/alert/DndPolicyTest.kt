@@ -86,6 +86,17 @@ class DndPolicyTest {
         assertTrue(vib.vibrate)
     }
 
+    @Test fun `alarme ligado toca quando o Nao Perturbe deixa alarmes, e o historico nao diz que calou`() {
+        val passes = listOf(DndPolicy.decide(DndState.PRIORITY, false, false, false, alarmsAllowed = true, alarmOn = true),
+            DndPolicy.decide(DndState.ALARMS_ONLY, false, true, false, alarmOn = true))
+        passes.forEach { assertEquals(DndOutcome.ALARM_PASSED, it.outcome); assertFalse(it.postBypassChannel) }
+        assertEquals("quem pediu para vibrar continua sentindo", listOf(false, true), passes.map { it.vibrate })
+        assertEquals("prioridade que barra alarmes", DndOutcome.SUPPRESSED,
+            DndPolicy.decide(DndState.PRIORITY, false, false, false, alarmsAllowed = false, alarmOn = true).outcome)
+        assertEquals("silencio total barra tudo", DndOutcome.SUPPRESSED,
+            DndPolicy.decide(DndState.TOTAL_SILENCE, false, false, false, alarmsAllowed = true, alarmOn = true).outcome)
+    }
+
     @Test fun `padroes - hipo urgente fura e vibrar nasce desligado`() {
         assertTrue(AppPreferences.defaultAlertEnabled(GlucoseZone.URGENT_LOW, AlertType.DND))
         ALERT_ZONES.forEach { assertFalse(AppPreferences.defaultAlertEnabled(it, AlertType.DND_VIBRATE)) }

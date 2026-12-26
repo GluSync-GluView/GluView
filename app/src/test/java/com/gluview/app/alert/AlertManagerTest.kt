@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
@@ -247,6 +248,101 @@ class AlertManagerTest {
         assertSilent("ninguém acordou o app ainda")
         arrive(48.0)
         assertNotNull("a leitura seguinte confere a soneca", shown(alarm))
+    }
+
+    // ── Silêncio noturno ─────────────────────────────────────────────────────
+
+    private val history get() = run { db.alertLogDao().observeRecent().first() }.sortedBy { it.id }.map { it.zone to it.alertType }
+
+    /** Silêncio de agora até a próxima hora cheia que der pelo menos uma hora. Devolve quantos minutos faltam para o fim. */
+    private fun quietFromNow(): Int {
+        val hour = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).hour
+        val hours = QuietHours(hour, (hour + 2) % 24)
+        run { prefs.saveQuietPeriod(true, hours.startHour, hours.endHour) }
+        return ((hours.endAfter(now) - now + min - 1) / min).toInt()
+    }
+
+    @Test fun `alta calada pelo silencio noturno avisa quando ele acaba`() {
+        val left = quietFromNow()
+        arrive(200.0)
+        assertSilent("so notificacao leve, dentro do periodo")
+        assertEquals("o historico diz que foi calado", listOf("HIGH" to "silencio_noturno"), history)
+        pass(left - 2); arrive(205.0)
+        assertSilent("ainda no periodo")
+        assertEquals("uma linha so por episodio", 1, history.size)
+        pass(3)
+        assertEquals(str(R.string.alert_title_high), title(notice))
+        assertTrue(text(notice)!!, text(notice)!!.startsWith("205 mg/dL"))
+        assertEquals(listOf("silencio_noturno", "notification"), history.map { it.second })
+        dismissAll(); pass(30); arrive(206.0)
+        assertNull("uma vez so", shown(notice))
+    }
+
+    @Test fun `com a opcao desligada o fim do silencio noturno nao toca nem acorda o celular`() {
+        run { prefs.saveAlertAfterSnooze(false) }
+        turnOff(GlucoseZone.STALE)
+        val left = quietFromNow()
+        arrive(200.0)
+        assertNull("nada marcado", wakeUp.nextMs)
+        pass(left - 1); arrive(205.0); pass(2); arrive(206.0); tick()
+        assertSilent("opcao desligada")
+    }
+
+    @Test fun `silencio noturno que acaba com a glicemia normal, ou com a faixa desligada, nao toca`() {
+        val left = quietFromNow()
+        turnOff(GlucoseZone.HIGH)
+        arrive(200.0); arrive(120.0)
+        assertEquals("faixa desligada nao e aviso calado", 0, history.size)
+        run { prefs.setAlertEnabled(GlucoseZone.HIGH, AlertType.NOTIFICATION, true) }
+        arrive(200.0); pass(left - 2); arrive(120.0); pass(4); arrive(121.0)
+        assertSilent("ja normalizou")
+        assertEquals(1, history.size)
+    }
+
+    @Test fun `celular dormindo acorda no fim do silencio noturno`() {
+        turnOff(GlucoseZone.STALE)
+        val left = quietFromNow()
+        arrive(200.0)
+        assertEquals(left.toLong(), (wakeUp.nextMs!! - now + min - 1) / min)
+    }
+
+    @Test fun `baixa urgente toca dentro do silencio noturno, e o fim dele nao repete`() {
+        val left = quietFromNow()
+        arrive(50.0)
+        assertNotNull("alarme nao e notificacao leve", shown(alarm))
+        dismissAll()
+        pass(left - 1); arrive(49.0); pass(2); arrive(48.0)
+        assertNull(shown(alarm)); assertNull(shown(notice))
+    }
+
+    // ── O que o histórico e a tela dizem ─────────────────────────────────────
+
+    @Test fun `alerta que o Android nao deixa aparecer fica no historico como bloqueado`() {
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        arrive(200.0)
+        assertEquals(listOf("HIGH" to "bloqueado"), history)
+    }
+
+    @Test fun `o aviso na tela acompanha a glicemia sem tocar de novo, e o dispensado nao volta`() {
+        arrive(200.0)
+        assertTrue(text(notice)!!.startsWith("200 mg/dL"))
+        pass(5); arrive(212.0)
+        assertTrue(text(notice)!!, text(notice)!!.startsWith("212 mg/dL"))
+        assertTrue("so troca o texto", shown(notice)!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals("nada novo no historico nem no pulso", 1 to 1, history.size to wrist.sent.size)
+        dismissAll(); pass(5); arrive(215.0)
+        assertNull(shown(notice))
+    }
+
+    @Test fun `o bloco rapido no processo novo cancela a soneca guardada em vez de renovar`() {
+        alerts.silenceForMinutes(60); scheduler.runCurrent()
+        val fresh = AlertManager(helper, prefs, repo, db.alertLogDao(), IftttWebhookClient(context, prefs), wrist,
+            AppLogger(context, db.appLogDao()), SignalLossReader(context, prefs, SibionicsStatusHolder()), wakeUp, context, scope) { now }
+        assertEquals("a soneca guardada ainda nao foi lida", false, fresh.isSilenced())
+        fresh.toggleSilence(2); scheduler.runCurrent()
+        assertEquals("cancelada", false, fresh.isSilenced())
+        fresh.toggleSilence(2); scheduler.runCurrent()
+        assertEquals("ligada", true, fresh.isSilenced())
     }
 
     @Test fun `alta tambem avisa no fim da soneca mas so com os tipos ligados na faixa`() {

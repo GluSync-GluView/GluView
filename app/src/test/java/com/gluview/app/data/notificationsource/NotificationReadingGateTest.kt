@@ -38,6 +38,18 @@ class NotificationReadingGateTest {
         assertEquals(Verdict.REDELIVERED, g.offer(dexcom, 120.0, t0, t0, t0 + 10 * min, true).verdict)
     }
 
+    @Test fun new_value_with_a_frozen_when_uses_the_post_time() {
+        val g = NotificationReadingGate()
+        assertTrue(g.offer(dexcom, 120.0, t0, t0, t0, true).accepted)
+        // O app troca o número e publica de novo, sem mexer no `when`.
+        val d = g.offer(dexcom, 110.0, t0, t0 + 5 * min, t0 + 5 * min, true)
+        assertEquals(Verdict.ACCEPT to t0 + 5 * min, d.verdict to d.atMs)
+        // O mesmo número com o `when` parado segue sendo repintura.
+        assertEquals(Verdict.REDELIVERED, g.offer(dexcom, 110.0, t0, t0 + 6 * min, t0 + 6 * min, true).verdict)
+        // E a notificação antiga reentregue não vira leitura nova.
+        assertEquals(Verdict.REDELIVERED, g.offer(dexcom, 120.0, t0, t0, t0 + 20 * min, true).verdict)
+    }
+
     // ── Repetição ──
     @Test fun app_repainting_every_minute_with_same_value_stores_once_per_interval() {
         val g = NotificationReadingGate()

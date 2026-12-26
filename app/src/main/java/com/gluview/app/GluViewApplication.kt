@@ -33,7 +33,7 @@ class GluViewApplication : Application() {
     @Inject lateinit var donationTracker: DonationTracker
     // Plano 17 — lembretes (canal + remarcar alarmes) e volta periódica do diário (só age com liberação de nuvem).
     @Inject lateinit var reminderNotifier: com.gluview.app.notification.ReminderNotifier
-    @Inject lateinit var reminderScheduler: com.gluview.app.data.reminder.ReminderScheduler
+    @Inject lateinit var reminders: com.gluview.app.data.reminder.ReminderRepository
     @Inject lateinit var diarySyncScheduler: com.gluview.app.data.diary.DiarySyncScheduler
     @Inject lateinit var healthScheduler: com.gluview.app.data.health.HealthConnectScheduler
     @Inject lateinit var wearDaySync: com.gluview.app.wear.WearDaySync
@@ -75,7 +75,8 @@ class GluViewApplication : Application() {
         runCatching { diarySyncScheduler.schedulePeriodic() }
         runCatching { healthScheduler.schedulePeriodic() }
         runCatching { wearDaySync.request(10) }
-        appScope.launch { runCatching { reminderScheduler.rescheduleAll() } }
+        appScope.launch { runCatching { reminders.rescheduleAll() } }
+        appScope.launch { runCatching { com.gluview.app.bedside.BedsideAlarmPlayer.restoreAfterCrash(this@GluViewApplication) } }
         // Depois de atualizar o app (ou o processo reiniciar), os widgets ficavam em branco até chegar
         // uma leitura nova — redesenha já com a última guardada (ou "Sem sinal").
         appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }

@@ -480,8 +480,8 @@
     <string name="alertsettings_predictive_minutes_label">Minutos de antecedência</string>
     <string name="alertsettings_realarm_toggle">Re-alarmar se não resolvido</string>
     <string name="alertsettings_realarm_interval_label">Intervalo entre alarmes</string>
-    <string name="alertsettings_after_snooze_toggle">Avisar quando a soneca acabar</string>
-    <string name="alertsettings_after_snooze_desc">Se a glicemia ainda estiver fora da faixa no fim da soneca, o alerta toca. Usa só os tipos ligados em cada faixa.</string>
+    <string name="alertsettings_after_snooze_toggle">Avisar quando o silêncio acabar</string>
+    <string name="alertsettings_after_snooze_desc">Se a glicemia ainda estiver fora da faixa no fim da soneca ou do período sem notificações leves, o alerta toca. Usa só os tipos ligados em cada faixa.</string>
     <string name="alertsettings_keep_low_toggle">Manter o alarme de baixa sem sinal</string>
     <string name="alertsettings_keep_low_desc">Se o sinal cair durante uma baixa, o alarme, a repetição e a ligação continuam por até 2 horas. Vale também para a baixa que chega atrasada. Usa só os tipos ligados na faixa da baixa.</string>
     <string name="alertsettings_tts">Lê o valor e a zona em voz alta</string>
@@ -1026,6 +1026,8 @@
     <string name="alertsettings_ifttt_event_name">Evento: %1$s</string>
     <string name="alertsettings_ifttt_test_ok">Evento enviado. Confira o applet no IFTTT.</string>
     <string name="alertsettings_ifttt_test_fail">Não foi possível enviar. Confira a chave e o prefixo.</string>
+    <string name="alertsettings_ifttt_last_ok">Último aviso: %1$s, enviado</string>
+    <string name="alertsettings_ifttt_last_fail">Último aviso: %1$s, não enviado. Confira a internet e a chave.</string>
     <string name="alertsettings_pushover_title">Pushover</string>
     <string name="alertsettings_pushover_toggle">Ativar notificações Pushover</string>
     <string name="alertsettings_pushover_key_label">Chave de usuário Pushover</string>
@@ -1867,6 +1869,8 @@
     <string name="settings_aaps_subtitle">Bomba e alça pelo AndroidAPS deste celular; liga a aba AAPS</string>
     <string name="aaps_setting_connect">Neste celular</string>
     <string name="alerthistory_type_dnd_total_silence">Silêncio total: não tocou (só tentou vibrar)</string>
+    <string name="alerthistory_type_quiet">Não tocou: período sem notificações leves</string>
+    <string name="alerthistory_type_blocked">Não apareceu: bloqueado nos ajustes do Android</string>
     <string name="settings_home_title">Tela inicial</string>
     <string name="settings_home_subtitle">O que aparece na tela inicial</string>
     <string name="settings_home_intro">A glicemia e o gráfico aparecem sempre. As linhas que você ocultar dão espaço para o gráfico ficar maior. Na tela inicial, um toque longo numa linha também oculta.</string>
@@ -2196,10 +2200,12 @@
     <string name="dexcom_upload_us">Conta dos Estados Unidos</string>
     <string name="dexcom_upload_save">Salvar</string>
     <string name="dexcom_upload_test">Testar login</string>
-    <string name="dexcom_upload_last">Último envio: %1$s</string>
+    <string name="dexcom_upload_last">Última tentativa: %1$s</string>
     <!-- Estado do envio e teste de login do Dexcom Share -->
     <string name="dexcom_status_sent">Enviado</string>
     <string name="dexcom_status_incomplete">Configuração incompleta (conta, senha e número de série do receptor)</string>
+    <string name="dexcom_status_failed">Não enviado: sem internet ou recusado pela Dexcom</string>
+    <string name="dexcom_status_bad_login">Não enviado: a Dexcom recusou a conta ou a senha</string>
     <string name="dexcom_test_fill">Preencha a conta, a senha e o número de série do receptor.</string>
     <string name="dexcom_test_ok">Login aceito pela Dexcom.</string>
     <string name="dexcom_test_failed">Falhou: %1$s</string>
@@ -2284,7 +2290,7 @@
     <string name="search_kw_alertsettings_glucose_zones">alarme, som, vibrar, não perturbe</string>
     <string name="search_kw_alertsettings_predictive_toggle">previsão, preditivo</string>
     <string name="search_kw_alertsettings_realarm_toggle">repetir, soneca</string>
-    <string name="search_kw_alertsettings_after_snooze_toggle">soneca, silenciar, fim</string>
+    <string name="search_kw_alertsettings_after_snooze_toggle">soneca, silenciar, fim, noite, manhã</string>
     <string name="search_kw_alertsettings_keep_low_toggle">sem sinal, hipo, desconectado</string>
     <string name="search_kw_alertsettings_tts_toggle">voz, falar, tts</string>
     <string name="search_kw_alertsettings_quiet_toggle">silêncio, noite, dormir</string>
@@ -2645,6 +2651,8 @@
     <string name="alarm_health_silent_body">Um canal de alerta do GluView está em “silencioso” no Android: o aviso aparece, mas não toca.</string>
     <string name="alarm_health_battery_title">Economia de bateria ligada</string>
     <string name="alarm_health_battery_body">O Android pode atrasar as leituras e os alertas de madrugada para poupar bateria.</string>
+    <string name="alarm_health_exact_title">Alarmes na hora certa não permitidos</string>
+    <string name="alarm_health_exact_body">Sem a permissão “Alarmes e lembretes”, a repetição do alarme, a ligação e o aviso de sem sinal podem atrasar vários minutos com o celular parado.</string>
     <string name="alarm_health_silenced_title">Alertas silenciados</string>
     <string name="alarm_health_silenced_body">Você silenciou os alertas. Eles voltam sozinhos quando o tempo acabar.</string>
     <string name="alarm_health_unsilence">Reativar agora</string>
