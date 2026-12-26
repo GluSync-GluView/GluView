@@ -58,8 +58,8 @@ class SensorVariantTest {
     @Test fun `variante salva que nao bate com a fonte ativa e ignorada`() =
         assertEquals("SIBIONICS_GS1_CN", SensorVariantCatalog.resolve("LIBRE2PLUS_NA", "SIBIONICS_CHINES").id)
 
-    @Test fun `toda fonte tem uma variante implementada e os ids sao unicos`() {
-        DataSourceType.entries.forEach { assertTrue(it.name, SensorVariantCatalog.defaultFor(it).implemented) }
+    @Test fun `toda fonte tem uma variante implementada, menos os leitores do Libre, e os ids sao unicos`() {
+        DataSourceType.entries.forEach { assertEquals(it.name, !it.isLibreBridge, SensorVariantCatalog.defaultFor(it).implemented) }
         assertEquals(SensorVariantCatalog.all.size, SensorVariantCatalog.all.map { it.id }.toSet().size)
     }
 
@@ -67,5 +67,12 @@ class SensorVariantTest {
         assertTrue(SensorVariantCatalog.byId("LIBRE2PLUS_EU")!!.implemented)
         assertEquals(SensorMaturity.UNTESTED, SensorVariantCatalog.byId("LIBRE2PLUS_EU")!!.maturity)
         assertEquals(SensorRegion.EU, SensorVariantCatalog.byId("LIBRE2_EU")!!.region)
+    }
+
+    @Test fun `os leitores do Libre ficam fora da dose e dependem da biblioteca da Abbott`() {
+        val bridges = DataSourceType.entries.filter { it.isLibreBridge }
+        assertEquals(3, bridges.size)
+        bridges.forEach { assertFalse(it.name, it.isTrustedForDosing); assertTrue(it.name, it.requiresNativeLibs) }
+        assertTrue(DataSourceType.LIBRE2_PLUS.isTrustedForDosing)
     }
 }

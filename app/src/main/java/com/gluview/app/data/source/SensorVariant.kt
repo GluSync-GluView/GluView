@@ -84,10 +84,12 @@ object SensorVariantCatalog {
         // PT-3: Dexcom pelo código (G6: ID do transmissor; G7: pareado pelo app oficial + código).
         single(DataSourceType.DEXCOM_G6, SensorMaturity.UNTESTED),
         single(DataSourceType.DEXCOM_G7, SensorMaturity.UNTESTED),
-        // F6.4 - leitores acoplados ao Libre (Sem teste, fonte nao confiavel para alca). Apenas Libre 1/2.
-        single(DataSourceType.LIBRE_BRIDGE_MIAOMIAO, SensorMaturity.UNTESTED),
-        single(DataSourceType.LIBRE_BRIDGE_BUBBLE, SensorMaturity.UNTESTED),
-        single(DataSourceType.LIBRE_BRIDGE_ATOM, SensorMaturity.UNTESTED),
+        // F6.4 - leitores acoplados ao Libre, só Libre 1/2: o assistente não tem o passo que acha e troca o leitor, e
+        // nenhum rodou num aparelho real. Antes de liberar: prazo e novas tentativas na busca, o Bubble 2.6+ (memória já
+        // decifrada), o MiaoMiao com o patchInfo atrasado, a fila de escrita e o período no histórico de sensores.
+        single(DataSourceType.LIBRE_BRIDGE_MIAOMIAO, SensorMaturity.UNTESTED, implemented = false),
+        single(DataSourceType.LIBRE_BRIDGE_BUBBLE, SensorMaturity.UNTESTED, implemented = false),
+        single(DataSourceType.LIBRE_BRIDGE_ATOM, SensorMaturity.UNTESTED, implemented = false),
         // Plano 27, bloco A: pelo app oficial (notificação) — "Em teste" até rodar lado a lado no S23;
         // pelo broadcast do Juggluco/xDrip+ — "Sem teste" até conferir num aparelho de verdade.
         single(DataSourceType.NOTIFICATION_APP, SensorMaturity.TESTING),

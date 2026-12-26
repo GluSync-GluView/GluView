@@ -39,7 +39,7 @@ object NativeSensorSupport {
      * tools/extract_native_libs.py. Sem elas, o sensor fica indisponível como num aparelho 32 bits.
      */
     fun libsBundled(type: DataSourceType): Boolean = when {
-        type == DataSourceType.LIBRE2_PLUS -> BuildConfig.HAS_ABBOTT_LIBS
+        type == DataSourceType.LIBRE2_PLUS || type.isLibreBridge -> BuildConfig.HAS_ABBOTT_LIBS
         // Só GS1/GS2 usam as .so da Sibionics; o GS3 é porte Kotlin puro.
         type == DataSourceType.SIBIONICS_NACIONAL ||
             type == DataSourceType.SIBIONICS_CHINES -> BuildConfig.HAS_SIBIONICS_LIBS

@@ -85,9 +85,9 @@ enum class DataSourceType(
 
     /**
      * A glicemia desta fonte pode entrar em conta de insulina (AndroidAPS e calculadora de dose)? A do GS1 Eco sai de
-     * um cálculo nunca comparado com ponta de dedo.
+     * um cálculo nunca comparado com ponta de dedo, e os leitores do Libre nunca rodaram num aparelho real.
      */
-    val isTrustedForDosing: Boolean get() = !isSibionicsEco
+    val isTrustedForDosing: Boolean get() = !isSibionicsEco && !isLibreBridge
 
     /** Dexcom G6/G7: configurado por código digitado (sem caixa para ler). */
     val isDexcom: Boolean get() = this == DEXCOM_G6 || this == DEXCOM_G7
@@ -131,14 +131,14 @@ enum class DataSourceType(
     val usesBluetooth: Boolean get() = isLocalSensor && !isAppBridge
 
     /**
-     * Depende de biblioteca nativa proprietária que só existe em arm64 (Sibionics GS1/GS2 e Libre 2
-     * Plus). O Sibionics GS3 é porte Kotlin puro (sem .so) e não entra aqui. O Libre 3 usa
+     * Depende de biblioteca nativa proprietária que só existe em arm64 (Sibionics GS1/GS2, Libre 2
+     * Plus e os leitores acoplados ao Libre, que usam o mesmo algoritmo dele). O Sibionics GS3 é porte Kotlin puro (sem .so) e não entra aqui. O Libre 3 usa
      * whitebox crypto nativa (gluviewlibre3.so) que também é arm64-only. Em aparelho 32 bits
      * ([NativeSensorSupport.isAvailable] = false) ou em build sem as bibliotecas
      * ([NativeSensorSupport.libsBundled] = false) fica indisponível.
      */
     val requiresNativeLibs: Boolean get() =
-        this == SIBIONICS_NACIONAL || this == SIBIONICS_CHINES || this == LIBRE2_PLUS || this == LIBRE3
+        this == SIBIONICS_NACIONAL || this == SIBIONICS_CHINES || this == LIBRE2_PLUS || this == LIBRE3 || isLibreBridge
 
     /** Pode ser usada como fonte neste aparelho (ver [requiresNativeLibs]). */
     val isUsableOnThisDevice: Boolean get() =
