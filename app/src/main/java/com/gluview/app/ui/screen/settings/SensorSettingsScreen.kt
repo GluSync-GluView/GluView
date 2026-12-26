@@ -50,6 +50,8 @@ import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.components.label
+import com.gluview.app.ui.screen.sensorsetup.BluetoothPermissionCallout
+import com.gluview.app.ui.screen.sensorsetup.rememberBluetoothPermission
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.formatDateTime
