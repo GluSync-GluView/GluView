@@ -1657,6 +1657,8 @@
     <string name="sensor_warn_check_body">Sensor sin datos desde hace %1$d min. Puede estar vencido, despegado o sin Bluetooth.</string>
     <string name="sensor_warn_code_title">Código del sensor no aceptado</string>
     <string name="sensor_warn_code_body">Sin el código correcto la glucosa saldría mal, por eso la app no lee este sensor. Revisa los 8 caracteres del código en Ajustes &gt; Sensor.</string>
+    <string name="notif_storage_failure_title">Las lecturas no se están guardando</string>
+    <string name="notif_storage_failure_text">El teléfono rechazó la grabación, normalmente por falta de espacio. La glucosa actual y las alarmas siguen, pero el historial y el gráfico quedan con huecos. Libera espacio en el teléfono.</string>
     <string name="sensor_maturity_works">Funciona</string>
     <string name="sensor_maturity_testing">En prueba</string>
     <string name="sensor_maturity_untested">Sin prueba con sensor real</string>

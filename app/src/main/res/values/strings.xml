@@ -1659,6 +1659,8 @@
     <string name="sensor_warn_check_body">Sensor sem dados há %1$d min. Pode estar expirado, descolado ou sem Bluetooth.</string>
     <string name="sensor_warn_code_title">Código do sensor não aceito</string>
     <string name="sensor_warn_code_body">Sem o código certo a glicemia sairia errada, por isso o app não lê este sensor. Confira os 8 caracteres do código em Ajustes &gt; Sensor.</string>
+    <string name="notif_storage_failure_title">Leituras não estão sendo guardadas</string>
+    <string name="notif_storage_failure_text">O celular recusou a gravação, em geral por falta de espaço. A glicemia atual e os alarmes continuam, mas o histórico e o gráfico ficam com buracos. Libere espaço no celular.</string>
     <string name="sensor_maturity_works">Funciona</string>
     <string name="sensor_maturity_testing">Em teste</string>
     <string name="sensor_maturity_untested">Sem teste com sensor real</string>

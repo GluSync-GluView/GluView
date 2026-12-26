@@ -260,6 +260,7 @@ class DexcomG7Source @Inject constructor(
         val mark = r.mark
         val delta = if (makeCurrent) changes.next(currentMac.orEmpty(), r.atMs, r.mgdl.takeIf { mark == null })?.mgDl ?: 0 else 0
         val ageMin = ((r.atMs - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0)
+        var stored = true
         repository.storeExternalReading(
             dateMs = r.atMs,
             sgvMgDl = (mark?.storedMgDl ?: r.mgdl).toDouble(),
@@ -271,10 +272,11 @@ class DexcomG7Source @Inject constructor(
             sensorMac = currentMac ?: "",
             sensorAgeMin = ageMin,
             confirmed = null,
-            rangeMark = mark
+            rangeMark = mark,
+            onNotStored = { stored = false }
         )
         if (makeCurrent) statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
-        if (r.atMs > lastStoredMs) lastStoredMs = r.atMs
+        if (stored && r.atMs > lastStoredMs) lastStoredMs = r.atMs // recusada pelo banco: o histórico a traz de novo
     }
 
     private fun bytesToHex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }

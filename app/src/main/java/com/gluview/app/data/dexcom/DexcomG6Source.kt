@@ -289,6 +289,7 @@ class DexcomG6Source @Inject constructor(
         // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
         val change = if (current) changes.next(currentMac.orEmpty(), atMs, mgdl.takeIf { mark == null }) else null
         val mmol = mgdl / MMOL_TO_MGDL
+        var stored = true
         repository.storeExternalReading(
             dateMs       = atMs,
             sgvMgDl      = (mark?.storedMgDl ?: mgdl).toDouble(),
@@ -301,12 +302,14 @@ class DexcomG6Source @Inject constructor(
             sensorMac    = currentMac ?: "",
             sensorAgeMin = ageMin,
             confirmed    = null,
-            rangeMark    = mark
+            rangeMark    = mark,
+            onNotStored  = { stored = false }
         )
         if (current) {
             if (mark == null) statusHolder.onRawMmol(mmol)
             statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, atMs)
         }
+        if (!stored) return // continua faltando: o histórico do transmissor a traz de novo
         if (atMs > lastStoredMs) lastStoredMs = atMs
         preferences.saveDexcomG6LastReadingMs(lastStoredMs)
     }

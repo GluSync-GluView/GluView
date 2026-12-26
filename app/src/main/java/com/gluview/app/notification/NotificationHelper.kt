@@ -73,6 +73,7 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_STALE_BESIDE_ALARM        = 18
         const val NOTIF_ID_STALE_BESIDE_DND          = 19
         const val NOTIF_ID_SERVICE_STOPPED      = 20 // o Android não deixou o serviço rodar
+        const val NOTIF_ID_STORAGE_FAILURE      = 21 // o banco recusou uma leitura (celular sem espaço)
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
@@ -581,6 +582,27 @@ class NotificationHelper @Inject constructor(
     }
 
     fun cancelServiceStopped() = manager.cancel(NOTIF_ID_SERVICE_STOPPED)
+
+    /** O banco recusou uma leitura: a glicemia atual e os alarmes seguem, o histórico não é guardado. Sem som. */
+    fun showStorageFailure() {
+        val open = PendingIntent.getActivity(
+            context, NOTIF_ID_STORAGE_FAILURE,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = res.getString(R.string.notif_storage_failure_text)
+        manager.notify(NOTIF_ID_STORAGE_FAILURE, NotificationCompat.Builder(context, CHANNEL_SENSOR)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(res.getString(R.string.notif_storage_failure_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .build())
+    }
+
+    fun cancelStorageFailure() = manager.cancel(NOTIF_ID_STORAGE_FAILURE)
 
     /**
      * Aviso de saúde do sensor (Frente B), estilo "bateria fraca". É só informativo —

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.gluview.app.data.reminder.ReminderRepository
 import com.gluview.app.data.reminder.ReminderScheduler
+import com.gluview.app.util.AppLogger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +14,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Roda [block] fora da main, mantendo o receiver vivo até terminar (goAsync). */
-private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
+private fun BroadcastReceiver.runAsync(logger: AppLogger, block: suspend () -> Unit) {
     val pending = goAsync()
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+    // Banco com erro: o lembrete falha e fica no log, sem fechar o app.
+    CoroutineScope(SupervisorJob() + Dispatchers.IO + logger.crashGuard("REMINDER")).launch {
         try { block() } finally { pending.finish() }
     }
 }
@@ -24,12 +26,13 @@ private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
 @AndroidEntryPoint
 class ReminderAlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var reminders: ReminderRepository
+    @Inject lateinit var appLogger: AppLogger
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, -1L)
         if (id < 0) return
         val scheduledAt = intent.getLongExtra(EXTRA_SCHEDULED_AT, System.currentTimeMillis())
-        runAsync { reminders.onFired(id, scheduledAt, snoozed = intent.action == ACTION_SNOOZED) }
+        runAsync(appLogger) { reminders.onFired(id, scheduledAt, snoozed = intent.action == ACTION_SNOOZED) }
     }
 
     companion object {
@@ -44,12 +47,13 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 @AndroidEntryPoint
 class ReminderActionReceiver : BroadcastReceiver() {
     @Inject lateinit var reminders: ReminderRepository
+    @Inject lateinit var appLogger: AppLogger
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, -1L)
         if (id < 0) return
         val scheduledAt = intent.getLongExtra(EXTRA_SCHEDULED_AT, System.currentTimeMillis())
-        runAsync {
+        runAsync(appLogger) {
             when (intent.action) {
                 ACTION_DONE -> reminders.onDone(id, scheduledAt)
                 ACTION_SNOOZE_10 -> reminders.onSnooze(id, scheduledAt, 10)
@@ -77,11 +81,12 @@ class ReminderActionReceiver : BroadcastReceiver() {
 class ReminderRescheduleReceiver : BroadcastReceiver() {
     @Inject lateinit var scheduler: ReminderScheduler
     @Inject lateinit var reminders: ReminderRepository
+    @Inject lateinit var appLogger: AppLogger
 
     override fun onReceive(context: Context, intent: Intent) {
         // Só as ações do manifesto (auditoria 28): o receiver não é exportado, mas a conferência deixa isso explícito.
         if (intent.action !in ACTIONS) return
-        runAsync {
+        runAsync(appLogger) {
             scheduler.rescheduleAll()
             reminders.pruneLog()
         }

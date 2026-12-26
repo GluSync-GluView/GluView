@@ -285,8 +285,9 @@ class Libre2EuSource @Inject constructor(
      * `glucoseback` do Juggluco: o streaming passa a "ligado" e o sensor deixa de ser terminado.
      */
     private suspend fun persist(reading: Libre2Reading, atMs: Long) {
-        if (bluetoothOn != 1) { bluetoothOn = 1; preferences.saveLibre2EuBluetoothOn(1) }
-        if (finished) { finished = false; preferences.saveLibre2EuFinished(false) }
+        // Sem espaço no celular estas duas gravações falham, e a glicemia tem de seguir.
+        if (bluetoothOn != 1) { bluetoothOn = 1; runCatching { preferences.saveLibre2EuBluetoothOn(1) } }
+        if (finished) { finished = false; runCatching { preferences.saveLibre2EuFinished(false) } }
         restartSilenceTimer()
         notificationHelper.cancelSensorWarning()
         noStateWarned = false

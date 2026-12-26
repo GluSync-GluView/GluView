@@ -4,6 +4,7 @@ import android.content.Context
 import com.gluview.app.data.local.dao.AppLogDao
 import com.gluview.app.data.local.entity.AppLogEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,12 @@ class AppLogger @Inject constructor(
 
     fun error(tag: String, msg: String, data: Map<String, Any> = emptyMap()) =
         write("error", tag, callerOrigin(), msg, data)
+
+    /** Para trabalhos curtos em segundo plano: a exceção que ninguém tratou vai para o log e não fecha o app. */
+    fun crashGuard(tag: String) = CoroutineExceptionHandler { _, e ->
+        error(tag, "Falha não tratada", mapOf("erro" to (e.message ?: ""), "tipo" to e.javaClass.name,
+            "onde" to e.stackTrace.take(6).joinToString(" < ")))
+    }
 
     private fun write(level: String, tag: String, origin: String, msg: String, data: Map<String, Any>) {
         val ts = System.currentTimeMillis()

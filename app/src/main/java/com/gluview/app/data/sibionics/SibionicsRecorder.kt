@@ -3,6 +3,7 @@ package com.gluview.app.data.sibionics
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
@@ -25,7 +26,7 @@ class SibionicsRecorder(
     private var lastIndex = -1
     private var lastMgdl = 0
 
-    /** Há leitura esperando a hora certa: o estado do algoritmo ainda não pode ser salvo como "gravado". */
+    /** Há leitura esperando a hora certa ou recusada pelo banco: o estado do algoritmo ainda não pode ser salvo como "gravado". */
     val isWaiting: Boolean get() = waiting.isNotEmpty()
 
     /** [knownStartMs]: início do sensor segundo o próprio protocolo (GS3); 0 = descobrir pelo índice. */
@@ -45,25 +46,37 @@ class SibionicsRecorder(
 
         val batch = waiting.sortedBy { it.index }
         waiting.clear()
-        store(batch, newest, startMs, atMs, mac)
+        // Recusadas pelo banco voltam para a fila e são gravadas junto do próximo pacote.
+        waiting += store(batch, newest, startMs, atMs, mac)
 
         val liveIndex = newest.index + (newest.remaining ?: 0)
         statusHolder.onReading(liveIndex, startMs, atMs, newest.batteryMv)
     }
 
     private suspend fun moveStart(mac: String, oldStartMs: Long, startMs: Long, index: Int) {
-        preferences.saveSibionicsSensorStart(startMs)
+        // Sem espaço no celular nem isto grava, e a leitura não pode parar aqui.
+        attempt("início do sensor") { preferences.saveSibionicsSensorStart(startMs) }
         statusHolder.moveAnchor(startMs)
         val jumped = oldStartMs > 0L && abs(startMs - oldStartMs) > SAME_MINUTE_MS
         if (oldStartMs > 0L && !jumped) return
-        val fixed = repository.realignSensorReadings(mac, startMs, SAME_MINUTE_MS, if (jumped) oldStartMs else null)
+        val fixed = attempt("reacerto das horas") {
+            repository.realignSensorReadings(mac, startMs, SAME_MINUTE_MS, if (jumped) oldStartMs else null)
+        } ?: 0
         appLogger.usage(LOG, if (jumped) "Início do sensor corrigido" else "Início do sensor encontrado",
             mapOf("ajusteMin" to if (jumped) (startMs - oldStartMs) / 60_000 else 0, "index" to index, "leiturasReacertadas" to fixed))
     }
 
+    /** null se o banco ou as preferências recusarem: vai para o log e quem chamou segue. */
+    private suspend fun <T> attempt(what: String, block: suspend () -> T): T? =
+        runCatching { block() }.onFailure { e ->
+            if (e is CancellationException) throw e
+            appLogger.error(LOG, "Falha no armazenamento", mapOf("em" to what, "erro" to (e.message ?: e::class.simpleName.orEmpty())))
+        }.getOrNull()
+
+    /** Devolve as leituras que o banco recusou. */
     private suspend fun store(
         batch: List<SibionicsProtocol.Reading>, newest: SibionicsProtocol.Reading, startMs: Long, atMs: Long, mac: String
-    ) {
+    ): List<SibionicsProtocol.Reading> {
         // Glicemia bruta = saída do algoritmo de fábrica (mmol/L). O 连接码 injeta a calibração
         // de fábrica (dia 0) em initAlgorithmContext. Num sensor JÁ USADO o GluView não tem o
         // histórico de deriva que o Sugar Joy acumulou desde a ativação → aplicamos uma ÂNCORA
@@ -78,9 +91,10 @@ class SibionicsRecorder(
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
 
         // O sensor pode mandar de novo um minuto já guardado (reinstalação do contexto, GS3 depois de reiniciar).
-        val stored = repository.storedSensorMinutes(mac,
-            startMs + batch.first().index * 60_000L - SAME_MINUTE_MS, startMs + batch.last().index * 60_000L + SAME_MINUTE_MS)
+        val stored = attempt("leituras já guardadas") { repository.storedSensorMinutes(mac,
+            startMs + batch.first().index * 60_000L - SAME_MINUTE_MS, startMs + batch.last().index * 60_000L + SAME_MINUTE_MS) }.orEmpty()
 
+        val refused = ArrayList<SibionicsProtocol.Reading>()
         var saved = 0
         for (r in batch) {
             if (r.index in stored) continue
@@ -109,12 +123,14 @@ class SibionicsRecorder(
                 fineTune     = anchor,
                 sensorMac    = mac,
                 sensorAgeMin = r.index,
-                confirmed    = r.confirmed
+                confirmed    = r.confirmed,
+                onNotStored  = { refused += r }
             )
             lastIndex = r.index
             lastMgdl = mgdl
             saved++
         }
+        saved -= refused.size
         if (saved > 0) {
             appLogger.usage(LOG, "Leituras salvas",
                 mapOf(
@@ -127,6 +143,9 @@ class SibionicsRecorder(
                     "bateriaMv"  to newest.batteryMv
                 ))
         }
+        if (refused.isNotEmpty()) appLogger.error(LOG, "Leituras não gravadas — nova tentativa no próximo pacote",
+            mapOf("n" to refused.size, "mgdl" to lastMgdl, "index" to newest.index))
+        return refused
     }
 
     companion object {

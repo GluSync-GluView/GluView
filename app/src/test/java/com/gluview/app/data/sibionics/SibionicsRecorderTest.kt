@@ -135,4 +135,19 @@ class SibionicsRecorderTest {
         val r = store.repo.currentReading.value!!
         assertEquals(99.0 to "↘", r.sgvMgDl to r.arrow); assertEquals(now, r.epochMs)
     }
+
+    @Test fun `banco que recusa a gravacao nao cala a baixa nem perde os minutos`() = runBlocking {
+        val r = recorder()
+        r.record(listOf(reading(500, 0, 90)), now - 4 * min, mac)
+        store.db.openHelper.writableDatabase.execSQL("PRAGMA query_only=ON")
+        r.record((501..503).map { reading(it, 503 - it, 50) }, now - min, mac)
+        assertEquals("a baixa vira a leitura atual mesmo assim", 50.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
+        assertTrue("o estado do algoritmo não pode ser salvo como gravado", r.isWaiting)
+        assertTrue(store.repo.storageFailing.value)
+        store.db.openHelper.writableDatabase.execSQL("PRAGMA query_only=OFF")
+        r.record(listOf(reading(504, 0, 52)), now, mac)
+        assertEquals("nenhum minuto perdido", (500..504).toList(), rows().map { it.sensorAgeMin })
+        assertTrue(!r.isWaiting && !store.repo.storageFailing.value)
+        assertEquals(52.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
+    }
 }

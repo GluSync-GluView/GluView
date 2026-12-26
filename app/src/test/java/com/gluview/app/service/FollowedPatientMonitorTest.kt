@@ -181,6 +181,19 @@ class FollowedPatientMonitorTest {
     private val alarmTitles get() = posted.allNotifications.map { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() }
     private fun App.who() = current?.let { "${it.patientName} ${it.sgvMgDl.toInt()}" }
 
+    // ── Resposta ou gravação com defeito ─────────────────────────────────────
+
+    @Test fun `resposta sem direcao vale como leitura sem seta`() {
+        // O Gson deixa passar null apesar do tipo.
+        val noDirection = com.google.gson.Gson().fromJson("""{"date":$now,"sgv":50.0}""", GlucoseEntryDto::class.java)
+        follow("p1", "Ana"); cloud.current["p1"] = noDirection; cloud.history["p1"] = listOf(noDirection)
+        val app = App().apply { onStartCommand() }
+        assertEquals("Ana 50" to "", app.who() to app.current?.arrow)
+        assertEquals(listOf("Ana · Hipoglicemia urgente"), alarmTitles.map { it.trim() }.distinct())
+        scheduler.advanceTimeBy(min); cloud.current["p1"] = entry(120.0); scheduler.advanceTimeBy(min); scheduler.runCurrent()
+        assertEquals("o acompanhamento continua", "Ana 120", app.who())
+    }
+
     // ── De quem é a glicemia (item 11) ───────────────────────────────────────
 
     @Test fun `a leitura chega com o id e o nome de quem e`() {

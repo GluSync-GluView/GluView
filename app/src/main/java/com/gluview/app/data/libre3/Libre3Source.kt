@@ -265,7 +265,8 @@ class Libre3Source @Inject constructor(
             sensorMac = mac,
             sensorAgeMin = ageMin,
             confirmed = null,
-            rangeMark = mark
+            rangeMark = mark,
+            onNotStored = { synchronized(storedLives) { storedLives.remove(lifeCount) } }
         )
         if (makeCurrent) statusHolder.onReading(ageMin, startMs, atMs)
     }

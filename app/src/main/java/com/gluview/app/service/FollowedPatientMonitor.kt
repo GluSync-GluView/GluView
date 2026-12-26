@@ -12,6 +12,7 @@ import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.util.ServiceMonitor
 import com.gluview.app.util.directionToArrow
 import com.gluview.app.util.liveArrow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -127,13 +128,19 @@ class FollowedPatientMonitor internal constructor(
             val history = runCatching {
                 val now = clock()
                 caregivers.patientRange(patient.id, now - TimeUnit.HOURS.toMillis(preferences.notifGraphHours.first().toLong()), now)
-            }.onSuccess { repository.seedFollowerReadings(patient.id, it); serviceMonitor.recordSync() }
+                    // O Gson deixa passar null aqui apesar do tipo.
+                    .map { e -> if ((e.direction as String?) == null) e.copy(direction = "") else e }
+                    .also { repository.seedFollowerReadings(patient.id, it); serviceMonitor.recordSync() }
+            }.onFailure { if (it is CancellationException) throw it }
             return new != null && history.isSuccess
         }
 
         private suspend fun poll() {
-            runCatching { caregivers.patientCurrent(patient.id) }
-                .onSuccess { apply(it.sgv, it.direction, directionToArrow(it.direction), it.date) }
+            runCatching {
+                val dto = caregivers.patientCurrent(patient.id)
+                val direction = (dto.direction as String?).orEmpty()
+                apply(dto.sgv, direction, directionToArrow(direction), dto.date)
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
         /**
@@ -156,11 +163,14 @@ class FollowedPatientMonitor internal constructor(
                     repository.recordFollowerReading(patient.id, it)
                 }
             }
-            preferences.saveFollowedLastReading(
-                FollowedReading(patient.id, sgv, direction, arrow, reading.delta, measuredAtMs, limits))
             // Seguidor não envia: "última sincronização" = último dado recebido da nuvem (L32).
             serviceMonitor.recordSync()
             alerts.evaluate(reading)
+            // Depois do alarme: sem espaço no celular esta gravação falha.
+            runCatching {
+                preferences.saveFollowedLastReading(
+                    FollowedReading(patient.id, sgv, direction, arrow, reading.delta, measuredAtMs, limits))
+            }.onFailure { if (it is CancellationException) throw it }
             onReading(reading)
         }
     }

@@ -11,6 +11,7 @@ import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.SensorRangeMark
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,10 @@ class GlucoseRepository @Inject constructor(
     // StateFlow compartilhado entre Service e ViewModels
     private val _currentReading = MutableStateFlow<GlucoseReading?>(null)
     val currentReading: StateFlow<GlucoseReading?> = _currentReading.asStateFlow()
+
+    /** O banco recusou a última gravação (celular sem espaço, disco com erro): a tela e os alarmes seguem, o histórico não. */
+    private val _storageFailing = MutableStateFlow(false)
+    val storageFailing: StateFlow<Boolean> = _storageFailing.asStateFlow()
 
     // Isolamento por conta (achado 2026-09-26): tudo que lê do Room reage à conta atualmente
     // logada (AppPreferences.userEmail) via flatMapLatest — troca de conta re-consulta sozinho,
@@ -206,6 +211,8 @@ class GlucoseRepository @Inject constructor(
      * Persiste no Room (mesmo pipeline do polling) e, se for a mais recente, vira a atual.
      * Sem qualquer teto de vida — aceita qualquer dateMs/idade.
      * Usa IGNORE no conflito: leitura existente com mesmo dateMs é preservada.
+     * O alarme depende da leitura atual, não do histórico: se o banco recusar a gravação, ela vira a atual
+     * do mesmo jeito, [storageFailing] avisa e [onNotStored] é chamado para a fonte não a dar por guardada.
      */
     suspend fun storeExternalReading(
         dateMs: Long,
@@ -228,7 +235,8 @@ class GlucoseRepository @Inject constructor(
         rangeMark: SensorRangeMark? = null,
         // Ajuste fino do Sibionics já aplicado a sgvMgDl: a calibração por ponta de dedo só entra por cima
         // se tiver sido feita com ele.
-        fineTune: Double = 1.0
+        fineTune: Double = 1.0,
+        onNotStored: () -> Unit = {}
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
         val model = if (uncalibratedMgDl != null || rangeMark != null) null else runCatching { calibration.modelFor(sensorMac, fineTune) }.getOrNull()
@@ -241,7 +249,7 @@ class GlucoseRepository @Inject constructor(
         val thresholds = preferences.glucoseThresholds.first()
         val status = thresholds.status(sgvMgDl)
         val zone   = thresholds.classify(sgvMgDl, arrow)
-        dao.insertIfNotExists(
+        val stored = runCatching { dao.insertIfNotExists(
             GlucoseEntity(
                 dateMs       = dateMs,
                 sgvMgDl      = sgvMgDl,
@@ -260,7 +268,9 @@ class GlucoseRepository @Inject constructor(
                 uncalibratedMgDl = if (model != null || uncalibratedMgDl != null) uncalibrated else null,
                 rangeMark    = rangeMark?.code
             )
-        )
+        ) }.onFailure { if (it is CancellationException) throw it }.isSuccess
+        _storageFailing.value = !stored
+        if (!stored) onNotStored()
         val reading = GlucoseReading(
             sgvMgDl    = sgvMgDl,
             direction  = arrow,

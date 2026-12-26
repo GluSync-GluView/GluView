@@ -25,6 +25,7 @@ import com.gluview.app.util.AppLogger
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.withAppLanguage
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,7 +74,7 @@ class AlertManager internal constructor(
         wakeUp: AlertWakeUp,
         @ApplicationContext context: Context
     ) : this(notificationHelper, preferences, glucoseRepository, alertLogDao, iftttClient, wearables, appLogger, signalLoss,
-        wakeUp, context, CoroutineScope(Dispatchers.IO + SupervisorJob()), System::currentTimeMillis)
+        wakeUp, context, CoroutineScope(Dispatchers.IO + SupervisorJob() + appLogger.crashGuard("ALERT")), System::currentTimeMillis)
 
     private val mutex  = Mutex()
 
@@ -544,8 +545,7 @@ class AlertManager internal constructor(
         lastZone == zone || heldLow?.let { it.zone == zone && AlertRules.heldLowStillValid(it, clock()) } == true
 
     private suspend fun onZoneEntered(reading: GlucoseReading, zone: GlucoseZone) {
-        fireZoneAlert(reading, zone)
-
+        // Repetição e ligação são marcadas antes de tudo: nada do que o primeiro aviso faz pode impedi-las.
         // S14 — re-alarme: a tela promete "re-alarmar se não resolvido" a cada intervalo. Antes tocava
         // uma vez só e repetia o valor de quando a zona começou.
         if (preferences.reAlarmEnabled.first()) {
@@ -557,6 +557,8 @@ class AlertManager internal constructor(
         if (zone == GlucoseZone.URGENT_LOW && preferences.callAlertEnabled.first()) {
             callDueMs = clock() + TimeUnit.MINUTES.toMillis(preferences.callAlertDelay.first().toLong())
         }
+
+        fireZoneAlert(reading, zone)
 
         // S17 — envia SMS em hipo (urgente ou simples)
         if ((zone == GlucoseZone.URGENT_LOW || zone == GlucoseZone.LOW)
@@ -638,7 +640,7 @@ class AlertManager internal constructor(
 
         // S18 — log no Room. Com o Não Perturbe ligado, o histórico diz o que aconteceu de fato
         // (tocou furando, só vibrou, ficou mudo por escolha, ou não conseguiu furar).
-        alertLogDao.insert(AlertLogEntity(
+        logAlert(AlertLogEntity(
             sgvMgDl   = reading.sgvMgDl,
             zone      = zone.name,
             alertType = decision.outcome.logType ?: highestType.name.lowercase(),
@@ -649,6 +651,14 @@ class AlertManager internal constructor(
 
         // IFTTT — à parte: a internet lenta não pode segurar o próximo alarme.
         scope.launch { for (band in bands) runCatching { iftttClient.triggerZone(band, reading) } }
+    }
+
+    /** Histórico de alertas. Sem espaço no celular o banco recusa, e isso não pode parar o alarme. */
+    private suspend fun logAlert(entry: AlertLogEntity) {
+        runCatching { alertLogDao.insert(entry) }.onFailure { e ->
+            if (e is CancellationException) throw e
+            appLogger.error("ALERT", "Alerta não gravado no histórico", mapOf("zona" to entry.zone.orEmpty(), "erro" to e.javaClass.simpleName))
+        }
     }
 
     // ── S14 — Alerta preditivo ────────────────────────────────────────────────
@@ -693,13 +703,6 @@ class AlertManager internal constructor(
         val title = withSubject(str(R.string.alert_predictive_title, minutesToHypo), reading)
         val msg = str(R.string.alert_predictive_body,
             AlertRules.valueText(unit, reading.sgvMgDl, reading.arrow, 0, reading.rangeMark), rate, unit.label)
-        alertLogDao.insert(AlertLogEntity(
-            sgvMgDl   = reading.sgvMgDl,
-            zone      = "PREDICTIVE",
-            alertType = AlertType.ALARM.name.lowercase(),
-            title     = reading.patientName,
-            message   = reading.rangeMark?.label
-        ))
         notificationHelper.showAlertNotification(
             title   = title,
             message = msg,
@@ -707,6 +710,13 @@ class AlertManager internal constructor(
             notifId = NotificationHelper.NOTIF_ID_PREDICTIVE
         )
         wearables.alert(com.gluview.wearables.core.WearableAlertKind.PREDICTIVE, title, msg)
+        logAlert(AlertLogEntity(
+            sgvMgDl   = reading.sgvMgDl,
+            zone      = "PREDICTIVE",
+            alertType = AlertType.ALARM.name.lowercase(),
+            title     = reading.patientName,
+            message   = reading.rangeMark?.label
+        ))
     }
 
     // ── S16 — Ligação ─────────────────────────────────────────────────────────

@@ -187,8 +187,15 @@ class GluSyncService : LifecycleService() {
         // porque uma sessão já autenticada antes desta atualização nunca passa por um login
         // novo — sem isso, o histórico de quem já estava logado ficaria "sem dono" para sempre.
         // Idempotente, seguro de rodar toda vez que o serviço sobe.
-        lifecycleScope.launch { repository.claimUnownedReadings(preferences.userEmail.first()) }
+        lifecycleScope.launch(appLogger.crashGuard("SERVICE")) { repository.claimUnownedReadings(preferences.userEmail.first()) }
         notificationHelper.createChannels()
+        // O banco recusou uma leitura: os alarmes seguem, mas o histórico e o gráfico ficam com buracos. Segue o
+        // interruptor "Avisar sobre o sensor".
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(repository.storageFailing, preferences.sensorWarnEnabled) { failing, warn -> failing && warn }
+                .distinctUntilChanged()
+                .collect { if (it) notificationHelper.showStorageFailure() else notificationHelper.cancelStorageFailure() }
+        }
         val initialNotif = notificationHelper.buildPersistentNotification(
             inAppLanguage().getString(com.gluview.app.R.string.notif_service_text)
         )
@@ -586,7 +593,11 @@ class GluSyncService : LifecycleService() {
             "zone"  to reading.zone.name
         ))
         alertManager.evaluate(reading)
-        updateNotificationForReading(reading)
+        // Falha ao desenhar a notificação ou um widget não pode encerrar a consulta periódica.
+        runCatching { updateNotificationForReading(reading) }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            appLogger.error("SERVICE", "Falha ao mostrar a leitura", mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
+        }
         maybeCleanup()
     }
 
@@ -742,7 +753,7 @@ class GluSyncService : LifecycleService() {
             uploadFirstFailureMs = 0L
             if (uploadErrorAlerted) {
                 uploadErrorAlerted = false
-                lifecycleScope.launch { alertLogDao.dismissByKind("upload_error") }
+                lifecycleScope.launch(appLogger.crashGuard("WS_UP")) { alertLogDao.dismissByKind("upload_error") }
             }
             return
         }
@@ -762,7 +773,7 @@ class GluSyncService : LifecycleService() {
         val title = res.getString(com.gluview.app.R.string.notif_upload_error_title)
         val message = res.getString(com.gluview.app.R.string.notif_upload_error_text)
         appLogger.error("WS_UP", "Erro de gravação persistente (>1h sem sucesso)")
-        lifecycleScope.launch {
+        lifecycleScope.launch(appLogger.crashGuard("WS_UP")) {
             alertLogDao.insert(AlertLogEntity(kind = "upload_error", title = title, message = message))
         }
         notificationHelper.showUploadErrorNotification(title, message)
@@ -890,7 +901,7 @@ class GluSyncService : LifecycleService() {
                 val reading = liveReading(dto, repository.currentReading.value, thresholds, System.currentTimeMillis()) ?: return@on
                 repository.updateReading(reading)
                 alertManager.evaluate(reading)
-                lifecycleScope.launch { updateNotificationForReading(reading) }
+                lifecycleScope.launch(appLogger.crashGuard("SERVICE")) { updateNotificationForReading(reading) }
             }, NovaMedicaoDto::class.java)
 
             hubConnection = connection

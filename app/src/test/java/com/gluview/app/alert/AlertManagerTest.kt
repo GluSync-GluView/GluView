@@ -1023,4 +1023,18 @@ class AlertManagerTest {
         assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
         assertEquals("LO ↓", text(alarm))
     }
+
+    // ── Celular sem espaço: o banco recusa a gravação ────────────────────────
+
+    @Test fun `com o banco recusando gravacao a baixa toca, repete, liga e manda SMS`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 2); prefs.saveSmsAlert(true, "5511999990001", ""); prefs.saveReAlarm(true, 5) }
+        db.openHelper.writableDatabase.execSQL("PRAGMA query_only=ON")
+        arrive(45.0)
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        assertNotNull("SMS", shadowOf(context.getSystemService(SmsManager::class.java)).lastSentTextMessageParams)
+        pass(2)
+        assertEquals("liga", listOf("5511999990000"), calls)
+        dismissAll(); pass(3)
+        assertEquals("repete", str(R.string.alert_title_urgent_low), title(alarm))
+    }
 }
