@@ -73,6 +73,9 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   perdeu. Tirar a permissão de Bluetooth não fecha mais o app, e a leitura volta sozinha quando você devolve a permissão
   (G6, G7, SmartGuide e MedLevensohn) ou religa o Bluetooth (Libre 3, G7 e leitores acoplados).
 - Trocar ou ativar um sensor: sair da tela no meio não deixa mais o app parado, sem leitura.
+- SmartGuide: o **LO** que chega depois de um tempo sem sinal, ou com o app reiniciado, passa a valer e toca a baixa urgente.
+  Se ele se repetir por 15 minutos sem nenhuma leitura recente para conferir, também vale, e o aviso do sensor pede a
+  ponta de dedo (sem teste de verdade).
 - **Libre 2 Plus e Libre 3** pedem a permissão de Bluetooth antes de ativar o sensor. Sem ela o sensor era ativado e nenhuma
   leitura chegava, e com o Libre 2 o app fechava. Se você recusar, a tela diz o que falta e tem um botão para permitir, e a
   aba Sensor também (sem teste de verdade).

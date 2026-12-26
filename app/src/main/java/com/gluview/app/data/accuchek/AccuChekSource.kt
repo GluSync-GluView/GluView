@@ -13,6 +13,7 @@ import com.gluview.app.data.accuchek.cgm.CgmMeasurement
 import com.gluview.app.data.accuchek.cgm.CgmStatus
 import com.gluview.app.data.accuchek.cgm.MalfunctionStreak
 import com.gluview.app.data.accuchek.cgm.Racp
+import com.gluview.app.data.accuchek.cgm.RepeatedLow
 import com.gluview.app.data.accuchek.cgm.SensorAnnunciation
 import com.gluview.app.data.accuchek.cgm.SessionRunTime
 import com.gluview.app.data.accuchek.cgm.SessionStartTime
@@ -40,9 +41,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.TreeMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToInt
 
 /**
  * Fonte de glicemia do Accu-Chek SmartGuide (serviço CGM 0x181F) — mesmo papel do
@@ -113,10 +116,8 @@ class AccuChekSource @Inject constructor(
     @Volatile private var historyFloor: Int? = -1
     /** Minutos já tratados depois de [historyFloor]. */
     private val handledMinutes = HashSet<Int>()
-    /** Última leitura gravada (valida LO/HI e calcula o delta). */
-    @Volatile private var previous: SmartGuideRules.Previous? = null
-    /** O mesmo para o histórico que chega depois da leitura de agora. */
-    @Volatile private var previousInHistory: SmartGuideRules.Previous? = null
+    /** LO/HI recusados com o histórico pendente: ele ainda pode trazer a leitura que os confirma. */
+    private val unconfirmed = TreeMap<Int, CgmMeasurement>()
     /** Os eventos do sensor são tratados na ordem em que chegaram, um de cada vez. */
     private val events = Dispatchers.IO.limitedParallelism(1)
     /** Sensor novo detectado pelo status: abrir um período novo no histórico de sensores. */
@@ -126,6 +127,7 @@ class AccuChekSource @Inject constructor(
     /** Leituras que chegaram antes do CGM Status (sem início conhecido ainda não dá para datar). */
     private val pending = mutableListOf<CgmMeasurement>()
     private val malfunction = MalfunctionStreak()
+    private val repeatedLow = RepeatedLow()
     /** Avisos já notificados e ainda ativos (não repete a notificação a cada leitura). */
     private val activeAlerts = mutableSetOf<SmartGuideAlert>()
     /** Último valor do bit "calibration not allowed" invertido (null = ainda não visto nesta execução). */
@@ -144,6 +146,7 @@ class AccuChekSource @Inject constructor(
             lastMinute = preferences.accuChekLastMinute.first()
             historyFloor = lastMinute
             handledMinutes.clear()
+            unconfirmed.clear()
             ble.setPairingPin(preferences.accuChekPin.first())
             ble.setListener(this@AccuChekSource)
             if (startMs > 0) statusHolder.restoreAnchor(serial, startMs) else statusHolder.resetForNewSensor(serial)
@@ -176,8 +179,7 @@ class AccuChekSource @Inject constructor(
         synchronized(pending) { pending.clear() }
         synchronized(activeAlerts) { activeAlerts.clear() }
         malfunction.reset()
-        previous = null
-        previousInHistory = null
+        repeatedLow.reset()
     }
 
     // ── Conexão e pareamento ─────────────────────────────────────────────────────────────────────
@@ -255,7 +257,6 @@ class AccuChekSource @Inject constructor(
     private fun expectHistory() {
         if (historyFloor != null) return
         historyFloor = lastMinute
-        previousInHistory = previous
     }
 
     /**
@@ -291,11 +292,11 @@ class AccuChekSource @Inject constructor(
                     lastMinute = -1
                     historyFloor = -1
                     handledMinutes.clear()
-                    previous = null
-                    previousInHistory = null
+                    unconfirmed.clear()
                     startMs = 0L
                     newSensorPending = true
                     malfunction.reset()
+                    repeatedLow.reset()
                     synchronized(activeAlerts) { activeAlerts.clear() }
                     preferences.saveAccuChekLastMinute(-1)
                     statusHolder.resetForNewSensor(serial)
@@ -313,13 +314,6 @@ class AccuChekSource @Inject constructor(
                 anchorClock()
                 // Minutos do sensor mesmo sem glicemia: é o que faz a contagem do aquecimento andar.
                 statusHolder.onSensorClock(status.timeOffsetMinutes, startMs)
-                // Depois de reiniciar o app, a leitura anterior (que valida LO/HI) vem da última gravada.
-                if (previous == null && lastMinute >= 0) {
-                    repository.currentReading.value?.takeIf { it.epochMs > startMs }?.let { r ->
-                        val minute = ((r.epochMs - startMs) / 60_000L).toInt()
-                        if (minute in (lastMinute - 2)..lastMinute) previous = SmartGuideRules.Previous(r.sgvMgDl.toInt(), lastMinute).also { previousInHistory = it }
-                    }
-                }
                 applyAnnunciation(status.annunciation)
                 val waiting = synchronized(pending) { pending.toList().also { pending.clear() } }
                 if (waiting.isNotEmpty()) persistAll(waiting)
@@ -371,11 +365,38 @@ class AccuChekSource @Inject constructor(
                 // Leituras ainda sem data (o início do sensor não chegou): o buraco não está fechado.
                 if (synchronized(pending) { pending.isNotEmpty() }) return@withLock
                 historyFloor = null
-                previousInHistory = null
                 handledMinutes.clear()
                 preferences.saveAccuChekLastMinute(lastMinute)
+                recheckUnconfirmed()
             }
         }
+    }
+
+    /** O histórico chegou inteiro: o LO/HI recusado por falta de leitura anterior pode ter uma agora. */
+    private suspend fun recheckUnconfirmed() {
+        if (unconfirmed.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val readings = storedReadings(unconfirmed.firstKey(), now)
+        for ((minute, m) in unconfirmed) {
+            val prev = readings.lowerEntry(minute)?.value
+            val mgdl = SmartGuideRules.glucoseToStore(m, prev) ?: continue
+            appLogger.usage(LOG, "LO/HI confirmado pelo histórico", mapOf("minuto" to minute, "minutoAnterior" to (prev?.minute ?: "?"), "mgdlAnterior" to (prev?.mgdl ?: "?")))
+            val atMs = SmartGuideClock.readingTimeMs(startMs, minute, now)
+            store(m, mgdl, prev, atMs, isCurrent = minute == lastMinute && now - atMs <= LIVE_MAX_AGE_MS)
+            readings[minute] = SmartGuideRules.Previous(mgdl, minute, marked = true)
+        }
+        unconfirmed.clear()
+    }
+
+    /**
+     * Leituras deste sensor já gravadas, pelo minuto dele, desde pouco antes de [fromMinute]. A leitura anterior
+     * (que confirma LO/HI e dá a variação) sai do banco: vale depois de um buraco e com o app reaberto.
+     */
+    private suspend fun storedReadings(fromMinute: Int, now: Long): TreeMap<Int, SmartGuideRules.Previous> {
+        val fromMs = SmartGuideClock.readingTimeMs(startMs, fromMinute, now) - TimeUnit.MINUTES.toMillis(SmartGuideRules.CONFIRMING_GAP_MIN.last + 1L)
+        return repository.getRecentReadings(maxOf(fromMs, startMs)).filter { it.sensorMac == address }.mapNotNull { r ->
+            r.sensorAgeMin?.let { SmartGuideRules.Previous((r.uncalibratedMgDl ?: r.sgvMgDl).roundToInt(), it, marked = r.rangeMark != null) }
+        }.associateByTo(TreeMap()) { it.minute }
     }
 
     /** Chamar com [mutex] travado e [startMs] conhecido. */
@@ -392,16 +413,20 @@ class AccuChekSource @Inject constructor(
         val knownUpTo = lastMinute
         val newestMinute = candidates.last().timeOffsetMinutes
         val hadSensorAlert = sensorAlertActive()
+        val readings = storedReadings(candidates.first().timeOffsetMinutes, now)
         for (m in fresh) {
             val atMs = SmartGuideClock.readingTimeMs(startMs, m.timeOffsetMinutes, now)
             // Mais velha que uma já tratada: é o histórico que chegou depois da leitura de agora.
             val late = m.timeOffsetMinutes < knownUpTo
             val live = !late && now - atMs <= LIVE_MAX_AGE_MS
-            val prev = if (late) previousInHistory else previous
+            val prev = readings.lowerEntry(m.timeOffsetMinutes)?.value
+            val repeated = live && repeatedLow.onLiveRecord(m, prev)
             val mgdl = SmartGuideRules.glucoseToStore(m, prev)?.takeIf { it in PLAUSIBLE_MGDL }
+                ?: if (repeated) SmartGuideRules.LOW_MGDL else null
             if (live) {
                 if (malfunction.onLiveRecord(
-                        stored = mgdl != null,
+                        // Aceito só por se repetir pode ser defeito: o aviso do sensor, que pede a ponta de dedo, continua valendo.
+                        stored = mgdl != null && !repeated,
                         malfunction = SmartGuideRules.isMalfunction(m.annunciation),
                         sensorMinute = m.timeOffsetMinutes
                     )) {
@@ -411,40 +436,16 @@ class AccuChekSource @Inject constructor(
                 if (m.timeOffsetMinutes == newestMinute) applyAnnunciation(m.annunciation)
             }
             if (mgdl == null) {
+                if (floor != null && (m.isLow || m.isHigh)) unconfirmed[m.timeOffsetMinutes] = m
                 appLogger.usage(LOG, "Leitura sem valor para gravar", mapOf(
                     "minuto" to m.timeOffsetMinutes, "lo" to m.isLow, "hi" to m.isHigh,
-                    "mgdl" to m.glucoseMgDl, "avisos" to m.annunciation.toString()
+                    "mgdl" to m.glucoseMgDl, "avisos" to m.annunciation.toString(),
+                    "minutoAnterior" to (prev?.minute ?: "?"), "mgdlAnterior" to (prev?.mgdl ?: "?")
                 ))
                 continue
             }
-            val isCurrent = live && m.timeOffsetMinutes == newestMinute
-            // Aceito sem número: o registro era "LO"/"HI". Não há variação para ele nem a partir dele.
-            val mark = if (m.hasValue) null else if (m.isLow) SensorRangeMark.LO else SensorRangeMark.HI
-            // Null = nada próximo para comparar: sem a tendência do sensor, também não há seta ("→" diria "estável").
-            val change = if (prev != null && mark == null && !prev.marked && m.timeOffsetMinutes - prev.minute <= DELTA_MAX_GAP_MIN) mgdl - prev.mgdl else null
-            val mmol = mgdl / MMOL_TO_MGDL
-            repository.storeExternalReading(
-                dateMs       = atMs,
-                sgvMgDl      = mgdl.toDouble(),
-                arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: change?.let(::arrowFromDelta) ?: "",
-                delta        = change ?: 0,
-                makeCurrent  = isCurrent,
-                rawMmol      = mmol.takeIf { mark == null },
-                calibFactor  = 1.0,
-                sensorMac    = address,
-                sensorAgeMin = m.timeOffsetMinutes,
-                confirmed    = null,
-                rangeMark    = mark
-            )
-            SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes, marked = mark != null).let { if (late) previousInHistory = it else previous = it }
-            if (isCurrent) {
-                if (mark == null) statusHolder.onRawMmol(mmol)
-                statusHolder.onReading(m.timeOffsetMinutes, startMs, atMs)
-            }
-            appLogger.usage(LOG, "Glicemia salva", mapOf(
-                "mgdl" to mgdl, "bruto" to m.glucoseMgDl, "minuto" to m.timeOffsetMinutes,
-                "tendencia" to (m.trendMgDlPerMin ?: "?"), "qualidade" to (m.qualityPercent ?: "?"), "atual" to isCurrent
-            ))
+            store(m, mgdl, prev, atMs, isCurrent = live && m.timeOffsetMinutes == newestMinute, repeated = repeated)
+            readings[m.timeOffsetMinutes] = SmartGuideRules.Previous(mgdl, m.timeOffsetMinutes, marked = !m.hasValue)
         }
         // Defeito/temperatura/bateria/calibração acabaram com a conexão aberta: tira a notificação na
         // hora (antes só saía na próxima reconexão). Achado no sensor virtual, plano 14_, cenários 10–11.
@@ -460,6 +461,37 @@ class AccuChekSource @Inject constructor(
         if (floor != null) candidates.forEach { handledMinutes += it.timeOffsetMinutes }
         // Com histórico pendente guarda só até onde não falta nada: se o app fechar agora, pede o resto depois.
         preferences.saveAccuChekLastMinute(floor ?: lastMinute)
+    }
+
+    /** Grava uma leitura aceita. [prev]: a anterior deste sensor, para a variação. */
+    private suspend fun store(m: CgmMeasurement, mgdl: Int, prev: SmartGuideRules.Previous?, atMs: Long, isCurrent: Boolean, repeated: Boolean = false) {
+        // Aceito sem número: o registro era "LO"/"HI". Não há variação para ele nem a partir dele.
+        val mark = if (m.hasValue) null else if (m.isLow) SensorRangeMark.LO else SensorRangeMark.HI
+        // Null = nada próximo para comparar: sem a tendência do sensor, também não há seta ("→" diria "estável").
+        val change = if (prev != null && mark == null && !prev.marked && m.timeOffsetMinutes - prev.minute <= DELTA_MAX_GAP_MIN) mgdl - prev.mgdl else null
+        val mmol = mgdl / MMOL_TO_MGDL
+        repository.storeExternalReading(
+            dateMs       = atMs,
+            sgvMgDl      = mgdl.toDouble(),
+            arrow        = SmartGuideRules.arrowFor(m.trendMgDlPerMin) ?: change?.let(::arrowFromDelta) ?: "",
+            delta        = change ?: 0,
+            makeCurrent  = isCurrent,
+            rawMmol      = mmol.takeIf { mark == null },
+            calibFactor  = 1.0,
+            sensorMac    = address,
+            sensorAgeMin = m.timeOffsetMinutes,
+            confirmed    = null,
+            rangeMark    = mark
+        )
+        if (isCurrent) {
+            if (mark == null) statusHolder.onRawMmol(mmol)
+            statusHolder.onReading(m.timeOffsetMinutes, startMs, atMs)
+        }
+        appLogger.usage(LOG, "Glicemia salva", mapOf(
+            "mgdl" to mgdl, "bruto" to m.glucoseMgDl, "minuto" to m.timeOffsetMinutes,
+            "tendencia" to (m.trendMgDlPerMin ?: "?"), "qualidade" to (m.qualityPercent ?: "?"), "atual" to isCurrent,
+            "loRepetido" to repeated
+        ))
     }
 
     private fun sensorAlertActive(): Boolean =

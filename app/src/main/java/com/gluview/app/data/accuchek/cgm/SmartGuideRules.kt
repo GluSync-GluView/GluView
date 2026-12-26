@@ -24,6 +24,8 @@ object SmartGuideRules {
     const val LOW_MGDL = 39
     /** Valor gravado para "HI" — simétrico ao LO (39/401 é a convenção de LO/HI em CGM). */
     const val HIGH_MGDL = 401
+    /** Idade (min) da leitura anterior que ainda confirma um LO/HI. */
+    val CONFIRMING_GAP_MIN = 5..29
 
     /** Leitura anterior usada para validar LO/HI. [marked]: ela mesma era um LO/HI, não um número. */
     data class Previous(val mgdl: Int, val minute: Int, val marked: Boolean = false)
@@ -43,7 +45,7 @@ object SmartGuideRules {
         if (m.hasValue) return m.glucoseMgDl.roundToInt()
         if (previous == null) return null
         val gap = m.timeOffsetMinutes - previous.minute
-        if (gap !in 5..29) return null
+        if (gap !in CONFIRMING_GAP_MIN) return null
         return when {
             m.isLow && previous.mgdl < 120 -> LOW_MGDL
             m.isHigh && previous.mgdl > 250 -> HIGH_MGDL
@@ -83,6 +85,29 @@ object SmartGuideRules {
             else     -> "↑"
         }
     }
+}
+
+/**
+ * "LO" que se repete sem nenhuma leitura recente para confirmar. Recusar para sempre esconderia uma
+ * glicemia muito baixa de verdade (o primeiro LO recusado deixava todos os seguintes sem leitura anterior),
+ * então depois de [threshold] registros AO VIVO seguidos (3 = 15 min) ele passa a valer. Uma leitura recente
+ * que desminta o LO (120 mg/dL ou mais) continua valendo mais que ele. O "HI" não tem esta saída: aceitar um
+ * falso levaria a insulina a mais.
+ */
+class RepeatedLow(private val threshold: Int = 3, private val warmupMinutes: Int = 60) {
+    private var count = 0
+    private var accepted = false
+
+    /** Registra uma leitura ao vivo; true enquanto o LO só vale por ter se repetido. */
+    fun onLiveRecord(m: CgmMeasurement, previous: SmartGuideRules.Previous?): Boolean {
+        if (!m.isLow || m.timeOffsetMinutes < warmupMinutes) { reset(); return false }
+        count++
+        val nothingRecent = previous == null || m.timeOffsetMinutes - previous.minute > SmartGuideRules.CONFIRMING_GAP_MIN.last
+        if (count >= threshold && nothingRecent) accepted = true
+        return accepted
+    }
+
+    fun reset() { count = 0; accepted = false }
 }
 
 /**

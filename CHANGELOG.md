@@ -73,6 +73,9 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   missed. Losing the Bluetooth permission no longer closes the app, and readings come back on their own when you give the
   permission back (G6, G7, SmartGuide and MedLevensohn) or turn Bluetooth on again (Libre 3, G7 and attached readers).
 - Changing or activating a sensor: leaving the screen halfway no longer leaves the app stopped, with no readings.
+- SmartGuide: an **LO** that arrives after a time without signal, or after the app restarts, now counts and sounds the urgent
+  low. If it repeats for 15 minutes with no recent reading to check it against, it counts too, and the sensor notice
+  asks for a fingerstick (not tested for real).
 - **Libre 2 Plus and Libre 3** ask for the Bluetooth permission before activating the sensor. Without it the sensor was
   activated and no reading came in, and with Libre 2 the app closed. If you refuse, the screen says what is missing and has
   a button to allow it, and so does the Sensor tab (not tested for real).

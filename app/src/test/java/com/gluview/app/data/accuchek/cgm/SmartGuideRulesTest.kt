@@ -30,6 +30,21 @@ class SmartGuideRulesTest {
     }
 
     @Test
+    fun `LO repetido so vale depois de 3 seguidos, fora do aquecimento e sem leitura recente que o desminta`() {
+        val lo = { minute: Int -> m(Float.NEGATIVE_INFINITY, minute, malfunctionLow) }
+        val low = RepeatedLow()
+        assertEquals(listOf(false, false, true, true), listOf(105, 110, 115, 120).map { low.onLiveRecord(lo(it), null) })
+        assertFalse("um número recomeça a contagem", low.onLiveRecord(m(90f, 125), null))
+        assertFalse(low.onLiveRecord(lo(130), null))
+        low.reset()
+        val good = SmartGuideRules.Previous(160, 100)
+        assertEquals("vale 30 min depois da leitura boa", listOf(false, false, false, true),
+            listOf(105, 110, 129, 130).map { low.onLiveRecord(lo(it), good) })
+        low.reset()
+        assertEquals(listOf(false, false, false, false), listOf(45, 50, 55, 60).map { low.onLiveRecord(lo(it), null) })
+    }
+
+    @Test
     fun `HI vira 401 so quando coerente`() {
         val hi = m(Float.POSITIVE_INFINITY, 105)
         assertEquals(401, SmartGuideRules.glucoseToStore(hi, SmartGuideRules.Previous(380, 100)))
