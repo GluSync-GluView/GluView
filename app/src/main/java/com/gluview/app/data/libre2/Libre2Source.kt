@@ -4,6 +4,7 @@ import android.content.Context
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
@@ -70,7 +71,7 @@ class Libre2Source @Inject constructor(
     @Volatile private var reconnectJob: Job? = null
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = false
-    @Volatile private var lastSgv: Int = -1
+    private val changes = ReadingDelta()
     @Volatile private var experimentalDecoder: Libre2ExperimentalDecoder? = null
 
     // Contexto da sessão (carregado no start), lido na thread da GATT callback → @Volatile.
@@ -192,7 +193,7 @@ class Libre2Source @Inject constructor(
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
         scope?.cancel(); scope = null
-        lastSgv = -1
+        changes.reset()
         experimentalDecoder = null
         currentMac = null
     }
@@ -278,7 +279,7 @@ class Libre2Source @Inject constructor(
         repository.storeExternalReading(
             dateMs       = atMs,
             sgvMgDl      = mgdl.toDouble(),
-            arrow        = arrowFromDelta(0),
+            arrow        = "",
             delta        = 0,
             makeCurrent  = false,
             rawMmol      = mgdl / 18.0182,
@@ -305,14 +306,14 @@ class Libre2Source @Inject constructor(
         }
         val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
-        val delta   = if (lastSgv >= 0) mgdl - lastSgv else 0
+        val delta   = changes.next(currentMac.orEmpty(), atMs, mgdl)?.mgDl ?: 0
         val mmol    = mgdl / 18.0182
 
         statusHolder.onRawMmol(mmol)  // mesmo seam da tela de calibração usado pelo Sibionics
         repository.storeExternalReading(
             dateMs       = atMs,
             sgvMgDl      = mgdl.toDouble(),
-            arrow        = arrowFromDelta(delta),
+            arrow        = libre2EuArrow(reading.rate),   // a taxa da própria Abbott, em mg/dL por minuto
             delta        = delta,
             makeCurrent  = true,
             rawMmol      = mmol,
@@ -321,7 +322,6 @@ class Libre2Source @Inject constructor(
             sensorAgeMin = ageMin,
             confirmed    = null
         )
-        lastSgv = mgdl
         statusHolder.onReading(ageMin, startMs, atMs)
         appLogger.usage(LOG, "Glicemia salva",
             mapOf("mgdl" to mgdl, "rate" to "%.2f".format(reading.rate), "alarm" to reading.alarm,
@@ -352,16 +352,5 @@ class Libre2Source @Inject constructor(
                     R.string.sensor_warn_disconnected_title, R.string.libre2_warn_disconnected_body)
             }
         }
-    }
-
-    /** Seta a partir do delta (mg/dL por leitura). Aproximação até o trend nativo ser validado. */
-    private fun arrowFromDelta(delta: Int): String = when {
-        delta >= 15  -> "↑↑"
-        delta >= 7   -> "↑"
-        delta >= 3   -> "↗"
-        delta > -3   -> "→"
-        delta > -7   -> "↘"
-        delta > -15  -> "↓"
-        else         -> "↓↓"
     }
 }

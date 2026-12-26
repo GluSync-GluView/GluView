@@ -210,7 +210,7 @@ class Libre2ActivationViewModel @Inject constructor(
                     repository.storeExternalReading(
                         dateMs = nowMs,
                         sgvMgDl = reading.mgdl.toDouble(),
-                        arrow = "→",
+                        arrow = libre2EuArrow(reading.rate),
                         delta = 0,
                         makeCurrent = true,
                         rawMmol = mmol,
