@@ -44,6 +44,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 /** O visor da Mi Band 5/6 é uma imagem parada: o que vai nela, quando vai de novo e quando não pode ir. */
@@ -55,7 +57,8 @@ class MiBandFaceSendTest {
     private lateinit var store: ReadingStore
     private lateinit var band: FakeUploader
     private lateinit var pusher: MiBandWatchFacePusher
-    private val t0 = System.currentTimeMillis()
+    /** Meio-dia de ontem: de dia vale o intervalo curto, e o relógio do teste anda sem passar da hora de verdade. */
+    private val t0 = LocalDate.now().minusDays(1).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     private var now = t0
     private val min = 60_000L
 

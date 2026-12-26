@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
@@ -57,7 +58,9 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
     /** Pacote do sensor. Sem a inscrição confirmada, ou com a conexão fechada, não chega: devolve false. */
     fun send(characteristic: UUID, bytes: ByteArray): Boolean {
         if (!isOpen || characteristic !in subscribed) return false
-        callback.onCharacteristicChanged(link, services.firstNotNullOf { it.getCharacteristic(characteristic) }, bytes)
+        val from = services.firstNotNullOf { it.getCharacteristic(characteristic) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) callback.onCharacteristicChanged(link, from, bytes)
+        else @Suppress("DEPRECATION") { from.value = bytes; callback.onCharacteristicChanged(link, from) }
         idle()
         return true
     }
@@ -89,6 +92,11 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
                 gattCallback.onDescriptorWrite(real, descriptor, s.status)
             }
             return BluetoothStatusCodes.SUCCESS
+        }
+        /** Até o Android 12 o valor vai dentro do próprio descritor. */
+        @Implementation override fun writeDescriptor(descriptor: BluetoothGattDescriptor): Boolean {
+            @Suppress("DEPRECATION") val value = descriptor.value.copyOf()
+            return writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
         }
         @Implementation override fun writeCharacteristic(characteristic: BluetoothGattCharacteristic, value: ByteArray, writeType: Int): Int {
             val s = sensor

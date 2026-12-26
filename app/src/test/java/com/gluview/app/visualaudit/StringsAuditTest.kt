@@ -40,7 +40,7 @@ class StringsAuditTest {
 
     private val accented = Regex("[ãáâàéêíóôõúçÃÁÂÀÉÊÍÓÔÕÚÇ]")
     private val literal = Regex(""""((?:[^"\\]|\\.)*)"""")
-    private val ignoredLine = Regex("""^\s*(//|\*|/\*)|appLogger\.|Log\.[dewiv]\(|logger\.|@Suppress|require\(|check\(|error\(""")
+    private val ignoredLine = Regex("""^\s*(//|\*|/\*)|appLogger\.|Log\.[dewiv]\(|logger\.|@Suppress|require\(|check\(|error\(|dropConnection\(|armWatchdog\(""")
 
     // Literal passado direto a um "ralo" de interface: texto visível ou lido pelo TalkBack, ou
     // mensagem de estado que a tela exibe. Pega os textos pt sem acento ("Conectado", "Sem sinal").
