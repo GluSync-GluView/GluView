@@ -17,8 +17,7 @@ from Gadgetbridge, retained with original copyright and license headers:
 - `MiBand9ProCoordinator.java` — Copyright (C) 2024
 
 These files are **not compiled** into this module; they serve as reference for the
-protobuf/auth protocol implementation in `modern/XiaomiModernCoordinator.kt` and
-`modern/XiaomiModernTransport.kt`.
+protobuf/auth protocol implementation.
 
 ## Original License
 
@@ -31,9 +30,6 @@ Full AGPLv3 text: https://www.gnu.org/licenses/agpl-3.0.txt
 ## GluView Additions
 
 Original code in this module (not derived from Gadgetbridge):
-- `XiaomiModernSupport.kt` — Model definitions, data classes, integration interfaces
-- `modern/XiaomiModernTransport.kt` — WearableTransport implementation for F7.1 core
-- `modern/XiaomiModernCoordinator.kt` — Protobuf auth/session management
 - `proto/xiaomi.proto` — Protobuf message definitions
 
 These additions are licensed under the same AGPLv3 as the module.

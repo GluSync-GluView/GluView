@@ -81,7 +81,7 @@
 # ── Abbott / Libre 2 Plus (lib nativa da Abbott) ─────────────────────────────
 # A .so registra ~47 métodos native via RegisterNatives casando com DataProcessingNative pelo nome,
 # e o subenv (jnisub.cpp) responde FindClass/GetFieldID com os nomes reais das classes de saída.
-# AbbottNative também carrega por Class.forName. Nada aqui pode ser renomeado ou removido.
+# Nada aqui pode ser renomeado ou removido.
 -keep class com.abbottdiabetescare.** { *; }
 
 # ── Libre 3 (gluviewlibre3, porte GPL do Juggluco) ───────────────────────────
