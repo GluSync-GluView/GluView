@@ -263,7 +263,7 @@ class Libre2EuSource @Inject constructor(
         if (raw !in PLAUSIBLE_MGDL) return
         val calibrated = calibrator.calibrate(raw, atMs)
         val mgdl = calibrated ?: raw
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
+        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
         repository.storeExternalReading(
             dateMs       = atMs,
@@ -300,7 +300,7 @@ class Libre2EuSource @Inject constructor(
         // Calibração opcional do Juggluco: null quando desligada (aí a do GluView pode entrar no repositório).
         val calibrated = calibrator.calibrate(raw, atMs)
         val mgdl    = calibrated ?: raw
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
+        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
         val delta   = changes.next(currentMac.orEmpty(), atMs, mgdl)?.mgDl ?: 0
         val mmol    = raw / MMOL_TO_MGDL

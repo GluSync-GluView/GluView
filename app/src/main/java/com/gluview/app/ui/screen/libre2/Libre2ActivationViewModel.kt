@@ -14,6 +14,7 @@ import com.gluview.app.data.libre2.Libre2Native
 import com.gluview.app.data.libre2.Libre2NfcActivator
 import com.gluview.app.data.libre2.Libre2Reading
 import com.gluview.app.data.libre2.libre2EuArrow
+import com.gluview.app.data.libre2.libre2OldestStart
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.BluetoothAccess
@@ -200,10 +201,12 @@ class Libre2ActivationViewModel @Inject constructor(
                 sensorStartMs = session.sensorStartMs,
                 framTimeMs = session.framTimeMs
             )
+            // Antes da primeira leitura: a idade e o fim do sensor anterior não podem valer para este.
+            if (session.sensorStartMs > 0L) statusHolder.adoptSensor("", session.sensorStartMs)
             session.scanReading?.let { reading ->
                 if (reading.mgdl in 20..600) {
                     val nowMs = System.currentTimeMillis()
-                    val startMs = session.sensorStartMs.takeIf { it > 0L } ?: nowMs
+                    val startMs = session.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(nowMs)
                     val ageMin = ((nowMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
                     val mmol = reading.mgdl / MMOL_TO_MGDL
                     statusHolder.onRawMmol(mmol)
@@ -266,7 +269,7 @@ class Libre2ActivationViewModel @Inject constructor(
         val nowMs = System.currentTimeMillis()
         val calibrated = if (outcome.activeSensor) euCalibrator.calibrate(reading.mgdl, nowMs) else null
         val mgdl = calibrated ?: reading.mgdl
-        val startMs = outcome.sensorStartMs.takeIf { it > 0L } ?: nowMs
+        val startMs = outcome.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(nowMs)
         val ageMin = ((nowMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
         val mmol = reading.mgdl / MMOL_TO_MGDL
         repository.storeExternalReading(

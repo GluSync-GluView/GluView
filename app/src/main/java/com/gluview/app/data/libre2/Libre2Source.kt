@@ -106,13 +106,10 @@ class Libre2Source @Inject constructor(
             unlockCount  = preferences.libre2UnlockCount.first()
             val persistedStartMs = preferences.libre2SensorStartMs.first()
 
-            // Restaura no holder compartilhado o início real do sensor (persistido na ativação NFC).
-            // Sem isso, `statusHolder` reseta a cada restart do processo (é só um StateFlow em memória)
-            // e a 1ª leitura pós-restart caía no fallback `?: atMs` de `persist()`, fazendo a idade do
-            // sensor exibida na Home voltar sempre para perto de 0.
-            if (persistedStartMs > 0L && statusHolder.status.value.sensorStartMs <= 0L) {
-                statusHolder.update { it.copy(sensorStartMs = persistedStartMs) }
-            }
+            // O início real do sensor (persistido na ativação NFC): o holder só vive em memória, e sem isto a
+            // idade do sensor voltaria para perto de 0 a cada partida. E o início do sensor anterior não pode
+            // ficar valendo para este.
+            if (persistedStartMs > 0L) statusHolder.adoptSensor("", persistedStartMs)
 
             if (uidHex.isBlank() || piHex.isBlank()) {
                 appLogger.error(LOG, "Sessão Libre 2 ausente — ative o sensor por NFC em Configurações")
@@ -274,7 +271,7 @@ class Libre2Source @Inject constructor(
     private suspend fun persistHistorical(reading: Libre2Reading, atMs: Long) {
         val mgdl = reading.mgdl
         if (mgdl !in PLAUSIBLE_MGDL) return
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
+        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
         repository.storeExternalReading(
             dateMs       = atMs,
@@ -304,7 +301,7 @@ class Libre2Source @Inject constructor(
             appLogger.usage(LOG, "Leitura descartada (fora da faixa)", mapOf("mgdl" to mgdl))
             return
         }
-        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: atMs
+        val startMs = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: libre2OldestStart(atMs)
         val ageMin  = ((atMs - startMs) / 60_000L).toInt().coerceAtLeast(0)
         val delta   = changes.next(currentMac.orEmpty(), atMs, mgdl)?.mgDl ?: 0
         val mmol    = mgdl / 18.0182

@@ -101,12 +101,13 @@ enum class DataSourceType(
 
     /**
      * Sensor com 1 h de aquecimento acompanhada pelo app (contagem na Home, sem alarme de "sem
-     * sinal" nesse período, calculadora sem correção): Sibionics, Libre 3, Accu-Chek SmartGuide
+     * sinal" nesse período, calculadora sem correção): Sibionics, Libre 2, Libre 3, Accu-Chek SmartGuide
      * (60 min, Juggluco `mkdatabaseAccu`) e Smart 2.0 Medlevensohn (uma hora no manual brasileiro;
      * 60 min no Juggluco, `mkdatabaseAidexX`). Todos informam a idade em minutos, de onde sai a contagem.
      */
     val hasWarmupWindow: Boolean get() =
-        isSibionics || isSibionicsEco || this == ACCU_CHEK_SMARTGUIDE || this == LIBRE3 || this == MEDLEVENSOHN_SMART2
+        isSibionics || isSibionicsEco || this == ACCU_CHEK_SMARTGUIDE || this == LIBRE2_PLUS || this == LIBRE3 ||
+            this == MEDLEVENSOHN_SMART2
 
     /** O app sabe o prazo do fabricante deste sensor (avisos de fim, `SensorEndNotifier`). */
     val hasKnownLife: Boolean get() = isSibionics || isSibionicsEco || isDexcom || isLibre3 || this == LIBRE2_PLUS || this == ACCU_CHEK_SMARTGUIDE

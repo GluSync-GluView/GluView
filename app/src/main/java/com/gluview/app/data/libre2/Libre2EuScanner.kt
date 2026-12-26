@@ -5,6 +5,7 @@ import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.NfcV
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
@@ -87,6 +88,12 @@ internal fun libre2EuArrow(rate: Float): String = when {
     rate > -3f   -> "↓"
     else         -> "↓↓"
 }
+
+/**
+ * Início suposto de um sensor cujo início ninguém guardou: o Libre 2 só mede depois da primeira hora, então a
+ * glicemia de [atMs] prova que o aquecimento acabou. Supor "começou agora" faria a calculadora esperar uma hora.
+ */
+internal fun libre2OldestStart(atMs: Long): Long = atMs - SibionicsSensorStatus.WARMUP_MINUTES * 60_000L
 
 /** O resultado de encostar o celular num Libre 2 europeu — o que o `ScanNfcV` do Juggluco mostra. */
 data class Libre2EuScanOutcome(
