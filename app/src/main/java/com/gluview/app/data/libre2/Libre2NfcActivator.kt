@@ -425,8 +425,7 @@ class Libre2NfcActivator @Inject constructor(
                 appLogger.error(LOG, "scanner: comando {02 A1 .. 22} falhou")
                 return -1
             }
-            // numb = (extra[3] | (extra[4] << 8)) & 0xFFFF — semântica de int idêntica ao Java.
-            val numb = ((extra!![3].toInt()) or (extra[4].toInt() shl 8)) and 0xFFFF
+            val numb = u16(extra!![3], extra[4])
             val a = issuenfc(nfc, byteArrayOf(0x02, ABB, always7, 32))
             if (goodnfc(a)) {
                 val result = a!!.copyOfRange(1, a.size)

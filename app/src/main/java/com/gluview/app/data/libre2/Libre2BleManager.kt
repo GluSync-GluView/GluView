@@ -896,7 +896,7 @@ class Libre2BleManager @Inject constructor(
         val ident = bridge.sensorIdent() ?: run { appLogger.error(LOG, "authenticateStream: sensorIdent==null (sessão NFC ausente / nativo pendente)"); return null }
         val auth = bridge.streamingAuthData() ?: run { appLogger.error(LOG, "authenticateStream: streamingAuthData==null"); return null }
         val numb = when {
-            auth.size == 12 -> ((auth[11].toInt() shl 8) or auth[10].toInt()) and 0xFFFF
+            auth.size == 12 -> u16(auth[10], auth[11])
             auth.size < 10  -> { appLogger.error(LOG, "authenticateStream: authData curto (${auth.size})"); return null }
             else            -> -1
         }
