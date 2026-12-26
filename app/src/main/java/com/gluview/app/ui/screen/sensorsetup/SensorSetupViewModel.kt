@@ -7,6 +7,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.notificationsource.AppBridgeStatusHolder
 import com.gluview.app.data.notificationsource.InstalledSensorApp
 import com.gluview.app.data.notificationsource.NotificationAccess
+import com.gluview.app.data.sensor.NearbySensor
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SensorSetupCoordinator
 import com.gluview.app.data.sensor.SetupState
@@ -155,6 +156,7 @@ class SensorSetupViewModel @Inject constructor(
     fun ecoEndOld()                    = coordinator.ecoEndOld()
     fun enterSerialManually()          = coordinator.enterSerialManually()
     fun searchNearby()                 = coordinator.searchNearby()
+    fun onNearbyChosen(sensor: NearbySensor) = coordinator.onNearbyChosen(sensor)
     fun onSerialEntered(text: String)  = coordinator.onSerialEntered(text)
     fun onPinEntered(pin: String)      = coordinator.onPinEntered(pin)
 }

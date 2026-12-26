@@ -72,6 +72,7 @@ import com.google.mlkit.common.MlKitException
 import com.gluview.app.R
 import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.sensor.FailureReason
+import com.gluview.app.data.sensor.NearbySensor
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SetupState
 import com.gluview.app.data.sensor.isEco
@@ -228,7 +229,8 @@ fun SensorSetupScreen(
         onFinishAppSource = viewModel::finishAppSource,
         onEcoStartNew = viewModel::ecoStartNew,
         onEcoInUse = viewModel::ecoAlreadyInUse,
-        onEcoEndOld = viewModel::ecoEndOld
+        onEcoEndOld = viewModel::ecoEndOld,
+        onNearbyChosen = viewModel::onNearbyChosen
     )
 }
 
@@ -265,6 +267,7 @@ internal fun SensorSetupContent(
     onEcoStartNew: () -> Unit = {},
     onEcoInUse: () -> Unit = {},
     onEcoEndOld: () -> Unit = {},
+    onNearbyChosen: (NearbySensor) -> Unit = {},
     /** Pacote do GluView, citado nas instruções do broadcast (o harness passa um fixo). */
     ownPackage: String = LocalContext.current.packageName
 ) {
@@ -284,6 +287,7 @@ internal fun SensorSetupContent(
             is SetupState.EnteringPin -> PinStep(state, onPinEntered, onCancel)
             is SetupState.EcoNewOrInUse -> EcoNewOrInUseStep(state.code.serial, onEcoStartNew, onEcoInUse)
             is SetupState.EcoEndOld -> EcoEndOldStep(state.oldStartSecs, onEcoEndOld, onCancel)
+            is SetupState.ChooseNearby -> ChooseNearbyStep(state.found, onNearbyChosen, onSearchNearby, onCancel)
             is SetupState.Searching -> WaitingStep(Icons.Default.BluetoothSearching,
                 stringResource(R.string.setup_searching_title), stringResource(R.string.setup_searching_body), onCancel)
             is SetupState.Pairing -> WaitingStep(Icons.Default.BluetoothConnected,
@@ -315,7 +319,7 @@ internal fun SensorSetupContent(
 private fun stepOf(state: SetupState): Int? = when (state) {
     is SetupState.Idle, is SetupState.ChoosingSensor -> 1
     is SetupState.Instructions, is SetupState.ReadingPackage, is SetupState.EnteringSerial -> 2
-    is SetupState.EcoNewOrInUse, is SetupState.EcoEndOld,
+    is SetupState.EcoNewOrInUse, is SetupState.EcoEndOld, is SetupState.ChooseNearby,
     is SetupState.EnteringPin, is SetupState.Searching, is SetupState.Connecting, is SetupState.Pairing -> 3
     is SetupState.Failed -> if (state.reason == FailureReason.INVALID_CODE) 2 else 3
     is SetupState.Ready -> null
@@ -511,6 +515,24 @@ private fun ColumnScope.NearbyStep(onSearchNearby: () -> Unit, onEnterSerial: ()
     }
     TextButton(onClick = onEnterSerial, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.setup_type_serial_cta), textAlign = TextAlign.Center)
+    }
+}
+
+/** Os Smart 2.0 por perto, um botão por número de série: o mais forte pode ser o de outra pessoa. */
+@Composable
+private fun ColumnScope.ChooseNearbyStep(found: List<NearbySensor>, onChoose: (NearbySensor) -> Unit, onSearchAgain: () -> Unit, onCancel: () -> Unit) {
+    StepIcon(Icons.Default.BluetoothSearching)
+    StepHeader(stringResource(R.string.setup_nearby_choose_title), stringResource(R.string.setup_nearby_choose_body))
+    found.forEach { sensor ->
+        Button(onClick = { onChoose(sensor) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.setup_nearby_choose_cta, sensor.serial), textAlign = TextAlign.Center)
+        }
+    }
+    OutlinedButton(onClick = onSearchAgain, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.setup_nearby_again), textAlign = TextAlign.Center)
+    }
+    TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.settings_cancel), textAlign = TextAlign.Center)
     }
 }
 

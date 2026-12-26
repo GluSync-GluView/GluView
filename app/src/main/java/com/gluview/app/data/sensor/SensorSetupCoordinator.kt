@@ -89,6 +89,12 @@ sealed interface SetupState {
      */
     data class EcoEndOld(val type: DataSourceType, val code: SensorCode, val oldStartSecs: Long) : SetupState
 
+    /**
+     * Smart 2.0 procurado sem o número de série: os que estão por perto, do sinal mais forte para o mais fraco. Quem
+     * confirma qual é o seu é a pessoa, pelo número da embalagem.
+     */
+    data class ChooseNearby(val type: DataSourceType, val found: List<NearbySensor>) : SetupState
+
     /** Procurando no ar o sensor que corresponde à embalagem. */
     data class Searching(val type: DataSourceType, val code: SensorCode) : SetupState
 
@@ -115,6 +121,10 @@ sealed interface SetupState {
      * do aparelho, lido pela própria tela) e termina em [SensorSetupCoordinator.finishAppSource].
      */
     data class AppSource(val type: DataSourceType) : SetupState
+}
+
+data class NearbySensor(val name: String, val address: String) {
+    val serial: String get() = MedLevensohnGatt.extractSerial(name)
 }
 
 /** O assistente está em uma etapa do GS1 Eco que pode iniciar ou já está iniciando um sensor. */
@@ -440,6 +450,13 @@ class SensorSetupCoordinator @Inject constructor(
         search(type, SensorCode(connectionCode = ANY_SERIAL, serial = ""))
     }
 
+    /** A pessoa disse qual dos sensores por perto é o dela. */
+    fun onNearbyChosen(sensor: NearbySensor) {
+        val s = _state.value as? SetupState.ChooseNearby ?: return
+        if (runningJob?.isActive == true) return
+        runningJob = scope.launch { adoptMedLev(s.type, sensor) }
+    }
+
     /** PIN de 6 dígitos digitado: guarda e procura o sensor. */
     fun onPinEntered(pin: String) {
         val s = _state.value as? SetupState.EnteringPin ?: return
@@ -763,25 +780,31 @@ class SensorSetupCoordinator @Inject constructor(
     // ── Smart 2.0 (MedLevensohn / AiDEX X) ─────────────────────────────────────
 
     /**
-     * Procura o sensor (com [code].serial, só o que termina nele), guarda serial + endereço, reinicia o
-     * serviço e espera a sessão abrir. O pareamento do Android, quando houver, é feito pelo próprio
-     * sensor (o Juggluco não chama createBond).
+     * Procura o sensor: com [code].serial, só o que termina nele; sem, mostra os que estão por perto para a pessoa
+     * confirmar qual é o seu.
      */
     private suspend fun runMedLevSearch(type: DataSourceType, code: SensorCode) {
-        val setupStartedMs = System.currentTimeMillis()
         _state.value = SetupState.Searching(type, code)
         val wanted = code.serial.ifBlank { null }
         val found = scanMedLev(wanted)
-        if (found == null) {
-            _state.value = SetupState.Failed(FailureReason.SENSOR_NOT_FOUND, type, code)
-            return
+        appLogger.usage(LOG, "Busca do Smart 2.0", mapOf("achados" to found.joinToString { it.name }))
+        when {
+            found.isEmpty() -> _state.value = SetupState.Failed(FailureReason.SENSOR_NOT_FOUND, type, code)
+            wanted == null -> _state.value = SetupState.ChooseNearby(type, found)
+            else -> adoptMedLev(type, found.first())
         }
-        val (name, address) = found
-        val serial = MedLevensohnGatt.extractSerial(name)
+    }
+
+    /**
+     * Guarda serial + endereço, reinicia o serviço e espera a sessão abrir. O pareamento do Android, quando houver, é
+     * feito pelo próprio sensor (o Juggluco não chama createBond).
+     */
+    private suspend fun adoptMedLev(type: DataSourceType, sensor: NearbySensor) {
+        val setupStartedMs = System.currentTimeMillis()
+        val serial = sensor.serial
         val foundCode = SensorCode(connectionCode = serial, serial = serial)
-        appLogger.usage(LOG, "Smart 2.0 encontrado", mapOf("nome" to name))
         _state.value = SetupState.Connecting(type, foundCode)
-        preferences.saveMedLevensohnSensor(serial, address)
+        preferences.saveMedLevensohnSensor(serial, sensor.address)
         if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
         _state.value = SetupState.Pairing(type, foundCode)
         restartService()
@@ -808,18 +831,18 @@ class SensorSetupCoordinator @Inject constructor(
     }
 
     /**
-     * Busca pelo gerenciador do Smart 2.0 (30 s). Depois do primeiro achado espera um pouco para
-     * comparar a força do sinal e fica com o mais forte (o que está no corpo).
+     * Busca pelo gerenciador do Smart 2.0 (30 s). Depois do primeiro achado espera um pouco pelos outros e devolve do
+     * sinal mais forte (o que está no corpo) para o mais fraco.
      */
-    private suspend fun scanMedLev(serial: String?): Pair<String, String>? {
+    private suspend fun scanMedLev(serial: String?): List<NearbySensor> {
         val candidates = LinkedHashMap<String, Triple<String, String, Int>>()
         return try {
             withTimeoutOrNull(MEDLEV_SCAN_WINDOW_MS) {
                 medLevBle.startScan(serial) { name, mac, rssi -> synchronized(candidates) { candidates[mac] = Triple(name, mac, rssi) } }
                 while (synchronized(candidates) { candidates.isEmpty() }) delay(250)
-                delay(MEDLEV_SETTLE_MS)
-                synchronized(candidates) { candidates.values.maxByOrNull { it.third } }?.let { it.first to it.second }
-            }
+                delay(if (serial == null) MEDLEV_NEARBY_MS else MEDLEV_SETTLE_MS)
+                synchronized(candidates) { candidates.values.sortedByDescending { it.third } }.map { NearbySensor(it.first, it.second) }
+            }.orEmpty()
         } finally {
             medLevBle.stopScan()
         }
@@ -883,6 +906,7 @@ class SensorSetupCoordinator @Inject constructor(
         is SetupState.EnteringPin   -> s.type
         is SetupState.EcoNewOrInUse -> s.type
         is SetupState.EcoEndOld     -> s.type
+        is SetupState.ChooseNearby  -> s.type
         is SetupState.Searching     -> s.type
         is SetupState.Connecting    -> s.type
         is SetupState.Pairing       -> s.type
@@ -913,6 +937,7 @@ class SensorSetupCoordinator @Inject constructor(
         val ECO_ANSWERS = setOf(EcoStatus.Phase.RECEIVING, EcoStatus.Phase.STARTED, EcoStatus.Phase.BUSY,
             EcoStatus.Phase.START_REFUSED, EcoStatus.Phase.REFUSED)
         const val MEDLEV_SETTLE_MS = 1_500L
+        const val MEDLEV_NEARBY_MS = 4_000L
         /** Código de "qualquer sensor da família" (busca sem serial). */
         const val ANY_SERIAL = "****"
     }

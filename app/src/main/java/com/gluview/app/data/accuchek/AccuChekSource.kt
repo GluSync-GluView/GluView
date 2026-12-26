@@ -222,7 +222,7 @@ class AccuChekSource @Inject constructor(
             }
             AccuChekBleManager.PairingState.BONDED -> {
                 pairingLost = false
-                notificationHelper.cancelSensorWarning()
+                if (!sensorAlertActive()) notificationHelper.cancelSensorWarning()
             }
             else -> Unit
         }

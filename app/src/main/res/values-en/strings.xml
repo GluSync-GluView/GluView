@@ -1609,8 +1609,14 @@
     <string name="medlev_warn_disconnected_body">Could not reconnect to the Smart 2.0 after 60 minutes. Check that the sensor is nearby and Bluetooth is on.</string>
     <!-- Smart 2.0 Medlevensohn: setup wizard and Sensor tab -->
     <string name="setup_nearby_title">Bring the phone close to the sensor</string>
-    <string name="setup_nearby_body">With the sensor already applied, keep the phone very close to it. GluView looks for the Smart 2.0 over Bluetooth and picks the closest one.</string>
+    <string name="setup_nearby_body">With the sensor already on, keep the phone very close to it. GluView looks for the Smart 2.0 over Bluetooth and shows the ones it finds.</string>
     <string name="setup_nearby_cta">Search for the sensor</string>
+    <string name="setup_nearby_choose_title">Which one is your sensor?</string>
+    <string name="setup_nearby_choose_body">Check the serial number on the package. Choosing someone else\'s sensor would show their glucose.</string>
+    <string name="setup_nearby_choose_cta">Use %1$s</string>
+    <string name="setup_nearby_again">Search again</string>
+    <string name="medlev_warn_start_older_title">Smart 2.0 with a different start time</string>
+    <string name="medlev_warn_start_older_body">The sensor reported an earlier start than the one saved on this phone, and its readings were not accepted. If the sensor is yours, set it up again in Settings.</string>
     <string name="setup_serial_body_medlev">Type the sensor serial number: 10 letters and digits, as shown on the package or in the sensor\'s Bluetooth name (after \"Smart-\").</string>
     <string name="setup_serial_invalid_medlev">Use only letters and digits, 6 to 10 characters.</string>
     <string name="setup_ready_body_measuring">The sensor is already measuring and readings are coming in.</string>

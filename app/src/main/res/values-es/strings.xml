@@ -1616,8 +1616,14 @@
     <string name="medlev_warn_disconnected_body">No se pudo volver a conectar con el Smart 2.0 después de 60 minutos. Revisa que el sensor esté cerca y que el Bluetooth esté activado.</string>
     <!-- Smart 2.0 Medlevensohn: assistente e aba Sensor -->
     <string name="setup_nearby_title">Acerca el teléfono al sensor</string>
-    <string name="setup_nearby_body">Con el sensor ya colocado, deja el teléfono bien cerca de él. GluView busca el Smart 2.0 por Bluetooth y se queda con el más cercano.</string>
+    <string name="setup_nearby_body">Con el sensor ya colocado, deja el móvil muy cerca de él. GluView busca el Smart 2.0 por Bluetooth y muestra los que encuentre.</string>
     <string name="setup_nearby_cta">Buscar el sensor</string>
+    <string name="setup_nearby_choose_title">¿Cuál es tu sensor?</string>
+    <string name="setup_nearby_choose_body">Comprueba el número de serie en el envase. Elegir el sensor de otra persona mostraría su glucosa.</string>
+    <string name="setup_nearby_choose_cta">Usar el %1$s</string>
+    <string name="setup_nearby_again">Buscar de nuevo</string>
+    <string name="medlev_warn_start_older_title">Smart 2.0 con otra hora de inicio</string>
+    <string name="medlev_warn_start_older_body">El sensor informó un inicio más antiguo que el guardado en este móvil, y sus lecturas no se aceptaron. Si el sensor es tuyo, configúralo de nuevo en Ajustes.</string>
     <string name="setup_serial_body_medlev">Escribe el número de serie del sensor: 10 letras y números, como aparece en el empaque o en el nombre Bluetooth del sensor (después de \"Smart-\").</string>
     <string name="setup_serial_invalid_medlev">Usa solo letras y números, de 6 a 10 caracteres.</string>
     <string name="setup_ready_body_measuring">El sensor ya está midiendo y las lecturas ya están llegando.</string>

@@ -804,7 +804,7 @@ class AccuChekBleManager @Inject constructor(
         appLogger.usage(LOG, "Leitura", mapOf("char" to uuid.short(), "hex" to value.toHexLog()))
         val now = System.currentTimeMillis()
         when (uuid) {
-            SmartGuideGatt.CGM_FEATURE -> CgmFeatureParser.parse(value).ok("Feature")?.let { f ->
+            SmartGuideGatt.CGM_FEATURE -> CgmFeatureParser.parse(value).ok("Feature")?.takeIf { intact("Feature", it.crc) }?.let { f ->
                 e2eCrc = f.e2eCrcSupported
                 appLogger.usage(LOG, "Capacidades do sensor", mapOf(
                     "e2eCrc" to f.e2eCrcSupported, "variosPareamentos" to f.multipleBondSupported,
@@ -812,14 +812,11 @@ class AccuChekBleManager @Inject constructor(
                 ))
                 listener?.onFeature(f)
             }
-            SmartGuideGatt.CGM_STATUS -> CgmStatusParser.parse(value).ok("Status")?.let { s ->
-                if (s.crc == CrcState.INVALID) appLogger.error(LOG, "Status com CRC errado — ignorado")
-                else {
-                    timeSyncRequired = s.annunciation.timeSyncRequired
-                    statusStartMs = now - s.timeOffsetMinutes * 60_000L
-                    appLogger.usage(LOG, "Status do sensor", mapOf("minuto" to s.timeOffsetMinutes, "avisos" to s.annunciation.toString()))
-                    listener?.onStatus(s, now)
-                }
+            SmartGuideGatt.CGM_STATUS -> CgmStatusParser.parse(value).ok("Status")?.takeIf { intact("Status", it.crc) }?.let { s ->
+                timeSyncRequired = s.annunciation.timeSyncRequired
+                statusStartMs = now - s.timeOffsetMinutes * 60_000L
+                appLogger.usage(LOG, "Status do sensor", mapOf("minuto" to s.timeOffsetMinutes, "avisos" to s.annunciation.toString()))
+                listener?.onStatus(s, now)
             }
             SmartGuideGatt.SESSION_START_TIME -> {
                 val start = SessionStartTimeParser.parse(value).getOrNull()?.takeIf { it.crc != CrcState.INVALID }
@@ -830,7 +827,8 @@ class AccuChekBleManager @Inject constructor(
                     "sensorMs" to (start?.utcMillis ?: "?"), "calculadoMs" to statusStartMs
                 ))
             }
-            SmartGuideGatt.SESSION_RUN_TIME -> SessionRunTimeParser.parse(value).ok("Run Time")?.let { listener?.onSessionRunTime(it) }
+            SmartGuideGatt.SESSION_RUN_TIME -> SessionRunTimeParser.parse(value).ok("Run Time")?.takeIf { intact("Run Time", it.crc) }
+                ?.let { listener?.onSessionRunTime(it) }
             SmartGuideGatt.SERIAL_NUMBER -> {
                 deviceInfoRead = true
                 listener?.onDeviceInfo(serial = value.toAscii(), firmware = null)
@@ -874,12 +872,19 @@ class AccuChekBleManager @Inject constructor(
             SmartGuideGatt.SOCP -> {
                 val r = Socp.parseResponse(value, e2eCrc)
                 appLogger.usage(LOG, "Resposta do SOCP", mapOf("hex" to value.toHexLog(), "lido" to (r.getOrNull()?.toString() ?: r.toString())))
-                (r.getOrNull() as? Socp.Response.Code)
+                // Recusada, a resposta conta como não recebida: quem espera por ela desiste no prazo.
+                val answer = r.getOrNull()?.takeIf { intact("Resposta do SOCP", it.crc) }
+                (answer as? Socp.Response.Code)
                     ?.takeIf { it.requestOpCode == Socp.OP_SET_CALIBRATION }
                     ?.let { pendingCalibration?.complete(it.code) }
-                (r.getOrNull() as? Socp.Response.CalibrationValue)?.let { pendingCalibrationRecord?.complete(it) }
+                (answer as? Socp.Response.CalibrationValue)?.let { pendingCalibrationRecord?.complete(it) }
             }
         }
+    }
+
+    private fun intact(what: String, crc: CrcState): Boolean {
+        if (crc == CrcState.INVALID) appLogger.error(LOG, "$what com CRC errado — ignorado")
+        return crc != CrcState.INVALID
     }
 
     private fun <T> CgmParse<T>.ok(what: String): T? = when (this) {

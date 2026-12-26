@@ -5,6 +5,8 @@ import android.app.Application
 import android.location.LocationManager
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,5 +67,16 @@ class SensorSetupBluetoothTest {
         shadowOf(store.context.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
         setup.chooseSensor(DataSourceType.DEXCOM_G6); setup.onSerialEntered("8ABC12")
         waitUntil("procurar o G6: ${setup.state.value}") { setup.state.value is SetupState.Pairing }
+    }
+
+    @Test fun `Smart 2_0 sem o numero de serie - a pessoa escolhe qual dos que estao por perto e o dela`() {
+        setup.chooseSensor(DataSourceType.MEDLEVENSOHN_SMART2); setup.searchNearby()
+        waitUntil("procurar: ${setup.state.value}") { radio.scans().size == 1 }
+        radio.found("AA:BB:CC:DD:EE:21", "Smart-AAAA111111"); radio.found("AA:BB:CC:DD:EE:22", "Smart-BBBB222222")
+        val choice = rig.waitFor<SetupState.ChooseNearby>("mostrar os achados")
+        assertEquals(setOf("AAAA111111", "BBBB222222"), choice.found.map { it.serial }.toSet())
+        assertEquals("nada gravado antes da escolha", "", runBlocking { store.prefs.medLevensohnMac.first() })
+        setup.onNearbyChosen(choice.found.first { it.serial == "BBBB222222" })
+        waitUntil("gravar o escolhido: ${setup.state.value}") { runBlocking { store.prefs.medLevensohnMac.first() } == "AA:BB:CC:DD:EE:22" }
     }
 }

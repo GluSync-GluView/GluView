@@ -1,7 +1,6 @@
 package com.gluview.app.data.medlevensohn
 
 import android.content.Context
-import android.content.Intent
 import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sensor.SteadyOffset
 import com.gluview.app.data.sensor.LongWait
@@ -11,12 +10,13 @@ import com.gluview.app.data.accuchek.cgm.SmartGuideRules
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.repository.SensorHistoryRepository
+import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.notification.NotificationHelper
-import com.gluview.app.service.GluSyncService
-import com.gluview.app.service.ServiceWatchdogWorker
+import com.gluview.app.service.restartReadingService
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +62,6 @@ class MedLevensohnSource @Inject constructor(
         private const val RELEASE_SETTLE_MS = 500L
         /** A ativação desconecta de propósito algumas vezes; depois disto, cair sem trazer leitura é recusa. */
         const val QUICK_DROPS = 3
-        private const val SERVICE_RESTART_DELAY_MS = 800L
         const val MMOL_TO_MGDL = 18.0182
         val LIVE_MAX_AGE_MS = TimeUnit.MINUTES.toMillis(6)
         /** Primeira tentativa rápida: a sessão desconecta de propósito (ex.: para voltar já pareada). */
@@ -74,6 +73,8 @@ class MedLevensohnSource @Inject constructor(
         }
         const val GATT_HANDSHAKE_MS = 30_000L
         const val SAME_MINUTE_MS = 60_000L
+        /** A hora gravada pode diferir um pouco da calculada agora (leitura limitada à hora atual). */
+        const val STORED_SLACK_MS = 10 * 60_000L
         val RECONNECT_STEADY_MS = TimeUnit.MINUTES.toMillis(10)
     }
 
@@ -219,6 +220,12 @@ class MedLevensohnSource @Inject constructor(
                 R.string.medlev_warn_unpair_failed_title, R.string.medlev_warn_unpair_failed_body)
             MedLevNotice.ACTIVATION_REFUSED -> warn(
                 R.string.medlev_warn_activation_refused_title, R.string.medlev_warn_activation_refused_body)
+            MedLevNotice.START_TIME_OLDER -> {
+                appLogger.error(LOG, "O sensor informou um início mais antigo que o guardado — leituras recusadas")
+                scope?.launch {
+                    if (preferences.sensorWarnEnabled.first()) warn(R.string.medlev_warn_start_older_title, R.string.medlev_warn_start_older_body)
+                }
+            }
             MedLevNotice.START_TIME_CHANGED -> Unit
         }
     }
@@ -250,9 +257,17 @@ class MedLevensohnSource @Inject constructor(
                 ?.let { moveClock(state.startSec, clockOffsetSec + it / 1000) }
         }
         @Suppress("NAME_SHADOWING") val state = state.copy(clockOffsetSec = clockOffsetSec)
+        val stored = repository.storedSensorMinutes(mac, MedLevensohnSession.readingTimeMs(state, readings.minOf { it.id }, now) - STORED_SLACK_MS,
+            MedLevensohnSession.readingTimeMs(state, newestId, now) + STORED_SLACK_MS)
         for (r in readings.sortedBy { it.id }) {
             val atMs = MedLevensohnSession.readingTimeMs(state, r.id, now)
-            val isCurrent = r.live && r.id == newestId && now - atMs <= LIVE_MAX_AGE_MS
+            // Na primeira hora o valor ainda não vale: vai para o histórico marcado, e não vira o atual nem alarma.
+            val settling = r.id < SibionicsSensorStatus.WARMUP_MINUTES
+            val isCurrent = r.live && !settling && r.id == newestId && now - atMs <= LIVE_MAX_AGE_MS
+            if (r.id in stored) {
+                if (isCurrent) statusHolder.onReading(r.id, state.phoneStartSec * 1000, atMs)
+                continue
+            }
             val change = (if (r.live) liveChanges else historyChanges).next(mac, atMs, r.mgdl)?.mgDl
             val mmol = r.mgdl / MMOL_TO_MGDL
             repository.storeExternalReading(
@@ -265,7 +280,8 @@ class MedLevensohnSource @Inject constructor(
                 calibFactor  = 1.0,
                 sensorMac    = mac,
                 sensorAgeMin = r.id,
-                confirmed    = null
+                confirmed    = null,
+                quality      = if (settling) ReadingQuality.UNSETTLED else ReadingQuality.NORMAL
             )
             if (isCurrent) {
                 statusHolder.onRawMmol(mmol)
@@ -344,15 +360,7 @@ class MedLevensohnSource @Inject constructor(
             if (preferences.dataSource.first() == DataSourceType.MEDLEVENSOHN_SMART2.id) {
                 preferences.saveDataSource(DataSourceType.GLUSYNC.id)
             }
-            runCatching {
-                ServiceWatchdogWorker.cancel(context)
-                context.stopService(Intent(context, GluSyncService::class.java))
-                delay(SERVICE_RESTART_DELAY_MS)
-                context.startForegroundService(Intent(context, GluSyncService::class.java))
-                ServiceWatchdogWorker.schedule(context)
-            }.onFailure { e ->
-                // O vigia (WorkManager) sobe o serviço de novo depois, já com o GluSync.
-                ServiceWatchdogWorker.schedule(context)
+            restartReadingService(context).onFailure { e ->
                 appLogger.error(LOG, "Falha ao reiniciar o serviço depois de liberar o sensor",
                     mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
             }

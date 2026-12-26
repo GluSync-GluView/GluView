@@ -132,7 +132,9 @@ data class MedLevReading(
 enum class MedLevNotice {
     SENSOR_ENDED, UNPAIRED, UNPAIR_FAILED, CLEARED, CLEAR_FAILED, START_TIME_CHANGED,
     /** O sensor pediu para ser ativado de novo (sem hora), mas já tinha hora de início neste celular. */
-    ACTIVATION_REFUSED
+    ACTIVATION_REFUSED,
+    /** O sensor diz ter começado antes do que este celular guardou: as leituras dele não casam com as gravadas. */
+    START_TIME_OLDER
 }
 
 /**
@@ -154,6 +156,8 @@ data class MedLevState(
     val unbonded: Boolean = true,
     /** Último ID gravado (histórico contínuo). -1 = nenhum. */
     val lastReceivedId: Int = -1,
+    /** Recebidos depois de um buraco: [lastReceivedId] passa por cima deles quando o histórico o preenche. */
+    val ahead: Set<Int> = emptySet(),
     /** Último ID que o sensor diz ter (0x122/0x111). */
     val lastHistoricPos: Int = 0,
     val unpairPending: Boolean = false,
@@ -161,6 +165,15 @@ data class MedLevState(
 ) {
     /** Início do sensor na hora deste celular. */
     val phoneStartSec: Long get() = startSec + clockOffsetSec
+
+    /** [id] chegou: o cursor anda até o fim do trecho sem buracos. */
+    fun received(id: Int): MedLevState {
+        if (id <= lastReceivedId) return this
+        val known = ahead + id
+        var last = lastReceivedId
+        while (last + 1 in known) last++
+        return copy(lastReceivedId = last, ahead = known.filterTo(HashSet()) { it > last })
+    }
 }
 
 /**
@@ -312,6 +325,7 @@ object MedLevensohnSession {
         if (id > s.lastReceivedId) {
             if (s.hasTime && plausible(cur.valid, cur.glucoseMgDl)) {
                 readings += MedLevReading(id, cur.glucoseMgDl, cur.trend, live = true)
+                s = s.received(id)
             }
             s = s.copy(lastHistoricPos = id)
         } else if (id < s.lastReceivedId) {
@@ -335,7 +349,7 @@ object MedLevensohnSession {
         when {
             s.startSec == newStart -> Unit
             s.startSec == 0L || s.lastReceivedId < 0 -> {
-                s = s.copy(startSec = newStart); newTime = true
+                s = s.copy(startSec = newStart, ahead = emptySet()); newTime = true
             }
             s.startSec < newStart -> {
                 // Sensor recontou a partir de um início mais novo: os IDs passam a valer a partir dele.
@@ -343,11 +357,12 @@ object MedLevensohnSession {
                 s = s.copy(
                     startSec = newStart,
                     lastReceivedId = (s.lastReceivedId - shift).coerceAtLeast(-1),
+                    ahead = emptySet(),
                     lastHistoricPos = (s.lastHistoricPos - shift).coerceAtLeast(0)
                 )
                 newTime = true; notice = MedLevNotice.START_TIME_CHANGED
             }
-            else -> return MedLevStep(s, disconnect = true) // início mais antigo que o salvo: ignora
+            else -> return MedLevStep(s, disconnect = true, notice = MedLevNotice.START_TIME_OLDER)
         }
         s = s.copy(hasTime = true)
         if (s.unbonded && bondedNow) return MedLevStep(s, disconnect = true, notice = notice)
@@ -383,9 +398,9 @@ object MedLevensohnSession {
             }
             curId++
         }
-        val s = state.copy(lastReceivedId = curId - 1)
-        val reply = if (curId < s.lastHistoricPos) MedLevensohnCommands.getHistory(curId) else null
-        return MedLevStep(s, reply = reply, readings = readings)
+        // Os que já tinham chegado ao vivo depois do buraco não são pedidos outra vez.
+        val s = state.copy(lastReceivedId = curId - 2, ahead = state.ahead.filterTo(HashSet()) { it > curId - 1 }).received(curId - 1)
+        return MedLevStep(s, reply = whenPresent(s), readings = readings)
     }
 
     /**
@@ -406,7 +421,7 @@ object MedLevensohnSession {
         val readings = mutableListOf<MedLevReading>()
         if (plausible(cur.valid, cur.glucoseMgDl)) {
             readings += MedLevReading(cur.minFromStart, cur.glucoseMgDl, cur.trend, live = true)
-            if (cur.minFromStart == s.lastReceivedId + 1) s = s.copy(lastReceivedId = cur.minFromStart)
+            s = s.received(cur.minFromStart)
         }
         return if (type == 3) MedLevStep(s, disconnect = true, readings = readings, notice = MedLevNotice.SENSOR_ENDED)
         else MedLevStep(s, readings = readings)

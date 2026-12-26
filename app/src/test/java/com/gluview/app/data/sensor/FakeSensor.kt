@@ -35,6 +35,8 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
     var status = BluetoothGatt.GATT_SUCCESS
     val written = mutableListOf<Pair<UUID, ByteArray>>()
     val subscribed = mutableSetOf<UUID>()
+    /** O que o sensor responde quando o app lê; o que não está aqui não é legível. */
+    val values = mutableMapOf<UUID, ByteArray>()
     /** Quantas vezes o app pôs a MESMA conexão para esperar o sensor de novo. */
     var rejoins = 0
     /** A última prioridade de conexão pedida pelo app. */
@@ -114,6 +116,14 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
         @Implementation override fun writeCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
             @Suppress("DEPRECATION") val value = characteristic.value.copyOf()
             return writeCharacteristic(characteristic, value, characteristic.writeType) == BluetoothStatusCodes.SUCCESS
+        }
+        @Implementation protected fun readCharacteristic(characteristic: BluetoothGattCharacteristic): Boolean {
+            val value = sensor.values[characteristic.uuid] ?: return false
+            sensor.answer(this) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) gattCallback.onCharacteristicRead(real, characteristic, value, BluetoothGatt.GATT_SUCCESS)
+                else @Suppress("DEPRECATION") { characteristic.value = value; gattCallback.onCharacteristicRead(real, characteristic, BluetoothGatt.GATT_SUCCESS) }
+            }
+            return true
         }
         /** Fica esperando o sensor; quem o faz atender é [accept]. */
         @Implementation override fun connect(): Boolean { sensor.rejoins++; return true }

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import com.gluview.app.data.sensor.FailureReason
+import com.gluview.app.data.sensor.NearbySensor
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SetupState
@@ -136,6 +137,7 @@ class SensorFlowCaptureTest {
 
         // Smart 2.0 Medlevensohn: procurar por perto, serial digitado, pareando, pronto.
         val ml = DataSourceType.MEDLEVENSOHN_SMART2
+        shoot("ml-qual-e-o-seu", setup(SetupState.ChooseNearby(ml, listOf(NearbySensor("Smart-AAAA111111", "1"), NearbySensor("Smart-BBBB222222", "2")))))
         val mlCode = SensorCode("22222A2WC8", "22222A2WC8")
         shoot("ml-procurar", setup(SetupState.Instructions(ml)))
         shoot("ml-serial-invalido", setup(SetupState.EnteringSerial(ml, invalid = true)))

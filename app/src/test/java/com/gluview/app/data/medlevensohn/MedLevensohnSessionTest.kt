@@ -317,4 +317,26 @@ class MedLevensohnSessionTest {
         assertEquals((now - 5 * 60_000L).toDouble(), MedLevensohnSession.readingTimeMs(s.copy(clockOffsetSec = -6000), 695, now).toDouble(), 999.0)
         assertTrue(MedLevensohnSession.onCurrent(current(4, 600, 120), s, now).readings.isEmpty())
     }
+
+    @Test
+    fun `leitura ao vivo no meio do historico nao pula nem repete o que faltava`() {
+        val start = now / 1000 - 600 * 60
+        var s = MedLevState(hasTime = true, startSec = start, unbonded = false, lastReceivedId = 594, lastHistoricPos = 599)
+        s = MedLevensohnSession.onCurrent(current(1, 600, 132), s, now).state
+        assertEquals("595 a 599 ainda faltam", 594, s.lastReceivedId)
+        // 0x123 a partir do 595 (0x253): cinco valores.
+        val chunk = MedLevensohnCommands.withCrc(hex("23 01 53 02 64 80 65 80 66 80 67 80 68 80"))
+        val step = MedLevensohnSession.onMain(chunk, s, true, now, sp)
+        assertEquals((595..599).toList(), step.readings.map { it.id })
+        assertEquals("passa por cima da que já tinha chegado ao vivo", 600, step.state.lastReceivedId)
+        assertNull(step.reply)
+    }
+
+    @Test
+    fun `inicio mais antigo que o guardado e recusado com aviso`() {
+        val s = MedLevState(hasTime = true, startSec = start2026 + 6_000, unbonded = false, lastReceivedId = 100)
+        val step = MedLevensohnSession.onMain(hex("21 01 ea 07 02 0f 0c 21 36 04 00 9e 72"), s, true, now, sp)
+        assertTrue(step.disconnect); assertEquals(MedLevNotice.START_TIME_OLDER, step.notice)
+        assertEquals(100, step.state.lastReceivedId)
+    }
 }

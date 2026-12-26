@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattService
 import android.os.Looper
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.AccuChekBleManager
+import com.gluview.app.data.accuchek.cgm.E2eCrc
 import com.gluview.app.data.accuchek.cgm.SmartGuideGatt
 import com.gluview.app.data.dexcom.DexcomBackfillRecord
 import com.gluview.app.data.dexcom.DexcomG6BleManager
@@ -95,6 +96,23 @@ class QuietLinkTest {
         s.refuses = true
         ble.connect(mac); s.accept(); pass(3_000)
         assertEquals(listOf("onConnectionChanged=false"), calls); assertFalse(s.isOpen)
+    }
+
+    @Test fun `SmartGuide - vida util com o CRC errado e ignorada`() {
+        fun read(value: ByteArray): Boolean {
+            calls.clear()
+            val s = sensor(FakeSensor.service(SmartGuideGatt.CGM_SERVICE, notify = listOf(SmartGuideGatt.CGM_MEASUREMENT, SmartGuideGatt.RACP),
+                write = listOf(SmartGuideGatt.SESSION_RUN_TIME)))
+            s.values[SmartGuideGatt.SESSION_RUN_TIME] = value
+            bond(BluetoothDevice.BOND_BONDED)
+            val ble = AccuChekBleManager(store.context, store.logger).also { it.setListener(recorder<AccuChekBleManager.Listener>()) }
+            ble.connect(mac); s.accept(); pass(700)
+            assertTrue("$calls", "onReady" in calls)
+            return "onSessionRunTime" in calls
+        }
+        val good = E2eCrc.append(byteArrayOf(0x50, 1))
+        assertTrue(read(good))
+        assertFalse(read(good.copyOf().also { it[0] = 0x51 }))
     }
 
     // ── Smart 2.0 ────────────────────────────────────────────────────────────
