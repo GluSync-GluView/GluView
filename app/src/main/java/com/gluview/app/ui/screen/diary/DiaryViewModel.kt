@@ -68,6 +68,9 @@ class DiaryViewModel @Inject constructor(
     val insulins: StateFlow<List<InsulinEntity>> = repo.observeInsulins()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** A insulina de um lembrete; null = sem lembrete, ou saiu do cadastro. */
+    suspend fun insulin(uuid: String?): InsulinEntity? = uuid?.let { repo.getInsulin(it) }?.takeIf { it.active }
+
     val medications: StateFlow<List<MedicationEntity>> = repo.observeMedications()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

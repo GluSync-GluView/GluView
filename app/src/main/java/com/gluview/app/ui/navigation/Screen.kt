@@ -26,9 +26,14 @@ sealed class Screen(val route: String) {
     data object Chart : Screen("chart?tab={tab}") {
         fun createRoute(tab: String = "chart") = "chart?tab=$tab"
     }
-    // Plano 17 — diário completo (substitui o "log de eventos"); type = registro rápido de um tipo.
-    data object Diary         : Screen("diary?type={type}") {
-        fun createRoute(type: String? = null) = if (type.isNullOrBlank()) "diary" else "diary?type=$type"
+    // Plano 17 — diário completo (substitui o "log de eventos"); type = registro rápido de um tipo;
+    // insulin = uuid da insulina do lembrete tocado.
+    data object Diary         : Screen("diary?type={type}&insulin={insulin}") {
+        fun createRoute(type: String? = null, insulin: String? = null) = when {
+            type.isNullOrBlank() -> "diary"
+            insulin.isNullOrBlank() -> "diary?type=$type"
+            else -> "diary?type=$type&insulin=$insulin"
+        }
     }
     data object MealEditor    : Screen("diary_meal?uuid={uuid}") {
         fun createRoute(uuid: String? = null) = if (uuid.isNullOrBlank()) "diary_meal" else "diary_meal?uuid=$uuid"

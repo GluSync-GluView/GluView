@@ -124,7 +124,7 @@ internal fun DiaryType.markerArgb(): Int = when (this) {
  * laço existia desde a 1.2.0).
  */
 @Composable
-internal fun HandleInitialTypeOnce(initialType: DiaryType?, open: (DiaryType) -> Unit) {
+internal fun HandleInitialTypeOnce(initialType: DiaryType?, open: suspend (DiaryType) -> Unit) {
     var handled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(initialType) {
         if (!handled && initialType != null) {
@@ -142,6 +142,8 @@ fun DiaryScreen(
     onReminders: () -> Unit,
     /** Registro rápido vindo de fora (Home, lembrete): abre direto a folha desse tipo. */
     initialType: DiaryType? = null,
+    /** Insulina do lembrete tocado (uuid do cadastro): a folha abre com ela marcada. */
+    initialInsulin: String? = null,
     vm: DiaryViewModel = hiltViewModel()
 ) {
     val appearance = rememberChartAppearance()
@@ -161,7 +163,7 @@ fun DiaryScreen(
     val context = LocalContext.current
 
     HandleInitialTypeOnce(initialType) { type ->
-        if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type, insulins)
+        if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type, vm.insulin(initialInsulin))
     }
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(context.getString(it)); vm.clearMessage() }
@@ -179,7 +181,7 @@ fun DiaryScreen(
         onPrevDay = vm::previousDay,
         onNextDay = vm::nextDay,
         onToday = vm::goToday,
-        onAdd = { type -> if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type, insulins) },
+        onAdd = { type -> if (type == DiaryType.MEAL) onMeal(null) else editing = newEntry(type) },
         onOpen = { e ->
             when {
                 e.source == EventLogEntity.SOURCE_AAPS -> aapsInfo = true
@@ -225,12 +227,14 @@ fun DiaryScreen(
     }
 }
 
-/** Registro novo do tipo, com a insulina mais provável já escolhida. */
-internal fun newEntry(type: DiaryType, insulins: List<InsulinEntity>): EventLogEntity {
+/**
+ * Registro novo do tipo. Insulina abre sem nenhuma marcada, salvo a [insulin] do lembrete tocado: já marcada,
+ * a basal ia no lugar da rápida sem ninguém notar, e o bolus não entrava na insulina ativa.
+ */
+internal fun newEntry(type: DiaryType, insulin: InsulinEntity? = null): EventLogEntity {
     val base = EventLogEntity(type = type.key, dirty = true)
     return when (type) {
-        DiaryType.INSULIN -> insulins.firstOrNull()?.let { base.copy(subtype = it.kind, itemName = it.name) }
-            ?: base.copy(subtype = "rapid")
+        DiaryType.INSULIN -> insulin?.let { base.copy(subtype = it.kind, itemName = it.name) } ?: base
         DiaryType.KETONE -> base.copy(subtype = KetoneMethod.BLOOD.key)
         else -> base
     }

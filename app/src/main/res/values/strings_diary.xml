@@ -67,6 +67,7 @@
     <string name="diary_my_insulins_desc">Cadastre uma vez; depois é só escolher e digitar as unidades.</string>
     <string name="diary_no_insulins">Nenhuma insulina cadastrada. Cadastre as suas para registrar mais rápido e separar rápida e basal.</string>
     <string name="diary_register_insulin">Cadastrar insulina</string>
+    <string name="diary_choose_insulin">Escolha qual insulina foi para salvar.</string>
     <string name="diary_my_medications">Meus remédios</string>
     <string name="diary_my_medications_desc">Nome, dose de costume e unidade.</string>
     <string name="diary_register_medication">Cadastrar remédio</string>

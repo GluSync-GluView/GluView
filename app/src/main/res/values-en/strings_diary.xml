@@ -66,6 +66,7 @@
     <string name="diary_my_insulins_desc">Add them once; then just pick one and type the units.</string>
     <string name="diary_no_insulins">No insulin added yet. Add yours to log faster and keep rapid and basal apart.</string>
     <string name="diary_register_insulin">Add insulin</string>
+    <string name="diary_choose_insulin">Choose which insulin it was to save.</string>
     <string name="diary_my_medications">My medications</string>
     <string name="diary_my_medications_desc">Name, usual dose and unit.</string>
     <string name="diary_register_medication">Add medication</string>

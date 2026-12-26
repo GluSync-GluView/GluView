@@ -497,7 +497,7 @@ fun AppNavigation(
         }
         composable(
             Screen.Diary.route,
-            arguments = listOf(navArgument("type") { type = NavType.StringType; nullable = true; defaultValue = null })
+            arguments = listOf("type", "insulin").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }
         ) { entry ->
             val initialType = entry.arguments?.getString("type")?.let { k -> DiaryType.entries.firstOrNull { it.key == k } }
             DiaryScreen(
@@ -505,7 +505,8 @@ fun AppNavigation(
                 onMeal = { uuid -> nav.navigate(Screen.MealEditor.createRoute(uuid)) },
                 onCatalog = { nav.navigate(Screen.DiaryCatalog.route) },
                 onReminders = { nav.navigate(Screen.Reminders.route) },
-                initialType = initialType
+                initialType = initialType,
+                initialInsulin = entry.arguments?.getString("insulin")
             )
         }
         composable(

@@ -115,6 +115,9 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Espelho: o alarme de "link caído" funciona também depois de reiniciar o celular, e o link não cai mais por mensagens fora
   de ordem nem a cada leitura nova.
 - IFTTT: o teste avisa quando a chave está errada ou não há internet.
+- **Diário, registro de insulina:** nenhuma insulina vem marcada; você escolhe antes de salvar. Antes a basal podia ir no lugar
+  da rápida, e a dose não entrava na insulina ativa da calculadora. O toque no lembrete abre com a insulina dele. **Confira os
+  registros recentes de insulina.**
 
 **Segurança**
 - Servidor local: páginas abertas no celular não conseguem mais ler a sua glicemia, e uma conexão cortada não fecha o app. Sem

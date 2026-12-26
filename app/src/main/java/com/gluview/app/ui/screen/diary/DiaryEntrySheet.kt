@@ -81,6 +81,8 @@ internal fun DiaryEntrySheet(
             }
         )
     }
+    // Registro novo: null até a pessoa escolher. Os antigos sem tipo sempre contaram como rápida.
+    val insulinKind = InsulinKind.entries.firstOrNull { it.key == subtype } ?: InsulinKind.RAPID.takeIf { !isNew }
     var urineLevel by remember { mutableStateOf(if (type == DiaryType.KETONE && KetoneMethod.of(initial.subtype) == KetoneMethod.URINE) initial.value.roundToInt() else 0) }
 
     val parsed = parseDecimalInput(valueText)
@@ -89,6 +91,7 @@ internal fun DiaryEntrySheet(
     val valid = when (type) {
         DiaryType.NOTE -> notes.isNotBlank()
         DiaryType.MEDICATION -> itemName.isNotBlank()
+        DiaryType.INSULIN -> insulinKind != null && parsed != null && parsed > 0
         DiaryType.KETONE -> KetoneMethod.of(subtype) == KetoneMethod.URINE || (parsed != null && parsed >= 0)
         else -> !needsValue || (parsed != null && parsed > 0)
     }
@@ -121,7 +124,15 @@ internal fun DiaryEntrySheet(
                         GluCallout(stringResource(R.string.diary_no_insulins), actionLabel = stringResource(R.string.diary_register_insulin),
                             onAction = onManageCatalog)
                     }
-                    ChoiceChips(InsulinKind.entries, InsulinKind.of(subtype), { subtype = it.key }, { text.insulinKind(it) })
+                    ChoiceChips<InsulinKind?>(InsulinKind.entries, insulinKind, { kind ->
+                        subtype = kind!!.key
+                        // O nome de uma insulina cadastrada não pode ficar com o tipo de outra.
+                        if (insulins.any { it.name == itemName } && insulins.none { it.name == itemName && it.kind == subtype }) itemName = ""
+                    }, { text.insulinKind(it!!) })
+                    if (insulinKind == null) {
+                        Text(stringResource(R.string.diary_choose_insulin), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     DecimalField(valueText, { valueText = it }, stringResource(R.string.diary_field_units), placeholder = "4")
                 }
                 DiaryType.FINGERSTICK -> {

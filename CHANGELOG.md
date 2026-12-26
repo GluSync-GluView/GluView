@@ -116,6 +116,9 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - Mirror: the "link down" alarm still works after the phone restarts, and the link no longer drops because of messages out
   of order or whenever a new reading arrives.
 - IFTTT: the test says when the key is wrong or there is no internet.
+- **Diary, logging insulin:** no insulin is selected for you; you choose before saving. The basal could be logged instead of
+  the rapid one, and the dose was left out of the calculator's insulin on board. Tapping a reminder opens with its insulin.
+  **Check your recent insulin entries.**
 
 **Security**
 - Local server: web pages opened on the phone can no longer read your glucose, and a dropped connection does not close the app.

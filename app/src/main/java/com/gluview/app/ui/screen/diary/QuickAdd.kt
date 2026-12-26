@@ -125,7 +125,7 @@ fun QuickAddFlow(
             insideApp = insideApp
         )
         else -> DiaryEntrySheet(
-            initial = newEntry(t, insulins), insulins = insulins, medications = medications, unit = unit,
+            initial = remember(t) { newEntry(t) }, insulins = insulins, medications = medications, unit = unit,
             timeFormat = timeFormat, onDismiss = onDone, onSave = { vm.save(it, onDone) },
             onManageCatalog = onOpenCatalog
         )

@@ -67,6 +67,7 @@
     <string name="diary_my_insulins_desc">Regístralas una vez; después solo eliges una y escribes las unidades.</string>
     <string name="diary_no_insulins">Ninguna insulina registrada. Registra las tuyas para anotar más rápido y separar rápida y basal.</string>
     <string name="diary_register_insulin">Agregar insulina</string>
+    <string name="diary_choose_insulin">Elige qué insulina fue para guardar.</string>
     <string name="diary_my_medications">Mis medicamentos</string>
     <string name="diary_my_medications_desc">Nombre, dosis habitual y unidad.</string>
     <string name="diary_register_medication">Agregar medicamento</string>

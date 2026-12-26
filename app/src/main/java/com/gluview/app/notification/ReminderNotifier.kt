@@ -63,15 +63,9 @@ class ReminderNotifier @Inject constructor(
             res.getString(R.string.reminder_notif_late, android.text.format.DateFormat.getTimeFormat(res).format(java.util.Date(scheduledAt))) + " " + text
         val canRegister = r.dose > 0 && r.linkedUuid.isNotBlank() &&
             kind in setOf(ReminderKind.INSULIN, ReminderKind.MEDICATION, ReminderKind.BASAL_CHECK)
-        val diaryType = when (kind) {
-            ReminderKind.MEASURE -> "fingerstick"
-            ReminderKind.INSULIN, ReminderKind.BASAL_CHECK -> "insulin"
-            ReminderKind.MEDICATION -> "medication"
-            ReminderKind.CUSTOM -> "note"
-        }
         val open = PendingIntent.getActivity(
             context, requestCode(r.id, 3),
-            Intent(Intent.ACTION_VIEW, Uri.parse("gluview://diary?type=$diaryType"), context, MainActivity::class.java),
+            Intent(Intent.ACTION_VIEW, diaryLink(r), context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = NotificationCompat.Builder(context, CHANNEL_REMINDER)
@@ -142,5 +136,19 @@ class ReminderNotifier @Inject constructor(
         const val CHANNEL_DIARY_PROMPT = "gluview_diary_prompt"
         const val NOTIF_ID_MEAL_PROMPT = 4_000
         fun notificationId(reminderId: Long): Int = 5_000 + reminderId.toInt()
+
+        /** O que o toque no lembrete abre: o registro do tipo; o de insulina diz também qual é a insulina. */
+        internal fun diaryLink(r: ReminderEntity): Uri {
+            val kind = ReminderKind.of(r.kind)
+            val type = when (kind) {
+                ReminderKind.MEASURE -> "fingerstick"
+                ReminderKind.INSULIN, ReminderKind.BASAL_CHECK -> "insulin"
+                ReminderKind.MEDICATION -> "medication"
+                ReminderKind.CUSTOM -> "note"
+            }
+            val link = Uri.parse("gluview://diary").buildUpon().appendQueryParameter("type", type)
+            if (type == "insulin" && r.linkedUuid.isNotBlank()) link.appendQueryParameter("insulin", r.linkedUuid)
+            return link.build()
+        }
     }
 }

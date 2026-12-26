@@ -16,11 +16,11 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DiaryCatalogDao {
 
-    // ── Insulinas ──
-    @Query("SELECT * FROM diary_insulin WHERE active = 1 ORDER BY kind, name")
+    // ── Insulinas ── (a rápida primeiro: é a que se registra várias vezes por dia)
+    @Query("SELECT * FROM diary_insulin WHERE active = 1 ORDER BY CASE kind WHEN 'rapid' THEN 0 WHEN 'basal' THEN 1 ELSE 2 END, name")
     fun observeInsulins(): Flow<List<InsulinEntity>>
 
-    @Query("SELECT * FROM diary_insulin ORDER BY kind, name")
+    @Query("SELECT * FROM diary_insulin ORDER BY CASE kind WHEN 'rapid' THEN 0 WHEN 'basal' THEN 1 ELSE 2 END, name")
     suspend fun getAllInsulins(): List<InsulinEntity>
 
     @Query("SELECT * FROM diary_insulin WHERE uuid = :uuid LIMIT 1")

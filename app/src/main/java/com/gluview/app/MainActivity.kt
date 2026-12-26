@@ -198,7 +198,9 @@ class MainActivity : AppCompatActivity() {
             "donation"     -> if (com.gluview.app.data.donation.DONATION_IN_APP) Screen.Donation.route else null
             // Plano 17 — notificação de lembrete / aviso de refeição: só navega (abre o registro do tipo).
             "diary"        -> Screen.Diary.createRoute(
-                data.getQueryParameter("type")?.takeIf { t -> com.gluview.app.data.diary.DiaryType.entries.any { it.key == t } }
+                data.getQueryParameter("type")?.takeIf { t -> com.gluview.app.data.diary.DiaryType.entries.any { it.key == t } },
+                // Só marca a insulina na folha; a dose e o "Salvar" continuam com a pessoa.
+                data.getQueryParameter("insulin")?.takeIf { it.matches(Regex("[0-9A-Za-z-]{1,64}")) }
             )
             "reminders"    -> Screen.Reminders.route
             "diarycatalog" -> Screen.DiaryCatalog.route
