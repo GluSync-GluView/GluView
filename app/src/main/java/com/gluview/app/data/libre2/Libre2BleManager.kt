@@ -800,7 +800,8 @@ class Libre2BleManager @Inject constructor(
         authWriteAttempt++
         val r = Runnable {
             authRetryRunnable = null
-            if (gatt != null && conphase == 3 && pendingAuthResponse != null) writeAuthResponse()
+            // Fase 2: a primeira escrita nem saiu do celular. Fase 3: saiu, e o rádio devolveu erro.
+            if (gatt != null && conphase in 2..3 && pendingAuthResponse != null) writeAuthResponse()
         }
         authRetryRunnable = r
         watchdog.postDelayed(r, HANDSHAKE_RETRY_DELAY_MS)
