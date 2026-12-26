@@ -51,7 +51,7 @@ class LibreBluetoothPermissionTest {
         CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
             GluViewTheme {
                 val bluetooth = rememberBluetoothPermission(askOnOpen) { arrived++ }
-                Libre2ActivationContent(Libre2ActivationUiState(), usable = true, onBack = {}, onStartNfc = {}, onStopNfc = {}, onOpenCalibration = {},
+                Libre2ActivationContent(Libre2ActivationUiState(), usable = true, onBack = {}, onStartNfc = {}, onStopNfc = {},
                     onForget = {}, bluetoothAllowed = bluetooth.allowed, onAllowBluetooth = bluetooth.ask)
             }
         }

@@ -43,6 +43,7 @@ import com.gluview.app.data.libre2.Libre2EuCaliPara
 import com.gluview.app.data.libre2.Libre2EuCalibrationEntry
 import com.gluview.app.data.libre2.Libre2EuScanOutcome
 import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.ui.components.KeepOrientation
 import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.Fact
 import com.gluview.app.ui.components.kit.FactList
@@ -95,6 +96,7 @@ fun Libre2ActivationScreen(
     DisposableEffect(Unit) {
         onDispose { viewModel.stopNfc() }
     }
+    KeepOrientation(active = state.waitingForTag || state.activating)
 
     // Esquecer para o serviço e apaga a sessão do sensor: confirmação (L26).
     if (confirmForget) {

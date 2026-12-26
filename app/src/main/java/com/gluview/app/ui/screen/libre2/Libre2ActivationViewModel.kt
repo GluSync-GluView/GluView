@@ -18,6 +18,7 @@ import com.gluview.app.data.libre2.libre2OldestStart
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.BluetoothAccess
+import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
@@ -148,6 +149,7 @@ class Libre2ActivationViewModel @Inject constructor(
         // arm64. A tela já mostra o aviso no lugar do botão; esta trava só evita armar o NFC à toa
         // (o activate() falharia com o erro técnico da ponte).
         if (!DataSourceType.LIBRE2_PLUS.isUsableOnThisDevice) return
+        if (_state.value.waitingForTag || controller.busy) return
         _state.update { it.copy(waitingForTag = true, readFailure = null, activated = false) }
         _state.update { it.copy(euScan = null) }   // resultado do europeu sai ao encostar de novo
         controller.setReaderMode(true)
@@ -156,13 +158,13 @@ class Libre2ActivationViewModel @Inject constructor(
             val tag = controller.tags.first()
             // Sair da tela cancela só a espera. Com o sensor já encostado, isto vai até o fim: parar no meio
             // deixaria a sessão nova sem gravar, ou o serviço parado sem ninguém para religar.
+            controller.busy = true
             withContext(NonCancellable) {
-                try { onTagScanned(tag) } finally { Libre2Native.otherSensorOnNfc = false }
+                try { onTagScanned(tag) } finally { Libre2Native.otherSensorOnNfc = false; controller.busy = false }
             }
         }
     }
 
-    /** Cancela a espera pelo sensor (desliga o reader-mode). */
     /** Arms NFC automatically only when no Libre sensor is saved yet. */
     fun autoStartNfcIfNeeded() {
         viewModelScope.launch {
@@ -173,7 +175,9 @@ class Libre2ActivationViewModel @Inject constructor(
     /** A permissão de Bluetooth chegou com a tela aberta. */
     fun onBluetoothAllowed() { viewModelScope.launch { BluetoothAccess.onAllowed(context, preferences) } }
 
+    /** Cancela a espera pelo sensor. Com o sensor já encostado, a leitura vai até o fim e ela mesma desliga o leitor. */
     fun stopNfc() {
+        if (controller.busy) return
         nfcJob?.cancel(); nfcJob = null
         controller.setReaderMode(false)
         _state.update { it.copy(waitingForTag = false) }
@@ -318,17 +322,21 @@ class Libre2ActivationViewModel @Inject constructor(
 
     fun forget() {
         viewModelScope.launch {
+            val inUse = preferences.dataSource.first() == DataSourceType.LIBRE2_PLUS.id
             preferences.clearLibre2Sensor()
-            ServiceWatchdogWorker.cancel(context)
-            context.stopService(Intent(context, GluSyncService::class.java))
-            alertManager.onReadingStopped()
+            // Lendo outro sensor, esquecer o Libre 2 não para a leitura nem mexe no estado do que está em uso.
+            if (inUse) {
+                ServiceWatchdogWorker.cancel(context)
+                context.stopService(Intent(context, GluSyncService::class.java))
+                alertManager.onReadingStopped()
+                statusHolder.set(SibionicsSensorStatus())
+            }
             _state.update { Libre2ActivationUiState() }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        nfcJob?.cancel()
-        controller.setReaderMode(false)
+        stopNfc()
     }
 }

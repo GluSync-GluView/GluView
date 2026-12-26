@@ -24,6 +24,9 @@ class Libre2NfcController @Inject constructor() {
     private val _readerMode = MutableStateFlow(false)
     val readerMode: StateFlow<Boolean> = _readerMode.asStateFlow()
 
+    /** Um sensor está sendo ativado agora, mesmo que a tela já tenha saído: outra leitura não pode começar. */
+    @Volatile var busy = false
+
     private val _tags = MutableSharedFlow<Tag>(extraBufferCapacity = 1)
     val tags: SharedFlow<Tag> = _tags.asSharedFlow()
 

@@ -21,7 +21,7 @@ import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.Tone
 
-private tailrec fun Context.activity(): Activity? = when (this) {
+internal tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.activity()
     else -> null
