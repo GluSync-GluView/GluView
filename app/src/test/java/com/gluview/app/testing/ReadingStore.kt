@@ -22,6 +22,8 @@ class ReadingStore(folder: File) {
     val context: Application = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        // Aberto já: se o primeiro uso (uma linha de log) coincidir com o fechamento, o Room trava os dois para sempre.
+        .also { it.openHelper.writableDatabase }
     val prefs = AppPreferences(PreferenceDataStoreFactory.create(scope = scope) { File(folder, "teste.preferences_pb") }, context)
     val logger = AppLogger(context, db.appLogDao())
     /** Resposta da nuvem para uma chamada (nome do método, corpo); sem isto, ela recusa tudo. */
