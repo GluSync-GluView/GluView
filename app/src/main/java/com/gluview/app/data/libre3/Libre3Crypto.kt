@@ -21,6 +21,8 @@ class Libre3Crypto(key: ByteArray, ivEnc: ByteArray) {
     private val key = key.copyOf()
     private val iv = ivEnc.copyOf()
     private var outSequence = 1
+    /** Pacotes já lidos nesta sessão (tipo, sequência e tag). */
+    private val seen = HashSet<Long>()
 
     init {
         require(key.size == 16) { "kEnc precisa de 16 bytes" }
@@ -46,8 +48,15 @@ class Libre3Crypto(key: ByteArray, ivEnc: ByteArray) {
         val nonce = nonce(0, kind)
         nonce[0] = packet[encLen]
         nonce[1] = packet[encLen + 1]
-        return ccmDecrypt(key, nonce, packet.copyOfRange(0, encLen), TAG_LEN)
+        return ccmDecrypt(key, nonce, packet.copyOfRange(0, encLen), TAG_LEN)?.also { seen += idOf(kind, packet) }
     }
+
+    /** O mesmo pacote outra vez: a cifra confere, mas não é uma medida nova. */
+    @Synchronized
+    fun isRepeat(kind: Int, packet: ByteArray): Boolean = packet.size >= 7 && idOf(kind, packet) in seen
+
+    private fun idOf(kind: Int, packet: ByteArray): Long =
+        packet.takeLast(TAG_LEN + 2).fold(kind.toLong()) { id, b -> (id shl 8) or (b.toLong() and 0xFF) }
 
     private fun nonce(seq: Int, kind: Int): ByteArray {
         val n = ByteArray(NONCE_LEN)

@@ -88,8 +88,17 @@ object Libre3Protocol {
         val trend: Int,
         val uncappedCurrentMgDl: Int,
         val uncappedHistoricMgDl: Int,
-        val temperature: Int
+        val temperature: Int,
+        /** Byte da seta inteiro: 0-2 seta, 3 "serve para decidir", 4-7 estado do sensor (DiaBLE, `parseOneMinuteReading`). */
+        val bitfields: Int = trend
     ) {
+        /**
+         * O que o sensor diz da própria medida: erro e faixa (3 bits altos de [readingMgDl]), "serve para decidir" e estado.
+         * Só vai para o log: falta um sensor real para saber quando cada um aparece.
+         */
+        val quality: String
+            get() = "erro=${readingMgDl shr 15 and 1} faixa=${readingMgDl shr 13 and 3} decidir=${bitfields shr 3 and 1} estado=${bitfields shr 4 and 0x0F}"
+
         /** Valor exibido: `UNCAPPED` do Juggluco (save3current) — 1..38 vira 39 (LO), 502..999 vira 501 (HI). */
         val currentMgDl: Int? get() = clampValid(uncappedCurrentMgDl)
         val historicMgDl: Int? get() = clampValid(uncappedHistoricMgDl)
@@ -117,30 +126,46 @@ object Libre3Protocol {
             trend = b[14].toInt() and 0x07,
             uncappedCurrentMgDl = u16(b, 15),
             uncappedHistoricMgDl = u16(b, 17),
-            temperature = u16(b, 19)
+            temperature = u16(b, 19),
+            bitfields = b[14].toInt() and 0xFF
         )
     }
 
     /** `struct fastData` (14 bytes, dados clínicos de backfill). */
     data class FastData(val lifeCount: Int, val readingMgDl: Int, val historicMgDl: Int) {
         val historicLifeCount: Int get() = (((lifeCount - 19.0) / 5.0).roundToInt()) * 5
-        val current: Int? get() = readingMgDl.takeIf { it in MIN_VALID_MGDL..MAX_VALID_MGDL }
-        val historic: Int? get() = historicMgDl.takeIf { it in MIN_VALID_MGDL..MAX_VALID_MGDL }
+        val current: Point? get() = point(lifeCount, readingMgDl)
+        val historic: Point? get() = if (historicLifeCount >= 0) point(historicLifeCount, historicMgDl) else null
     }
 
     fun parseFastData(b: ByteArray): FastData? =
         if (b.size != FAST_DATA_LEN) null else FastData(u16(b, 0), u16(b, 10), u16(b, 12))
 
+    /** Uma glicemia guardada no sensor, no minuto [lifeCount]. */
+    data class Point(val lifeCount: Int, val mgDl: Int, val mark: SensorRangeMark? = null)
+
+    /** Valor guardado: 13 bits de glicemia, 2 de faixa (1 = abaixo, 2 = acima do que o sensor mede) e 1 de erro. Null = não vale. */
+    private fun point(lifeCount: Int, word: Int): Point? {
+        if (word and 0x8000 != 0) return null
+        val raw = word and 0x1FFF
+        val value = clampValid(raw) ?: return null
+        return when (word shr 13 and 3) {
+            0 -> Point(lifeCount, value, markOf(raw))
+            1 -> Point(lifeCount, MIN_VALID_MGDL, SensorRangeMark.LO)
+            2 -> Point(lifeCount, MAX_VALID_MGDL, SensorRangeMark.HI)
+            else -> null
+        }
+    }
+
     /** `struct HistoryData`: lifeCount inicial + valores a cada [HISTORY_INTERVAL_MIN]. Só os válidos. */
-    fun parseHistory(b: ByteArray): List<Pair<Int, Int>> {
+    fun parseHistory(b: ByteArray): List<Point> {
         if (b.size < 4) return emptyList()
         val start = u16(b, 0)
-        val out = ArrayList<Pair<Int, Int>>()
+        val out = ArrayList<Point>()
         var i = 2
         var life = start
         while (i + 1 < b.size) {
-            val v = u16(b, i)
-            if (v in MIN_VALID_MGDL..MAX_VALID_MGDL) out += life to v
+            point(life, u16(b, i))?.let { out += it }
             i += 2
             life += HISTORY_INTERVAL_MIN
         }

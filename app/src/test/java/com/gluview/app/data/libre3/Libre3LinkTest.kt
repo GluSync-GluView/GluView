@@ -56,7 +56,7 @@ class Libre3LinkTest {
             override fun onAuthorized(kAuth: ByteArray) = Unit
             override fun onSavedAuthorizationRejected() { events += "esquece a autorizacao" }
             override fun onMinute(minute: Libre3Protocol.OneMinute, receivedAtMs: Long) { events += "minuto ${minute.lifeCount}" }
-            override fun onHistory(entries: List<Pair<Int, Int>>) = Unit
+            override fun onHistory(points: List<Libre3Protocol.Point>) = Unit
             override fun onClinical(fast: Libre3Protocol.FastData) = Unit
             override fun onPatchStatus(status: Libre3Protocol.PatchStatus) = Unit
             override fun onEvents(lastIndex: Int) = Unit
@@ -161,5 +161,26 @@ class Libre3LinkTest {
         pass(29 * 60L); runBlocking { source.checkLink() }; assertEquals(before, radio.connections(mac))
         pass(60); runBlocking { source.checkLink() }; assertEquals(before + 1, radio.connections(mac))
         source.stop()
+    }
+
+    @Test fun `o mesmo pacote recebido duas vezes conta uma`() {
+        answer(); authorize()
+        val plain = ByteArray(Libre3Protocol.MINUTE_PLAIN_LEN).also { it[0] = 100; it[15] = 110 }
+        val packet = Libre3Crypto(key, iv).encrypt(Libre3Protocol.Kind.GLUCOSE, plain)!!
+        repeat(2) { assertTrue(sensor.send(p.CHAR_GLUCOSE_DATA, packet)) }
+        assertEquals(listOf("conectado", "minuto 100"), events)
+    }
+
+    @Test fun `historico repetido depois de reabrir o app nao e gravado outra vez`() {
+        fun minutes() = runBlocking { store.repo.getRecentReadings(0L) }.mapNotNull { it.sensorAgeMin }.sorted()
+        val first = source()
+        first.onHistory(listOf(Libre3Protocol.Point(10, 100), Libre3Protocol.Point(15, 110)))
+        waitUntil("gravar o histórico") { minutes() == listOf(10, 15) }
+        first.stop()
+        val second = source()
+        second.onHistory(listOf(Libre3Protocol.Point(10, 100), Libre3Protocol.Point(15, 110), Libre3Protocol.Point(20, 120)))
+        waitUntil("gravar o que faltava: ${minutes()}") { 20 in minutes() }
+        assertEquals(listOf(10, 15, 20), minutes())
+        second.stop()
     }
 }

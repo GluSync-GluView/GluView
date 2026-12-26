@@ -60,7 +60,7 @@ class Libre3BleManager @Inject constructor(
         /** O sensor recusou a autorização salva: apagar e fazer autorização nova. */
         fun onSavedAuthorizationRejected()
         fun onMinute(minute: Libre3Protocol.OneMinute, receivedAtMs: Long)
-        fun onHistory(entries: List<Pair<Int, Int>>)
+        fun onHistory(points: List<Libre3Protocol.Point>)
         fun onClinical(fast: Libre3Protocol.FastData)
         fun onPatchStatus(status: Libre3Protocol.PatchStatus)
         fun onEvents(lastIndex: Int)
@@ -437,6 +437,7 @@ class Libre3BleManager @Inject constructor(
         val data = rdtData ?: return
         when (rdtLength) {
             140 -> { // certificado do sensor
+                appLogger.usage(LOG, "Assinatura do certificado do sensor", mapOf("chave" to (Libre3Certificate.signer(data) ?: "nenhuma confere")))
                 if (!Libre3Native.acceptPatchCertificate(securityContext, data)) {
                     appLogger.error(LOG, "Certificado do sensor recusado pela biblioteca")
                 }
@@ -536,6 +537,7 @@ class Libre3BleManager @Inject constructor(
     // ------------------------------------------------------------------ dados
     private fun decrypt(kind: Int, value: ByteArray): ByteArray? {
         val c = crypto ?: run { fail("dados antes da autorização"); return null }
+        if (c.isRepeat(kind, value)) { appLogger.usage(LOG, "Pacote repetido — ignorado", mapOf("tipo" to kind)); return null }
         return c.decrypt(kind, value) ?: run { fail("decifra falhou (tipo $kind)"); null }
     }
 

@@ -135,10 +135,10 @@ class Libre3ProtocolTest {
 
     @Test fun `history fast data status and event log`() {
         val hist = byteArrayOf(0xE8.toByte(), 0x03, 100, 0, 20, 0, 0x2C, 0x01)
-        assertEquals(listOf(1000 to 100, 1010 to 300), Libre3Protocol.parseHistory(hist))
+        assertEquals(listOf(point(1000, 100), point(1005, 39, SensorRangeMark.LO), point(1010, 300)), Libre3Protocol.parseHistory(hist))
         val fast = ByteArray(14).also { it[0] = 0xF4.toByte(); it[1] = 1; it[10] = 110; it[12] = 105 }
         val f = Libre3Protocol.parseFastData(fast)!!
-        assertEquals(500, f.lifeCount); assertEquals(110, f.current); assertEquals(480, f.historicLifeCount)
+        assertEquals(500, f.lifeCount); assertEquals(point(500, 110), f.current); assertEquals(480, f.historicLifeCount)
         val st = byteArrayOf(1, 0, 2, 0, 3, 0, 9, 4, 0x10, 0x27, 0, 0)
         val p = Libre3Protocol.parsePatchStatus(st)!!
         assertEquals(10000, p.currentLifeCount); assertEquals(9, p.index); assertEquals(4, p.patchState)
@@ -152,5 +152,23 @@ class Libre3ProtocolTest {
         assertArrayEquals(byteArrayOf(1, 1, 1, 0x10, 0x27, 0, 0), Libre3Protocol.clinicalControl(1, 10000))
         assertArrayEquals(byteArrayOf(4, 7, 0, 0, 0, 0, 0), Libre3Protocol.eventLogControl(7))
         assertNotNull(Libre3Protocol.NFC_FIRST_COMMAND)
+    }
+
+    private fun point(life: Int, mgDl: Int, mark: SensorRangeMark? = null) = Libre3Protocol.Point(life, mgDl, mark)
+
+    @Test fun `valor guardado com bit de erro nao vale, e fora da faixa vira LO ou HI`() {
+        fun fast(word: Int) = Libre3Protocol.FastData(500, word, 0).current
+        assertNull(fast(0x8000 or 110))
+        assertEquals(point(500, 39, SensorRangeMark.LO), fast(0x2000 or 60))
+        assertEquals(point(500, 501, SensorRangeMark.HI), fast(0x4000 or 400))
+        assertEquals(point(500, 110), fast(110))
+        assertNull("minuto do histórico antes do sensor", Libre3Protocol.FastData(5, 110, 105).historic)
+    }
+
+    @Test fun `o mesmo pacote outra vez e reconhecido, e outro tipo com os mesmos bytes nao`() {
+        val packet = Libre3Crypto(key, iv).encrypt(0, hex("01000105000000"))!!
+        val c = Libre3Crypto(key, iv)
+        assertTrue(!c.isRepeat(0, packet)); assertNotNull(c.decrypt(0, packet))
+        assertTrue(c.isRepeat(0, packet)); assertTrue(!c.isRepeat(1, packet))
     }
 }

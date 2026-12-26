@@ -13,13 +13,17 @@ import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
 import com.gluview.app.domain.model.SensorRangeMark
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.BitSet
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,6 +64,7 @@ class Libre3Source @Inject constructor(
         val REFUSED_MS = listOf(5_000L, 60_000L, 5 * 60_000L, 15 * 60_000L)
         /** Também o ritmo com o sensor encerrado. */
         const val SLOWEST_MS = 30 * 60_000L
+        const val COUNTERS_MS = 5_000L
         const val WARN_REFUSALS = 3
         const val WARN_AFTER_MS = 30 * 60_000L
         /** Estados em que o sensor não mede mais: inserção falhou, venceu, encerrado, encerrado por erro. */
@@ -79,6 +84,7 @@ class Libre3Source @Inject constructor(
     /** No relógio que anda com o celular dormindo. */
     @Volatile private var lastPacketMs = 0L
     @Volatile private var noLinkWarned = false
+    @Volatile private var lastQuality: String? = null
     /** O sensor informou que acabou. */
     @Volatile private var over = false
     private val failures = AtomicInteger(0)
@@ -114,6 +120,7 @@ class Libre3Source @Inject constructor(
                 return@launch
             }
             statusHolder.adoptSensor(serial, startMs)
+            loadStoredLives()
             if (stopped) return@launch
             ble.setListener(this@Libre3Source, this@Libre3Source)
             connectNow()
@@ -131,6 +138,8 @@ class Libre3Source @Inject constructor(
         changes.reset()
         steadyOffset.reset()
         synchronized(storedLives) { storedLives.clear() }
+        savingCounters.set(false)
+        lastQuality = null
     }
 
     private suspend fun connectNow() {
@@ -217,26 +226,33 @@ class Libre3Source @Inject constructor(
             minute.historicMgDl?.let { persist(it, timeOf(minute.historicalLifeCount), minute.historicalLifeCount, "", makeCurrent = false,
                 mark = minute.historicMark) }
             if (minute.historicalLifeCount > 0) advanceHistoric(minute.historicalLifeCount)
-            saveCounters()
+            saveCountersSoon()
+        }
+        if (minute.quality != lastQuality) {
+            lastQuality = minute.quality
+            appLogger.usage(LOG, "Qualidade informada pelo sensor", mapOf("lifeCount" to minute.lifeCount, "bits" to minute.quality))
         }
     }
 
-    override fun onHistory(entries: List<Pair<Int, Int>>) {
+    override fun onHistory(points: List<Libre3Protocol.Point>) {
         scope?.launch {
-            for ((life, mgdl) in entries) {
-                persist(mgdl, timeOf(life), life, "", makeCurrent = false)
-                advanceHistoricMax(life)
+            for (p in points) {
+                storePast(p)
+                advanceHistoricMax(p.lifeCount)
             }
-            saveCounters()
+            saveCountersSoon()
         }
     }
+
+    private suspend fun storePast(p: Libre3Protocol.Point) =
+        persist(p.mgDl, timeOf(p.lifeCount), p.lifeCount, "", makeCurrent = false, mark = p.mark)
 
     override fun onClinical(fast: Libre3Protocol.FastData) {
         scope?.launch {
-            fast.current?.let { persist(it, timeOf(fast.lifeCount), fast.lifeCount, "", makeCurrent = false) }
+            fast.current?.let { storePast(it) }
             if (fast.lifeCount >= 0) advanceLifeMax(fast.lifeCount)
-            fast.historic?.let { if (fast.historicLifeCount >= 0) { persist(it, timeOf(fast.historicLifeCount), fast.historicLifeCount, "", false); advanceHistoric(fast.historicLifeCount) } }
-            saveCounters()
+            fast.historic?.let { storePast(it); advanceHistoric(it.lifeCount) }
+            saveCountersSoon()
         }
     }
 
@@ -276,7 +292,20 @@ class Libre3Source @Inject constructor(
     private fun advanceHistoricMax(life: Int) {
         lastHistoric.updateAndGet { cur -> maxOf(cur, life) }
     }
-    private suspend fun saveCounters() = preferences.saveLibre3Counters(lastLife.get(), lastHistoric.get())
+
+    private val savingCounters = AtomicBoolean(false)
+    /**
+     * Um dia de histórico chega em uns 1.440 pacotes: os contadores vão para o disco uma vez a cada [COUNTERS_MS], não a cada
+     * um. O que se perder se o app fechar antes é só pedido de novo, e [firstTime] não deixa gravar duas vezes.
+     */
+    private fun saveCountersSoon() {
+        if (savingCounters.getAndSet(true)) return
+        scope?.launch {
+            delay(COUNTERS_MS)
+            savingCounters.set(false)
+            preferences.saveLibre3Counters(lastLife.get(), lastHistoric.get())
+        }
+    }
 
     // ------------------------------------------------------------------ gravação
     private fun timeOf(lifeCount: Int): Long = startMs + lifeCount * 60_000L
@@ -300,12 +329,21 @@ class Libre3Source @Inject constructor(
      * Um lifeCount = uma leitura (no Juggluco cada minuto tem uma posição só). Sem isto, o mesmo
      * minuto entrava duas vezes — com a hora de chegada (ao vivo) e com a hora esperada (reenvio
      * depois de reconectar, ou backfill que cobre um minuto já recebido). Achado com o simulador.
+     * Começa pelos já gravados: sem eles, o app reaberto gravava de novo o que o sensor reenviava.
      */
-    private val storedLives = LinkedHashSet<Int>()
+    private val storedLives = BitSet()
     private fun firstTime(lifeCount: Int): Boolean = synchronized(storedLives) {
-        if (!storedLives.add(lifeCount)) return false
-        if (storedLives.size > 4000) storedLives.remove(storedLives.first())
+        if (lifeCount < 0 || storedLives[lifeCount]) return false
+        storedLives.set(lifeCount)
         true
+    }
+
+    private suspend fun loadStoredLives() {
+        val stored = runCatching { repository.storedSensorMinutes(mac, 0L, Long.MAX_VALUE) }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            emptySet()
+        }
+        synchronized(storedLives) { stored.forEach { if (it >= 0) storedLives.set(it) } }
     }
 
     private suspend fun persist(mgdl: Int, atMs: Long, lifeCount: Int, arrow: String, makeCurrent: Boolean, mark: SensorRangeMark? = null) {
@@ -324,7 +362,7 @@ class Libre3Source @Inject constructor(
             sensorAgeMin = ageMin,
             confirmed = null,
             rangeMark = mark,
-            onNotStored = { synchronized(storedLives) { storedLives.remove(lifeCount) } }
+            onNotStored = { synchronized(storedLives) { storedLives.clear(lifeCount) } }
         )
         if (makeCurrent) statusHolder.onReading(ageMin, startMs, atMs)
     }

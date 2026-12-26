@@ -9,7 +9,7 @@ project(gluviewlibre3)
 # - loadlibs.cpp: JNI entry points (libre3BeginSecurityHandshake, libre3SelectAppKeyAndSavedAuthorization,
 #   libre3AcceptPatchCertificate, libre3CreateEphemeralPublicKey, libre3DeriveAuthorizationRoot,
 #   libre3EncryptChallengeReply, libre3DecryptChallengeResponse, libre3ExportChallengeContext,
-#   libre3ExportSavedAuthorization, libre3EmulatorDecryptReply, libre3EmulatorEncryptResponse)
+#   libre3ExportSavedAuthorization)
 # - nfc.cpp: NFC activation (lingoPatchSecurityVersion, getLibre3secs, interpret3NFC2, startTimeIDsum)
 # - bluetooth.cpp: BLE communication (getLingoSecurityVersion, setLibre3kAuth, getLibre3kAuth,
 #   getLibre3Sensorptr, saveLibre3MinuteL, saveLingoMinuteL, saveLibre3fastData, saveLibre3History,
