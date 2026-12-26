@@ -149,10 +149,10 @@ object Socp {
 
     /**
      * Calibration Status do registro gravado (norma CGMS): bit 0 = rejeitada, bit 1 = fora da
-     * faixa, bit 2 = em processamento. null = o registro não veio (conta como aceita: o comando foi).
+     * faixa, bit 2 = em processamento. null = o registro não veio: ninguém sabe se valeu.
      */
     fun calibrationOutcome(status: Int?): com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome = when {
-        status == null -> com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Accepted
+        status == null -> com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Unconfirmed
         status and 0x03 != 0 -> com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.RejectedBySensor(status)
         status and 0x04 != 0 -> com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Pending
         else -> com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Accepted

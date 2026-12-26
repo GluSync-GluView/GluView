@@ -73,6 +73,9 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   perdeu. Tirar a permissão de Bluetooth não fecha mais o app, e a leitura volta sozinha quando você devolve a permissão
   (G6, G7, SmartGuide e MedLevensohn) ou religa o Bluetooth (Libre 3, G7 e leitores acoplados).
 - Trocar ou ativar um sensor: sair da tela no meio não deixa mais o app parado, sem leitura.
+- SmartGuide: a ponta de dedo da calibração é lida na unidade que você escolheu, com vírgula ou ponto, e aparece em mg/dL e
+  mmol/L para você conferir antes de enviar. Antes "6,5" virava 65 mg/dL. Se o sensor não confirmar, o app diz isso em vez
+  de "aceita", e sair da tela não perde mais o resultado (sem teste de verdade).
 - SmartGuide: o **LO** que chega depois de um tempo sem sinal, ou com o app reiniciado, passa a valer e toca a baixa urgente.
   Se ele se repetir por 15 minutos sem nenhuma leitura recente para conferir, também vale, e o aviso do sensor pede a
   ponta de dedo (sem teste de verdade).

@@ -1,45 +1,42 @@
 package com.gluview.app.ui.screen.smartguide
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
-import com.gluview.app.data.accuchek.AccuChekBleManager
-import com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome
+import com.gluview.app.data.accuchek.SmartGuideCalibrator
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.sibionics.SibionicsStatusHolder
+import com.gluview.app.ui.components.glucose.FingerstickField
+import com.gluview.app.ui.components.glucose.fingerstickMgDl
+import com.gluview.app.ui.components.glucose.glucoseInBothUnits
+import com.gluview.app.util.GlucoseUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import androidx.compose.runtime.collectAsState
-import androidx.compose.material3.MaterialTheme
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Manda a glicemia de ponta de dedo ao SmartGuide (SOCP `04`); usado pela Home e pela aba Sensor. */
 @HiltViewModel
 class SmartGuideCalibrationViewModel @Inject constructor(
-    private val ble: AccuChekBleManager,
-    private val preferences: AppPreferences,
-    private val statusHolder: com.gluview.app.data.sibionics.SibionicsStatusHolder
+    private val calibrator: SmartGuideCalibrator,
+    preferences: AppPreferences,
+    statusHolder: SibionicsStatusHolder
 ) : ViewModel() {
 
     /** O sensor aceita calibração agora (bit "calibration not allowed" desligado). */
@@ -47,89 +44,91 @@ class SmartGuideCalibrationViewModel @Inject constructor(
         .map { it.calibrationAllowed }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    /** Minuto do sensor = agora − início da sessão salvo pela fonte; próxima em +12 h, como o xDrip. */
-    fun calibrate(mgdl: Int, onResult: (CalibrationOutcome) -> Unit) {
-        viewModelScope.launch {
-            val startMs = preferences.accuChekStartMs.first()
-            val outcome = if (startMs <= 0L) {
-                CalibrationOutcome.NotConnected
-            } else {
-                val minute = ((System.currentTimeMillis() - startMs) / 60_000L).toInt()
-                ble.calibrate(mgdl, minute, minute + 12 * 60)
-            }
-            if (outcome == CalibrationOutcome.Accepted) statusHolder.onCalibrationAccepted(System.currentTimeMillis())
-            onResult(outcome)
-        }
-    }
+    /** Null até a preferência ser lida: o número digitado só vale na unidade certa. */
+    val unit = preferences.glucoseUnit
+        .map<String, GlucoseUnit?> { GlucoseUnit.fromString(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val sending = calibrator.sending
+
+    fun calibrate(mgdl: Int) = calibrator.calibrate(mgdl)
 }
 
-/** Janela "Calibrar o SmartGuide": valor do dedo (40–400 mg/dL) e o resultado real do sensor. */
+/**
+ * Janela "Calibrar o SmartGuide": valor do dedo na unidade da pessoa, conferência nas duas unidades (o sensor
+ * não deixa corrigir depois) e o resultado real do sensor.
+ */
 @Composable
 fun SmartGuideCalibrationDialog(
     onDismiss: () -> Unit,
     viewModel: SmartGuideCalibrationViewModel = hiltViewModel()
-) {
-    val context = LocalContext.current
-    val allowed by viewModel.calibrationAllowed.collectAsState()
-    var text by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    val mgdl = text.trim().toIntOrNull()
-    val valid = mgdl != null && mgdl in 40..400
+) = SmartGuideCalibrationSteps(onDismiss, viewModel) { body, confirm, dismiss ->
     AlertDialog(
-        onDismissRequest = { if (!sending) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_smartguide_calibrate_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.settings_smartguide_calibrate_body))
-                if (!allowed) {
-                    Text(
-                        stringResource(R.string.settings_smartguide_calibrate_not_allowed),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { v -> text = v.filter { it.isDigit() }.take(3) },
-                    label = { Text(stringResource(R.string.settings_smartguide_calibrate_hint)) },
-                    singleLine = true,
-                    enabled = !sending,
-                    isError = text.isNotEmpty() && !valid,
-                    supportingText = if (text.isNotEmpty() && !valid) {
-                        { Text(stringResource(R.string.settings_smartguide_calibrate_invalid)) }
-                    } else null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = valid && !sending, onClick = {
-                val value = mgdl ?: return@TextButton
-                sending = true
-                viewModel.calibrate(value) { outcome ->
-                    sending = false
-                    onDismiss()
-                    Toast.makeText(context, outcomeMessage(context, outcome, allowed), Toast.LENGTH_LONG).show()
-                }
-            }) {
-                Text(stringResource(if (sending) R.string.settings_smartguide_calibrate_sending else R.string.settings_smartguide_calibrate_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !sending, onClick = onDismiss) { Text(stringResource(R.string.setup_cancel)) }
-        }
+        text = body,
+        confirmButton = confirm,
+        dismissButton = dismiss
     )
 }
 
-private fun outcomeMessage(context: android.content.Context, outcome: CalibrationOutcome, allowed: Boolean): String = when (outcome) {
-    CalibrationOutcome.Accepted -> context.getString(R.string.settings_smartguide_calibrate_ok)
-    CalibrationOutcome.Pending -> context.getString(R.string.settings_smartguide_calibrate_pending)
-    is CalibrationOutcome.RejectedBySensor -> context.getString(
-        if (allowed) R.string.settings_smartguide_calibrate_rejected_by_sensor
-        else R.string.settings_smartguide_calibrate_rejected_not_allowed
+/** Os passos da janela. [frame] é a janela em volta: nos testes, um campo de texto dentro de um diálogo nunca fica parado. */
+@Composable
+internal fun SmartGuideCalibrationSteps(
+    onDismiss: () -> Unit,
+    viewModel: SmartGuideCalibrationViewModel,
+    frame: @Composable (body: @Composable () -> Unit, confirm: @Composable () -> Unit, dismiss: @Composable () -> Unit) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val allowed by viewModel.calibrationAllowed.collectAsState()
+    val chosenUnit by viewModel.unit.collectAsState()
+    val sending by viewModel.sending.collectAsState()
+    var text by remember { mutableStateOf("") }
+    /** Valor lido, esperando a pessoa confirmar. */
+    var toSend by remember { mutableStateOf<Int?>(null) }
+    val unit = chosenUnit ?: return
+    val mgdl = fingerstickMgDl(text, unit)
+
+    fun send(value: Int) {
+        val sent = viewModel.calibrate(value) ?: return
+        scope.launch { sent.join(); onDismiss() }
+    }
+
+    frame(
+        {
+            Column {
+                val checking = toSend
+                when {
+                    sending -> Text(stringResource(R.string.settings_smartguide_calibrate_sending_body))
+                    checking != null -> Text(stringResource(R.string.settings_smartguide_calibrate_check, glucoseInBothUnits(checking, unit)))
+                    else -> {
+                        Text(stringResource(R.string.settings_smartguide_calibrate_body))
+                        if (!allowed) {
+                            Text(
+                                stringResource(R.string.settings_smartguide_calibrate_not_allowed),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        FingerstickField(text, { text = it }, unit)
+                    }
+                }
+            }
+        },
+        {
+            val checking = toSend
+            when {
+                sending -> TextButton(enabled = false, onClick = {}) { Text(stringResource(R.string.settings_smartguide_calibrate_sending)) }
+                checking != null -> TextButton(onClick = { send(checking) }) { Text(stringResource(R.string.settings_smartguide_calibrate_confirm)) }
+                else -> TextButton(enabled = mgdl != null, onClick = { toSend = mgdl }) { Text(stringResource(R.string.setup_continue)) }
+            }
+        },
+        {
+            when {
+                sending -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+                toSend != null -> TextButton(onClick = { toSend = null }) { Text(stringResource(R.string.settings_back)) }
+                else -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.setup_cancel)) }
+            }
+        }
     )
-    is CalibrationOutcome.Rejected -> context.getString(R.string.settings_smartguide_calibrate_rejected, outcome.code)
-    CalibrationOutcome.NotConnected -> context.getString(R.string.settings_smartguide_calibrate_not_connected)
-    CalibrationOutcome.NoAnswer -> context.getString(R.string.settings_smartguide_calibrate_no_answer)
 }

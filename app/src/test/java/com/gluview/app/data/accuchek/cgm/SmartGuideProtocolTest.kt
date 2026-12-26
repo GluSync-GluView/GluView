@@ -321,6 +321,6 @@ class SmartGuideProtocolTest {
         assertEquals(com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.RejectedBySensor(2), Socp.calibrationOutcome(2))
         assertEquals(com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Pending, Socp.calibrationOutcome(4))
         assertEquals(com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Accepted, Socp.calibrationOutcome(0))
-        assertEquals(com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Accepted, Socp.calibrationOutcome(null))
+        assertEquals(com.gluview.app.data.accuchek.AccuChekBleManager.CalibrationOutcome.Unconfirmed, Socp.calibrationOutcome(null))
     }
 }

@@ -180,7 +180,8 @@ class AccuChekBleManager @Inject constructor(
         /** O SOCP respondeu com erro ao comando. */
         data class Rejected(val code: Int) : CalibrationOutcome
         data object NotConnected : CalibrationOutcome
-        data object NoAnswer : CalibrationOutcome
+        /** Enviada, mas o sensor não disse se valeu: sem resposta ao comando ou sem o registro gravado. */
+        data object Unconfirmed : CalibrationOutcome
     }
 
     /**
@@ -216,7 +217,7 @@ class AccuChekBleManager @Inject constructor(
             code = send(Socp.CALIBRATION_XDRIP_BYTE)
         }
         val outcome = when (code) {
-            null -> CalibrationOutcome.NoAnswer
+            null -> CalibrationOutcome.Unconfirmed
             Socp.CODE_SUCCESS -> {
                 // O "sucesso" do SOCP é só o comando recebido; quem diz se o algoritmo aceitou é o
                 // Calibration Status do registro gravado.
