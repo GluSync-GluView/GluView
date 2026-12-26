@@ -69,7 +69,8 @@ class DexcomG6BleManager @Inject constructor(
         fun onTransmitterTime(time: TransmitterTime)
         /** Janela de backfill (segundos do transmissor) agora que o relógio dele é conhecido, ou null. */
         fun backfillWindow(): Pair<Int, Int>?
-        fun onBackfill(records: List<DexcomBackfillRecord>)
+        /** Leituras guardadas no transmissor. [complete] false = a conexão caiu no meio: o resto continua faltando. */
+        fun onBackfill(records: List<DexcomBackfillRecord>, complete: Boolean)
         fun onWrongTransmitterId() {}
         /** O pareamento do Android não vale para o transmissor: sem ele não há glicemia. */
         fun onBondLost() {}
@@ -247,6 +248,7 @@ class DexcomG6BleManager @Inject constructor(
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
+        deliverBackfill(complete = false)
         handler.removeCallbacksAndMessages(null)
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
@@ -330,6 +332,7 @@ class DexcomG6BleManager @Inject constructor(
                     handler.postDelayed({ if (g === gatt) endCycle("tempo do ciclo esgotado") }, CYCLE_TIMEOUT_MS)
                     if (!g.discoverServices()) { appLogger.error(LOG, "discoverServices() falhou"); g.disconnect() }
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    deliverBackfill(complete = false)
                     handler.removeCallbacksAndMessages(null)
                     resetCycle()
                     runCatching { g.close() }
@@ -539,13 +542,18 @@ class DexcomG6BleManager @Inject constructor(
     }
 
     private fun finishBackfill() {
+        if (backfill == null) return
+        deliverBackfill(complete = backfillAccepted)
+        endCycle("backfill entregue")
+    }
+
+    private fun deliverBackfill(complete: Boolean) {
         val stream = backfill ?: return
         backfill = null
         handler.removeCallbacks(backfillEnd)
         val records = stream.decode()
-        appLogger.usage(LOG, "Backfill recebido", mapOf("registros" to records.size))
-        if (records.isNotEmpty()) listener?.onBackfill(records)
-        endCycle("backfill entregue")
+        appLogger.usage(LOG, "Backfill recebido", mapOf("registros" to records.size, "completo" to complete))
+        listener?.onBackfill(records, complete)
     }
 }
 

@@ -55,7 +55,6 @@ class DexcomG6Source @Inject constructor(
         const val MMOL_TO_MGDL = 18.0182
         /** O xDrip pergunta a hora a cada 2 h (e sempre no aquecimento ou sem sessão conhecida). */
         const val TIME_QUERY_EVERY_MS = 2 * 60 * 60_000L
-        const val WARMUP_MS = 2 * 60 * 60_000L
         /**
          * Espera para voltar a aguardar o anúncio depois de um ciclo sem leitura nova. Rearmar na hora reconectava em
          * milissegundos no mesmo link e virava laço (achado no transmissor virtual com o ID errado); o
@@ -69,6 +68,9 @@ class DexcomG6Source @Inject constructor(
         /** Três ciclos sem o transmissor aparecer: avisa, e a busca é refeita neste ritmo (o Android corta as longas). */
         const val SEARCH_ROUND_MS = 15 * 60_000L
         const val WARN_BOND_LOSSES = 2
+        /** Uma hora de pedidos sem o histórico chegar: o transmissor não o tem. */
+        const val MAX_GAP_TRIES = 12
+        const val WARMUP_MIN = 120
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -98,6 +100,14 @@ class DexcomG6Source @Inject constructor(
     @Volatile private var searchSinceMs = 0L
     @Volatile private var searchWarned = false
     @Volatile private var bondLosses = 0
+    /** O endereço em uso já aceitou o ID: só assim ele é salvo. */
+    @Volatile private var addressProven = false
+    /** Mesmo final de nome, outro transmissor: não aceitaram o ID. */
+    private val refusedMacs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Desde quando falta histórico (0 = nada falta). Fica gravado: a conexão pode cair antes de ele chegar. */
+    @Volatile private var gapFromMs = 0L
+    @Volatile private var gapTries = 0
+    @Volatile private var battery = DexcomBattery.OK
     /** Os testes encurtam. */
     @Volatile internal var refusedRetryMs = REFUSED_RETRY_MS
 
@@ -123,6 +133,10 @@ class DexcomG6Source @Inject constructor(
             searchSinceMs = 0L
             searchWarned = false
             bondLosses = 0
+            addressProven = savedMac.isNotBlank()
+            refusedMacs.clear()
+            gapFromMs = preferences.dexcomGapFrom(savedMac); gapTries = 0
+            battery = DexcomBattery.OK
 
             if (!DexcomGatt.isValidTransmitterId(transmitterId)) {
                 appLogger.error(LOG, "Transmitter ID ausente ou inválido — configure o G6 no assistente")
@@ -132,6 +146,7 @@ class DexcomG6Source @Inject constructor(
             ble.configure(transmitterId)
             ble.setListener(this@DexcomG6Source)
             statusHolder.restoreAnchor(transmitterId, 0L)
+            statusHolder.onSensorLifetime(warmupMinutes = WARMUP_MIN)
             appLogger.usage(LOG, "Iniciando Dexcom G6", mapOf("macSalvo" to savedMac.isNotBlank(), "relogioConhecido" to (txStartMs > 0)))
 
             if (savedMac.isNotBlank()) {
@@ -153,10 +168,11 @@ class DexcomG6Source @Inject constructor(
     }
 
     private fun startSearch(): Boolean = ble.startScan(relaxed = searchWarned, onFailed = { if (!stopped && currentMac == null) search(refusedRetryMs) }) { _, mac, _ ->
-        ble.stopScan()
-        currentMac = mac
-        scope?.launch { preferences.saveDexcomG6Mac(mac) }
-        if (!ble.connect(mac, waitForAdvert = false)) waitForTransmitter(mac, REARM_DELAY_MS)
+        if (mac !in refusedMacs) {
+            ble.stopScan()
+            currentMac = mac
+            if (!ble.connect(mac, waitForAdvert = false)) waitForTransmitter(mac, REARM_DELAY_MS)
+        }
     }
 
     /** Espera o próximo anúncio, sem prazo; se o Android recusar a conexão, insiste até ele aceitar. */
@@ -181,7 +197,7 @@ class DexcomG6Source @Inject constructor(
         }
         if (currentMac == null && searchSinceMs > 0L && now - searchSinceMs >= SEARCH_ROUND_MS) {
             appLogger.error(LOG, "O transmissor não apareceu na busca — procurando de novo")
-            if (!searchWarned) notificationHelper.showSensorWarning(R.string.dexcom_warn_not_found_title, R.string.dexcom_warn_not_found_body)
+            if (!searchWarned && !warnedWrongId) notificationHelper.showSensorWarning(R.string.dexcom_warn_not_found_title, R.string.dexcom_warn_not_found_body)
             searchWarned = true
             search()
         }
@@ -222,9 +238,19 @@ class DexcomG6Source @Inject constructor(
     override fun onAuthenticated() {
         warnedWrongId = false
         appLogger.usage(LOG, "Autenticado — pedindo a glicemia")
+        val mac = currentMac
+        if (addressProven || mac == null) return
+        addressProven = true
+        scope?.launch { preferences.saveDexcomG6Mac(mac) }
     }
 
     override fun onWrongTransmitterId() {
+        if (!addressProven) currentMac?.let { mac ->
+            appLogger.usage(LOG, "Este transmissor não é o do ID — procurando outro", mapOf("mac" to mac))
+            refusedMacs += mac
+            currentMac = null
+            search(REARM_DELAY_MS)
+        }
         if (warnedWrongId) return
         warnedWrongId = true
         notificationHelper.showSensorWarning(R.string.dexcom_warn_wrong_id_title, R.string.dexcom_warn_wrong_id_body)
@@ -255,10 +281,10 @@ class DexcomG6Source @Inject constructor(
         lastDeliveredSequence = reading.sequence
         if (state != lastState) onStateChanged(state)
         lastState = state
+        checkBattery(DexcomBattery.of(reading.status))
         // Backfill só com o sensor medindo (`readyForBackfill` do xDrip); a mesma leitura entregue de novo
-        // (duas conexões no mesmo ciclo) não grava nem conta como furo.
+        // (duas conexões no mesmo ciclo) não grava.
         backfillAllowed = state.usable
-        if (state.usable && reading.sequence == lastSequence) lastStoredBeforeCurrent = lastStoredMs
         if (state.usable && reading.sequence != lastSequence) {
             if (txStartMs > 0L) storeCurrent(reading, now)
             else pendingCurrent = reading // sem relógio ainda: a hora é pedida agora (askTime) e grava em seguida
@@ -287,32 +313,51 @@ class DexcomG6Source @Inject constructor(
     private fun storeCurrent(reading: DexcomGlucose, now: Long) {
         val atMs = DexcomG6Clock.readingTimeMs(txStartMs, reading.timestampSec, now)
         lastSequence = reading.sequence
-        lastStoredBeforeCurrent = lastStoredMs
+        if (gapFromMs == 0L && (lastStoredMs <= 0L || atMs - lastStoredMs > DexcomG6Backfill.GAP_MS))
+            setGap(maxOf(lastStoredMs, now - DexcomG6Backfill.MAX_PERIOD_MS))
         if (atMs > lastStoredMs) lastStoredMs = atMs
         scope?.launch { persist(reading.mgdl, atMs, reading.trendPerMinute, current = true) }
     }
 
-    override fun backfillWindow(): Pair<Int, Int>? =
-        if (!backfillAllowed) null
-        else DexcomG6Backfill.window(lastStoredBeforeCurrent, System.currentTimeMillis(), txStartMs)
+    override fun backfillWindow(): Pair<Int, Int>? {
+        if (gapTries >= MAX_GAP_TRIES) setGap(0L)
+        if (!backfillAllowed || gapFromMs <= 0L) return null
+        return DexcomG6Backfill.window(gapFromMs, System.currentTimeMillis(), txStartMs)?.also { gapTries++ }
+    }
 
     @Volatile private var backfillAllowed = false
 
-    override fun onBackfill(records: List<DexcomBackfillRecord>) {
+    private fun setGap(fromMs: Long) {
+        gapFromMs = fromMs; gapTries = 0
+        val mac = currentMac ?: return
+        scope?.launch { preferences.saveDexcomGap(mac, fromMs) }
+    }
+
+    override fun onBackfill(records: List<DexcomBackfillRecord>, complete: Boolean) {
         if (txStartMs <= 0L) return
         val now = System.currentTimeMillis()
         val start = txStartMs
         scope?.launch {
-            records.sortedBy { it.dexTimeSec }.forEach { r ->
-                persist(r.mgdl, DexcomG6Clock.readingTimeMs(start, r.dexTimeSec, now),
+            val missed = records.sortedBy { it.dexTimeSec }.count { r ->
+                !persist(r.mgdl, DexcomG6Clock.readingTimeMs(start, r.dexTimeSec, now),
                     if (r.trend == 127) null else r.trend / 10f, current = false)
             }
+            appLogger.usage(LOG, "Backfill gravado", mapOf("leituras" to records.size, "recusadas" to missed, "completo" to complete))
+            if (complete && missed == 0) setGap(0L)
         }
-        appLogger.usage(LOG, "Backfill gravado", mapOf("leituras" to records.size))
     }
 
-    /** Última leitura gravada ANTES da atual (a janela de backfill é o furo entre as duas). */
-    @Volatile private var lastStoredBeforeCurrent = 0L
+    /** Avisa quando a bateria do transmissor enfraquece ou acaba. */
+    private fun checkBattery(now: DexcomBattery) {
+        if (now == battery || now == DexcomBattery.UNKNOWN) return
+        battery = now
+        appLogger.usage(LOG, "Bateria do transmissor", mapOf("estado" to now.name))
+        if (now == DexcomBattery.OK) return
+        scope?.launch {
+            if (preferences.sensorWarnEnabled.first())
+                notificationHelper.showSensorWarning(R.string.dexcom_warn_battery_title, R.string.dexcom_warn_battery_body)
+        }
+    }
 
     private fun onStateChanged(state: DexcomCalibrationState) {
         appLogger.usage(LOG, "Estado do sensor mudou", mapOf("estado" to state.name))
@@ -339,6 +384,7 @@ class DexcomG6Source @Inject constructor(
             txStartMs += jumpMs
             preferences.saveDexcomG6TxStartMs(txStartMs)
             lastTimeQueryMs = 0L // confere com o transmissor na próxima conexão
+            if (gapFromMs > 0L) setGap(gapFromMs + jumpMs)
         }
         val mac = currentMac ?: return
         val start = statusHolder.status.value.sensorStartMs.takeIf { it > 0L } ?: return
@@ -352,14 +398,21 @@ class DexcomG6Source @Inject constructor(
         appLogger.usage(LOG, "Hora do celular mudou", mapOf("puloS" to jumpMs / 1000, "leiturasReacertadas" to moved))
     }
 
-    private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean) {
+    /** False = o banco recusou, e a leitura continua faltando. */
+    private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean): Boolean {
         val mark = DexcomRange.markOf(mgdl)
         if (mgdl !in DexcomRange.MEASURABLE && mark == null) {
             appLogger.usage(LOG, "Leitura descartada (fora da faixa)", mapOf("mgdl" to mgdl))
-            return
+            return true
         }
         val sessionStart = statusHolder.status.value.sensorStartMs
         val ageMin = if (sessionStart > 0L) ((atMs - sessionStart) / 60_000L).toInt().coerceAtLeast(0) else 0
+        // A mesma leitura volta no histórico, ou depois de reabrir o app, com alguns segundos de diferença na hora.
+        val again = repository.storedReadingTimes(currentMac.orEmpty(), atMs - SAME_READING_MS, atMs + SAME_READING_MS)
+        if (again.isNotEmpty()) {
+            if (current) statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, again.max())
+            return true
+        }
         // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
         val change = if (current) changes.next(currentMac.orEmpty(), atMs, mgdl.takeIf { mark == null }) else null
         val mmol = mgdl / MMOL_TO_MGDL
@@ -383,8 +436,9 @@ class DexcomG6Source @Inject constructor(
             if (mark == null) statusHolder.onRawMmol(mmol)
             statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, atMs)
         }
-        if (!stored) return // continua faltando: o histórico do transmissor a traz de novo
+        if (!stored) return false // o histórico do transmissor a traz de novo
         if (atMs > lastStoredMs) lastStoredMs = atMs
         preferences.saveDexcomG6LastReadingMs(lastStoredMs)
+        return true
     }
 }

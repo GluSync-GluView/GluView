@@ -21,6 +21,9 @@ object DexcomG7Tx {
     fun backfill(startDexTime: Int, endDexTime: Int): ByteArray =
         ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN)
             .put(0x59).putInt(startDexTime).putInt(endDexTime).array()
+
+    /** Pergunta quanto o sensor dura (`VersionRequestTxMessage` do xDrip, tipo 2: opcode 0x52 e CRC). */
+    fun lifetime(): ByteArray = DexcomCrc.append(byteArrayOf(0x52))
 }
 
 /**
@@ -28,12 +31,14 @@ object DexcomG7Tx {
  * Só [usable] vira glicemia: aquecimento, fim, expirado e falha NUNCA aparecem como glicemia válida.
  */
 enum class G7SensorState {
-    WARMING_UP, OK, EXPIRED, ENDED, FAILED, STOPPED, UNKNOWN;
+    WARMING_UP, OK, EXPIRED, ENDED, FAILED, STOPPED, UNKNOWN,
+    /** Ruído ou problema passageiro: o sensor volta sozinho e não precisa ser trocado. */
+    UNSTABLE;
 
     val usable: Boolean get() = this == OK
 
     companion object {
-        private val failed = setOf(0x0b, 0x0c, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x19, 0x1b, 0x1c, 0x1d, 0x1e)
+        private val failed = setOf(0x0b, 0x0c, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x19, 0x1b, 0x1c, 0x1d, 0x1e)
 
         fun fromByte(b: Int): G7SensorState = when (val v = b and 0xFF) {
             0x02 -> WARMING_UP
@@ -42,30 +47,51 @@ enum class G7SensorState {
             0x0f -> ENDED
             0x18 -> EXPIRED
             0x01, 0x1a, 0xc2 -> STOPPED
+            0x03, 0x12 -> UNSTABLE
             in failed -> FAILED
-            else -> if (v == 0x03) FAILED else UNKNOWN // 0x03 = ruído excessivo
+            else -> UNKNOWN
         }
     }
 }
 
 /**
- * Vida do G7: 30 min de aquecimento, 10 dias de uso + 12 h de tolerância. O estado do próprio sensor
- * manda; o relógio do sensor só reforça (nunca libera um estado que o sensor não liberou).
+ * Duração do sensor, que muda com o modelo (10 ou 15 dias) e é informada por ele mesmo. Serve aos avisos de prazo:
+ * quem diz que o sensor acabou é o estado que ele manda, nunca a idade.
  */
-object G7Lifecycle {
-    const val WARMUP_SEC = 30 * 60
-    const val LIFE_SEC = 10 * 86_400
-    const val GRACE_SEC = 12 * 3_600
+data class G7Lifetime(
+    /** Até o sensor parar, com a tolerância de 12 h incluída. */
+    val expiryMin: Int,
+    val warmupMin: Int
+) {
+    fun encode() = "$expiryMin,$warmupMin"
 
-    fun classify(state: G7SensorState, secsSinceStart: Int): G7SensorState = when {
-        !state.usable -> state
-        secsSinceStart in 0 until WARMUP_SEC -> G7SensorState.WARMING_UP
-        secsSinceStart >= LIFE_SEC + GRACE_SEC -> G7SensorState.EXPIRED
-        else -> state
+    companion object {
+        const val GRACE_MIN = 12 * 60
+        /** Enquanto o sensor não responde: o G7 comum, de 10 dias. */
+        val DEFAULT = G7Lifetime(10 * 1440 + GRACE_MIN, 30)
+
+        fun decode(raw: String): G7Lifetime? = raw.split(',').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { G7Lifetime(it[0], it[1]) }
+
+        /**
+         * Resposta 0x52 (`VersionRequest2RxMessage` do xDrip, `ExtendedVersionMessage` do G7SensorKit): duração e
+         * aquecimento em segundos. Null = resposta que não faz sentido para um G7.
+         */
+        fun parse(packet: ByteArray): G7Lifetime? {
+            if (packet.size < 8 || packet[0].toInt() != 0x52 || packet[1].toInt() != 0) return null
+            val b = ByteBuffer.wrap(packet, 2, 6).order(ByteOrder.LITTLE_ENDIAN)
+            val life = b.int / 60
+            val warmup = ((b.short.toInt() and 0xFFFF) + 59) / 60
+            return G7Lifetime(life, warmup).takeIf { life in 5 * 1440..30 * 1440 && warmup in 1..180 }
+        }
     }
+}
 
-    /** Ainda dentro dos 10 dias (fora da tolerância de 12 h). */
-    fun inGrace(secsSinceStart: Int): Boolean = secsSinceStart in LIFE_SEC until LIFE_SEC + GRACE_SEC
+object G7Lifecycle {
+    private const val WARMUP_SEC = 30 * 60
+
+    /** O estado do próprio sensor manda; a idade só segura uma leitura que ele libere cedo demais. */
+    fun classify(state: G7SensorState, secsSinceStart: Int): G7SensorState =
+        if (state.usable && secsSinceStart in 0 until WARMUP_SEC) G7SensorState.WARMING_UP else state
 }
 
 /** Uma leitura do G7 com horário de parede já calculado. */
@@ -89,17 +115,18 @@ object DexcomG7Data {
     /** Opcode do registro de glicemia na Control. */
     const val OPCODE_EGLUCOSE = 0x4E
     const val OPCODE_BACKFILL_CONTROL = 0x59
+    const val OPCODE_LIFETIME = 0x52
 
     /**
-     * Registro 0x4E → leitura. Horário: agora − idade (o G7 manda há quantos segundos mediu); o
-     * início do sensor sai do relógio do sensor (segundos desde o início).
+     * Registro 0x4E → leitura. Horário: agora − idade (o G7 manda há quantos segundos mediu). O relógio do
+     * sensor (segundos desde o início) vale para o envio, não para a medida: o início é agora − relógio.
      */
     fun reading(packet: ByteArray, nowMs: Long): G7Reading? {
         if (packet.isEmpty() || (packet[0].toInt() and 0xFF) != OPCODE_EGLUCOSE) return null
         val g = DexcomG7Parser.parse(packet) ?: return null
         val atMs = nowMs - g.ageSec * 1000L
-        val start = atMs - g.secsSinceStart * 1000L
-        val state = G7Lifecycle.classify(G7SensorState.fromByte(g.state), g.secsSinceStart)
+        val start = nowMs - g.secsSinceStart * 1000L
+        val state = G7Lifecycle.classify(G7SensorState.fromByte(g.state), g.secsSinceStart - g.ageSec)
         return G7Reading(
             atMs = atMs,
             mgdl = g.mgdl,

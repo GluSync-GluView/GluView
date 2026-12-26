@@ -23,6 +23,7 @@ import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.util.ArrayDeque
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,6 +57,7 @@ class DexcomG7BleManager @Inject constructor(
         fun onAuthenticated(sharedKey: ByteArray?)
         fun onReading(packet: ByteArray)
         fun onBackfill(stream: ByteArray)
+        fun onLifetime(lifetime: G7Lifetime) {}
         fun onNeedsOfficialPairing()
         fun onWrongCode()
         /** O sensor não aceitou mais a chave guardada. */
@@ -84,6 +86,9 @@ class DexcomG7BleManager @Inject constructor(
     @Volatile private var authenticated = false
     private val backfillBuffer = ByteArrayOutputStream()
     private val silence = LinkWatch(SILENCE_MS)
+
+    /** O código digitado não serviu em nenhum G7 pareado (o assistente espera por isto ou pela autenticação). */
+    val codeRefused = MutableStateFlow(false)
 
     fun setListener(l: Listener?) { listener = l }
 
@@ -159,6 +164,11 @@ class DexcomG7BleManager @Inject constructor(
         if (!authenticated || startDexTime >= endDexTime) return
         backfillBuffer.reset()
         enqueue(Op.Write(DexcomGatt.CONTROL, DexcomG7Tx.backfill(startDexTime, endDexTime), noResponse = false))
+    }
+
+    /** Pergunta ao sensor quanto ele dura. */
+    fun requestLifetime() {
+        if (authenticated) enqueue(Op.Write(DexcomGatt.CONTROL, DexcomG7Tx.lifetime(), noResponse = false))
     }
 
     // ── Fila de GATT ──────────────────────────────────────────────────────────
@@ -354,6 +364,10 @@ class DexcomG7BleManager @Inject constructor(
                 DexcomG7Data.OPCODE_BACKFILL_CONTROL -> {
                     val stream = synchronized(backfillBuffer) { backfillBuffer.toByteArray().also { backfillBuffer.reset() } }
                     if (stream.isNotEmpty()) listener?.onBackfill(stream)
+                }
+                DexcomG7Data.OPCODE_LIFETIME -> G7Lifetime.parse(value).let {
+                    appLogger.usage(LOG, "Duração informada pelo G7", mapOf("expiraMin" to it?.expiryMin, "aquecimentoMin" to it?.warmupMin))
+                    if (it != null) listener?.onLifetime(it)
                 }
                 else -> appLogger.usage(LOG, "Mensagem da Control não tratada", mapOf("opcode" to (value.firstOrNull() ?: 0)))
             }

@@ -60,6 +60,8 @@ data class SibionicsSensorStatus(
      * o Accu-Chek SmartGuide informa a sua pelo Session Run Time (336 h = 20.160 min).
      */
     val expiryMinutes: Int = EXPIRY_MINUTES,
+    /** Aquecimento deste sensor: 60 min na maioria, 2 h no Dexcom G6 e cerca de 30 min no G7. */
+    val warmupMinutes: Int = WARMUP_MINUTES,
     /** O próprio sensor anunciou que a sessão acabou (SmartGuide: bit "session stopped"). */
     val sessionEnded: Boolean = false,
     /** O próprio sensor está pedindo calibração por ponta de dedo (SmartGuide: "calibration required"). */
@@ -114,7 +116,7 @@ data class SibionicsSensorStatus(
         }
 
     /**
-     * Sensor dentro da janela de aquecimento ([WARMUP_MINUTES] min desde a inserção).
+     * Sensor dentro da janela de aquecimento ([warmupMinutes] desde a inserção).
      *
      * Fiel ao app oficial (SugarJoy+): `zj.c()` trata índices 0..60 como inicialização e
      * `BsMonitoringViewModel.l(i)` exibe "faltam 60 − i min"; o valor só passa a valer a partir
@@ -123,12 +125,12 @@ data class SibionicsSensorStatus(
      * da Fase 3 — o GluView nunca corta leitura).
      */
     fun isWarmingUp(pairedAtMs: Long = 0L, nowMs: Long = System.currentTimeMillis()): Boolean =
-        minutesSinceStart(pairedAtMs, nowMs)?.let { it < WARMUP_MINUTES } ?: false
+        minutesSinceStart(pairedAtMs, nowMs)?.let { it < warmupMinutes } ?: false
 
     /** Minutos que ainda faltam para o fim do aquecimento (0 se já terminou/desconhecido). */
     fun warmupMinutesLeft(pairedAtMs: Long = 0L, nowMs: Long = System.currentTimeMillis()): Int =
         minutesSinceStart(pairedAtMs, nowMs)
-            ?.let { (WARMUP_MINUTES - it).coerceIn(0, WARMUP_MINUTES) } ?: 0
+            ?.let { (warmupMinutes - it).coerceIn(0, warmupMinutes) } ?: 0
 
     /**
      * Avalia o aviso a exibir. NO_SIGNAL tem prioridade sobre AGING.

@@ -61,11 +61,12 @@ class SibionicsStatusHolder @Inject constructor() {
     /** Calibração aceita pelo sensor (SmartGuide): marca a hora para o 2º passo da rotina inicial. */
     fun onCalibrationAccepted(atMs: Long) = _status.update { it.copy(lastCalibrationAcceptedMs = atMs) }
 
-    /** Vida útil e fim de sessão informados pelo próprio sensor (SmartGuide). */
-    fun onSensorLifetime(expiryMinutes: Int? = null, sessionEnded: Boolean? = null) = _status.update {
+    /** Vida útil, aquecimento e fim de sessão informados pelo próprio sensor (SmartGuide, Dexcom) ou próprios do modelo. */
+    fun onSensorLifetime(expiryMinutes: Int? = null, sessionEnded: Boolean? = null, warmupMinutes: Int? = null) = _status.update {
         it.copy(
             expiryMinutes = expiryMinutes?.takeIf { m -> m > 0 } ?: it.expiryMinutes,
-            sessionEnded  = sessionEnded ?: it.sessionEnded
+            sessionEnded  = sessionEnded ?: it.sessionEnded,
+            warmupMinutes = warmupMinutes ?: it.warmupMinutes
         )
     }
 

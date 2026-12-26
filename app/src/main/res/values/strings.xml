@@ -1661,6 +1661,11 @@
     <string name="dexcom_g7_warn_expired_body">O sensor chegou ao fim da vida útil. Troque o sensor.</string>
     <string name="dexcom_g7_warn_failed_title">Falha no Dexcom G7</string>
     <string name="dexcom_g7_warn_failed_body">O sensor informou uma falha. Confira no app oficial e troque o sensor se for o caso.</string>
+    <string name="dexcom_g7_warn_unstable_title">Dexcom G7 com problema temporário</string>
+    <string name="dexcom_g7_warn_unstable_body">O sensor avisou que não consegue medir agora. Não precisa trocar: a glicemia volta sozinha, em geral em até 3 horas. Até lá, confira com ponta de dedo.</string>
+    <string name="dexcom_warn_battery_title">Bateria do transmissor Dexcom fraca</string>
+    <string name="dexcom_warn_battery_body">O transmissor avisou que a bateria está no fim. Tenha outro à mão: quando ela acabar, as leituras param.</string>
+    <string name="setup_pairing_body_g7">Esperando o sensor aceitar o código. O G7 se comunica a cada 5 minutos. Se houver sensores antigos pareados neste celular, o app tenta um de cada vez, e isso pode passar de 10 minutos. Deixe o celular perto do sensor.</string>
     <string name="libre3_warn_no_link_title">Libre 3 sem conexão</string>
     <string name="libre3_warn_no_link_body">O GluView não fala com o sensor há mais de 30 minutos. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
     <string name="libre3_warn_refused_title">Libre 3 não aceita este celular</string>

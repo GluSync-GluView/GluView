@@ -43,7 +43,7 @@ class SensorWarmupState @Inject constructor(
         fun endsAtMs(source: DataSourceType, status: SibionicsSensorStatus, pairedAtMs: Long, nowMs: Long): Long {
             if (!isActive(source, status, pairedAtMs, nowMs)) return 0L
             val ageMin = clockAgeMin(status, nowMs) ?: status.minutesSinceStart(pairedAtMs, nowMs)?.toLong() ?: return 0L
-            val end = nowMs + (SibionicsSensorStatus.WARMUP_MINUTES - ageMin).coerceAtLeast(1L) * 60_000L
+            val end = nowMs + (status.warmupMinutes - ageMin).coerceAtLeast(1L) * 60_000L
             return (end + END_STEP_MS - 1) / END_STEP_MS * END_STEP_MS
         }
 
@@ -59,7 +59,7 @@ class SensorWarmupState @Inject constructor(
         fun isActive(source: DataSourceType, status: SibionicsSensorStatus, pairedAtMs: Long, nowMs: Long): Boolean {
             if (!source.hasWarmupWindow || status.isExpired() || !status.isWarmingUp(pairedAtMs, nowMs)) return false
             val ageMin = clockAgeMin(status, nowMs) ?: return true
-            return ageMin <= SibionicsSensorStatus.WARMUP_MINUTES + SILENCE_SLACK_MIN
+            return ageMin <= status.warmupMinutes + SILENCE_SLACK_MIN
         }
 
         /** Idade do sensor pelo relógio, mesmo sem pacote novo; null = o sensor ainda não disse nada. */

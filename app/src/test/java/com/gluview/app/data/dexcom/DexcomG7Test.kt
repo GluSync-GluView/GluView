@@ -30,7 +30,7 @@ class DexcomG7Test {
         val now = 1_800_000_000_000L
         val r = DexcomG7Data.reading(egv(secsSinceStart = 2 * 86_400, seq = 576, ageSec = 30, mgdl = 123, state = 0x06, trend = -15), now)!!
         assertEquals(now - 30_000, r.atMs)
-        assertEquals(now - 30_000 - 2 * 86_400_000L, r.sensorStartMs)
+        assertEquals("o relógio do sensor é o do envio, não o da medida", now - 2 * 86_400_000L, r.sensorStartMs)
         assertEquals(123, r.mgdl)
         assertEquals(-1.5, r.ratePerMin!!, 1e-9)
         assertEquals("↘", DexcomG7Data.arrow(r.ratePerMin))
@@ -44,21 +44,44 @@ class DexcomG7Test {
         assertFalse(DexcomG7Data.reading(egv(600, 2, 10, 110, 0x02, 0), now)!!.valid)
         // Sensor diz OK, mas com 10 min de vida: ainda é aquecimento.
         assertEquals(G7SensorState.WARMING_UP, DexcomG7Data.reading(egv(600, 2, 10, 110, 0x06, 0), now)!!.state)
-        // Além de 10 dias + 12 h: expirado, mesmo que o sensor mande OK.
-        val late = DexcomG7Data.reading(egv(10 * 86_400 + 12 * 3_600 + 60, 9, 10, 110, 0x06, 0), now)!!
-        assertEquals(G7SensorState.EXPIRED, late.state); assertFalse(late.valid)
-        // Na tolerância de 12 h ainda vale.
-        assertTrue(DexcomG7Data.reading(egv(10 * 86_400 + 3_600, 9, 10, 110, 0x06, 0), now)!!.valid)
-        assertTrue(G7Lifecycle.inGrace(10 * 86_400 + 3_600))
+        // Quem diz que acabou é o sensor: o de 15 dias continua valendo aos 12.
+        assertTrue(DexcomG7Data.reading(egv(12 * 86_400, 9, 10, 110, 0x06, 0), now)!!.valid)
         // Expirado, fim e falhas informados pelo sensor.
         assertEquals(G7SensorState.EXPIRED, G7SensorState.fromByte(0x18))
         assertEquals(G7SensorState.ENDED, G7SensorState.fromByte(0x0f))
-        listOf(0x0b, 0x0c, 0x10, 0x16, 0x19, 0x1e, 0x03).forEach { assertEquals(G7SensorState.FAILED, G7SensorState.fromByte(it)) }
-        listOf(0x00, 0x04, 0x0e, 0xC1).forEach { assertFalse(G7SensorState.fromByte(it).usable) }
+        listOf(0x0b, 0x0c, 0x10, 0x16, 0x19, 0x1e).forEach { assertEquals(G7SensorState.FAILED, G7SensorState.fromByte(it)) }
+        listOf(0x03, 0x12).forEach { assertEquals("passageiro, não é para trocar", G7SensorState.UNSTABLE, G7SensorState.fromByte(it)) }
+        listOf(0x00, 0x03, 0x04, 0x0e, 0x12, 0xC1).forEach { assertFalse(G7SensorState.fromByte(it).usable) }
         // Abaixo de 40 e acima de 400 o G7 está dizendo LO/HI; código de erro e "sem valor" não valem.
         assertTrue(DexcomG7Data.reading(egv(86_400, 2, 10, 39, 0x06, 0), now)!!.valid)
         for (v in listOf(0, 12, 0xFFF)) assertFalse(DexcomG7Data.reading(egv(86_400, 2, 10, v, 0x06, 0), now)!!.valid)
         assertFalse("LO no aquecimento não vale", DexcomG7Data.reading(egv(600, 2, 10, 39, 0x06, 0), now)!!.valid)
+    }
+
+    @Test fun `o sensor informa quanto dura`() {
+        fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        // Respostas de um G7 de 10 e de um de 15 dias (G7SensorKit, ExtendedVersionMessage).
+        assertEquals(G7Lifetime(10 * 1440 + 720, 27), G7Lifetime.parse(hex("5200c0d70d00540600020404ff0c00")))
+        assertEquals(G7Lifetime(15 * 1440 + 720, 62), G7Lifetime.parse(hex("5200406f1400880e00010a04ff1100")))
+        for (bad in listOf("52", "5201c0d70d005406", "5200000000005406", "5200ffffffffffff")) assertNull(bad, G7Lifetime.parse(hex(bad)))
+        assertEquals(G7Lifetime(22_320, 62), G7Lifetime.decode(G7Lifetime(22_320, 62).encode())); assertNull(G7Lifetime.decode(""))
+        assertEquals(3, DexcomG7Tx.lifetime().size); assertTrue(DexcomCrc.isValid(DexcomG7Tx.lifetime()))
+    }
+
+    @Test fun `tenta um pareado de cada vez, os que sairam de uso por ultimo`() {
+        val picker = DexcomG7Picker(trialMs = 100)
+        fun pick(at: Long, bonded: List<String>, saved: String = "", retired: Set<String> = setOf("velho")) = picker.pick(bonded, saved, retired, at)
+        val all = listOf("velho", "a", "b")
+        assertEquals("a", pick(0, all)); assertEquals("a", pick(99, all))
+        assertEquals("b", pick(100, all)); assertEquals("velho", pick(200, all)); assertEquals("a", pick(300, all))
+        assertTrue("recusou: há outro", picker.refused()); assertEquals("b", pick(301, all))
+        assertTrue(picker.refused()); assertEquals("velho", pick(302, all)); assertFalse("ninguém aceitou", picker.refused())
+        // O que saiu de uso cede a vez na hora em que um novo é pareado.
+        picker.reset()
+        assertEquals("velho", pick(0, listOf("velho"))); assertEquals("velho", pick(500, listOf("velho"))); assertEquals("a", pick(501, listOf("velho", "a")))
+        // O que já aceitou o código é o único.
+        assertEquals("b", pick(502, all, saved = "b")); assertEquals("b", pick(9_999, all, saved = "b")); assertFalse(picker.refused())
+        assertNull(pick(10_000, emptyList(), saved = "b"))
     }
 
     @Test fun `tendencia invalida e setas`() {

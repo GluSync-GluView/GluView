@@ -62,7 +62,7 @@ data class SensorAgingAlert(
 )
 
 /**
- * Aquecimento do sensor Sibionics — os primeiros [SibionicsSensorStatus.WARMUP_MINUTES] minutos
+ * Aquecimento do sensor — os primeiros [SibionicsSensorStatus.warmupMinutes] minutos
  * depois da inserção, em que o sensor ainda está estabilizando no tecido.
  *
  * É **só sinalização**: leitura válida que chegue durante o aquecimento continua sendo gravada,
@@ -73,7 +73,8 @@ data class SensorAgingAlert(
 data class SensorWarmup(
     val active:      Boolean = false,
     val elapsedMin:  Int     = 0,
-    val minutesLeft: Int     = 0
+    val minutesLeft: Int     = 0,
+    val totalMin:    Int     = SibionicsSensorStatus.WARMUP_MINUTES
 )
 
 @HiltViewModel
@@ -221,7 +222,8 @@ class HomeViewModel @Inject constructor(
         else SensorWarmup(
             active      = true,
             elapsedMin  = status.minutesSinceStart(pairedMs, nowMs) ?: 0,
-            minutesLeft = status.warmupMinutesLeft(pairedMs, nowMs)
+            minutesLeft = status.warmupMinutesLeft(pairedMs, nowMs),
+            totalMin    = status.warmupMinutes
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SensorWarmup())
 

@@ -754,7 +754,7 @@ private fun GlucoseCard(
             {
                 when {
                     sensorWarmup.active -> Text(
-                        text  = stringResource(R.string.home_sensor_warmup_progress, sensorWarmup.elapsedMin, SibionicsSensorStatus.WARMUP_MINUTES),
+                        text  = stringResource(R.string.home_sensor_warmup_progress, sensorWarmup.elapsedMin, sensorWarmup.totalMin),
                         style = MaterialTheme.typography.labelSmall,
                         color = SensorAccent
                     )

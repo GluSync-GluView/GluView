@@ -9,12 +9,14 @@ import android.os.Looper
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.AccuChekBleManager
 import com.gluview.app.data.accuchek.cgm.SmartGuideGatt
+import com.gluview.app.data.dexcom.DexcomBackfillRecord
 import com.gluview.app.data.dexcom.DexcomG6BleManager
 import com.gluview.app.data.dexcom.DexcomG6Source
 import com.gluview.app.data.dexcom.DexcomG7BleManager
 import com.gluview.app.data.dexcom.DexcomCalibrationState
 import com.gluview.app.data.dexcom.DexcomGatt
 import com.gluview.app.data.dexcom.DexcomGlucose
+import com.gluview.app.data.dexcom.TransmitterTime
 import com.gluview.app.data.medlevensohn.MedLevNotice
 import com.gluview.app.data.medlevensohn.MedLevReading
 import com.gluview.app.data.medlevensohn.MedLevState
@@ -27,6 +29,7 @@ import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -205,6 +208,54 @@ class QuietLinkTest {
         ble.connect(mac, waitForAdvert = true); s.accept(); pass(89_000); ble.checkLink(); pass(0); assertTrue(s.isOpen)
         pass(1_000); ble.checkLink(); pass(0)
         assertFalse(s.isOpen); assertEquals(listOf("onConnectionChanged=false"), calls)
+    }
+
+    @Test fun `G6 so salva o endereco que aceitou o ID, e procura outro se recusar`() {
+        val other = "AA:BB:CC:DD:EE:0B"; radio.watch(other)
+        fun address() = runBlocking { store.prefs.dexcomG6Mac.first() }
+        val source = g6Source(savedMac = false)
+        waitUntil("procurar") { radio.scans().size == 1 }
+        radio.found(mac, "Dexcom12"); waitUntil("conectar") { radio.connections(mac) == 1 }
+        source.onWrongTransmitterId(); source.onConnectionChanged(false)
+        assertEquals("", address())
+        pass(30_000); runBlocking { source.checkLink() }
+        waitUntil("procurar outro") { radio.scans().size == 1 }
+        radio.found(mac, "Dexcom12"); radio.found(other, "Dexcom12")
+        waitUntil("conectar no outro") { radio.connections(other) == 1 }
+        assertEquals(1, radio.connections(mac))
+        source.onAuthenticated(); waitUntil("salvar") { address() == other }
+        source.stop()
+    }
+
+    @Test fun `G6 avisa a bateria fraca uma vez`() {
+        val source = g6Source()
+        waitUntil("conectar") { radio.connections(mac) == 1 }
+        source.onGlucose(glucose(1).copy(status = 0x81))
+        waitUntil("avisar") { warnings() == listOf(store.context.getString(R.string.dexcom_warn_battery_title)) }
+        store.context.getSystemService(NotificationManager::class.java).cancelAll()
+        source.onGlucose(glucose(2).copy(status = 0x81)); Thread.sleep(200)
+        assertTrue(warnings().isEmpty())
+        source.stop()
+    }
+
+    @Test fun `G6 pede de novo o historico cortado e nao repete leitura`() {
+        val source = g6Source()
+        waitUntil("conectar") { radio.connections(mac) == 1 }
+        val t = 10 * 86_400
+        fun saved() = runBlocking { store.repo.getRecentReadings(0L) }.map { it.sgvMgDl.toInt() }
+        fun rec(ago: Int, mgdl: Int) = DexcomBackfillRecord(t - ago * 60, mgdl, DexcomCalibrationState.OK, 0)
+        source.onTransmitterTime(TransmitterTime(t, t - 86_400))
+        source.onGlucose(DexcomGlucose(7, t, 110, false, DexcomCalibrationState.OK.code, 0, null))
+        val window = source.backfillWindow()!!
+        assertEquals("as últimas 3 h", (t - 3 * 3600).toDouble(), window.first.toDouble(), 5.0)
+        source.onBackfill(listOf(rec(20, 90), rec(15, 95)), complete = false)
+        waitUntil("gravar o que chegou") { saved().size == 3 }
+        assertTrue("o resto continua faltando", source.backfillWindow() != null)
+        source.onBackfill(listOf(rec(20, 90), rec(15, 95), rec(10, 100), rec(5, 105)), complete = true)
+        waitUntil("completar") { saved().size == 5 }
+        assertEquals(listOf(90, 95, 100, 105, 110), saved().sorted())
+        waitUntil("nada mais falta") { source.backfillWindow() == null }
+        source.stop()
     }
 
     // ── Dexcom G7 ────────────────────────────────────────────────────────────

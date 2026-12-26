@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -161,6 +162,9 @@ enum class FailureReason {
 
     /** Dexcom G6: o transmissor não aceitou o Transmitter ID digitado (a chave sai dele). */
     WRONG_TRANSMITTER_ID,
+
+    /** Dexcom G7: nenhum dos sensores pareados aceitou o código de 4 dígitos. */
+    WRONG_G7_CODE,
 
     /** GS1 Eco: o transmissor não apareceu, em geral porque o app oficial ainda está conectado a ele. */
     ECO_NOT_FOUND,
@@ -386,8 +390,8 @@ class SensorSetupCoordinator @Inject constructor(
     }
 
     /**
-     * PT-3 — Dexcom G7: valida o código de pareamento (4 dígitos), grava e reinicia o serviço, que
-     * conecta e autentica sozinho. Só segue se houver um G7 pareado neste celular: o primeiro
+     * PT-3 — Dexcom G7: valida o código de pareamento (4 dígitos), grava, reinicia o serviço e espera um dos G7
+     * pareados aceitar o código (o endereço só é salvo aí). Só segue se houver um G7 pareado neste celular: o primeiro
      * pareamento é pelo app oficial (exige credenciais dele que o GluView não tem).
      */
     private fun onDexcomG7Code(text: String) {
@@ -400,18 +404,30 @@ class SensorSetupCoordinator @Inject constructor(
         if (runningJob?.isActive == true) return
         runningJob = scope.launch {
             // Sem permissão ou com o Bluetooth desligado a lista de pareados vem vazia: mandar parear não resolveria.
-            val reason = BluetoothAccess.problem(context, search = false)
-                ?: FailureReason.G7_NOT_PAIRED.takeIf { dexcomG7Ble.bondedG7s().isNullOrEmpty() }
+            val sensor = SensorCode(connectionCode = code, serial = "")
+            val paired = dexcomG7Ble.bondedG7s().orEmpty().size
+            val reason = BluetoothAccess.problem(context, search = false) ?: FailureReason.G7_NOT_PAIRED.takeIf { paired == 0 }
             if (reason != null) {
                 appLogger.error(LOG, "Dexcom G7 não configurado", mapOf("motivo" to reason.name))
-                _state.value = SetupState.Failed(reason, type, SensorCode(connectionCode = code, serial = ""))
+                _state.value = SetupState.Failed(reason, type, sensor)
                 return@launch
             }
+            val startedMs = System.currentTimeMillis()
+            _state.value = SetupState.Pairing(type, sensor)
             preferences.saveDexcomG7Code(code)
             if (preferences.dataSource.first() != type.id) preferences.saveDataSource(type.id)
-            appLogger.usage(LOG, "Dexcom G7 configurado")
+            appLogger.usage(LOG, "Dexcom G7 configurado", mapOf("pareados" to paired))
+            dexcomG7Ble.codeRefused.value = false
             restartService()
-            _state.value = SetupState.Ready(type, 30)
+            val accepted = withTimeoutOrNull(DEXCOM_G7_TRIAL_MS * paired) {
+                combine(preferences.dexcomG7Mac, dexcomG7Ble.codeRefused) { mac, refused -> if (mac.isNotBlank()) true else if (refused) false else null }
+                    .first { it != null }
+            }
+            when (accepted) {
+                true -> dexcomReady(type, startedMs)
+                false -> _state.value = SetupState.Failed(FailureReason.WRONG_G7_CODE, type, sensor)
+                null -> _state.value = SetupState.Failed(FailureReason.SENSOR_NOT_FOUND, type, sensor)
+            }
         }
     }
 
@@ -670,20 +686,21 @@ class SensorSetupCoordinator @Inject constructor(
                 appLogger.error(LOG, "G6 não apareceu no primeiro ciclo")
                 _state.value = SetupState.Failed(FailureReason.SENSOR_NOT_FOUND, type, code)
             }
-            else -> {
-                // A leitura do G6 é a do último ciclo (até 5 min antes): conta a de até 10 min antes do
-                // começo. O status foi zerado quando a fonte reiniciou, então não é a do transmissor anterior.
-                val measuring = withTimeoutOrNull(DEXCOM_FIRST_READING_MS) {
-                    while (statusHolder.status.value.lastReadingMs < setupStartedMs - DEXCOM_READING_AGE_MS) delay(250)
-                    true
-                } == true
-                val sessionStart = statusHolder.status.value.sensorStartMs
-                val warmupLeft = if (!measuring && sessionStart > 0L)
-                    ((sessionStart + DEXCOM_WARMUP_MS - System.currentTimeMillis()) / 60_000L).toInt().coerceIn(0, 120) else 0
-                appLogger.usage(LOG, "G6 autenticado", mapOf("jaMedindo" to measuring, "aquecimentoMin" to warmupLeft))
-                _state.value = SetupState.Ready(type, warmupLeft, connectedOnly = !measuring && warmupLeft == 0)
-            }
+            else -> dexcomReady(type, setupStartedMs)
         }
+    }
+
+    /** O Dexcom aceitou o código: espera a primeira leitura para dizer se já está medindo ou ainda aquecendo. */
+    private suspend fun dexcomReady(type: DataSourceType, setupStartedMs: Long) {
+        // A leitura é a do último ciclo (até 5 min antes): conta a de até 10 min antes do começo. O status foi
+        // zerado quando a fonte reiniciou, então não é a do sensor anterior.
+        val measuring = withTimeoutOrNull(DEXCOM_FIRST_READING_MS) {
+            while (statusHolder.status.value.lastReadingMs < setupStartedMs - DEXCOM_READING_AGE_MS) delay(250)
+            true
+        } == true
+        val warmupLeft = if (measuring) 0 else statusHolder.status.value.warmupMinutesLeft()
+        appLogger.usage(LOG, "Dexcom autenticado", mapOf("jaMedindo" to measuring, "aquecimentoMin" to warmupLeft))
+        _state.value = SetupState.Ready(type, warmupLeft, connectedOnly = !measuring && warmupLeft == 0)
     }
 
     // ── Sibionics GS1 Eco ───────────────────────────────────────────────────────
@@ -887,7 +904,8 @@ class SensorSetupCoordinator @Inject constructor(
         const val DEXCOM_FIRST_CYCLE_MS = 390_000L
         const val DEXCOM_FIRST_READING_MS = 20_000L
         const val DEXCOM_READING_AGE_MS = 10 * 60_000L
-        const val DEXCOM_WARMUP_MS = 2 * 60 * 60_000L
+        /** O app tenta cada G7 pareado por 11 min; o que está em uso costuma responder em 5. */
+        const val DEXCOM_G7_TRIAL_MS = 12 * 60_000L
         const val MEDLEV_SCAN_WINDOW_MS = 30_000L
         const val ECO_SCAN_WINDOW_MS = 45_000L
         /** Cobre as três conexões que o leitor tenta antes de concluir que o transmissor recusou. */

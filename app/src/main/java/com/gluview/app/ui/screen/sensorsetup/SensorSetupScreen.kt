@@ -290,6 +290,7 @@ internal fun SensorSetupContent(
                 stringResource(if (state.type.isSibionicsEco) R.string.setup_connecting_title else R.string.setup_pairing_title),
                 stringResource(when {
                     state.type == DataSourceType.DEXCOM_G6 -> R.string.setup_pairing_body_g6
+                    state.type == DataSourceType.DEXCOM_G7 -> R.string.setup_pairing_body_g7
                     state.type.isSibionicsEco -> R.string.setup_pairing_body_eco
                     else -> R.string.setup_pairing_body
                 }), onCancel)
@@ -682,6 +683,7 @@ private fun ColumnScope.FailedStep(
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_title
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_title
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_title
+            FailureReason.WRONG_G7_CODE         -> R.string.dexcom_g7_warn_wrong_code_title
             FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_title
             FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_title
             FailureReason.ECO_START_REFUSED     -> R.string.setup_error_eco_start_title
@@ -699,6 +701,7 @@ private fun ColumnScope.FailedStep(
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_body
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_body
             FailureReason.WRONG_TRANSMITTER_ID  -> R.string.setup_error_g6_id_body
+            FailureReason.WRONG_G7_CODE         -> R.string.dexcom_g7_warn_wrong_code_body
             FailureReason.ECO_NOT_FOUND         -> R.string.setup_error_eco_notfound_body
             FailureReason.ECO_REFUSED           -> R.string.setup_error_eco_refused_body
             FailureReason.ECO_START_REFUSED     -> R.string.setup_error_eco_start_body

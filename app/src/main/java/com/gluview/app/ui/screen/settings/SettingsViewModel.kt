@@ -157,6 +157,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    /** Esquece o Dexcom configurado (ID ou código, endereço e chave) e reinicia o serviço. */
+    fun forgetDexcom() {
+        viewModelScope.launch {
+            val source = preferences.dataSource.first()
+            if (DataSourceType.fromId(source) == DataSourceType.DEXCOM_G6) preferences.clearDexcomG6Sensor() else preferences.clearDexcomG7Sensor()
+            alertManager.onReadingStopped()
+            onDataSourceChange(source)
+        }
+    }
+
     private val _state = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _state.asStateFlow()
 

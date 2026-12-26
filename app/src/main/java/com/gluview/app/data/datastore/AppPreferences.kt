@@ -654,17 +654,36 @@ class AppPreferences @Inject constructor(
     val dexcomG7Code: Flow<String>          = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_CODE]           ?: "" }
     val dexcomG7Mac: Flow<String>           = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_MAC]            ?: "" }
     val dexcomG7Key: Flow<String>           = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_KEY]            ?: "" }
-    /** Endereço do G7 que saiu de uso: o celular continua pareado com ele por um tempo. */
-    val dexcomG7OldMac: Flow<String>        = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_OLD_MAC]        ?: "" }
-    /** Sensor G7 novo (código mudou): apaga MAC e chave do anterior, e guarda o MAC para não voltar a ele. */
-    suspend fun saveDexcomG7Code(code: String) = dataStore.edit {
-        if (it[KEY_DEXCOM_G7_CODE] != code) {
-            it[KEY_DEXCOM_G7_MAC]?.let { old -> it[KEY_DEXCOM_G7_OLD_MAC] = old }
-            it.remove(KEY_DEXCOM_G7_MAC); it.remove(KEY_DEXCOM_G7_KEY)
+    /** Endereços dos G7 que saíram de uso: o celular continua pareado com eles por um tempo. */
+    val dexcomG7RetiredMacs: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) { it.retiredG7s().toSet() }
+    /** Duração informada pelo sensor (`G7Lifetime`); "" = ainda não respondeu. */
+    val dexcomG7Lifetime: Flow<String>      = dataStore.data.safeMap("") { it[KEY_DEXCOM_G7_LIFETIME]       ?: "" }
+    private fun Preferences.retiredG7s() = this[KEY_DEXCOM_G7_OLD_MAC].orEmpty().split(',').filter { it.isNotBlank() }
+    private fun MutablePreferences.retireG7() {
+        this[KEY_DEXCOM_G7_MAC]?.takeIf { it.isNotBlank() }?.let { mac ->
+            this[KEY_DEXCOM_G7_OLD_MAC] = (retiredG7s() - mac + mac).takeLast(10).joinToString(",")
         }
-        it[KEY_DEXCOM_G7_CODE] = code
+        remove(KEY_DEXCOM_G7_MAC); remove(KEY_DEXCOM_G7_KEY); remove(KEY_DEXCOM_G7_LIFETIME)
     }
-    suspend fun saveDexcomG7Mac(mac: String) = dataStore.edit { it[KEY_DEXCOM_G7_MAC] = mac }
+    /**
+     * Código digitado no assistente: vale para um sensor novo, mesmo que seja igual ao anterior. O endereço de antes vai
+     * para os que saíram de uso, que só são tentados por último.
+     */
+    suspend fun saveDexcomG7Code(code: String) = dataStore.edit { it.retireG7(); it[KEY_DEXCOM_G7_CODE] = code }
+    /** O sensor de endereço [mac] aceitou o código: é o que está em uso. */
+    suspend fun saveDexcomG7Mac(mac: String) = dataStore.edit {
+        it[KEY_DEXCOM_G7_MAC] = mac
+        it[KEY_DEXCOM_G7_OLD_MAC] = (it.retiredG7s() - mac).joinToString(",")
+    }
+    suspend fun saveDexcomG7Lifetime(raw: String) = dataStore.edit { it[KEY_DEXCOM_G7_LIFETIME] = raw }
+    suspend fun clearDexcomG7Sensor() = dataStore.edit { it.retireG7(); it.remove(KEY_DEXCOM_G7_CODE) }
+
+    /** Desde quando falta histórico do Dexcom de endereço [mac]; 0 = nada falta. */
+    suspend fun dexcomGapFrom(mac: String): Long =
+        dataStore.data.safeMap("") { it[KEY_DEXCOM_GAP] ?: "" }.first().substringAfter("$mac|", "").toLongOrNull() ?: 0L
+    suspend fun saveDexcomGap(mac: String, fromMs: Long) = dataStore.edit {
+        if (fromMs > 0L) it[KEY_DEXCOM_GAP] = "$mac|$fromMs" else it.remove(KEY_DEXCOM_GAP)
+    }
     suspend fun saveDexcomG7Key(hex: String) = dataStore.edit { if (hex.isBlank()) it.remove(KEY_DEXCOM_G7_KEY) else it[KEY_DEXCOM_G7_KEY] = hex }
     // F8 — Mi Band: MAC e auth key (hex de 32 chars) para o envio do visor via BLE Huami
     val miBandMac: Flow<String>             = dataStore.data.safeMap("") { it[KEY_MIBAND_MAC]      ?: "" }
@@ -1429,13 +1448,12 @@ class AppPreferences @Inject constructor(
     suspend fun saveDexcomG6LastReadingMs(ms: Long) = dataStore.edit { it[KEY_DEXCOM_G6_LAST_READING] = ms }
 
     /**
-     * Transmitter ID novo (troca de transmissor ou ID corrigido): guarda o ID e esquece endereço e relógio
-     * do anterior. Mesmo ID: não mexe em nada.
+     * Transmitter ID digitado no assistente: o endereço é procurado de novo, e o relógio só vale para o mesmo ID.
      */
     suspend fun setDexcomG6Transmitter(transmitterId: String) = dataStore.edit {
+        it.remove(KEY_DEXCOM_G6_MAC)
         if (it[KEY_DEXCOM_G6_TRANSMITTER_ID] == transmitterId) return@edit
         it[KEY_DEXCOM_G6_TRANSMITTER_ID] = transmitterId
-        it.remove(KEY_DEXCOM_G6_MAC)
         it.remove(KEY_DEXCOM_G6_TX_START)
     }
 

@@ -101,6 +101,7 @@ internal data class SensorActions(
     val onSmartGuideRepair: () -> Unit = {},
     /** SmartGuide: esquece o sensor configurado (serial, PIN, pareamento). */
     val onSmartGuideForget: () -> Unit = {},
+    val onDexcomForget: () -> Unit = {},
     /** SmartGuide: manda a glicemia de ponta de dedo ao sensor. */
     val onSmartGuideCalibrate: () -> Unit = {},
     /** Smart 2.0: desparear (libera o sensor para outro celular). */
@@ -148,6 +149,7 @@ fun SensorSettingsScreen(
     var confirmForgetSmartGuide by remember { mutableStateOf(false) }
     var calibrateSmartGuide by remember { mutableStateOf(false) }
     var confirmStopSensor by remember { mutableStateOf(false) }
+    var confirmForgetDexcom by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // O acesso a notificações muda fora do app (Ajustes do Android): confere de novo ao voltar.
     var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
@@ -186,6 +188,7 @@ fun SensorSettingsScreen(
                 }
             },
             onSmartGuideForget = { confirmForgetSmartGuide = true },
+            onDexcomForget = { confirmForgetDexcom = true },
             onSmartGuideCalibrate = { calibrateSmartGuide = true },
             onMedLevUnpair = { confirmMedLevUnpair = true },
             onSibionicsGs3AccountIdChange = viewModel::onSibionicsGs3AccountIdChange),
@@ -226,6 +229,22 @@ fun SensorSettingsScreen(
 
     if (calibrateSmartGuide) {
         com.gluview.app.ui.screen.smartguide.SmartGuideCalibrationDialog(onDismiss = { calibrateSmartGuide = false })
+    }
+
+    if (confirmForgetDexcom) {
+        AlertDialog(
+            onDismissRequest = { confirmForgetDexcom = false },
+            title = { Text(stringResource(R.string.sensor_forget_title)) },
+            text = { Text(stringResource(R.string.sensor_forget_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmForgetDexcom = false; viewModel.forgetDexcom() }) {
+                    Text(stringResource(R.string.settings_smartguide_forget_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForgetDexcom = false }) { Text(stringResource(R.string.setup_cancel)) }
+            }
+        )
     }
 
     if (confirmForgetSmartGuide) {
@@ -519,6 +538,9 @@ private fun CurrentSensorActions(ui: SensorUi, source: DataSourceType, actions: 
         else -> {
             Button(onClick = actions.onSensorSetup, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.settings_change_sensor))
+            }
+            if (source.isDexcom) TextButton(onClick = actions.onDexcomForget, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_smartguide_forget))
             }
         }
     }

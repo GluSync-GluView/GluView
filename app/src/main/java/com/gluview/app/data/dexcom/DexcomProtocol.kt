@@ -277,6 +277,23 @@ enum class DexcomCalibrationState(val code: Int) {
     }
 }
 
+/** Bateria do transmissor, no byte de status de cada resposta (`TransmitterStatus` do xDrip). */
+enum class DexcomBattery {
+    OK, LOW, EMPTY, UNKNOWN;
+
+    companion object {
+        fun of(status: Int): DexcomBattery = when {
+            status > 0x81 -> EMPTY
+            status == 0x81 -> LOW
+            status == 0 -> OK
+            else -> UNKNOWN
+        }
+    }
+}
+
+/** As leituras são de 5 em 5 min, e a hora calculada para a mesma balança alguns segundos de uma conexão para outra. */
+internal const val SAME_READING_MS = 150_000L
+
 /** Uma leitura guardada no transmissor (backfill): segundos do transmissor, mg/dL, estado e tendência. */
 data class DexcomBackfillRecord(val dexTimeSec: Int, val mgdl: Int, val state: DexcomCalibrationState, val trend: Int)
 

@@ -3,7 +3,7 @@ package com.gluview.app.data.sensor
 import android.content.Context
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
-import com.gluview.app.data.dexcom.G7Lifecycle
+import com.gluview.app.data.dexcom.G7Lifetime
 import com.gluview.app.data.sibionics.SibionicsSensorStatus
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
@@ -68,7 +68,9 @@ class SensorEndNotifier @Inject constructor(
             // O sensor informa a duração; enquanto não informou, o status ainda traz o padrão do Sibionics.
             source == DataSourceType.ACCU_CHEK_SMARTGUIDE ->
                 status.expiryMinutes.takeIf { it != SibionicsSensorStatus.EXPIRY_MINUTES } ?: (14 * DAY_MIN)
-            source == DataSourceType.DEXCOM_G7 -> G7Lifecycle.LIFE_SEC / 60
+            // 10 ou 15 dias, conforme o sensor informou (o prazo dele inclui 12 h de tolerância).
+            source == DataSourceType.DEXCOM_G7 ->
+                (status.expiryMinutes.takeIf { it != SibionicsSensorStatus.EXPIRY_MINUTES } ?: G7Lifetime.DEFAULT.expiryMin) - G7Lifetime.GRACE_MIN
             source == DataSourceType.DEXCOM_G6 -> 10 * DAY_MIN
             // Smart 2.0 e leitores acoplados: sem prazo confiável.
             else -> 0

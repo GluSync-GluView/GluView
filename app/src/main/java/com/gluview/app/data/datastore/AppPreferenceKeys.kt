@@ -344,6 +344,8 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_DEXCOM_G7_CODE           = stringPreferencesKey("dexcom_g7_code")
     val KEY_DEXCOM_G7_MAC            = stringPreferencesKey("dexcom_g7_mac")
     val KEY_DEXCOM_G7_OLD_MAC            = stringPreferencesKey("dexcom_g7_old_mac")
+    val KEY_DEXCOM_G7_LIFETIME           = stringPreferencesKey("dexcom_g7_lifetime")
+    val KEY_DEXCOM_GAP                   = stringPreferencesKey("dexcom_gap")
     val KEY_DEXCOM_G7_KEY            = stringPreferencesKey("dexcom_g7_key")
     // F8 — pareamento da Mi Band para envio do visor (auth key Huami + MAC)
     val KEY_MIBAND_MAC            = stringPreferencesKey("miband_mac")

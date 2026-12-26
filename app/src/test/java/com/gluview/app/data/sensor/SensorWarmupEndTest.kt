@@ -40,6 +40,12 @@ class SensorWarmupEndTest {
         assertEquals(0L, end(SibionicsSensorStatus(lastIndex = 5, lastReadingMs = now), now, source = DataSourceType.GLUSYNC))
     }
 
+    @Test fun `Dexcom G6 aquece por 2 horas`() {
+        val status = SibionicsSensorStatus(sensorStartMs = start, warmupMinutes = 120)
+        assertEquals(start + 120 * min, end(status, start + 90 * min, source = DataSourceType.DEXCOM_G6))
+        assertEquals(0L, end(status, start + 150 * min, source = DataSourceType.DEXCOM_G6))
+    }
+
     @Test fun `arredonda para cima para nao mudar a cada minuto`() {
         val ends = (21..24).map { end(SibionicsSensorStatus(lastIndex = it, lastReadingMs = start + it * min + 30_000L), start + it * min + 30_000L) }
         assertEquals(setOf(start + 65 * min), ends.toSet())

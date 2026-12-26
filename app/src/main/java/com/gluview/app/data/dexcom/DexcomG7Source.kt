@@ -19,10 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** Com qual G7 pareado falar: o salvo; sem ele, qualquer um que não seja o que a pessoa acabou de trocar. */
-internal fun pickG7(bonded: List<String>, saved: String, retired: String): String? =
-    saved.takeIf { it.isNotBlank() && it in bonded } ?: bonded.firstOrNull { it != retired } ?: bonded.firstOrNull()
+import kotlin.math.abs
 
 /**
  * PT-3 — leitura direta do Dexcom G7, mesmo papel do [DexcomG6Source]. Pede o código de pareamento
@@ -55,6 +52,11 @@ class DexcomG7Source @Inject constructor(
         const val RETRY_AFTER_FAILURE_MS = 30_000L
         /** Dois ciclos perdidos. */
         const val OFFLINE_AFTER_MS = 11 * 60_000L
+        /** Dois anúncios (o G7 fala a cada 5 min) para cada candidato. */
+        const val TRIAL_MS = 11 * 60_000L
+        /** Uma hora de pedidos sem o histórico chegar: o sensor não o tem. */
+        const val MAX_GAP_TRIES = 12
+        const val MAX_LIFETIME_ASKS = 3
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -70,6 +72,13 @@ class DexcomG7Source @Inject constructor(
     @Volatile private var lastState: G7SensorState? = null
     /** Buraco pedido ao sensor: só entra no histórico o que cai dentro dele. */
     @Volatile private var backfillWindow: LongRange? = null
+    /** Desde quando falta histórico (0 = nada falta). Fica gravado: a conexão pode cair antes de ele chegar. */
+    @Volatile private var gapFromMs = 0L
+    @Volatile private var gapTries = 0
+    @Volatile private var lifetime: G7Lifetime? = null
+    @Volatile private var lifetimeAsks = 0
+    @Volatile private var codeRefusals = 0
+    private val picker = DexcomG7Picker(TRIAL_MS)
     private val pause = LongWait()
     /** Última conexão que autenticou, no relógio que anda com o celular dormindo; 0 = nenhuma recente. */
     @Volatile private var lastCycleMs = 0L
@@ -80,6 +89,9 @@ class DexcomG7Source @Inject constructor(
         if (scope != null) return
         stopped = false
         lastCycleMs = 0L
+        codeRefusals = 0; lifetimeAsks = 0
+        ble.codeRefused.value = false
+        picker.reset()
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         connectJob = s.launch {
@@ -90,6 +102,7 @@ class DexcomG7Source @Inject constructor(
             }
             val key = preferences.dexcomG7Key.first().takeIf { it.length == 32 }?.let(::hexToBytes)
             lastStoredMs = repository.getLatestOnce()?.epochMs ?: 0L
+            lifetime = G7Lifetime.decode(preferences.dexcomG7Lifetime.first())
             ble.configure(code, key)
             ble.setListener(this@DexcomG7Source)
             hasSavedKey = key != null
@@ -111,8 +124,7 @@ class DexcomG7Source @Inject constructor(
             }
             val bonded = ble.bondedG7s()
             val saved = preferences.dexcomG7Mac.first()
-            val retired = preferences.dexcomG7OldMac.first()
-            val mac = pickG7(bonded.orEmpty().map { it.second }, saved, retired)
+            val mac = picker.pick(bonded.orEmpty().map { it.second }, saved, preferences.dexcomG7RetiredMacs.first(), SystemClock.elapsedRealtime())
             when {
                 bonded == null -> appLogger.error(LOG, "Sem permissão de Bluetooth para ver o G7 pareado — tenta de novo depois")
                 mac == null -> if (!warned) {
@@ -121,12 +133,10 @@ class DexcomG7Source @Inject constructor(
                     warnOfficialPairing()
                 }
                 else -> {
-                    if (mac != trying) adopt(mac, saved, retired)
+                    if (mac != trying) adopt(mac, saved)
                     if (mac == trying || ble.connect(mac)) {
                         trying = mac
-                        // Só o que acabou de sair de uso está pareado: tenta com ele (o código pode ter sido só
-                        // corrigido), mas segue olhando, porque o novo pode ser pareado daqui a pouco.
-                        if (mac == saved || mac != retired) return
+                        if (mac == saved) return // já aceitou o código: é o sensor em uso
                     }
                 }
             }
@@ -134,16 +144,13 @@ class DexcomG7Source @Inject constructor(
         }
     }
 
-    private suspend fun adopt(mac: String, saved: String, retired: String) {
-        if (mac != saved) {
-            // O que saiu de uso só volta a ser o salvo se aceitar o código de agora (ver [onAuthenticated]).
-            if (mac != retired) preferences.saveDexcomG7Mac(mac)
-            // A chave é de um sensor só: não vale para o que entrou no lugar.
-            if (saved.isNotBlank()) { preferences.saveDexcomG7Key(""); hasSavedKey = false; ble.configure(preferences.dexcomG7Code.first(), null) }
-        }
+    private suspend fun adopt(mac: String, saved: String) {
+        // A chave é de um sensor só: não vale para o que entrou no lugar.
+        if (mac != saved && saved.isNotBlank()) { preferences.saveDexcomG7Key(""); hasSavedKey = false; ble.configure(preferences.dexcomG7Code.first(), null) }
         if (sensorStartMs > 0 && sensorStartMac != mac) forgetSensorStart()
         currentMac = mac
-        appLogger.usage(LOG, "Iniciando Dexcom G7", mapOf("mac" to mac, "chaveSalva" to hasSavedKey, "saiuDeUso" to (mac == retired && mac != saved)))
+        gapFromMs = preferences.dexcomGapFrom(mac); gapTries = 0
+        appLogger.usage(LOG, "Iniciando Dexcom G7", mapOf("mac" to mac, "chaveSalva" to hasSavedKey, "jaAceitouOCodigo" to (mac == saved)))
     }
 
     /** A idade, o fim e o estado são de um sensor só: não passam para o que entrou no lugar. */
@@ -201,6 +208,8 @@ class DexcomG7Source @Inject constructor(
 
     override fun onAuthenticated(sharedKey: ByteArray?) {
         notificationHelper.cancelSensorWarning()
+        codeRefusals = 0
+        ble.codeRefused.value = false
         if (sharedKey != null) hasSavedKey = true
         val mac = currentMac
         scope?.launch {
@@ -220,6 +229,16 @@ class DexcomG7Source @Inject constructor(
     override fun onWrongCode() {
         hasSavedKey = false
         scope?.launch { preferences.saveDexcomG7Key("") }
+        // Um pacote perdido na última rodada dá este mesmo erro: só vale na segunda vez seguida.
+        if (++codeRefusals < 2) return
+        codeRefusals = 0
+        if (picker.refused()) {
+            appLogger.usage(LOG, "O código não é deste G7 — tentando o próximo pareado")
+            connectJob?.cancel()
+            connectJob = scope?.launch { findAndConnect() }
+            return
+        }
+        ble.codeRefused.value = true
         notificationHelper.showSensorWarning(R.string.dexcom_g7_warn_wrong_code_title, R.string.dexcom_g7_warn_wrong_code_body)
     }
 
@@ -242,12 +261,26 @@ class DexcomG7Source @Inject constructor(
         val window = backfillWindow ?: return
         backfillWindow = null
         scope?.launch {
+            val saved = repository.storedReadingTimes(currentMac.orEmpty(), window.first - SAME_READING_MS, window.last + SAME_READING_MS)
             val items = DexcomG7Data.backfill(stream, start)
-                .filter { it.atMs in window }
+                .filter { r -> r.atMs in window && saved.none { abs(it - r.atMs) < SAME_READING_MS } }
                 .sortedBy { it.atMs }
-            items.forEach { store(it, makeCurrent = false) }
-            appLogger.usage(LOG, "Histórico do G7 gravado", mapOf("leituras" to items.size))
+            val missed = items.count { !store(it, makeCurrent = false) }
+            appLogger.usage(LOG, "Histórico do G7 gravado", mapOf("leituras" to items.size, "recusadas" to missed))
+            if (missed == 0) setGap(0L)
         }
+    }
+
+    private suspend fun setGap(fromMs: Long) {
+        if (fromMs == gapFromMs) return
+        gapFromMs = fromMs; gapTries = 0
+        preferences.saveDexcomGap(currentMac.orEmpty(), fromMs)
+    }
+
+    override fun onLifetime(lifetime: G7Lifetime) {
+        this.lifetime = lifetime
+        statusHolder.onSensorLifetime(expiryMinutes = lifetime.expiryMin, warmupMinutes = lifetime.warmupMin)
+        scope?.launch { preferences.saveDexcomG7Lifetime(lifetime.encode()) }
     }
 
     override suspend fun onWallClockJump(jumpMs: Long) {
@@ -256,6 +289,7 @@ class DexcomG7Source @Inject constructor(
         sensorStartMs += jumpMs
         statusHolder.moveAnchor(sensorStartMs)
         backfillWindow = null
+        if (gapFromMs > 0L) setGap(gapFromMs + jumpMs)
         changes.reset()
         val moved = repository.realignSensorReadings(mac, sensorStartMs, SAME_START_MS, null)
         // Com o histórico na hora nova, o buraco a pedir ao sensor também se mede nela.
@@ -267,10 +301,15 @@ class DexcomG7Source @Inject constructor(
         sensorStartMs = r.sensorStartMs
         sensorStartMac = currentMac
         statusHolder.adoptSensor("", r.sensorStartMs)
-        statusHolder.onSensorClock(((now - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0), r.sensorStartMs)
+        val ageMin = ((now - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0)
+        statusHolder.onSensorClock(ageMin, r.sensorStartMs)
+        val life = lifetime ?: G7Lifetime.DEFAULT
+        if (lifetime == null && ++lifetimeAsks <= MAX_LIFETIME_ASKS) ble.requestLifetime()
         statusHolder.onSensorLifetime(
-            expiryMinutes = ((G7Lifecycle.LIFE_SEC + G7Lifecycle.GRACE_SEC) / 60),
-            sessionEnded = r.state == G7SensorState.EXPIRED || r.state == G7SensorState.ENDED
+            // Medindo depois do prazo que se supunha: o prazo é que estava errado, não o sensor.
+            expiryMinutes = if (r.state.usable) maxOf(life.expiryMin, ageMin + 60) else life.expiryMin,
+            sessionEnded = r.state == G7SensorState.EXPIRED || r.state == G7SensorState.ENDED,
+            warmupMinutes = life.warmupMin
         )
         if (r.state != lastState) {
             lastState = r.state
@@ -282,6 +321,8 @@ class DexcomG7Source @Inject constructor(
                     R.string.dexcom_g7_warn_expired_title, R.string.dexcom_g7_warn_expired_body)
                 G7SensorState.FAILED -> notificationHelper.showSensorWarning(
                     R.string.dexcom_g7_warn_failed_title, R.string.dexcom_g7_warn_failed_body)
+                G7SensorState.UNSTABLE -> notificationHelper.showSensorWarning(
+                    R.string.dexcom_g7_warn_unstable_title, R.string.dexcom_g7_warn_unstable_body)
                 G7SensorState.OK -> notificationHelper.cancelSensorWarning()
                 else -> {}
             }
@@ -291,15 +332,23 @@ class DexcomG7Source @Inject constructor(
             return
         }
         // Buraco desde a última leitura gravada: pede o histórico do sensor (até 24 h).
-        val gapFrom = maxOf(lastStoredMs, r.sensorStartMs, now - MAX_BACKFILL_MS)
-        if (lastStoredMs > 0 && r.atMs - gapFrom > PERIOD_MS * 2) {
-            backfillWindow = (gapFrom + PERIOD_MS / 2)..(r.atMs - PERIOD_MS / 2)
-            ble.requestBackfill(DexcomG7Data.dexTime(r.sensorStartMs, gapFrom), DexcomG7Data.dexTime(r.sensorStartMs, r.atMs - PERIOD_MS / 2))
+        val oldest = maxOf(r.sensorStartMs, now - MAX_BACKFILL_MS)
+        if (gapFromMs == 0L && lastStoredMs > 0 && r.atMs - maxOf(lastStoredMs, oldest) > PERIOD_MS * 2) setGap(lastStoredMs)
+        if (gapTries >= MAX_GAP_TRIES) setGap(0L)
+        if (gapFromMs > 0L) {
+            gapTries++
+            val from = maxOf(gapFromMs, oldest)
+            backfillWindow = (from + PERIOD_MS / 2)..(r.atMs - PERIOD_MS / 2)
+            ble.requestBackfill(DexcomG7Data.dexTime(r.sensorStartMs, from), DexcomG7Data.dexTime(r.sensorStartMs, r.atMs - PERIOD_MS / 2))
         }
-        store(r, makeCurrent = true)
+        // Reconectou no mesmo ciclo: é a leitura que já está gravada, com alguns segundos de diferença na hora.
+        val again = repository.storedReadingTimes(currentMac.orEmpty(), r.atMs - SAME_READING_MS, r.atMs + SAME_READING_MS)
+        if (again.isEmpty()) store(r, makeCurrent = true)
+        else statusHolder.onReading(((r.atMs - r.sensorStartMs) / 60_000L).toInt().coerceAtLeast(0), r.sensorStartMs, again.max())
     }
 
-    private suspend fun store(r: G7Reading, makeCurrent: Boolean) {
+    /** False = o banco recusou, e ela continua faltando. */
+    private suspend fun store(r: G7Reading, makeCurrent: Boolean): Boolean {
         // "LO"/"HI" não é um número: não há variação para ele nem a partir dele.
         val mark = r.mark
         val delta = if (makeCurrent) changes.next(currentMac.orEmpty(), r.atMs, r.mgdl.takeIf { mark == null })?.mgDl ?: 0 else 0
@@ -321,6 +370,7 @@ class DexcomG7Source @Inject constructor(
         )
         if (makeCurrent) statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
         if (stored && r.atMs > lastStoredMs) lastStoredMs = r.atMs // recusada pelo banco: o histórico a traz de novo
+        return stored
     }
 
     private fun bytesToHex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
