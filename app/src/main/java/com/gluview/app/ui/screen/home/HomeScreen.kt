@@ -88,7 +88,7 @@ fun HomeScreen(
     onNavigateToAlerts:        () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val isFollowerOnly by viewModel.isFollowerOnly.collectAsState()
+    val isFollowerOnly by viewModel.isFollowerOnly.collectAsStateWithLifecycle()
     if (isFollowerOnly) {
         FollowerHomeScreen(
             onNavigateToAlertHistory = onNavigateToAlertHistory
@@ -121,16 +121,16 @@ private fun PatientHomeScreen(
     onNavigateToAlerts:        () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val diaryToday   by viewModel.diaryToday.collectAsState()
-    val diaryMarkers by viewModel.diaryMarkers.collectAsState()
+    val diaryToday   by viewModel.diaryToday.collectAsStateWithLifecycle()
+    val diaryMarkers by viewModel.diaryMarkers.collectAsStateWithLifecycle()
     // Com o ciclo de vida: fora da tela, para de reler o Health Connect.
     val activityToday by viewModel.activityToday.collectAsStateWithLifecycle()
-    val showStats by viewModel.homeShowStats.collectAsState()
-    val showDiary by viewModel.homeShowDiary.collectAsState()
-    val aapsStatus by viewModel.aapsStatus.collectAsState()
-    val alarmIssue by viewModel.alarmIssue.collectAsState()
+    val showStats by viewModel.homeShowStats.collectAsStateWithLifecycle()
+    val showDiary by viewModel.homeShowDiary.collectAsStateWithLifecycle()
+    val aapsStatus by viewModel.aapsStatus.collectAsStateWithLifecycle()
+    val alarmIssue by viewModel.alarmIssue.collectAsStateWithLifecycle()
     // Plano 27, A4: fonte pela notificação sem o acesso liberado — confere de novo ao voltar à tela.
-    val isNotificationSource by viewModel.isNotificationAppSource.collectAsState()
+    val isNotificationSource by viewModel.isNotificationAppSource.collectAsStateWithLifecycle()
     val homeContext = androidx.compose.ui.platform.LocalContext.current
     var notificationAccess by remember {
         mutableStateOf(com.gluview.app.data.notificationsource.NotificationAccess.isGranted(homeContext))
@@ -147,22 +147,22 @@ private fun PatientHomeScreen(
             onOpenCatalog = { quickAdd = false; onNavigateToDiaryCatalog() }
         )
     }
-    val uiState      by viewModel.uiState.collectAsState()
-    val homeReadings by viewModel.homeChartReadings.collectAsState()
-    val homeHours    by viewModel.homeGraphHours.collectAsState()
-    val isSensorSource by viewModel.isSensorSource.collectAsState()
-    val sensorStatus   by viewModel.sensorStatus.collectAsState()
-    val sensorAgingAlert by viewModel.sensorAgingAlert.collectAsState()
-    val sensorWarning  by viewModel.sensorWarning.collectAsState()
-    val sensorWarmup   by viewModel.sensorWarmup.collectAsState()
-    val alertCount     by viewModel.activeAlertCount.collectAsState()
-    val isRefreshing   by viewModel.isRefreshing.collectAsState()
-    val hipoThreshold  by viewModel.hipoThreshold.collectAsState()
-    val hiperThreshold by viewModel.hiperThreshold.collectAsState()
-    val urgentLowThreshold by viewModel.urgentLowThreshold.collectAsState()
-    val urgentHighThreshold by viewModel.urgentHighThreshold.collectAsState()
-    val themeMode      by viewModel.themeMode.collectAsState()
-    val graphThemeMode by viewModel.graphThemeMode.collectAsState()
+    val uiState      by viewModel.uiState.collectAsStateWithLifecycle()
+    val homeReadings by viewModel.homeChartReadings.collectAsStateWithLifecycle()
+    val homeHours    by viewModel.homeGraphHours.collectAsStateWithLifecycle()
+    val isSensorSource by viewModel.isSensorSource.collectAsStateWithLifecycle()
+    val sensorStatus   by viewModel.sensorStatus.collectAsStateWithLifecycle()
+    val sensorAgingAlert by viewModel.sensorAgingAlert.collectAsStateWithLifecycle()
+    val sensorWarning  by viewModel.sensorWarning.collectAsStateWithLifecycle()
+    val sensorWarmup   by viewModel.sensorWarmup.collectAsStateWithLifecycle()
+    val alertCount     by viewModel.activeAlertCount.collectAsStateWithLifecycle()
+    val isRefreshing   by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val hipoThreshold  by viewModel.hipoThreshold.collectAsStateWithLifecycle()
+    val hiperThreshold by viewModel.hiperThreshold.collectAsStateWithLifecycle()
+    val urgentLowThreshold by viewModel.urgentLowThreshold.collectAsStateWithLifecycle()
+    val urgentHighThreshold by viewModel.urgentHighThreshold.collectAsStateWithLifecycle()
+    val themeMode      by viewModel.themeMode.collectAsStateWithLifecycle()
+    val graphThemeMode by viewModel.graphThemeMode.collectAsStateWithLifecycle()
     val systemDark     = isSystemInDarkTheme()
     val darkGraph = remember(graphThemeMode, themeMode, systemDark) {
         GraphTheme.resolveDark(graphThemeMode, themeMode.name, systemDark)

@@ -79,23 +79,20 @@ class MainActivity : AppCompatActivity() {
 
         // Lê preferências de forma síncrona APÓS injeção do Hilt e ANTES do setContent.
         // Isso garante que startDestination está correto quando o NavHost compõe pela primeira vez.
-        val isConfigured   = runBlocking { preferences.isConfigured.first() }
-        val onboardingDone = runBlocking { preferences.onboardingDone.first() }
-        val termsAccepted  = runBlocking { preferences.termsAcceptedVersion.first() } >= TERMS_VERSION
-        val initialTheme   = runCatching { ThemeMode.valueOf(runBlocking { preferences.themeMode.first() }) }.getOrDefault(ThemeMode.SYSTEM)
+        val saved = runBlocking { preferences.launchState() }
+        val isConfigured   = saved.configured
+        val onboardingDone = saved.onboardingDone
+        val termsAccepted  = saved.termsVersion >= TERMS_VERSION
+        val initialTheme   = runCatching { ThemeMode.valueOf(saved.themeMode) }.getOrDefault(ThemeMode.SYSTEM)
         // Idioma salvo — aplicado ANTES do setContent para já abrir na língua certa.
-        AppCompatDelegate.setApplicationLocales(
-            LocaleListCompat.forLanguageTags(runBlocking { preferences.appLanguage.first() })
-        )
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(saved.language))
         // F7 — gate de termos: vale para novos usuários e para quem precisa reaceitar após
         // uma atualização da versão dos termos (mesmo já configurado).
         // ADR-0030 — a conta (grátis) é sempre o começo. Quem já usava o app sem conta antes desta
         // versão (isConfigured pelo modo local) é convidado a criar uma, podendo adiar: a pergunta
         // volta depois de ACCOUNT_PROMPT_INTERVAL_MS.
-        val hasAccount  = runBlocking { preferences.hasAccount.first() }
-        val postponedAt = runBlocking { preferences.accountPromptPostponedAtMs.first() }
-        val accountPromptDue = !hasAccount &&
-            (!isConfigured || System.currentTimeMillis() - postponedAt !in 0 until ACCOUNT_PROMPT_INTERVAL_MS)
+        val accountPromptDue = !saved.hasAccount &&
+            (!isConfigured || System.currentTimeMillis() - saved.accountPromptPostponedAtMs !in 0 until ACCOUNT_PROMPT_INTERVAL_MS)
         val startDestination = when {
             !onboardingDone  -> Screen.Onboarding.route
             !termsAccepted   -> Screen.Terms.route
@@ -108,7 +105,10 @@ class MainActivity : AppCompatActivity() {
         if (onboardingDone && termsAccepted && isConfigured) startGluSyncService()
         if (startDestination == Screen.Home.route) requestBatteryOptExemption()
 
-        handleDeepLink(intent)
+        // A tela recriada (girar, trocar o tema) traz o mesmo link: só vale o destino que ainda não abriu. Reaberto pelos
+        // Recentes também: o link é de antes.
+        if (savedInstanceState != null) deepLinkRoute = savedInstanceState.getString(STATE_PENDING_ROUTE)
+        else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleDeepLink(intent)
 
         // Plano OTA (E6) — checagem de versão ao abrir o app (o UpdateChecker impõe intervalo
         // mínimo de 1 h). Só consulta metadados; o resultado aparece em Ajustes › Atualizações.
@@ -175,6 +175,11 @@ class MainActivity : AppCompatActivity() {
                 if (!com.gluview.app.demo.DemoMode.isRuntime) com.gluview.app.ui.screen.integrations.AapsSendHost()
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_ROUTE, deepLinkRoute)
     }
 
     // S34 — trata deep link quando o app já está em foreground
@@ -269,4 +274,5 @@ private val NAV_SCRIM_LIGHT = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF
 private val NAV_SCRIM_DARK  = android.graphics.Color.argb(0x80, 0x1b, 0x1b, 0x1b)
 
 /** ADR-0030 — intervalo para voltar a pedir a conta a quem usava o app sem conta e escolheu "agora não". */
+private const val STATE_PENDING_ROUTE = "pendingRoute"
 private const val ACCOUNT_PROMPT_INTERVAL_MS = 7L * 24 * 60 * 60 * 1000

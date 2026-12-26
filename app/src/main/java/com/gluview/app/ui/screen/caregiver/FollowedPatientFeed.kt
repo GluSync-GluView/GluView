@@ -5,26 +5,30 @@ import com.gluview.app.data.remote.dto.GlucoseEntryDto
 import com.gluview.app.data.remote.dto.NovaMedicaoDto
 import com.gluview.app.data.repository.CaregiverRepository
 import com.gluview.app.domain.model.GlucoseThresholds
-import com.gluview.app.util.directionToArrow
-import com.gluview.app.util.liveArrow
+import com.gluview.app.service.PatientLiveFeed
 import com.gluview.app.util.GraphReading
 import com.gluview.app.util.UiText
-import com.gluview.app.util.toUiText
-import com.microsoft.signalr.HubConnection
-import com.microsoft.signalr.HubConnectionBuilder
-import io.reactivex.rxjava3.core.Single
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import com.gluview.app.util.directionToArrow
 import com.gluview.app.util.followedLimits
+import com.gluview.app.util.liveArrow
+import com.gluview.app.util.runCatchingCancellable
+import com.gluview.app.util.toUiText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 
 /** O que se sabe do paciente acompanhado agora. */
 data class FollowedFeedState(
@@ -47,72 +51,104 @@ data class FollowedFeedState(
  * cada tela tinha a sua; o detalhe só consultava a cada 30 s, sem delta nem tempo real — L10).
  * Carga inicial (atual + 24 h + limites do paciente), SignalR (NovaMedicao, datado pela medição
  * que o GluSync manda — L8) e consulta a cada 30 s como rede de segurança se o SignalR cair.
+ *
+ * Só trabalha enquanto alguém observa [state]: com a tela fechada, quem vigia e alarma é o serviço
+ * ([com.gluview.app.service.FollowedPatientMonitor]).
  */
 class FollowedPatientFeed(
     private val scope: CoroutineScope,
     private val preferences: AppPreferences,
-    private val repo: CaregiverRepository
+    private val repo: CaregiverRepository,
+    private val live: PatientLiveFeed,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val _state = MutableStateFlow(FollowedFeedState(loading = false))
     val state: StateFlow<FollowedFeedState> = _state.asStateFlow()
 
     private var job: Job? = null
-    private var hub: HubConnection? = null
     private var patientId: String = ""
+    private val liveUp = MutableStateFlow(false)
 
-    private companion object { const val LIMITS_RETRY_MS = 2 * 60_000L }
+    /** O que o GluSync já mandou das últimas 24 h, em ordem; e quando elas foram buscadas inteiras. */
+    private var entries: List<GlucoseEntryDto> = emptyList()
+    private var wholeAtMs = 0L
+
+    private companion object {
+        const val LIMITS_RETRY_MS = 2 * 60_000L
+        const val DAY_MS = 24 * 60 * 60_000L
+        const val POLL_MS = 30_000L
+        /** Com o tempo real de pé, a consulta só confere. */
+        const val POLL_LIVE_MS = 2 * 60_000L
+        const val LIVE_RETRY_MS = 60_000L
+        /** O celular do paciente manda atrasado o que mediu sem internet: volta um pouco, e de tempos em tempos busca tudo. */
+        const val OVERLAP_MS = 30 * 60_000L
+        const val WHOLE_EVERY_MS = 30 * 60_000L
+    }
 
     /** Passa a acompanhar [id] (vazio = ninguém). */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun watch(id: String) {
         if (id == patientId && job != null) return
         stop()
         patientId = id
+        entries = emptyList()
         if (id.isBlank()) {
             _state.value = FollowedFeedState(loading = false)
             return
         }
         _state.value = FollowedFeedState(loading = true)
         job = scope.launch {
-            launch { preferences.sensorNoSignalMin.collect { min -> _state.update { it.copy(noSignalMin = min) } } }
-            launch {
-                // Os últimos conhecidos já valem; a busca que falha é repetida, senão a cor ficaria pelos limites padrão.
-                preferences.followedLimits(id)?.let { t -> _state.update { it.copy(thresholds = t) } }
-                while (true) {
-                    val t = runCatching { repo.patientThresholds(id) }.getOrNull()
-                    if (t != null) { _state.update { it.copy(thresholds = t) }; break }
-                    delay(LIMITS_RETRY_MS)
-                }
-            }
-            connectRealtime(id)
+            _state.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { seen -> if (seen) follow(id) }
+        }
+    }
+
+    private suspend fun follow(id: String): Unit = coroutineScope {
+        launch { preferences.sensorNoSignalMin.collect { min -> _state.update { it.copy(noSignalMin = min) } } }
+        launch {
+            // Os últimos conhecidos já valem; a busca que falha é repetida, senão a cor ficaria pelos limites padrão.
+            preferences.followedLimits(id)?.let { t -> _state.update { it.copy(thresholds = t) } }
             while (true) {
-                load(id)
-                delay(30_000L)
+                val t = runCatchingCancellable { repo.patientThresholds(id) }.getOrNull()
+                if (t != null) { _state.update { it.copy(thresholds = t) }; break }
+                delay(LIMITS_RETRY_MS)
             }
+        }
+        launch {
+            while (true) {
+                try {
+                    runCatchingCancellable { live.listen(id, onConnected = { liveUp.value = true }, onReading = ::onLive) }
+                } finally { liveUp.value = false }
+                delay(LIVE_RETRY_MS)
+            }
+        }
+        while (true) {
+            load(id)
+            // Caiu o tempo real: consulta já, sem esperar o resto do prazo.
+            if (liveUp.value) withTimeoutOrNull(POLL_LIVE_MS) { liveUp.first { !it } } else delay(POLL_MS)
         }
     }
 
     fun refresh() {
         val id = patientId.takeIf { it.isNotBlank() } ?: return
-        scope.launch { load(id) }
+        scope.launch { load(id, whole = true) }
     }
 
     fun stop() {
         job?.cancel(); job = null
-        hub?.let { conn ->
-            patientId.takeIf { it.isNotBlank() }?.let { runCatching { conn.send("UnsubscribePatient", it) } }
-            conn.stop()
-        }
-        hub = null
     }
 
-    private suspend fun load(id: String) {
-        runCatching {
-            val now = System.currentTimeMillis()
-            repo.patientCurrent(id) to repo.patientRange(id, now - 24L * 60L * 60L * 1000L, now)
+    private suspend fun load(id: String, whole: Boolean = false) {
+        val now = clock()
+        val known = entries
+        val all = whole || known.isEmpty() || now - wholeAtMs !in 0 until WHOLE_EVERY_MS
+        val from = if (all) now - DAY_MS else minOf(known.last().date, now) - OVERLAP_MS
+        runCatchingCancellable {
+            repo.patientCurrent(id) to repo.patientRange(id, from, now)
         }.onSuccess { (current, range) ->
             if (id != patientId) return
-            val sorted = range.sortedBy { it.date }
-            _state.update { it.copy(loading = false, error = null).withCurrent(current, sorted) }
+            if (all) wholeAtMs = now
+            entries = (if (all) range else known.filter { it.date in now - DAY_MS until from } + range).sortedBy { it.date }
+            _state.update { it.copy(loading = false, error = null).withCurrent(current, entries) }
         }.onFailure { e ->
             if (id != patientId) return
             _state.update { it.copy(loading = false, error = friendly(e)) }
@@ -120,9 +156,9 @@ class FollowedPatientFeed(
     }
 
     private fun FollowedFeedState.withCurrent(current: GlucoseEntryDto, sorted: List<GlucoseEntryDto>): FollowedFeedState {
-        val sgv = current.sgv.toInt()
+        val sgv = current.sgv.roundToInt()
         // Delta vs a leitura anterior à atual no período (a atual pode ser a última da lista).
-        val previous = sorted.lastOrNull { e -> e.date < current.date }?.sgv?.toInt()
+        val previous = sorted.lastOrNull { e -> e.date < current.date }?.sgv?.roundToInt()
         return copy(
             sgv = sgv,
             arrow = directionToArrow(current.direction),
@@ -132,37 +168,20 @@ class FollowedPatientFeed(
         )
     }
 
-    private fun connectRealtime(id: String) {
-        scope.launch(Dispatchers.IO) {
-            val baseUrl = preferences.baseUrl.first().trimEnd('/')
-            if (baseUrl.isBlank()) return@launch
-            val connection = HubConnectionBuilder.create("$baseUrl/ws/live")
-                .withServerTimeout(300_000)
-                .withKeepAliveInterval(15_000)
-                .withAccessTokenProvider(Single.fromCallable { runBlocking { preferences.accessToken.first() } })
-                .build()
-            connection.on("NovaMedicao", { dto: NovaMedicaoDto ->
-                if (id != patientId) return@on
-                // L8: a hora da medição que o GluSync manda (GlucoseEntry.date); o relógio do
-                // celular só quando a fonte não manda.
-                val at = dto.date.takeIf { it > 0 } ?: System.currentTimeMillis()
-                _state.update {
-                    if (at <= it.measuredAtMs) return@update it // a consulta já trouxe esta (ou uma mais nova)
-                    val sgv = dto.sgv.toInt()
-                    it.copy(
-                        sgv = sgv,
-                        // L30: o NovaMedicao pode vir sem "arrow"; a direção convertida cobre.
-                        arrow = liveArrow(dto.arrow, dto.direction),
-                        delta = it.sgv?.let { prev -> sgv - prev } ?: 0,
-                        measuredAtMs = at,
-                        readings = it.readings + GraphReading(at, dto.sgv.toFloat())
-                    )
-                }
-            }, NovaMedicaoDto::class.java)
-            hub = connection
-            connection.start().subscribe(
-                { runCatching { connection.send("SubscribePatient", id) } },
-                { /* silencioso — a consulta de 30 s cobre */ }
+    private fun onLive(dto: NovaMedicaoDto) {
+        // L8: a hora da medição que o GluSync manda (GlucoseEntry.date); o relógio do
+        // celular só quando a fonte não manda.
+        val at = dto.date.takeIf { it > 0 } ?: clock()
+        _state.update {
+            if (at <= it.measuredAtMs) return@update it // a consulta já trouxe esta (ou uma mais nova)
+            val sgv = dto.sgv.roundToInt()
+            it.copy(
+                sgv = sgv,
+                // L30: o NovaMedicao pode vir sem "arrow"; a direção convertida cobre.
+                arrow = liveArrow(dto.arrow, dto.direction),
+                delta = it.sgv?.let { prev -> sgv - prev } ?: 0,
+                measuredAtMs = at,
+                readings = it.readings + GraphReading(at, dto.sgv.toFloat())
             )
         }
     }

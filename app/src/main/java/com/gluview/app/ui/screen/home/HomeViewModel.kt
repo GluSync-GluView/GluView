@@ -442,6 +442,7 @@ class HomeViewModel @Inject constructor(
                     .smoothed(smoothing)
             }
         }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn<List<GraphReading>?>(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun onHomeGraphHoursChange(hours: Int) {

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.CaregiverRepository
+import com.gluview.app.service.PatientLiveFeed
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.ui.screen.caregiver.CaregiverItem
 import com.gluview.app.ui.screen.caregiver.FollowedPatientFeed
@@ -53,10 +54,11 @@ private data class PickerState(
 @HiltViewModel
 class FollowerHomeViewModel @Inject constructor(
     private val preferences: AppPreferences,
-    private val repo: CaregiverRepository
+    private val repo: CaregiverRepository,
+    live: PatientLiveFeed
 ) : ViewModel() {
 
-    private val feed = FollowedPatientFeed(viewModelScope, preferences, repo)
+    private val feed = FollowedPatientFeed(viewModelScope, preferences, repo, live)
     private val picker = MutableStateFlow(PickerState())
 
     val ui: StateFlow<FollowerHomeUiState> = combine(picker, feed.state) { p, f ->
@@ -67,7 +69,7 @@ class FollowerHomeViewModel @Inject constructor(
             readings = f.readings, following = p.following, showPicker = p.showPicker,
             thresholds = f.thresholds, noSignalMin = f.noSignalMin
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, FollowerHomeUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowerHomeUiState())
 
     init {
         viewModelScope.launch { loadFollowing() }

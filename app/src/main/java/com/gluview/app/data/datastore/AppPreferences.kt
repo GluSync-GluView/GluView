@@ -178,6 +178,17 @@ class AppPreferences @Inject constructor(
         baseUrl.isNotBlank() && token.isNotBlank()
     }
 
+    /** O que a abertura do app precisa saber antes da primeira tela, em uma leitura só. */
+    data class LaunchState(
+        val configured: Boolean, val hasAccount: Boolean, val onboardingDone: Boolean, val termsVersion: Int,
+        val themeMode: String, val language: String, val accountPromptPostponedAtMs: Long
+    )
+
+    suspend fun launchState() = LaunchState(
+        isConfigured.first(), hasAccount.first(), onboardingDone.first(), termsAcceptedVersion.first(),
+        themeMode.first(), appLanguage.first(), accountPromptPostponedAtMs.first()
+    )
+
     /** Variante escolhida/detectada do sensor (ver SensorVariantCatalog.resolve). */
     val sensorVariantId: Flow<String> = dataStore.data.safeMap("") { it[KEY_SENSOR_VARIANT_ID] ?: "" }
     suspend fun saveSensorVariantId(id: String) = dataStore.edit { it[KEY_SENSOR_VARIANT_ID] = id }

@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
 import com.gluview.app.ui.components.LocalClock
@@ -56,9 +57,9 @@ fun FollowerHomeScreen(
     followerVm: FollowerHomeViewModel = hiltViewModel(),
     homeVm: HomeViewModel = hiltViewModel()
 ) {
-    val ui by followerVm.ui.collectAsState()
+    val ui by followerVm.ui.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
-    val alertCount by homeVm.activeAlertCount.collectAsState()
+    val alertCount by homeVm.activeAlertCount.collectAsStateWithLifecycle()
     FollowerHomeContent(
         ui                       = ui,
         alertCount               = alertCount,

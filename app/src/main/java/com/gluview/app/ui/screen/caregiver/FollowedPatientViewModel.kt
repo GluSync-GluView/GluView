@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.CaregiverRepository
+import com.gluview.app.service.PatientLiveFeed
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.util.GraphReading
 import com.gluview.app.util.UiText
@@ -40,11 +41,12 @@ data class FollowedPatientUiState(
 class FollowedPatientViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     preferences: AppPreferences,
-    repo: CaregiverRepository
+    repo: CaregiverRepository,
+    live: PatientLiveFeed
 ) : ViewModel() {
 
     private val patientId: String = savedStateHandle.get<String>("patientId").orEmpty()
-    private val feed = FollowedPatientFeed(viewModelScope, preferences, repo)
+    private val feed = FollowedPatientFeed(viewModelScope, preferences, repo, live)
 
     val ui: StateFlow<FollowedPatientUiState> = feed.state.map { f ->
         FollowedPatientUiState(
@@ -56,7 +58,7 @@ class FollowedPatientViewModel @Inject constructor(
                 FollowedStats(r.minOf { it.sgvMgDl }.toDouble(), r.map { it.sgvMgDl }.average(), r.maxOf { it.sgvMgDl }.toDouble())
             }
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, FollowedPatientUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FollowedPatientUiState())
 
     init { feed.watch(patientId) }
 

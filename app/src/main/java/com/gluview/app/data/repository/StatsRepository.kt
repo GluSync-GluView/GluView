@@ -3,7 +3,9 @@ package com.gluview.app.data.repository
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -110,7 +112,7 @@ class StatsRepository @Inject constructor(
 
     // S20 — curva média por slot de 3h (8 slots: 00, 03, 06, 09, 12, 15, 18, 21)
     suspend fun getDailyPattern(days: Int, patientId: String? = null): List<DailyPatternPoint> {
-        val rows = if (useLocal(patientId)) {
+        val rows = if (useLocal(patientId)) withContext(Dispatchers.Default) {
             val now = System.currentTimeMillis()
             LocalStats.pivot(localSamples(LocalStats.daysAgoMs(now, days, zone), now + 1), zone)
         } else api.getPivot(dias = days, patientId = patientId)
@@ -121,14 +123,14 @@ class StatsRepository @Inject constructor(
     suspend fun getTirReport(days: Int, patientId: String? = null): TirReportDto {
         if (!useLocal(patientId)) return api.getTirReport(dias = days, patientId = patientId)
         val now = System.currentTimeMillis()
-        return LocalStats.tirReport(localSamples(LocalStats.daysAgoMs(now, days, zone), now), days, zone)
+        return withContext(Dispatchers.Default) { LocalStats.tirReport(localSamples(LocalStats.daysAgoMs(now, days, zone), now), days, zone) }
     }
 
     // S21 — Stats diárias para cards de resumo
     suspend fun getDailyStats(days: Int, patientId: String? = null): List<DailyStatsDto> {
         if (!useLocal(patientId)) return api.getDailyStats(dias = days, patientId = patientId)
         val now = System.currentTimeMillis()
-        return LocalStats.dailyStats(localSamples(LocalStats.daysAgoMs(now, days, zone), now), zone)
+        return withContext(Dispatchers.Default) { LocalStats.dailyStats(localSamples(LocalStats.daysAgoMs(now, days, zone), now), zone) }
     }
 
     // S23 — Relatório completo para médico
@@ -139,8 +141,10 @@ class StatsRepository @Inject constructor(
         val m = mes ?: today.monthValue
         val a = ano ?: today.year
         val window = LocalStats.monthWindow(m, a, now, zone) ?: error("mes/ano no futuro")
-        val monthSamples = localSamples(window.first - 3_600_000L, window.second)
-        val hbSamples = localSamples(LocalStats.daysAgoMs(window.second, 90, zone), window.second)
-        return LocalStats.summary(m, a, window, monthSamples, hbSamples, zone, now)
+        return withContext(Dispatchers.Default) {
+            val monthSamples = localSamples(window.first - 3_600_000L, window.second)
+            val hbSamples = localSamples(LocalStats.daysAgoMs(window.second, 90, zone), window.second)
+            LocalStats.summary(m, a, window, monthSamples, hbSamples, zone, now)
+        }
     }
 }
