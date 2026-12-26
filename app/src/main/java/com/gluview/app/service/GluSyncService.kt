@@ -92,6 +92,8 @@ class GluSyncService : LifecycleService() {
         /** Ícone Bluetooth da Home: reinicia apenas a fonte BLE selecionada pelo usuário. */
         const val ACTION_RECONNECT_ACTIVE_SENSOR = "com.gluview.app.action.RECONNECT_ACTIVE_SENSOR"
         /** Margem de antecedência pra renovar o access token (validade 1h) antes de expirar. */
+        /** Bem antes de o celular ligar: a primeira consulta sai na hora. */
+        private const val NEVER_POLLED = -365L * 24 * 60 * 60 * 1000
         private val TOKEN_REFRESH_MARGIN_MS = TimeUnit.MINUTES.toMillis(15)
     }
 
@@ -134,6 +136,7 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var tokenRefresher: TokenRefresher
     @Inject lateinit var caregiverRepository: CaregiverRepository
     @Inject lateinit var followed: FollowedPatientMonitor
+    @Inject lateinit var heartbeat: SourceHeartbeat
 
     private var pollingJob: Job? = null
     private var miBandAutoSendJob: Job? = null
@@ -160,7 +163,7 @@ class GluSyncService : LifecycleService() {
     private var signalRJob: Job? = null
     private val signalRLock = Any()
     /** Hora da última consulta periódica, no relógio que não volta. */
-    @Volatile private var lastPollUptimeMs = 0L
+    @Volatile private var lastPollUptimeMs = NEVER_POLLED
     private var lastCleanupMs = 0L
     private var consecutiveErrors = 0
     private var errorNotificationShown = false
@@ -443,7 +446,23 @@ class GluSyncService : LifecycleService() {
         // Mantém notificação/widgets/visor da Mi Band vivos mesmo sem leitura nova (sensor
         // desconectado) — ver startVisualRefreshTick.
         startVisualRefreshTick()
+        heartbeat.attach(::checkSource)
         return START_STICKY
+    }
+
+    /** A fonte da glicemia segue viva? Conexão muda, reconexão atrasada e consulta vencida são refeitas aqui. */
+    private suspend fun checkSource() {
+        val sensor = activeSource
+        runCatching {
+            when {
+                sensor != null -> sensor.checkLink()
+                pollingJob?.isActive == true -> if (pollWaitMs() <= 0L) poll()
+                else -> followed.checkNow()
+            }
+        }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            appLogger.error("SERVICE", "Falha ao conferir a fonte", mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
+        }
     }
 
     /**
@@ -465,6 +484,8 @@ class GluSyncService : LifecycleService() {
             while (true) {
                 delay(TimeUnit.MINUTES.toMillis(1))
                 runCatching { checkWallClock() }
+                // Em paralelo: a consulta da nuvem pode demorar, e o "Sem sinal" abaixo não espera por ela.
+                launch { heartbeat.beat() }
                 // Auditoria 28 (S0): sem leitura nova há N min → alerta "Sem sinal" de Ajustes › Alertas,
                 // para qualquer fonte. Depois de reiniciar o processo a leitura em memória ainda é nula:
                 // usa a mais nova do banco, senão um sensor morto antes do reinício nunca alarmaria.
@@ -547,7 +568,7 @@ class GluSyncService : LifecycleService() {
         localReadingJob = lifecycleScope.launchReadingRoutes(
             repository.currentReading.filterNotNull(),
             alarm = { alertManager.evaluate(it) },
-            show = { updateNotificationForReading(it); maybeCleanup() },
+            show = { heartbeat.alive(); updateNotificationForReading(it); maybeCleanup() },
             // Fonte BLE: o GluView é a ORIGEM dos dados → publica no GluSync via WebSocket.
             upload = { uploadReadingToCloud(it) },
             onError = { route, e -> appLogger.error("SERVICE", "Falha ao tratar a leitura",
@@ -559,8 +580,7 @@ class GluSyncService : LifecycleService() {
     private suspend fun startCloud() {
         withContext(Dispatchers.IO) { repository.backfillIfNeeded() }
         // O vigia passa aqui a cada 15 min: consulta em dia e conexão de pé ficam como estão.
-        val intervalMs = TimeUnit.MINUTES.toMillis(preferences.pollingInterval.first().toLong())
-        if (pollingJob?.isActive != true || SystemClock.elapsedRealtime() - lastPollUptimeMs >= intervalMs) startPolling()
+        if (pollingJob?.isActive != true || pollWaitMs() <= 0L) startPolling()
         val connected = hubConnection?.connectionState == HubConnectionState.CONNECTED
         if (!connected || hubFor != hubAccount()) startSignalR()
     }
@@ -609,17 +629,22 @@ class GluSyncService : LifecycleService() {
 
     private fun startPolling() {
         pollingJob?.cancel()
+        lastPollUptimeMs = NEVER_POLLED
         pollingJob = lifecycleScope.launch {
             while (true) {
-                lastPollUptimeMs = SystemClock.elapsedRealtime()
-                poll()
-                val intervalMinutes = preferences.pollingInterval.first()
-                delay(TimeUnit.MINUTES.toMillis(intervalMinutes.toLong()))
+                // Quem consulta pode ter sido o despertador, com o celular dormindo: a espera recomeça dali.
+                val waitMs = pollWaitMs()
+                if (waitMs > 0L) delay(waitMs) else poll()
             }
         }
     }
 
+    /** Quanto falta para a próxima consulta (0 ou menos = já passou da hora), no relógio que anda com o celular dormindo. */
+    private suspend fun pollWaitMs(): Long =
+        lastPollUptimeMs + TimeUnit.MINUTES.toMillis(preferences.pollingInterval.first().toLong()) - SystemClock.elapsedRealtime()
+
     private suspend fun poll() {
+        lastPollUptimeMs = SystemClock.elapsedRealtime()
         val reading = repository.fetchAndStore() ?: run {
             consecutiveErrors++
             serviceMonitor.recordError("Falha ao buscar dados")
@@ -1141,6 +1166,7 @@ class GluSyncService : LifecycleService() {
 
     override fun onDestroy() {
         alive = false
+        heartbeat.detach()
         appLogger.usage("SERVICE", "Serviço encerrado")
         runCatching { unregisterReceiver(bedsidePowerReceiver) }
         runCatching { unregisterReceiver(timeChangeReceiver) }

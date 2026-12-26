@@ -72,6 +72,8 @@ class Libre2Source @Inject constructor(
     @Volatile private var reconnectJob: Job? = null
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = false
+    /** Sem endereço salvo: a busca é refeita quando o Bluetooth volta. */
+    @Volatile private var searching = false
     private val changes = ReadingDelta()
     @Volatile private var experimentalDecoder: Libre2ExperimentalDecoder? = null
 
@@ -142,28 +144,26 @@ class Libre2Source @Inject constructor(
                 appLogger.usage(LOG, "Conectando com MAC salvo (sem scan)", mapOf("mac" to savedMac))
                 connect(savedMac)
             } else {
-                synchronized(linkLock) { if (stopped) return@launch; ble.setListener(this@Libre2Source) }
-                // Sem MAC: descobre pelo nome "ABBOTT…" / serviço fde3 e persiste. Passa o MAC
-                // derivado pelo NFC (Libre2Native.deviceAddress) como fallback de casamento exato —
-                // cobre a família "7F", que anuncia o próprio MAC como nome.
-                val nfcMac = Libre2Native.deviceAddress()?.takeIf { it.isNotBlank() }
-                appLogger.usage(LOG, "MAC não salvo — buscando sensor por scan",
-                    mapOf("macNfc" to (nfcMac ?: "-")))
-                ble.startScan(savedMac = nfcMac) { name, mac, _ ->
-                    ble.stopScan()
-                    appLogger.usage(LOG, "Sensor encontrado", mapOf("name" to (name ?: "?"), "mac" to mac))
-                    s.launch { preferences.saveLibre2Session(
-                        mac = mac,
-                        serial = preferences.libre2Serial.first(),
-                        uidHex = uidHex, patchInfoHex = piHex,
-                        sessionKeyHex = preferences.libre2SessionKey.first(),
-                        calibrationJson = calJson,
-                        framHex = preferences.libre2Fram.first(),
-                        sensorStartMs = preferences.libre2SensorStartMs.first()
-                    ) }
-                    connect(mac)
-                }
+                search()
             }
+        }
+    }
+
+    /**
+     * Sem endereço salvo: descobre pelo nome "ABBOTT…" ou pelo serviço fde3, e guarda. O endereço derivado pelo NFC
+     * ([Libre2Native.deviceAddress]) entra como casamento exato: a família "7F" anuncia o próprio endereço como nome.
+     */
+    private fun search() = synchronized(linkLock) {
+        if (stopped) return@synchronized
+        searching = true
+        ble.setListener(this)
+        val nfcMac = Libre2Native.deviceAddress()?.takeIf { it.isNotBlank() }
+        appLogger.usage(LOG, "MAC não salvo — buscando sensor por scan", mapOf("macNfc" to (nfcMac ?: "-")))
+        ble.startScan(savedMac = nfcMac) { name, mac, _ ->
+            ble.stopScan()
+            appLogger.usage(LOG, "Sensor encontrado", mapOf("name" to (name ?: "?"), "mac" to mac))
+            scope?.launch { preferences.saveLibre2Mac(mac) }
+            connect(mac)
         }
     }
 
@@ -194,6 +194,13 @@ class Libre2Source @Inject constructor(
         changes.reset()
         experimentalDecoder = null
         currentMac = null
+        searching = false
+    }
+
+    override suspend fun checkLink() {
+        // Um dos dois está parado, e o que está parado não tem o que conferir.
+        euSource.checkLink()
+        if (!stopped) ble.checkLink()
     }
 
     // ── Listener ─────────────────────────────────────────────────────────────────
@@ -221,7 +228,7 @@ class Libre2Source @Inject constructor(
      */
     override fun onBluetoothTurnedOn() {
         if (stopped) return
-        val mac = currentMac ?: return
+        val mac = currentMac ?: run { if (searching) search(); return }
         appLogger.usage(LOG, "Bluetooth religado pelo sistema — reconectando imediatamente", mapOf("mac" to mac))
         connect(mac)
     }

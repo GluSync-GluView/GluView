@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
 /** Libre 2 brasileiro (Gen2): a queda volta na hora, e o sensor que atende e recusa é procurado cada vez mais devagar. */
@@ -129,8 +130,56 @@ class Libre2ReconnectTest {
     @Test fun `reforco da agenda nao corta uma conversa em andamento`() {
         ble.connect(mac); sensor.accept()
         assertFalse(ble.retry(mac)); assertEquals(1, radio.connections(mac))
-        pass(61)
-        assertTrue("travada ha mais de um minuto", ble.retry(mac)); assertEquals(2, radio.connections(mac))
+    }
+
+    @Test fun `conversa que para no meio e derrubada no prazo e tentada de novo`() {
+        ble.connect(mac); sensor.accept()
+        pass(12)
+        assertEquals("o desafio nao veio em 12 s", listOf("caiu"), events)
+        pass(1); assertEquals(1, sensor.rejoins)
+        talk(); assertEquals(listOf("caiu", "conectado", "pronto"), events)
+    }
+
+    @Test fun `ligado e mudo por 5 minutos, a conexao e refeita`() {
+        ble.connect(mac); talk(); packet()
+        pass(299); ble.checkLink(); pass(0)
+        assertEquals("ainda no prazo", 0, sensor.rejoins)
+        packet(); pass(299); ble.checkLink(); pass(0)
+        assertEquals("cada pacote recomeca a conta", 0, sensor.rejoins)
+        pass(1); ble.checkLink(); pass(0)
+        assertEquals("caiu", events.last()); assertEquals(1, sensor.rejoins)
+        talk(); packet(); assertEquals("glicemia 120", events.last())
+    }
+
+    @Test fun `mudo e sem aviso de queda do Android, a conexao tambem e refeita`() {
+        ble.connect(mac); talk(); packet()
+        sensor.answers = false
+        pass(300); ble.checkLink()
+        pass(9); assertEquals(0, sensor.rejoins)
+        pass(1); assertEquals("caiu", events.last()); assertEquals(1, sensor.rejoins)
+    }
+
+    @Test fun `o primeiro pacote depois de ligar tem 15 minutos`() {
+        ble.connect(mac); talk()
+        pass(899); ble.checkLink(); pass(0); assertEquals(0, sensor.rejoins)
+        pass(1); ble.checkLink(); pass(0); assertEquals(1, sensor.rejoins)
+    }
+
+    @Test fun `com o celular dormindo, a conferencia faz a reconexao que passou da hora`() {
+        abbott.refuses = true
+        ble.connect(mac); talk(); pass(1); talk()          // segunda recusa: espera 5 s
+        assertEquals(1, sensor.rejoins)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(3)) // o relogio anda e os temporizadores nao
+        assertEquals(1, sensor.rejoins)
+        ble.checkLink()
+        assertEquals(2, sensor.rejoins)
+        pass(10); assertEquals("a marcada nao se repete", 2, sensor.rejoins)
+    }
+
+    @Test fun `esperando o sensor aparecer, a conferencia nao mexe na conexao pendente`() {
+        ble.connect(mac)
+        repeat(30) { pass(60); ble.checkLink() }
+        assertEquals(1, radio.connections(mac)); assertEquals(emptyList<String>(), events)
     }
 
     @Test fun `queda atrasada da conexao antiga nao mexe na nova`() {

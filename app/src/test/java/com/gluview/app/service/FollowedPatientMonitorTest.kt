@@ -76,7 +76,9 @@ class FollowedPatientMonitorTest {
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val prefsScope = CoroutineScope(dispatcher + SupervisorJob())
     private val start = System.currentTimeMillis()
-    private val now get() = start + scheduler.currentTime
+    private val now get() = start + scheduler.currentTime + asleepMs
+    /** Tempo que passou com o celular dormindo: o relógio anda e as esperas não. */
+    private var asleepMs = 0L
     private val min = 60_000L
 
     /** O que cada paciente tem no GluSync; [respondAfterMs] simula a resposta lenta de um deles. */
@@ -205,6 +207,21 @@ class FollowedPatientMonitorTest {
         assertEquals("↗", app.current?.arrow)
         assertEquals("variação contra a leitura anterior dela", 6, app.current?.delta)
         assertEquals(listOf(null, "Ana", "Ana"), app.shown.map { it?.patientName })
+    }
+
+    @Test fun `com o celular dormindo, o despertador consulta a nuvem e a baixa toca`() {
+        follow("p1", "Ana"); cloud.current["p1"] = entry(120.0)
+        val app = App().apply { onStartCommand() }
+        asleepMs += 9 * min
+        cloud.current["p1"] = entry(50.0)
+        assertEquals("Ana 120", app.who())
+        run { app.monitor.checkNow() }
+        assertEquals("Ana 50", app.who())
+        assertEquals(listOf("Ana · Hipoglicemia urgente"), alarmTitles.map { it.trim() }.distinct())
+        // Consulta em dia: a conferência de cada minuto não consulta de novo.
+        cloud.current["p1"] = entry(60.0)
+        run { app.monitor.checkNow() }
+        assertEquals("Ana 50", app.who())
     }
 
     @Test fun `trocar de paciente tira o anterior na hora e nunca mistura`() {

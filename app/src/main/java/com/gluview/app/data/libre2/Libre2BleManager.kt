@@ -22,6 +22,7 @@ import android.os.Looper
 import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -110,6 +111,9 @@ class Libre2BleManager @Inject constructor(
         private const val MIN_RECONNECT_GAP_MS = 1_000L
         // Mais do que isto atendido sem chegar à glicemia: a conversa travou.
         private const val TALK_LIMIT_MS = 60_000L
+        // O sensor manda um pacote por minuto; o primeiro depois de ligar pode demorar mais.
+        private const val SILENCE_MS = 5 * 60_000L
+        private const val FIRST_PACKET_MS = 15 * 60_000L
         // Conexão que acaba antes disto sem abrir: o rádio recusou, não foi o sensor que estava longe.
         private const val QUICK_FAIL_MS = 5_000L
         // Espera antes de tentar de novo quando o sensor atende e a conversa não chega à glicemia.
@@ -207,6 +211,10 @@ class Libre2BleManager @Inject constructor(
     private var failedLinks = 0                     // conexões seguidas que não chegaram à glicemia
     private var dropRunnable: Runnable? = null
     private var reconnectRunnable: Runnable? = null
+    // Hora marcada da reconexão e da queda à mão, no relógio que anda com o celular dormindo (ver checkLink).
+    private var reconnectDueMs = 0L
+    private var dropDueMs = 0L
+    private val silence = LinkWatch(SILENCE_MS, FIRST_PACKET_MS)
 
     // Estado do handshake / sessão (na thread da GATT callback).
     private var conphase = 0
@@ -242,6 +250,8 @@ class Libre2BleManager @Inject constructor(
                 appLogger.error(LOG, "TIMEOUT — handshake travou aguardando: $stageLabel",
                     mapOf("faseAtual" to conphase, "prazoMs" to afterMs,
                           "desdeConexaoMs" to (SystemClock.elapsedRealtime() - connectStartMs)))
+                // Ainda esperando o sensor aparecer: a conexão pendente fica.
+                if (linkUp) dropConnection("sem resposta: $stageLabel")
             }
         }
         watchdogRunnable = r
@@ -254,6 +264,29 @@ class Libre2BleManager @Inject constructor(
     }
 
     fun setListener(l: Listener?) { listener = l }
+
+    /**
+     * A conexão segue viva? Derruba a que ficou muda ou parou no meio da conversa, e faz a reconexão que passou da
+     * hora com o celular dormindo. As ações saem da trava: elas avisam a fonte, que tem a dela.
+     */
+    fun checkLink() {
+        val now = SystemClock.elapsedRealtime()
+        val action: (() -> Unit)? = synchronized(linkLock) {
+            val mac = targetMac
+            val drop = dropRunnable
+            val again = reconnectRunnable
+            when {
+                mac == null || adapter?.isEnabled != true -> null
+                drop != null -> if (now >= dropDueMs) { { watchdog.removeCallbacks(drop); drop.run() } } else null
+                again != null -> if (now >= reconnectDueMs) { { watchdog.removeCallbacks(again); again.run() } } else null
+                gatt == null -> { { retry(mac) } }
+                linkUp && !ready && now - connectStartMs >= TALK_LIMIT_MS -> { { dropConnection("a conversa não chegou à glicemia") } }
+                silence.expired() -> { { dropConnection("conexão aberta sem nenhum pacote") } }
+                else -> null
+            }
+        }
+        action?.invoke()
+    }
 
     /**
      * Libre 2 / 2 Plus EUROPEU (F6.2, Juggluco "security generation 1"): quando definido, cada conexão
@@ -288,16 +321,15 @@ class Libre2BleManager @Inject constructor(
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val mac = result.device.address
-                if (!seenDevices.add(mac)) return
-                if (result.rssi < -85) return
-                if (seenDevices.size > 60) return
+                if (scanCallback !== this || result.rssi < -85) return
 
                 val name = result.device.name ?: result.scanRecord?.deviceName
                 val rec  = result.scanRecord
                 val svcUuidList = rec?.serviceUuids?.map { it.uuid.toString() } ?: emptyList()
                 val svcUuids = svcUuidList.joinToString(",").ifEmpty { "-" }
 
-                appLogger.usage(LOG, "SCAN device",
+                // Só o log tem limite: o sensor pode chegar perto depois, ou ser o 61º aparelho.
+                if (seenDevices.size < 60 && seenDevices.add(mac)) appLogger.usage(LOG, "SCAN device",
                     mapOf("name" to (name ?: "null"), "mac" to mac, "rssi" to result.rssi, "svcUuids" to svcUuids))
 
                 if (matchesLibre2Sensor(name, mac, svcUuidList, savedMac)) {
@@ -360,7 +392,7 @@ class Libre2BleManager @Inject constructor(
         resetState()
         targetMac = mac
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run {
-            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return
+            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); targetMac = null; return
         }
         // Sem a permissão de Bluetooth (Android 12+) o Android lança exceção até para ler o pareamento.
         val bondState: Any = runCatching { device.bondState }.getOrElse { it::class.simpleName ?: "?" }
@@ -415,6 +447,7 @@ class Libre2BleManager @Inject constructor(
             }
         }
         dropRunnable = r
+        dropDueMs = SystemClock.elapsedRealtime() + DROP_FALLBACK_MS
         watchdog.postDelayed(r, DROP_FALLBACK_MS)
         runCatching { g.disconnect() }
         Unit
@@ -480,6 +513,7 @@ class Libre2BleManager @Inject constructor(
         }
         if (waitMs == 0L) { r.run(); return }
         reconnectRunnable = r
+        reconnectDueMs = SystemClock.elapsedRealtime() + waitMs
         watchdog.postDelayed(r, waitMs)
     }
 
@@ -488,6 +522,7 @@ class Libre2BleManager @Inject constructor(
         dataNotifyRetryRunnable?.let { watchdog.removeCallbacks(it) }
         cancelDrop()
         linkUp = false; ready = false
+        silence.closed()
         authRetryRunnable = null
         dataNotifyRetryRunnable = null
         pendingAuthResponse = null
@@ -636,6 +671,8 @@ class Libre2BleManager @Inject constructor(
                     dataNotifyRetryRunnable = null
                     ready = true
                     failedLinks = 0
+                    cancelWatchdog()
+                    silence.opened()
                     appLogger.usage(LOG, "BLE pronto — streaming iniciado")
                     // A prioridade alta serve à conversa inicial; um pacote por minuto não precisa dela.
                     runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
@@ -822,7 +859,7 @@ class Libre2BleManager @Inject constructor(
             dataNotifyPending = false
             scheduleDataNotifyRetry()
         } else {
-            armWatchdog("confirmação do CCCD f002 / primeiro pacote de glicemia", 90_000L)
+            armWatchdog("confirmação do CCCD f002", 20_000L)
         }
     }
 
@@ -851,6 +888,7 @@ class Libre2BleManager @Inject constructor(
      */
     private fun handleDataChunk(value: ByteArray) {
         cancelWatchdog()
+        silence.packet()
         when (value.size) {
             20 -> { System.arraycopy(value, 0, packet, 0, 20); pack1 = true; pack2 = false }
             18 -> if (pack1) { System.arraycopy(value, 0, packet, 20, 18); pack2 = true }

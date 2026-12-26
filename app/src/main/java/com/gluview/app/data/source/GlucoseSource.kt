@@ -30,4 +30,10 @@ interface GlucoseSource {
      * descartadas como repetidas. Chamado com a hora nova já valendo.
      */
     suspend fun onWallClockJump(jumpMs: Long) {}
+
+    /**
+     * Conferência da conexão: derruba a que ficou muda ([LinkWatch]) e faz a reconexão que passou da hora. Chamado a
+     * cada minuto e, com o celular dormindo, pelo despertador do Android: lá os temporizadores e os `delay()` param.
+     */
+    suspend fun checkLink() {}
 }

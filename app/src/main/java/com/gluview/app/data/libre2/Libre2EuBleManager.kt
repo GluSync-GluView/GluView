@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
@@ -78,6 +79,13 @@ class Libre2EuBleManager @Inject constructor(
         const val GATT_CONN_TERMINATE_PEER_USER = 19
         const val DROP_FALLBACK_MS = 10_000L
         const val MIN_RECONNECT_GAP_MS = 1_000L
+        // Um pacote por minuto; o primeiro depois de ligar pode demorar mais.
+        const val SILENCE_MS = 5 * 60_000L
+        const val FIRST_PACKET_MS = 15 * 60_000L
+        // Atendeu e não chegou à notificação de f002 neste prazo: a conversa travou.
+        const val TALK_LIMIT_MS = 60_000L
+        // O sensor recusou o streaming: só um NFC resolve, então a procura fica cada vez mais espaçada.
+        val REJECTED_WAIT_MS = longArrayOf(60_000L, 5 * 60_000L, 15 * 60_000L, 30 * 60_000L)
         // SuperGattCallback: autoconnect = getAndroid13().
         val AUTO_CONNECT = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     }
@@ -138,6 +146,13 @@ class Libre2EuBleManager @Inject constructor(
     private var dropRunnable: Runnable? = null
     // onLinkLost() sem autoconnect: a nova conexão agendada.
     private var reconnectRunnable: Runnable? = null
+    // Hora marcada das duas acima, no relógio que anda com o celular dormindo (ver checkLink).
+    private var dropDueMs = 0L
+    private var reconnectDueMs = 0L
+    private var linkUp = false                      // o sensor atendeu esta conexão
+    private var ready = false                       // e a notificação de f002 está ligada
+    private var rejections = 0                      // recusas seguidas do streaming, até o próximo pacote
+    private val silence = LinkWatch(SILENCE_MS, FIRST_PACKET_MS)
     // UID da sessão nativa com que esta conexão foi aberta: pacote desta conexão não pode entrar no
     // estado de outro sensor (um NFC de outro sensor troca a sessão).
     private var connIdent: ByteArray? = null
@@ -154,6 +169,27 @@ class Libre2EuBleManager @Inject constructor(
 
     fun setListener(l: Listener?) { listener = l }
 
+    /**
+     * A conexão segue viva? Derruba a que ficou muda ou parou no meio da conversa, e faz a reconexão que passou da
+     * hora com o celular dormindo. Na thread dos temporizadores daqui, para não correr com eles.
+     */
+    fun checkLink() {
+        watchdog.post {
+            val now = SystemClock.elapsedRealtime()
+            val mac = targetMac
+            val drop = dropRunnable
+            val again = reconnectRunnable
+            when {
+                mac == null || adapter?.isEnabled != true -> Unit
+                drop != null -> if (now >= dropDueMs) { watchdog.removeCallbacks(drop); drop.run() }
+                again != null -> if (now >= reconnectDueMs) { watchdog.removeCallbacks(again); again.run() }
+                gatt == null -> connect(mac)
+                linkUp && !ready && now - connectStartMs >= TALK_LIMIT_MS -> dropConnection("the talk never reached f002")
+                silence.expired() -> dropConnection("open link without packets")
+            }
+        }
+    }
+
     private fun armWatchdog(stageLabel: String, afterMs: Long) {
         val phaseAtArm = conphase
         watchdogRunnable?.let { watchdog.removeCallbacks(it) }
@@ -162,6 +198,8 @@ class Libre2EuBleManager @Inject constructor(
                 appLogger.error(LOG, "TIMEOUT — conexão travou aguardando: $stageLabel",
                     mapOf("faseAtual" to conphase, "prazoMs" to afterMs,
                           "desdeConexaoMs" to (SystemClock.elapsedRealtime() - connectStartMs)))
+                // Ainda esperando o sensor aparecer: a conexão pendente fica.
+                if (linkUp) dropConnection("timeout: $stageLabel")
             }
         }
         watchdogRunnable = r
@@ -175,7 +213,6 @@ class Libre2EuBleManager @Inject constructor(
 
     // ── Scan (sem MAC salvo) ──────────────────────────────────────────────────
     private var scanCallback: ScanCallback? = null
-    private val seenDevices = HashSet<String>()
 
     /**
      * Procura o sensor quando não há MAC salvo: casa pelo nome (`ABBOTT…`), pelo serviço `fde3` ou
@@ -188,14 +225,11 @@ class Libre2EuBleManager @Inject constructor(
             return
         }
         stopScan()
-        seenDevices.clear()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val mac = result.device.address
-                if (!seenDevices.add(mac)) return
-                if (result.rssi < -85) return
-                if (seenDevices.size > 60) return
+                if (scanCallback !== this || result.rssi < -85) return
                 val name = result.device.name ?: result.scanRecord?.deviceName
                 val svcUuidList = result.scanRecord?.serviceUuids?.map { it.uuid.toString() } ?: emptyList()
                 if (Libre2BleManager.matchesLibre2Sensor(name, mac, svcUuidList, savedMac)) {
@@ -235,7 +269,7 @@ class Libre2EuBleManager @Inject constructor(
         resetState()
         targetMac = mac
         val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run {
-            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); return
+            appLogger.error(LOG, "MAC inválido", mapOf("mac" to mac)); targetMac = null; return
         }
         val autoConnect = AUTO_CONNECT
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac, "autoConnect" to autoConnect))
@@ -259,6 +293,7 @@ class Libre2EuBleManager @Inject constructor(
         cancelDrop()
         cancelReconnect()
         targetMac = null
+        rejections = 0
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
         resetState()
@@ -284,6 +319,7 @@ class Libre2EuBleManager @Inject constructor(
             }
         }
         dropRunnable = r
+        dropDueMs = SystemClock.elapsedRealtime() + DROP_FALLBACK_MS
         watchdog.postDelayed(r, DROP_FALLBACK_MS)
     }
 
@@ -300,26 +336,28 @@ class Libre2EuBleManager @Inject constructor(
     /**
      * Libre2GattCallback.onConnectionStateChange(DISCONNECTED): status 19 logo após o desbloqueio =
      * streaming recusado; depois reconecta — no Android 13+ (autoconnect) o MESMO GATT volta a esperar
-     * o sensor (`bluetoothGatt.connect()`); antes disso fecha e conecta de novo.
+     * o sensor (`bluetoothGatt.connect()`); antes disso fecha e conecta de novo. Depois de uma recusa a espera
+     * cresce ([REJECTED_WAIT_MS]): sem ela era um laço de conexão a cada anúncio do sensor, até o próximo NFC.
      */
     @SuppressLint("MissingPermission")
     private fun onLinkLost(g: BluetoothGatt, status: Int) {
+        // De uma conexão já trocada: não mexe na nova.
+        if (gatt !== g) { runCatching { g.close() }; return }
         cancelWatchdog()
         cancelDrop()
         if (status == GATT_CONN_TERMINATE_PEER_USER) {
             if (justEnabledNotification) {
                 justEnabledNotification = false
                 appLogger.error(LOG, "Sensor desconectou (19) logo após o desbloqueio — streaming recusado")
-                listener?.onStreamingRejected()
+                rejected()
             } else {
                 appLogger.usage(LOG, "Status 19 sem desbloqueio recente")
             }
         }
         resetState()
         listener?.onConnectionChanged(false)
-        if (gatt !== g) { runCatching { g.close() }; return }
         val mac = targetMac
-        if (AUTO_CONNECT && mac != null) {
+        if (AUTO_CONNECT && mac != null && rejections == 0) {
             val ok = runCatching { g.connect() }.getOrDefault(false)
             appLogger.usage(LOG, "Reconexão automática no mesmo GATT", mapOf("ok" to ok))
             if (ok) { connectStartMs = SystemClock.elapsedRealtime(); return }
@@ -328,16 +366,22 @@ class Libre2EuBleManager @Inject constructor(
         gatt = null
         if (mac == null || adapter?.isEnabled != true) return
         // Um connect que falha na hora não pode virar laço apertado: no mínimo 1 s entre tentativas.
-        val wait = (MIN_RECONNECT_GAP_MS - (SystemClock.elapsedRealtime() - connectStartMs)).coerceAtLeast(0L)
+        val wait = if (rejections > 0) REJECTED_WAIT_MS[minOf(rejections, REJECTED_WAIT_MS.size) - 1]
+            else (MIN_RECONNECT_GAP_MS - (SystemClock.elapsedRealtime() - connectStartMs)).coerceAtLeast(0L)
         val r = Runnable {
             reconnectRunnable = null
             if (gatt == null && targetMac == mac) connect(mac)
         }
         reconnectRunnable = r
+        reconnectDueMs = SystemClock.elapsedRealtime() + wait
         watchdog.postDelayed(r, wait)
     }
 
+    private fun rejected() { rejections++; listener?.onStreamingRejected() }
+
     private fun resetState() {
+        linkUp = false; ready = false
+        silence.closed()
         dataNotifyRetryRunnable?.let { watchdog.removeCallbacks(it) }
         dataNotifyRetryRunnable = null
         dataNotifyAttempt = 0
@@ -406,6 +450,9 @@ class Libre2EuBleManager @Inject constructor(
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 if (status != BluetoothGatt.GATT_SUCCESS)
                     appLogger.error(LOG, "CONNECTED com status de erro", mapOf("gattStatus" to status))
+                connectStartMs = SystemClock.elapsedRealtime()
+                linkUp = true
+                armWatchdog("service discovery", 20_000L)
                 // Sem requestConnectionPriority: o Juggluco só pede HIGH se o usuário ligar a opção.
                 val discoverOk = runCatching { g.discoverServices() }.getOrElse { e ->
                     appLogger.error(LOG, "discoverServices lançou exceção",
@@ -441,7 +488,6 @@ class Libre2EuBleManager @Inject constructor(
             }
             loginChar = login
             dataChar = data
-            listener?.onConnectionChanged(true)
             runCatching { g.readRemoteRssi() }
             connIdent = Libre2Native.euSensorIdent()
 
@@ -486,6 +532,11 @@ class Libre2EuBleManager @Inject constructor(
                 dataNotifyRetryRunnable = null
                 failedBefore = false
                 appLogger.usage(LOG, "BLE pronto — streaming iniciado")
+                cancelWatchdog()
+                ready = true
+                silence.opened()
+                // Só agora: um sensor que atende e recusa a chave não está conectado.
+                listener?.onConnectionChanged(true)
                 listener?.onReady()
             } else {
                 appLogger.error(LOG, "CCCD f002 falhou; repetindo",
@@ -519,7 +570,7 @@ class Libre2EuBleManager @Inject constructor(
         if (failedBefore) {
             failedBefore = false
             appLogger.error(LOG, "EU: notificação falhou de novo — streaming recusado")
-            listener?.onStreamingRejected()
+            rejected()
         } else {
             failedBefore = true
         }
@@ -537,7 +588,7 @@ class Libre2EuBleManager @Inject constructor(
             dataNotifyPending = false
             scheduleDataNotifyRetry()
         } else {
-            armWatchdog("f002 CCCD confirmation / first glucose packet", 90_000L)
+            armWatchdog("f002 CCCD confirmation", 20_000L)
         }
     }
 
@@ -565,6 +616,8 @@ class Libre2EuBleManager @Inject constructor(
      */
     private fun handleDataChunk(value: ByteArray) {
         cancelWatchdog()
+        silence.packet()
+        rejections = 0
         justEnabledNotification = false
         when (value.size) {
             20 -> { System.arraycopy(value, 0, packet, 0, 20); pack1 = true; pack2 = false }

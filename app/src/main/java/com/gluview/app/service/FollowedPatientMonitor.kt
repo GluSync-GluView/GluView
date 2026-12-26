@@ -54,6 +54,7 @@ class FollowedPatientMonitor internal constructor(
     ) : this(preferences, repository, caregivers, live, alerts, serviceMonitor, System::currentTimeMillis)
 
     private var job: Job? = null
+    @Volatile private var session: Session? = null
 
     /** Começa a acompanhar; se já está acompanhando, não faz nada. [onReading] recebe null quando não há o que mostrar. */
     fun start(scope: CoroutineScope, onReading: suspend (GlucoseReading?) -> Unit) {
@@ -62,17 +63,25 @@ class FollowedPatientMonitor internal constructor(
             preferences.activeFollowedPatient.collectLatest { patient ->
                 if (repository.currentReading.value?.let { it.patientId != patient?.id } == true) repository.clearCurrentReading()
                 alerts.onSubjectChanged(patient?.id)
-                if (patient == null) onReading(null) else Session(patient, onReading).run()
+                if (patient == null) onReading(null) else {
+                    val current = Session(patient, onReading).also { session = it }
+                    try { current.run() } finally { if (session === current) session = null }
+                }
             }
         }
     }
 
     fun stop() { job?.cancel(); job = null }
 
+    /** Com o celular dormindo a consulta por minuto para: aqui ela é feita, se passou da hora. */
+    suspend fun checkNow() { if (job?.isActive == true) session?.pollIfDue() }
+
     /** O acompanhamento de UM paciente; acaba (e leva tudo junto) quando a pessoa escolhe outro. */
     private inner class Session(private val patient: FollowedPatient, private val onReading: suspend (GlucoseReading?) -> Unit) {
         private val mutex = Mutex()
         private var limits = GlucoseThresholds.DEFAULT
+        /** Última consulta; 0 = nenhuma ainda (os limites do paciente vêm antes dela). */
+        @Volatile private var polledAtMs = 0L
 
         suspend fun run() = coroutineScope {
             if (!restore()) onReading(null)
@@ -135,7 +144,11 @@ class FollowedPatientMonitor internal constructor(
             return new != null && history.isSuccess
         }
 
+        /** Com folga: acordado, a consulta por minuto está em dia e isto não faz nada. */
+        suspend fun pollIfDue() { if (polledAtMs != 0L && clock() - polledAtMs >= 2 * POLL_MS) poll() }
+
         private suspend fun poll() {
+            polledAtMs = clock()
             runCatching {
                 val dto = caregivers.patientCurrent(patient.id)
                 val direction = (dto.direction as String?).orEmpty()

@@ -63,11 +63,14 @@ class Libre2EuSource @Inject constructor(
     @Volatile private var silenceJob: Job? = null
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = true
+    /** Sem endereço salvo: a busca é refeita quando o Bluetooth volta. */
+    @Volatile private var searching = false
     private val changes = ReadingDelta()
     // Cópias do que está nas prefs, para não gravar a cada minuto.
     @Volatile private var bluetoothOn = -1
     @Volatile private var finished = false
     @Volatile private var noStateWarned = false
+    @Volatile private var rejectionWarned = false
 
     // Contexto da sessão (carregado no start), lido na thread da GATT callback.
     @Volatile private var uid = ByteArray(0)
@@ -79,6 +82,7 @@ class Libre2EuSource @Inject constructor(
         if (scope != null) return
         stopped = false
         noStateWarned = false
+        rejectionWarned = false
         changes.reset()
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
@@ -147,6 +151,7 @@ class Libre2EuSource @Inject constructor(
                 scope?.launch { preferences.saveLibre2UnlockCount(unlockCount) }
                 Libre2Native.euStreamingUnlockPayload(uid, patchInfo, blueStartSec, n)
             }
+            if (stopped) return@launch
             ble.setListener(this@Libre2EuSource)
             restartSilenceTimer()
             if (savedMac.isNotBlank()) {
@@ -154,15 +159,20 @@ class Libre2EuSource @Inject constructor(
                 currentMac = savedMac
                 ble.connect(savedMac)
             } else {
-                appLogger.usage(LOG, "MAC não salvo — buscando o sensor por scan")
-                ble.startScan(savedMac = null) { name, mac, _ ->
-                    ble.stopScan()
-                    appLogger.usage(LOG, "Sensor encontrado", mapOf("name" to (name ?: "?"), "mac" to mac))
-                    currentMac = mac
-                    scope?.launch { preferences.saveLibre2Mac(mac) }
-                    ble.connect(mac)
-                }
+                search()
             }
+        }
+    }
+
+    private fun search() {
+        appLogger.usage(LOG, "MAC não salvo — buscando o sensor por scan")
+        searching = true
+        ble.startScan(savedMac = null) { name, mac, _ ->
+            ble.stopScan()
+            appLogger.usage(LOG, "Sensor encontrado", mapOf("name" to (name ?: "?"), "mac" to mac))
+            currentMac = mac
+            scope?.launch { preferences.saveLibre2Mac(mac) }
+            if (!stopped) ble.connect(mac)
         }
     }
 
@@ -210,13 +220,16 @@ class Libre2EuSource @Inject constructor(
         scope?.cancel(); scope = null
         changes.reset()
         currentMac = null
+        searching = false
     }
+
+    fun checkLink() { if (!stopped) ble.checkLink() }
 
     // ── Listener ─────────────────────────────────────────────────────────────────
 
     override fun onConnectionChanged(connected: Boolean) {
         statusHolder.onConnectionChanged(connected)
-        if (connected) appLogger.usage(LOG, "Sensor conectado (GATT + serviços OK)")
+        if (connected) appLogger.usage(LOG, "Sensor conectado (glicemia ligada)")
         else if (!stopped) appLogger.usage(LOG, "Sensor desconectado — o GATT reconecta", mapOf("mac" to (currentMac ?: "?")))
     }
 
@@ -227,7 +240,7 @@ class Libre2EuSource @Inject constructor(
     /** Rádio do sistema religado: enquanto ele esteve desligado o GATT foi fechado; conecta de novo. */
     override fun onBluetoothTurnedOn() {
         if (stopped) return
-        val mac = currentMac ?: return
+        val mac = currentMac ?: run { if (searching) search(); return }
         appLogger.usage(LOG, "Bluetooth religado pelo sistema — reconectando", mapOf("mac" to mac))
         ble.connect(mac)
     }
@@ -240,6 +253,10 @@ class Libre2EuSource @Inject constructor(
     override fun onStreamingRejected() {
         appLogger.error(LOG, "Sensor recusou o streaming — bluetoothOn = 0; o próximo NFC religa")
         bluetoothOn = 0
+        if (!rejectionWarned) {
+            rejectionWarned = true
+            notificationHelper.showSensorWarning(R.string.libre2_warn_scan_title, R.string.libre2_warn_scan_body)
+        }
         scope?.launch { preferences.saveLibre2EuBluetoothOn(0) }
     }
 
@@ -270,6 +287,7 @@ class Libre2EuSource @Inject constructor(
         restartSilenceTimer()
         notificationHelper.cancelSensorWarning()
         noStateWarned = false
+        rejectionWarned = false
 
         val raw = reading.mgdl
         if (raw !in PLAUSIBLE_MGDL) {

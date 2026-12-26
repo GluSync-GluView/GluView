@@ -9,6 +9,8 @@ import android.os.Build
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.app.mirror.MirrorManager
+import com.gluview.app.service.GluSyncService
+import com.gluview.app.service.SourceHeartbeat
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -34,7 +36,7 @@ interface AlertWakeUp {
 }
 
 /** Quem pediu para acordar: cada um tem o seu horário, sem apagar o do outro. */
-enum class WakeUpSlot(internal val requestCode: Int) { GLUCOSE(49_001), MIRROR(49_002) }
+enum class WakeUpSlot(internal val requestCode: Int) { GLUCOSE(49_001), MIRROR(49_002), SOURCE(49_003) }
 
 @Singleton
 class AlertWakeUpAlarm @Inject constructor(@ApplicationContext private val context: Context) : AlertWakeUp {
@@ -71,6 +73,7 @@ class AlertWakeUpReceiver : BroadcastReceiver() {
     @Inject lateinit var repository: GlucoseRepository
     @Inject lateinit var warmup: SensorWarmupState
     @Inject lateinit var mirror: MirrorManager
+    @Inject lateinit var heartbeat: SourceHeartbeat
 
     override fun onReceive(context: Context, intent: Intent) {
         // goAsync segura o celular acordado até terminar; o Android dá ~10 s.
@@ -78,8 +81,12 @@ class AlertWakeUpReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(MAX_MS) {
-                    if (intent.action == WakeUpSlot.MIRROR.name) mirror.checkAlerts()
-                    else alerts.checkNow(repository.latest(), warmup.isWarmingUp())
+                    if (intent.action == WakeUpSlot.MIRROR.name) { mirror.checkAlerts(); return@withTimeoutOrNull }
+                    // O processo morreu com o serviço no ar: o alarme exato é uma das poucas horas em que o Android
+                    // deixa religá-lo daqui. Recusado, o vigia de 15 min tenta de novo.
+                    if (intent.action == WakeUpSlot.SOURCE.name && !heartbeat.beat())
+                        runCatching { context.startForegroundService(Intent(context, GluSyncService::class.java)) }
+                    alerts.checkNow(repository.latest(), warmup.isWarmingUp())
                 }
             } catch (_: Exception) {
                 // O serviço confere tudo de novo no próximo minuto.
