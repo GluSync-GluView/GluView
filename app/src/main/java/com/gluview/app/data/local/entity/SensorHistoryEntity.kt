@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /** Um período de uso de um sensor. `endedAt == null` = sensor atualmente ativo.
- *  Retenção local: 3 meses (ver SensorHistoryDao.deleteOlderThan). */
+ *  Retenção local: 3 meses (ver SensorHistoryRepository.pruneOld). */
 @Entity(tableName = "sensor_history")
 data class SensorHistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

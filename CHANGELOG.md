@@ -119,6 +119,11 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - **Diary, logging insulin:** no insulin is selected for you; you choose before saving. The basal could be logged instead of
   the rapid one, and the dose was left out of the calculator's insulin on board. Tapping a reminder opens with its insulin.
   **Check your recent insulin entries.**
+- **The diary and history no longer delete themselves.** An empty answer from the cloud erased the diary entries on this phone.
+  Now an entry only goes away when the server confirms it was deleted on another device. An old reading only leaves the phone
+  after GluSync confirms that it has it; without cloud access, nothing is deleted. If the phone's clock jumps by days, the
+  cleanup waits.
+- Diary: a correction made on another phone to an old entry arrives within a day.
 
 **Security**
 - Local server: web pages opened on the phone can no longer read your glucose, and a dropped connection does not close the app.

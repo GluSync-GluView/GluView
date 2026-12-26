@@ -109,7 +109,6 @@ class SensorScanViewModel @Inject constructor(
         // Reenvia períodos que existem só no aparelho — cobre o histórico perdido pelo bug antigo
         // que marcava como sincronizado sem o servidor ter aceitado (ver reconcileWithServer).
         viewModelScope.launch { sensorHistory.reconcileWithServer() }
-        viewModelScope.launch { sensorHistory.pruneOld() }
     }
 
     fun onDisplayModeChange(id: String) { viewModelScope.launch { preferences.saveGlucoseDisplayMode(id) } }

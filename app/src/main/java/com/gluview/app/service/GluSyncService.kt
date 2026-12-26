@@ -733,6 +733,24 @@ class GluSyncService : LifecycleService() {
         if (now - lastCleanupMs < TimeUnit.HOURS.toMillis(24)) return
         lastCleanupMs = now
 
+        // Trava: a hora do celular saltou dias (ou voltou) desde a última limpeza. Nesta rodada nada do
+        // histórico sai; a próxima parte da hora de agora.
+        val lastPrune = preferences.lastCleanupMs.first()
+        val steadyClock = lastPrune > 0 && now - lastPrune in 0..TimeUnit.DAYS.toMillis(3)
+        if (now - lastPrune !in 0 until TimeUnit.HOURS.toMillis(24)) preferences.saveLastCleanupMs(now)
+        if (steadyClock && now - lastPrune >= TimeUnit.HOURS.toMillis(24)) pruneHistory(now)
+        else if (lastPrune > 0 && !steadyClock) appLogger.usage("SERVICE", "Limpeza do histórico pulada: a hora do celular saltou",
+            mapOf("ultima" to lastPrune, "agora" to now))
+
+        // F1/T05 — retenção dos logs do app (texto + Room), corte fixo de 7 dias. Independente
+        // da retenção de glicemia (não é dado de glicemia) — sempre roda.
+        appLogger.prune(now - TimeUnit.DAYS.toMillis(AppLogger.RETENTION_DAYS.toLong()))
+        withContext(Dispatchers.IO) { runCatching { com.gluview.app.util.ExportFiles.prune(this@GluSyncService) } }
+        // Retenção dos logs de validação do oráculo Sibionics — corte de 7 dias (temporário).
+        oracleLog.prune(now - TimeUnit.DAYS.toMillis(OracleLog.RETENTION_DAYS.toLong()))
+    }
+
+    private suspend fun pruneHistory(now: Long) {
         // Período de arrependimento: uma redução de retenção só é efetivada (e só então apaga
         // dado) 7 dias depois de escolhida — dá tempo do usuário desistir sem perder nada.
         val pendingAt = preferences.pendingRetentionChangeAtMs.first()
@@ -744,17 +762,20 @@ class GluSyncService : LifecycleService() {
         // no servidor (GluSync) quando há conta; em modo 100% local o aparelho é a única cópia.
         val retentionDays = preferences.dataRetentionDays.first()
         if (retentionDays != -1) {
-            repository.pruneOldReadings(retentionDays) // piso de 1 mês garantido lá dentro
             val cutoff = now - TimeUnit.DAYS.toMillis(retentionDays.coerceAtLeast(30).toLong())
             alertLogDao.deleteOlderThan(cutoff)
             // Plano 17 (D2): o diário NÃO segue a retenção da glicemia — ocupa pouco e é o histórico da pessoa.
         }
-        // F1/T05 — retenção dos logs do app (texto + Room), corte fixo de 7 dias. Independente
-        // da retenção de glicemia (não é dado de glicemia) — sempre roda.
-        appLogger.prune(now - TimeUnit.DAYS.toMillis(AppLogger.RETENTION_DAYS.toLong()))
-        withContext(Dispatchers.IO) { runCatching { com.gluview.app.util.ExportFiles.prune(this@GluSyncService) } }
-        // Retenção dos logs de validação do oráculo Sibionics — corte de 7 dias (temporário).
-        oracleLog.prune(now - TimeUnit.DAYS.toMillis(OracleLog.RETENTION_DAYS.toLong()))
+        // À parte: consulta a nuvem antes de apagar, e a leitura que chamou não pode esperar por ela.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                val readings = repository.pruneOldReadings(retentionDays, now) // piso de 1 mês garantido lá dentro
+                val sensors = sensorHistory.pruneOld()
+                appLogger.usage("SERVICE", "Limpeza do histórico",
+                    mapOf("retencaoDias" to retentionDays, "leituras" to readings.toString(), "sensores" to sensors))
+            }.onFailure { e -> appLogger.error("SERVICE", "Falha na limpeza do histórico",
+                mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty()))) }
+        }
     }
 
     // ── Envio ao GluSync via WebSocket (fonte BLE) ──────────────────────────────

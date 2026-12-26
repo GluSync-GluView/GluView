@@ -47,16 +47,18 @@ interface GlucoseDao {
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :fromMs AND dateMs < :toMs ORDER BY dateMs ASC")
     suspend fun getBetween(owner: String, fromMs: Long, toMs: Long): List<GlucoseEntity>
 
-    // Retenção local: apaga pela DATA DA MEDIÇÃO (dateMs), não pelo fetchedAt — assim
-    // backfill de leituras antigas não estoura a janela local. Hard delete.
-    // Global (não filtra por conta) — retenção é preferência de aparelho (AppPreferences.
-    // dataRetentionDays), não de conta; não tem relação com o isolamento acima.
     /** Apaga as leituras da conta em [fromMs, toMs) (ferramenta de teste da versão de demonstração). */
     @Query("DELETE FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :fromMs AND dateMs < :toMs")
     suspend fun deleteBetween(owner: String, fromMs: Long, toMs: Long)
 
-    @Query("DELETE FROM glucose_readings WHERE dateMs < :cutoffMs")
-    suspend fun deleteOlderThan(cutoffMs: Long)
+    // Retenção local (ReadingPruner): conta pela DATA DA MEDIÇÃO (dateMs), não pelo fetchedAt — assim
+    // backfill de leituras antigas não estoura a janela local. Só da conta de agora: é a única que dá
+    // para conferir na nuvem antes de apagar.
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs < :cutoffMs ORDER BY dateMs ASC LIMIT :limit")
+    suspend fun getOldest(owner: String, cutoffMs: Long, limit: Int): List<GlucoseEntity>
+
+    @Query("DELETE FROM glucose_readings WHERE ownerEmail = :owner AND dateMs IN (:dates)")
+    suspend fun deleteReadings(owner: String, dates: List<Long>)
 
     // Relógio do celular voltou para trás: leituras deste sensor gravadas com a hora adiantada
     // ficaram "no futuro" e prenderiam a leitura atual (observeLatest ordena por dateMs).

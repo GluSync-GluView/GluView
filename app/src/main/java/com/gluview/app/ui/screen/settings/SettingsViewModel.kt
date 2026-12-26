@@ -405,6 +405,9 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     // ── Modo 100% local — esconde seções dependentes de conta/GluSync ──────────
+    val cloudAllowed: StateFlow<Boolean> = preferences.cloudUploadAllowed
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val isLocalOnly: StateFlow<Boolean> = preferences.localOnlyMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 

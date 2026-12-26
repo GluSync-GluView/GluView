@@ -118,6 +118,11 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - **Diário, registro de insulina:** nenhuma insulina vem marcada; você escolhe antes de salvar. Antes a basal podia ir no lugar
   da rápida, e a dose não entrava na insulina ativa da calculadora. O toque no lembrete abre com a insulina dele. **Confira os
   registros recentes de insulina.**
+- **Diário e histórico não se apagam mais sozinhos.** Uma resposta vazia da nuvem apagava os registros do diário deste celular.
+  Agora um registro só sai quando o servidor confirma que foi apagado em outro aparelho. Leitura antiga só sai do celular
+  depois que o GluSync confirma que tem ela; sem a nuvem liberada, nada é apagado. Se a hora do celular saltar dias, a limpeza
+  espera.
+- Diário: a correção feita em outro celular num registro antigo chega em até um dia.
 
 **Segurança**
 - Servidor local: páginas abertas no celular não conseguem mais ler a sua glicemia, e uma conexão cortada não fecha o app. Sem

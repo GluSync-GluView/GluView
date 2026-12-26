@@ -94,19 +94,10 @@ class SensorHistoryRepository @Inject constructor(
      */
     suspend fun reconcileWithServer() {
         val owner = owner()
-        val remote = runCatching { api.getSensorHistory(limit = 200) }.getOrNull() ?: return
-        val remoteKeys = remote.mapNotNull { dto ->
-            val startMs = runCatching { Instant.parse(dto.startedAt).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
-            dto.mac to startMs
-        }.toSet()
+        val remoteKeys = remoteKeys() ?: return
 
         for (local in dao.getAll(owner)) {
-            // Tolerância de 1s na comparação: o servidor guarda em microssegundos e o round-trip
-            // pode não devolver o mesmo milissegundo exato que saiu daqui.
-            val jaExiste = remoteKeys.any { (mac, startMs) ->
-                mac == local.mac && kotlin.math.abs(startMs - local.startedAt) <= 1000
-            }
-            if (jaExiste) continue
+            if (local.isIn(remoteKeys)) continue
 
             val ok = postSensorStart(
                 local.mac, local.serial, local.customerId, local.source,
@@ -118,6 +109,18 @@ class SensorHistoryRepository @Inject constructor(
             dao.markSynced(local.id)
         }
     }
+
+    /** (mac, início) do que o servidor tem; null = não respondeu. */
+    private suspend fun remoteKeys(): Set<Pair<String, Long>>? =
+        runCatching { api.getSensorHistory(limit = 200) }.getOrNull()?.mapNotNull { dto ->
+            val startMs = runCatching { Instant.parse(dto.startedAt).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
+            dto.mac to startMs
+        }?.toSet()
+
+    // Tolerância de 1s na comparação: o servidor guarda em microssegundos e o round-trip
+    // pode não devolver o mesmo milissegundo exato que saiu daqui.
+    private fun SensorHistoryEntity.isIn(remoteKeys: Set<Pair<String, Long>>): Boolean =
+        remoteKeys.any { (mac, startMs) -> mac == this.mac && kotlin.math.abs(startMs - startedAt) <= 1000 }
 
     /** Encerra o sensor ativo sem abrir um novo — "esquecer configuração". */
     suspend fun endActive() {
@@ -172,8 +175,18 @@ class SensorHistoryRepository @Inject constructor(
         }
     }
 
-    suspend fun pruneOld(retentionDays: Int = 90) {
+    /**
+     * Retenção local: 3 meses, e só do que o servidor mostra que tem (a marca syncedToCloud já esteve errada,
+     * ver [reconcileWithServer]). Nunca o sensor em uso. Devolve quantos períodos saíram.
+     */
+    suspend fun pruneOld(retentionDays: Int = 90): Int {
+        if (preferences.localOnlyMode.first() || !preferences.cloudUploadAllowed.first()) return 0
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(retentionDays.toLong())
-        dao.deleteOlderThan(cutoff)
+        val owner = owner()
+        val old = dao.getAll(owner).filter { it.startedAt < cutoff && it.endedAt != null }
+        if (old.isEmpty()) return 0
+        val remoteKeys = remoteKeys() ?: return 0
+        if (preferences.userEmail.first() != owner) return 0
+        return old.filter { it.isIn(remoteKeys) }.onEach { dao.deleteEnded(it.id) }.size
     }
 }

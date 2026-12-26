@@ -95,6 +95,17 @@ interface GluSyncApi {
         @Query("order")    order:    String  = "asc"
     ): PagedResultDto<GlucoseEntryDto>
 
+    /** Como [getRange], com os cabeçalhos: a limpeza do histórico confere a hora do servidor antes de apagar. */
+    @GET("glucose/range")
+    suspend fun getRangeResponse(
+        @Query("from")     from:     String,
+        @Query("to")       to:       String,
+        @Query("page")     page:     Int,
+        @Query("pageSize") pageSize: Int,
+        @Query("orderBy")  orderBy:  String  = "date",
+        @Query("order")    order:    String  = "asc"
+    ): Response<PagedResultDto<GlucoseEntryDto>>
+
     // Reenvio em lote de leituras locais (validador noturno de buracos — GapBackfillWorker).
     // O servidor grava cada entrada com o Date informado (sem sobrescrever pra "agora"), então
     // preserva o horário real da medição mesmo enviado horas/dias depois.

@@ -387,8 +387,8 @@
     <string name="settings_range_high">Alta</string>
     <string name="settings_range_urgent_high">Alta urgente</string>
     <string name="settings_local_retention">Retenção de dados local</string>
-    <string name="settings_local_retention_desc_local" formatted="false">Modo 100% local: o aparelho é a única cópia do seu histórico de glicemia. Guarde pelo tempo que quiser, mas lembre que mais tempo guardado ocupa mais espaço de armazenamento.</string>
-    <string name="settings_local_retention_desc_synced">O histórico completo também fica salvo no GluSync. O valor abaixo controla só o que fica guardado neste aparelho — um período menor economiza espaço, já que o servidor guarda tudo.</string>
+    <string name="settings_local_retention_desc_local">Sem a nuvem liberada, este aparelho é a única cópia do seu histórico de glicemia, e nada é apagado dele. O período abaixo só passa a valer quando o histórico também estiver salvo no GluSync.</string>
+    <string name="settings_local_retention_desc_synced">O histórico completo também fica salvo no GluSync. O valor abaixo controla só o que fica guardado neste aparelho: um período menor economiza espaço. Uma leitura antiga só sai daqui depois que o GluSync confirma que tem ela.</string>
     <string name="settings_retention_days_label">Dias de retenção</string>
     <string name="settings_retention_apply">Aplicar</string>
     <string name="settings_retention_unlimited">Sem limite</string>

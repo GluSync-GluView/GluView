@@ -380,8 +380,8 @@
     <string name="settings_range_high">High</string>
     <string name="settings_range_urgent_high">Urgent high</string>
     <string name="settings_local_retention">Local data retention</string>
-    <string name="settings_local_retention_desc_local" formatted="false">100% local mode: this device is the only copy of your glucose history. Keep it for as long as you want, but keep in mind that more retention means more storage used.</string>
-    <string name="settings_local_retention_desc_synced">The full history is also saved on GluSync. The value below only controls what stays on this device — a shorter period saves space, since the server keeps everything.</string>
+    <string name="settings_local_retention_desc_local">Without cloud access, this device holds the only copy of your glucose history, and nothing is deleted from it. The period below only takes effect once the history is also saved on GluSync.</string>
+    <string name="settings_local_retention_desc_synced">The full history is also saved on GluSync. The value below only controls what stays on this device: a shorter period saves space. An old reading only leaves this device after GluSync confirms that it has it.</string>
     <string name="settings_retention_days_label">Retention days</string>
     <string name="settings_retention_apply">Apply</string>
     <string name="settings_retention_unlimited">No limit</string>

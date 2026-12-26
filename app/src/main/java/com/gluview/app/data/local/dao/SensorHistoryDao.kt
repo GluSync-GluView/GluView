@@ -28,9 +28,8 @@ interface SensorHistoryDao {
     @Query("UPDATE sensor_history SET ownerEmail = :owner WHERE ownerEmail = ''")
     suspend fun claimUnownedRows(owner: String)
 
-    // Retenção local: 3 meses. Nunca apaga o período ativo (endedAt NULL).
-    @Query("DELETE FROM sensor_history WHERE startedAt < :cutoffMs AND endedAt IS NOT NULL")
-    suspend fun deleteOlderThan(cutoffMs: Long)
+    @Query("DELETE FROM sensor_history WHERE id = :id AND endedAt IS NOT NULL")
+    suspend fun deleteEnded(id: Long)
 
     @Query("UPDATE sensor_history SET syncedToCloud = 1 WHERE id = :id")
     suspend fun markSynced(id: Long)

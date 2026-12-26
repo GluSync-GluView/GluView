@@ -206,6 +206,9 @@ class AppPreferences @Inject constructor(
     suspend fun saveDiaryCloudBlockedUntil(ms: Long) = dataStore.edit { it[KEY_DIARY_CLOUD_BLOCKED_UNTIL] = ms }
     val diaryLastPullMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_DIARY_LAST_PULL_MS] ?: 0L }
     suspend fun saveDiaryLastPullMs(ms: Long) = dataStore.edit { it[KEY_DIARY_LAST_PULL_MS] = ms }
+    /** Última busca do período inteiro (uma por dia), que também acha o que mudou em registros antigos. */
+    val diaryLastFullPullMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_DIARY_LAST_FULL_PULL_MS] ?: 0L }
+    suspend fun saveDiaryLastFullPullMs(ms: Long) = dataStore.edit { it[KEY_DIARY_LAST_FULL_PULL_MS] = ms }
     val diaryLastSyncMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_DIARY_LAST_SYNC_MS] ?: 0L }
     suspend fun saveDiaryLastSyncMs(ms: Long) = dataStore.edit { it[KEY_DIARY_LAST_SYNC_MS] = ms }
     /** Aviso "subindo rápido sem refeição registrada" (F2.4) — desligado por padrão. */
@@ -368,6 +371,9 @@ class AppPreferences @Inject constructor(
     val dataRetentionDays: Flow<Int> = dataStore.data.safeMap(100) { it[KEY_DATA_RETENTION_DAYS] ?: 100 }
     val pendingRetentionDays: Flow<Int> = dataStore.data.safeMap(0) { it[KEY_PENDING_RETENTION_DAYS] ?: 0 }
     val pendingRetentionChangeAtMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_PENDING_RETENTION_AT_MS] ?: 0L }
+    /** Hora da última limpeza do histórico: um salto de dias desde ela é o relógio do celular errado. */
+    val lastCleanupMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_LAST_CLEANUP_MS] ?: 0L }
+    suspend fun saveLastCleanupMs(ms: Long) = dataStore.edit { it[KEY_LAST_CLEANUP_MS] = ms }
 
     // ── S35 — Onboarding ─────────────────────────────────────────────────────
     val onboardingDone: Flow<Boolean>     = dataStore.data.safeMap(false) { it[KEY_ONBOARDING_DONE] ?: false }
@@ -1458,6 +1464,7 @@ class AppPreferences @Inject constructor(
             it.remove(KEY_CLOUD_SYNC_STATE)
             it.remove(KEY_DIARY_CLOUD_BLOCKED_UNTIL)
             it.remove(KEY_DIARY_LAST_PULL_MS)
+            it.remove(KEY_DIARY_LAST_FULL_PULL_MS)
             it.remove(KEY_CLOUD_SYNC_CHECKED_AT)
         }
     }

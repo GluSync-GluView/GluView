@@ -90,6 +90,7 @@ abstract class AppPreferenceKeys internal constructor() {
     // apagar dado de verdade. "0" em KEY_PENDING_RETENTION_AT_MS = nada pendente.
     val KEY_PENDING_RETENTION_DAYS  = intPreferencesKey("pending_retention_days")
     val KEY_PENDING_RETENTION_AT_MS = longPreferencesKey("pending_retention_at_ms")
+    val KEY_LAST_CLEANUP_MS         = longPreferencesKey("last_cleanup_ms")
 
     // ── S35 — Onboarding (primeira execução) ──────────────────────────────
     val KEY_ONBOARDING_DONE       = booleanPreferencesKey("onboarding_done")
@@ -133,6 +134,7 @@ abstract class AppPreferenceKeys internal constructor() {
     // Plano 17 — diário e lembretes (GluView first; nuvem só com liberação).
     val KEY_DIARY_CLOUD_BLOCKED_UNTIL   = longPreferencesKey("diary_cloud_blocked_until")
     val KEY_DIARY_LAST_PULL_MS          = longPreferencesKey("diary_last_pull_ms")
+    val KEY_DIARY_LAST_FULL_PULL_MS     = longPreferencesKey("diary_last_full_pull_ms")
     val KEY_DIARY_LAST_SYNC_MS          = longPreferencesKey("diary_last_sync_ms")
     val KEY_SMART_MEAL_PROMPT           = booleanPreferencesKey("smart_meal_prompt")
     val KEY_SMART_MEAL_PROMPT_LAST_AT   = longPreferencesKey("smart_meal_prompt_last_at")

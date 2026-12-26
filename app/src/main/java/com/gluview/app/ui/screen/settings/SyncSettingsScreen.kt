@@ -41,7 +41,9 @@ internal data class SyncUi(
     val pollingInterval: Int,
     val retentionDays: Int,
     val pendingRetentionDays: Int,
-    val pendingRetentionAtMs: Long
+    val pendingRetentionAtMs: Long,
+    /** Sem a nuvem liberada o aparelho é a única cópia, e nada do histórico é apagado dele. */
+    val cloudAllowed: Boolean = true
 )
 
 internal data class SyncActions(
@@ -67,12 +69,13 @@ fun SyncSettingsScreen(
     val uploadOverMobileData    by viewModel.uploadOverMobileData.collectAsState()
     val uploadMobileIntervalMin by viewModel.uploadMobileIntervalMin.collectAsState()
     val isLocalOnly             by viewModel.isLocalOnly.collectAsState()
+    val cloudAllowed            by viewModel.cloudAllowed.collectAsState()
     val retentionPending        by viewModel.pendingRetentionDays.collectAsState()
     val pendingAtMs             by viewModel.pendingRetentionChangeAtMs.collectAsState()
 
     SyncContent(
         ui = SyncUi(isLocalOnly, dataSource, uploadOverMobileData, uploadMobileIntervalMin, state.pollingInterval,
-            state.dataRetentionDays, retentionPending, pendingAtMs),
+            state.dataRetentionDays, retentionPending, pendingAtMs, cloudAllowed),
         actions = SyncActions(viewModel::onUploadOverMobileDataChange, viewModel::onUploadMobileIntervalMinChange,
             viewModel::onPollingIntervalChange, viewModel::onDataRetentionChange, viewModel::onCancelPendingRetention),
         onBack = onBack
@@ -144,7 +147,7 @@ private fun RetentionSection(ui: SyncUi, actions: SyncActions, onInfo: () -> Uni
 
     GluSection(
         stringResource(R.string.settings_local_retention),
-        description = stringResource(if (ui.isLocalOnly) R.string.settings_local_retention_desc_local
+        description = stringResource(if (ui.isLocalOnly || !ui.cloudAllowed) R.string.settings_local_retention_desc_local
                                      else R.string.settings_local_retention_desc_synced)
     ) {
         GluCard {

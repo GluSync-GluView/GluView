@@ -334,11 +334,11 @@ class GlucoseRepository @Inject constructor(
     // Retenção local: parametrizável (ver AppPreferences.dataRetentionDays). Hard delete por
     // data da medição. Consultas além disso (relatórios, padrão, TIR) vêm da API quando há
     // GluSync — o servidor guarda o histórico completo independente do que fica no aparelho.
-    suspend fun pruneOldReadings(retentionDays: Int = 100) {
-        if (retentionDays < 0) return // -1 = sem limite — nunca apaga
+    // Só sai o que ele confirma ter (ver ReadingPruner). Null = sem limite, nada a fazer.
+    internal suspend fun pruneOldReadings(retentionDays: Int = 100, now: Long = System.currentTimeMillis()): ReadingPruner.Outcome? {
+        if (retentionDays < 0) return null // -1 = sem limite — nunca apaga
         val safeDays = retentionDays.coerceAtLeast(30) // piso de 1 mês, mesmo se o chamador mandar menos
-        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(safeDays.toLong())
-        dao.deleteOlderThan(cutoff)
+        return ReadingPruner(dao, api, preferences, ::sendReadingsToCloud).prune(now - TimeUnit.DAYS.toMillis(safeDays.toLong()), now)
     }
 
     /**
