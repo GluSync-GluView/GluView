@@ -15,7 +15,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /**
  * 1.8.3 — PDF "Glicemias por horário": uma folha A4 por mês, com o mês/ano e o nome do paciente no
@@ -116,9 +115,7 @@ internal object HourlyGridPdf {
             c.drawText(wd, left + 6f + cell.measureText(dayText) + 6f, baseline(rt, weekday), weekday)
             values.forEachIndexed { i, v ->
                 if (v == null) return@forEachIndexed
-                // mg/dL arredonda (toDisplay trunca); mmol/L já sai com 1 casa.
-                val shown = if (unit == GlucoseUnit.MG_DL) v.roundToInt().toDouble() else v
-                val s = with(unit) { shown.toDisplay() }
+                val s = with(unit) { v.toDisplay() }
                 c.drawText(s, colX(i) + (colW - cell.measureText(s)) / 2f, baseline(rt, cell), cell)
             }
         }

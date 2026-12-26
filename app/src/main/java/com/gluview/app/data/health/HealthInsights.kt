@@ -1,7 +1,8 @@
 package com.gluview.app.data.health
 
 import com.gluview.app.data.local.entity.HealthRecordEntity
-import kotlin.math.sqrt
+import com.gluview.app.domain.insights.GlucosePoint
+import com.gluview.app.domain.insights.TimeWeights
 
 /**
  * Cruzamentos da glicemia com exercício, sono e ciclo (plano 17, F3.4). Só observação: números do
@@ -21,15 +22,16 @@ object HealthInsights {
 
     fun stats(points: List<Point>, low: Double, high: Double): Stats {
         if (points.isEmpty()) return Stats.EMPTY
-        val v = points.map { it.mgdl }
-        val avg = v.average()
-        val sd = sqrt(v.sumOf { (it - avg) * (it - avg) } / v.size)
+        // As mesmas contas do AGP e do resumo. As 24 h depois de dois exercícios se sobrepõem: cada leitura conta uma vez.
+        val once = points.distinctBy { it.ts }.sortedBy { it.ts }
+        val time = TimeWeights(once.map { GlucosePoint(it.ts, it.mgdl) })
+        val avg = time.mean()!!
         return Stats(
-            count = v.size, avg = avg,
-            tirPct = v.count { it in low..high } * 100.0 / v.size,
-            belowPct = v.count { it < low } * 100.0 / v.size,
-            cvPct = if (avg > 0) sd / avg * 100 else 0.0,
-            min = v.min()
+            count = once.size, avg = avg,
+            tirPct = time.percent { it in low..high },
+            belowPct = time.percent { it < low },
+            cvPct = if (avg > 0) (time.sd() ?: 0.0) / avg * 100 else 0.0,
+            min = once.minOf { it.mgdl }
         )
     }
 

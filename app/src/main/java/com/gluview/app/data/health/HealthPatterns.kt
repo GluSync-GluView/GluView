@@ -30,11 +30,12 @@ class HealthPatterns @Inject constructor(
         computeBetween(nowMs - days * DAY, nowMs, days)
 
     suspend fun computeBetween(fromMs: Long, toMs: Long, days: Int = ((toMs - fromMs) / DAY).toInt()): PatternsResult {
-        val limits = preferences.glucoseThresholds.first()
-        val low = limits.low.toDouble()
-        val high = limits.high.toDouble()
+        // A faixa-alvo do perfil, como no AGP e no resumo; não o limite do alarme.
+        val profile = preferences.patientProfile.first()
+        val low = profile.targetLowMgDl.toDouble()
+        val high = profile.targetHighMgDl.toDouble()
         // Exercício precisa das 24 h seguintes; o ciclo, de inícios até 35 dias antes.
-        val points = glucose.getReadingsBetween(fromMs, toMs + 60_000).filter { it.sgvMgDl > 0 }
+        val points = glucose.getReadingsBetween(fromMs, toMs + 60_000).filter { !it.isStale && it.sgvMgDl > 0 }
             .map { HealthInsights.Point(it.dateMs, it.sgvMgDl) }
         val ex = records.getBetween(HealthConnectMapper.KIND_EXERCISE, fromMs, toMs)
         val sl = records.getBetween(HealthConnectMapper.KIND_SLEEP, fromMs, toMs)

@@ -11,6 +11,7 @@ import com.gluview.app.util.GraphReading
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.runCatchingCancellable
+import com.gluview.app.util.smoothed
 import com.gluview.app.util.toGraphReading
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -202,10 +203,11 @@ class ChartViewModel @Inject constructor(
             if ((local.isNotEmpty() && local.first().dateMs <= startMs + LOCAL_COVERAGE_SLACK_MS) ||
                 repository.ownDataIsLocal()) {
                 val mode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-                return local.map { it.toGraphReading(1.0) }.applyDisplayMode(mode)
+                return local.map { it.toGraphReading(1.0) }.applyDisplayMode(mode).smoothed(preferences.smoothingMethod.first())
             }
         }
         return repository.getChartData(startMs, endMs, patientId).map { GraphReading(it.timestampMs, it.sgvMgDl.toFloat()) }
+            .smoothed(preferences.smoothingMethod.first())
     }
 
     private companion object {

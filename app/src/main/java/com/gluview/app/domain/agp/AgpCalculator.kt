@@ -1,12 +1,12 @@
 package com.gluview.app.domain.agp
 
 import com.gluview.app.domain.insights.GlucosePoint
+import com.gluview.app.domain.insights.TimeWeights
 import com.gluview.app.domain.insights.VariabilityExtras
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.sqrt
 
 /**
  * PT-4 — Perfil Ambulatorial de Glicose (AGP), Kotlin puro (sem Android).
@@ -54,10 +54,10 @@ object AgpCalculator {
 
         val dataDays = inPeriod.map { Instant.ofEpochMilli(it.timestampMs).atZone(zone).toLocalDate() }.toSet().size
 
-        val values = inPeriod.map { it.mgDl }
-        val mean = if (values.isEmpty()) null else values.average()
-        val sd = if (values.size < 2 || mean == null) null
-            else sqrt(values.sumOf { (it - mean) * (it - mean) } / (values.size - 1))
+        // As mesmas contas do calendário e do resumo (RangeStats).
+        val time = TimeWeights(inPeriod.map { GlucosePoint(it.timestampMs, it.mgDl) }.sortedBy { it.timeMs })
+        val mean = time.mean()
+        val sd = time.sd()
         val cv = if (mean != null && sd != null && mean > 0) sd / mean * 100 else null
         val gmi = mean?.let { gmiPercent(it) }
 
@@ -86,7 +86,7 @@ object AgpCalculator {
             meanMgDl = mean,
             gmiPercent = gmi,
             cvPercent = cv,
-            timeInRanges = timeInRanges(values, ranges),
+            timeInRanges = timeInRanges(time, ranges),
             ranges = ranges,
             hourly = hourly,
             extras = VariabilityExtras.compute(
@@ -111,24 +111,15 @@ object AgpCalculator {
         return sorted[lo] + (sorted[hi] - sorted[lo]) * frac
     }
 
-    /** Percentual de leituras em cada faixa (soma 100 quando há leituras; zeros quando não há). */
-    fun timeInRanges(values: List<Double>, ranges: AgpRanges = AgpRanges.CONSENSUS): TimeInRanges {
-        if (values.isEmpty()) return TimeInRanges(0.0, 0.0, 0.0, 0.0, 0.0)
-        val n = values.size.toDouble()
+    /** Percentual do tempo em cada faixa (soma 100 quando há leituras; zeros quando não há). */
+    fun timeInRanges(time: TimeWeights, ranges: AgpRanges = AgpRanges.CONSENSUS) = TimeInRanges(
         // Limites inteiros como no consenso: "< 54", "54–69", "70–180", "181–250", "> 250".
-        val veryLow  = values.count { it < ranges.veryLowBelow }
-        val low      = values.count { it >= ranges.veryLowBelow && it < ranges.targetLow }
-        val target   = values.count { it >= ranges.targetLow && it <= ranges.targetHigh }
-        val high     = values.count { it > ranges.targetHigh && it <= ranges.veryHighAbove }
-        val veryHigh = values.count { it > ranges.veryHighAbove }
-        return TimeInRanges(
-            veryLowPercent  = veryLow * 100 / n,
-            lowPercent      = low * 100 / n,
-            targetPercent   = target * 100 / n,
-            highPercent     = high * 100 / n,
-            veryHighPercent = veryHigh * 100 / n
-        )
-    }
+        veryLowPercent  = time.percent { it < ranges.veryLowBelow },
+        lowPercent      = time.percent { it >= ranges.veryLowBelow && it < ranges.targetLow },
+        targetPercent   = time.percent { it >= ranges.targetLow && it <= ranges.targetHigh },
+        highPercent     = time.percent { it > ranges.targetHigh && it <= ranges.veryHighAbove },
+        veryHighPercent = time.percent { it > ranges.veryHighAbove }
+    )
 }
 
 /**
@@ -146,7 +137,7 @@ data class AgpRanges(
     companion object {
         val CONSENSUS = AgpRanges()
 
-        /** Faixa-alvo do usuário, mantida dentro dos limites de "muito baixa"/"muito alta". */
+        /** Faixa-alvo do perfil (70 a 180 se a pessoa não mudou), dentro dos limites de "muito baixa"/"muito alta". */
         fun withTarget(low: Double, high: Double): AgpRanges {
             val l = low.coerceIn(55.0, 120.0)
             val h = high.coerceIn(l + 10, 249.0)

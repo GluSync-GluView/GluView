@@ -1,7 +1,5 @@
 package com.gluview.app.domain.insights
 
-import kotlin.math.sqrt
-
 /** Uma leitura do sensor, já sem as velhas/inválidas. */
 data class GlucosePoint(val timeMs: Long, val mgDl: Double)
 
@@ -87,7 +85,7 @@ data class RangeStats(
     val sdMgDl: Double,
     val minMgDl: Double,
     val maxMgDl: Double,
-    /** % das leituras dentro da faixa do perfil (inclusive nas pontas). */
+    /** % do tempo dentro da faixa do perfil (inclusive nas pontas). */
     val tirPct: Double,
     /** % abaixo da faixa do perfil (inclui as < 54). */
     val tbrPct: Double,
@@ -127,16 +125,15 @@ data class RangeStats(
             if (inWindow.isEmpty()) return null
             val values = inWindow.map { it.mgDl }
             val n = values.size
-            val mean = values.average()
-            val sd = if (n < 2) 0.0 else sqrt(values.sumOf { (it - mean) * (it - mean) } / (n - 1))
-            fun pct(pred: (Double) -> Boolean) = 100.0 * values.count(pred) / n
+            val time = TimeWeights(inWindow)
+            val pct = time::percent
             val end = minOf(toMs, nowMs).coerceAtLeast(fromMs + BUCKET_MS)
             val expected = ((end - fromMs + BUCKET_MS - 1) / BUCKET_MS).coerceAtLeast(1)
             val buckets = inWindow.map { (it.timeMs - fromMs) / BUCKET_MS }.distinct().size
             return RangeStats(
                 count = n,
-                meanMgDl = mean,
-                sdMgDl = sd,
+                meanMgDl = time.mean()!!,
+                sdMgDl = time.sd() ?: 0.0,
                 minMgDl = values.min(),
                 maxMgDl = values.max(),
                 tirPct = pct { it >= lowMgDl && it <= highMgDl },

@@ -101,7 +101,7 @@ internal fun WidgetContent(
         noData              -> "–"
         mark.isNotEmpty()   -> mark
         unitStr == "MMOL_L" -> String.format(java.util.Locale.getDefault(), "%.1f", sgv / 18f)
-        else                -> sgv.toInt().toString()
+        else                -> Math.round(sgv).toString()
     }
     val unitLabel = if (unitStr == "MMOL_L") "mmol/L" else "mg/dL"
     val subtext   = if (noData) ctx.getString(R.string.zone_stale) else "$arrow  $unitLabel"

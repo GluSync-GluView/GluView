@@ -1,6 +1,8 @@
 package com.gluview.app.domain.agp
 
 import com.gluview.app.domain.agp.AgpCalculator.Sample
+import com.gluview.app.domain.insights.GlucosePoint
+import com.gluview.app.domain.insights.TimeWeights
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,9 +51,11 @@ class AgpCalculatorTest {
         assertEquals(AgpCalculator.gmiPercent(150.0), r.gmiPercent!!, 1e-9)
     }
 
+    private fun every5min(values: List<Double>) = TimeWeights(values.mapIndexed { i, v -> GlucosePoint(start + i * 5 * 60_000L, v) })
+
     @Test fun `tempo nas faixas com limites do consenso`() {
         val v = listOf(40.0, 53.9, 54.0, 69.0, 69.9, 70.0, 180.0, 180.5, 250.0, 250.1, 300.0)
-        val t = AgpCalculator.timeInRanges(v)
+        val t = AgpCalculator.timeInRanges(every5min(v))
         val n = v.size.toDouble()
         assertEquals(2 * 100 / n, t.veryLowPercent, 1e-9)  // 40, 53.9
         assertEquals(3 * 100 / n, t.lowPercent, 1e-9)      // 54, 69, 69.9
@@ -63,7 +67,7 @@ class AgpCalculatorTest {
 
     @Test fun `faixa alvo personalizada muda so o alvo`() {
         val r = AgpRanges.withTarget(80.0, 160.0)
-        val t = AgpCalculator.timeInRanges(listOf(75.0, 100.0, 170.0), r)
+        val t = AgpCalculator.timeInRanges(every5min(listOf(75.0, 100.0, 170.0)), r)
         assertEquals(100.0 / 3, t.lowPercent, 1e-9)
         assertEquals(100.0 / 3, t.targetPercent, 1e-9)
         assertEquals(100.0 / 3, t.highPercent, 1e-9)

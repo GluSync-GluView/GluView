@@ -834,7 +834,7 @@ class AlertManager internal constructor(
         // a ajuda da tela explica).
         val template = preferences.smsMessage.first().ifBlank { str(R.string.alertsettings_sms_default_message) }
         val message = withSubject(template
-            .replace("{sgv}", reading.rangeMark?.label ?: reading.sgvMgDl.toInt().toString())
+            .replace("{sgv}", reading.rangeMark?.label ?: Math.round(reading.sgvMgDl).toString())
             .replace("{arrow}", reading.arrow), reading) +
             lowWithoutCalibration(reading)?.let { " ($it)" }.orEmpty() +
             if (reading.epochMs > 0L) " " + str(R.string.alert_sms_measured_at, hourText(measuredMs(reading))) else ""

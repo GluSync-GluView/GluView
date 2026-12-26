@@ -12,10 +12,12 @@ import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.util.ServiceMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -94,9 +96,11 @@ class DiagnosticViewModel @Inject constructor(
     // Parte 3: glicemia atual + fingerstick (2 flows)
     private val _readingState = combine(
         repository.currentReading,
-        _pairs
-    ) { reading, pairs ->
-        ReadingPart(reading, pairs)
+        _pairs,
+        // A leitura envelhece com a tela aberta, sem chegar outra.
+        flow { while (true) { emit(Unit); delay(30_000L) } }
+    ) { reading, pairs, _ ->
+        ReadingPart(reading?.takeIf { it.canBeCompared(System.currentTimeMillis()) }, pairs)
     }
 
     /** null = ainda carregando (antes o 1º quadro mostrava "Parado"/"Desconectado" em vermelho). */
@@ -125,7 +129,7 @@ class DiagnosticViewModel @Inject constructor(
 
     // T28 — registrar par fingerstick vs sensor
     fun recordFingerstick(fingerstickMgDl: Double) {
-        val sensorMgDl = repository.currentReading.value?.sgvMgDl ?: return
+        val sensorMgDl = repository.currentReading.value?.takeIf { it.canBeCompared(System.currentTimeMillis()) }?.sgvMgDl ?: return
         viewModelScope.launch {
             val diff    = fingerstickMgDl - sensorMgDl
             val diffPct = if (fingerstickMgDl > 0) (diff / fingerstickMgDl) * 100.0 else 0.0
@@ -141,6 +145,15 @@ class DiagnosticViewModel @Inject constructor(
             )
             diary.addFingerstickFromDiagnostic(fingerstickMgDl, sensorMgDl, now)
         }
+    }
+
+    internal companion object {
+        /** A mesma janela do diário: com uma leitura mais velha, a diferença diria que o sensor erra. */
+        private const val MAX_COMPARE_AGE_MS = 10 * 60_000L
+
+        /** "LO"/"HI" também não: não é um número medido. */
+        fun GlucoseReading.canBeCompared(nowMs: Long): Boolean =
+            !isStale && rangeMark == null && nowMs - epochMs in -60_000L..MAX_COMPARE_AGE_MS
     }
 
     // ── Tipos intermediários (escopo privado) ─────────────────────────────────

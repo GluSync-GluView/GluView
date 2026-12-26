@@ -8,8 +8,9 @@ enum class GlucoseUnit {
 
     val label get() = if (this == MG_DL) "mg/dL" else "mmol/L"
 
+    /** O único arredondamento do app, igual ao do relógio e ao do GluSync: 70,9 é 71. */
     fun Double.toDisplay(): String = when (this@GlucoseUnit) {
-        MG_DL  -> this.toInt().toString()
+        MG_DL  -> Math.round(this).toString()
         MMOL_L -> String.format(Locale.getDefault(), "%.1f", this / 18.0)
     }
 

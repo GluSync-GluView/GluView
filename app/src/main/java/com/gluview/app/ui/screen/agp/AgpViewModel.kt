@@ -93,10 +93,10 @@ class AgpViewModel @Inject constructor(
             _ui.value = _ui.value.copy(isLoading = true, error = null)
             runCatchingCancellable {
                 val follower = preferences.isFollowerOnly.first()
-                val ranges = AgpRanges.withTarget(
-                    preferences.lowThreshold.first().toDouble(),
-                    preferences.highThreshold.first().toDouble()
-                ).let { if (it.targetLow == 70.0 && it.targetHigh == 180.0) AgpRanges.CONSENSUS else it }
+                // A faixa-alvo do perfil, a mesma do calendário e do resumo. Nunca o limite do alarme: subir o alarme de
+                // alta melhorava o resultado que o médico lê.
+                val profile = preferences.patientProfile.first()
+                val ranges = AgpRanges.withTarget(profile.targetLowMgDl.toDouble(), profile.targetHighMgDl.toDouble())
                 val report = withContext(Dispatchers.Default) {
                     val zone = ZoneId.systemDefault()
                     val now = System.currentTimeMillis()
