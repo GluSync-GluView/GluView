@@ -14,7 +14,10 @@ data class LinearCalibration(val slope: Double, val offset: Double, val pairs: I
 }
 
 enum class CalRejection { NO_SESSION, WARMUP, FAST_CHANGE, NO_RECENT_SENSOR, OUT_OF_RANGE }
-enum class CalFitProblem { TOO_FEW_PAIRS, SLOPE_LIMIT, TOO_LARGE }
+enum class CalFitProblem { TOO_FEW_PAIRS, SLOPE_LIMIT, TOO_LARGE, RAISES_LOW }
+
+/** Leitura para medir a tendência: o valor mostrado e o de fábrica do sensor, sem nenhuma correção da pessoa. */
+data class TrendPoint(val atMs: Long, val shownMgDl: Double, val sensorMgDl: Double)
 
 /**
  * Plano 21, F3.1 — calibração com glicemia capilar. Regras CONFERIDAS no código do AndroidAPS 4.0.0
@@ -27,12 +30,23 @@ enum class CalFitProblem { TOO_FEW_PAIRS, SLOPE_LIMIT, TOO_LARGE }
  *  - valores do sensor espalhados por menos de 54 mg/dL: só deslocamento (inclinação 1);
  *  - inclinação fora de 0,55–1,6: presa no limite e deslocamento refeito;
  *  - correção em 100 mg/dL fora de ±30: NÃO aplica.
+ * Do GluView: também não aplica a que sobe demais uma baixa ([MAX_RAISE_AT_LOW]). Só o lado de cima tem trava: a
+ * que desce o valor antecipa o alarme, e sem ela um sensor que marca a mais voltaria a esconder a baixa.
  */
 object Calibration {
     const val MIN_PAIRS = 2
     const val MIN_SLOPE = 0.55
     const val MAX_SLOPE = 1.6
     const val MAX_CORRECTION_AT_100 = 30.0
+    /**
+     * Quanto a calibração pode subir um valor em [LOW_POINTS]. Dedo 100 com sensor 100 e dedo 155 com sensor 200
+     * passam na trava dos 100 mg/dL (não mudam nada ali) e transformavam 50 em 72: a hipoglicemia sumia.
+     */
+    const val MAX_RAISE_AT_LOW = 20.0
+    val LOW_POINTS = listOf(55.0, 70.0)
+    /** O quanto a correção (inclinação × ajuste fino) muda por mg/dL que o sensor anda, no máximo, com folga. */
+    private const val MAX_CORRECTION_PER_MGDL = 1.3
+    private const val STEP_TOLERANCE_MGDL = 2.0
     const val WARMUP_MS = 2 * 3_600_000L
     const val PAIR_LOOKBACK_MS = 10 * 60_000L
     /** Variação máxima aceita, em mg/dL a cada 5 min (média curta de ~15 min). */
@@ -92,7 +106,21 @@ object Calibration {
             else LinearCalibration(slope, (sy - slope * sx) / sw, pairs.size)
         }
         if (abs(cal.correctionAt100) > MAX_CORRECTION_AT_100) return Fit.Rejected(CalFitProblem.TOO_LARGE)
+        if (LOW_POINTS.any { cal.slope * it + cal.offset - it > MAX_RAISE_AT_LOW + 1e-6 }) return Fit.Rejected(CalFitProblem.RAISES_LOW)
         return Fit.Ok(cal)
+    }
+
+    /**
+     * A série para medir velocidade. Ligar, mudar ou apagar a calibração cria um degrau que não é glicemia: quando a
+     * correção pula sem o sensor ter andado o bastante para explicar, a série inteira sai pelo valor do sensor.
+     */
+    fun trendSeries(points: List<TrendPoint>): List<Pair<Long, Double>> {
+        val sorted = points.sortedBy { it.atMs }
+        val stepped = sorted.zipWithNext().any { (a, b) ->
+            abs((b.shownMgDl - b.sensorMgDl) - (a.shownMgDl - a.sensorMgDl)) >
+                MAX_CORRECTION_PER_MGDL * abs(b.sensorMgDl - a.sensorMgDl) + STEP_TOLERANCE_MGDL
+        }
+        return sorted.map { it.atMs to if (stepped) it.sensorMgDl else it.shownMgDl }
     }
 }
 

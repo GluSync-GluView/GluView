@@ -320,7 +320,7 @@ class BedsideViewModel @Inject constructor(
             val r = reading
             value = r?.sgvMgDl; mark = r?.rangeMark; arrow = r?.arrow.orEmpty(); delta = r?.delta; atMs = r?.epochMs ?: 0L
             // A faixa da leitura (com os limites de quem é acompanhado); "sem sinal" é a idade que diz.
-            zone = r?.let { thresholds.classify(it.sgvMgDl, it.arrow) }
+            zone = r?.let { thresholds.classify(it.sgvMgDl, it.arrow, uncalibratedMgDl = it.uncalibratedMgDl) }
         }
         val link = when (source) {
             BedsideSource.SENSOR -> LinkHealth.NA

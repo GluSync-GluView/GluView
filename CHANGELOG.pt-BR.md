@@ -24,6 +24,19 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   o GluView estiver conectado, o app oficial não recebe leituras.
 
 **Corrigido**
+- **Alarmes com o celular sem espaço:** o alarme de baixa, as repetições, a ligação e o SMS não dependem mais de a leitura
+  ser gravada. O app ficava calado ou fechava. Um aviso sem som diz que o histórico não está sendo guardado (segue
+  **Avisar sobre o sensor**).
+- **Ligação automática:** a glicemia que oscilava no limite da urgente (54, 56, 54…) adiava a ligação sem parar, e ela nunca
+  saía. Agora a contagem vale enquanto for baixa. Na mesma baixa, outra ligação só depois de 30 minutos.
+- **SMS de alerta:** diz a hora da medição, sai no máximo a cada 15 minutos (e mais um se a baixa virar urgente), e mensagem
+  longa não é mais recusada. Se o Android não conseguir enviar, a tela inicial e a Saúde dos alarmes avisam.
+- O "Sem sinal" que começa durante uma baixa também se repete, se você deixou a repetição ligada. A voz diz a idade da baixa.
+- **Sibionics:** a baixa que chega quando o sinal volta toca na hora. Ela podia ficar calada até o número mudar.
+- **Calibração por ponta de dedo:** ela não esconde mais uma baixa. O alarme de baixa usa o menor valor entre o calibrado e o
+  do sensor, e a calibração que sobe 55 ou 70 em mais de 20 mg/dL não é aplicada. As medidas do sensor anterior não valem no
+  novo, mesmo com o mesmo transmissor, e ligar a calibração não parece mais uma queda rápida. O sensor cujo início o GluView
+  não conhece diz que não a aceita.
 - Baixa que começa durante a soneca avisa quando ela termina, se a glicemia ainda estiver fora da faixa.
 - Modo seguidor: as leituras de cada pessoa ficam separadas. Trocar de pessoa não mistura mais histórico,
   variação, gráfico nem alertas.
@@ -69,8 +82,8 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   - encostar outro sensor que não ativa não atrapalha mais o que está em uso;
   - ao reiniciar, o app usa a hora certa da última leitura por NFC. Vale a partir da próxima vez que você encostar o
     celular no sensor;
-  - a calibração que ficava na tela do sensor não mudava a glicemia e saiu. No lugar, um atalho abre **Calibração e
-    suavização**, que funciona com ele.
+  - a calibração que ficava na tela do sensor não mudava a glicemia e saiu. Esse sensor não aceita calibração por ponta
+    de dedo.
 - Depois de um buraco nas leituras a seta não aparece, e um sensor novo não herda a idade do anterior (Libre 3, G7, Libre 2
   europeu e leitores acoplados). No MedLevensohn e no SmartGuide a seta e a variação falsas também saíram.
 - Leitura pela notificação de outro app: tempo, limite, faixa e previsão ("expira em 72 horas") não viram mais glicemia, e a

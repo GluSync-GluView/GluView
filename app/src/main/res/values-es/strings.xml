@@ -135,6 +135,7 @@
     <string name="home_refresh">Actualizar</string>
     <string name="home_alert_history">Historial de alertas</string>
     <string name="home_no_update_warning">Sin actualización hace %1$d min — revisa el servicio</string>
+    <string name="home_low_without_calibration">La alerta de baja usa el valor del sensor sin tu calibración: %1$s %2$s.</string>
     <string name="home_waiting_sensor_data">Esperando datos del sensor…</string>
     <!-- Aquecimento do sensor Sibionics: 1ª hora após a inserção (índices 0..59 do protocolo). -->
     <string name="home_sensor_warmup_banner">Sensor en calentamiento — faltan %1$d min. Toda lectura válida que llegue antes ya entra en el gráfico.</string>
@@ -503,6 +504,7 @@
     <string name="alert_title_quick_drop">Descenso rápido</string>
     <string name="alert_stale_body">Sin lectura nueva desde hace %1$d min.</string>
     <string name="alert_held_low_age">lectura de hace %1$d\u00A0min, sin señal ahora</string>
+    <string name="alert_low_without_calibration">sin la calibración, %1$s</string>
     <string name="glucose_lo_spoken">por debajo de lo que mide el sensor</string>
     <string name="glucose_hi_spoken">por encima de lo que mide el sensor</string>
     <string name="alert_tts">Glucosa %1$s, %2$s</string>
@@ -684,7 +686,6 @@
     <string name="libre2_tap_sensor_now">Acerca el sensor ahora…</string>
     <string name="libre2_tap_sensor_nfc">Acercar sensor (NFC)</string>
     <string name="libre2_streaming_not_enabled">Este sensor no habilitó la transmisión por Bluetooth (puede ser una versión regional sin transmisión).</string>
-    <string name="libre2_calibration_where">Opcional. Toca para ajustar este sensor con una punción en el dedo. Sin ajuste, vale el valor de fábrica.</string>
     <string name="libre2_forget_sensor">Olvidar sensor Libre 2</string>
 
     <!-- Mi Band -->
@@ -2071,13 +2072,14 @@
     <string name="cal_subtitle">Punción en el dedo y curva más suave</string>
     <string name="cal_warning_title">Atención</string>
     <string name="cal_warning">Una calibración incorrecta deja TODAS las lecturas incorrectas, incluidas las alertas. Calibra solo con la glucosa estable, las manos limpias y un glucómetro confiable. No calibres el mismo sensor en dos apps al mismo tiempo. Ante la duda, no calibres.</string>
-    <string name="cal_how">Cómo funciona: cada punción en el dedo forma un par con el valor del sensor en ese minuto. Con 2 o más pares, GluView ajusta una recta (pendiente de 0,55 a 1,6; los pares más antiguos pesan menos; con poca dispersión en los valores del sensor, solo desplaza) y pasa a corregir las lecturas nuevas de ESTE sensor. Si la corrección en 100 mg/dL supera 30, no se aplica. Al cambiar de sensor, empieza de cero. Las lecturas antiguas no cambian.</string>
+    <string name="cal_how">Cómo funciona: cada punción en el dedo forma un par con el valor del sensor en ese minuto. Con 2 o más pares, GluView ajusta una recta (pendiente de 0,55 a 1,6; los pares más antiguos pesan menos; con poca dispersión en los valores del sensor, solo desplaza) y pasa a corregir las lecturas nuevas de ESTE sensor. Si la corrección en 100 mg/dL supera 30, o si sube más de 20 una glucosa de 55 o 70, no se aplica. La alarma de baja usa siempre el menor valor entre el calibrado y el del sensor. Al cambiar de sensor, empieza de cero. Las lecturas antiguas no cambian.</string>
     <string name="cal_enable">Calibrar con punción en el dedo</string>
     <string name="cal_enable_desc">Solo para sensores leídos por este teléfono.</string>
     <string name="cal_enable_confirm">¿Leíste los avisos y entiendes que una calibración incorrecta cambia todas las lecturas y alertas de este sensor?</string>
     <string name="cal_enable_ok">Activar</string>
     <string name="cal_section_sensor">Sensor actual</string>
     <string name="cal_no_sensor">Ningún sensor leído por este teléfono en los últimos 30 min.</string>
+    <string name="cal_not_supported">Este sensor no acepta la calibración con punción en el dedo: GluView no sabe cuándo empezó y no puede saber de qué sensor es cada medida. El suavizado de abajo funciona.</string>
     <string name="cal_none_yet">Todavía no hay pares en este sensor.</string>
     <string name="cal_active">Calibración en uso (%1$d pares)</string>
     <string name="cal_effect">%1$s pasa a %2$s; %3$s pasa a %4$s %5$s</string>
@@ -2092,6 +2094,7 @@
     <string name="cal_fit_few">Falta al menos una medición más para calibrar.</string>
     <string name="cal_fit_slope">Los pares son demasiado parecidos para calcular. Mide en otro momento.</string>
     <string name="cal_fit_large">La corrección sería demasiado grande (más de 30 mg/dL en 100). No se aplicó. Revisa el glucómetro o borra los pares.</string>
+    <string name="cal_fit_raises_low">La corrección subiría demasiado una glucosa baja (más de 20 mg/dL en 55 o 70) y podría ocultar una hipoglucemia. No se aplicó. Revisa el glucómetro o borra los pares.</string>
     <string name="cal_rej_warmup">Rechazado: el sensor tiene menos de 2 h de uso.</string>
     <string name="cal_rej_fast">Rechazado: la glucosa está cambiando rápido. Inténtalo cuando esté estable.</string>
     <string name="cal_rej_nosensor">Rechazado: no hay lectura del sensor en los últimos 10 min.</string>

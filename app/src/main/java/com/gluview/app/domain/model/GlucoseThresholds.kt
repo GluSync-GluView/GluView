@@ -19,11 +19,15 @@ data class GlucoseThresholds(
     val high: Float = 180f,
     val urgentHigh: Float = 250f
 ) {
-    /** Zona da leitura: a baixa ganha da seta, a seta ganha da alta (vale com urgentLow < low < high < urgentHigh). */
-    fun classify(sgvMgDl: Double, arrow: String = "", stale: Boolean = false): GlucoseZone = when {
+    /**
+     * Zona da leitura: a baixa ganha da seta, a seta ganha da alta (vale com urgentLow < low < high < urgentHigh).
+     * Com calibração por ponta de dedo, a baixa vale pelo menor entre o valor calibrado e [uncalibratedMgDl], o do
+     * sensor: uma calibração errada não pode esconder uma hipoglicemia.
+     */
+    fun classify(sgvMgDl: Double, arrow: String = "", stale: Boolean = false, uncalibratedMgDl: Double? = null): GlucoseZone = when {
         stale -> GlucoseZone.STALE
-        sgvMgDl <= urgentLow -> GlucoseZone.URGENT_LOW
-        sgvMgDl <= low -> GlucoseZone.LOW
+        minOf(sgvMgDl, uncalibratedMgDl ?: sgvMgDl) <= urgentLow -> GlucoseZone.URGENT_LOW
+        minOf(sgvMgDl, uncalibratedMgDl ?: sgvMgDl) <= low -> GlucoseZone.LOW
         arrow == FAST_DROP_ARROW -> GlucoseZone.QUICK_DROP
         sgvMgDl >= urgentHigh -> GlucoseZone.URGENT_HIGH
         sgvMgDl >= high -> GlucoseZone.HIGH

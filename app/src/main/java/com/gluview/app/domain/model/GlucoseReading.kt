@@ -20,5 +20,12 @@ data class GlucoseReading(
     val unproven: Boolean = false,
     /** Modo seguidor: de quem é esta glicemia. Null = a do próprio usuário deste celular. */
     val patientId: String? = null,
+    /** O valor do sensor sem a calibração por ponta de dedo; null = [sgvMgDl] não foi calibrado. */
+    val uncalibratedMgDl: Double? = null,
     val patientName: String? = null
-)
+) {
+    /** O valor do sensor, quando é só ele que põe a leitura na faixa de baixa (o calibrado diz que não é, ou que é menos). */
+    fun sensorValueBehindLow(limits: GlucoseThresholds): Double? = uncalibratedMgDl?.takeIf {
+        (zone == GlucoseZone.LOW || zone == GlucoseZone.URGENT_LOW) && limits.classify(sgvMgDl, arrow) != zone && it < sgvMgDl
+    }
+}

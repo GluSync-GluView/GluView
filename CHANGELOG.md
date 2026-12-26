@@ -24,6 +24,19 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   AndroidAPS glucose source with this sensor. While GluView is connected, the official app does not receive readings.
 
 **Fixed**
+- **Alarms with the phone storage full:** the low alarm, its repeats, the call and the SMS no longer depend on the reading
+  being saved. The app used to stay silent or close. A silent notice says the history is not being saved (it follows **Warn
+  about the sensor**).
+- **Automatic call:** a glucose moving around the urgent limit (54, 56, 54…) kept pushing the call back, and it never
+  happened. Now the countdown holds while it is low. In the same low, another call only after 30 minutes.
+- **Alert SMS:** it says the time of the reading, goes out at most every 15 minutes (plus one if the low becomes urgent) and
+  long messages are no longer refused. If Android cannot send it, the home screen and Alarm health say so.
+- "No signal" that starts during a low is repeated too, if you left the repeats on. The voice says how old the low is.
+- **Sibionics:** a low that arrives when the signal comes back sounds right away. It could stay silent until the number changed.
+- **Fingerstick calibration:** it can no longer hide a low. The low alarm uses the lower of the calibrated value and the
+  sensor value, and a calibration that raises 55 or 70 by more than 20 mg/dL is not applied. Measurements from the previous
+  sensor do not count on the new one, even with the same transmitter, and turning it on no longer looks like a fast drop.
+  Sensors whose start GluView does not know say that they do not accept it.
 - A low that starts during a snooze alerts when the snooze ends, if glucose is still out of range.
 - Follower mode: each person's readings are kept apart. Switching people no longer mixes history, change, chart
   or alerts.
@@ -69,8 +82,8 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   - touching another sensor that does not activate no longer disturbs the one in use;
   - after a restart, the app uses the right time of the last NFC reading. This applies from the next time you hold the
     phone against the sensor;
-  - the calibration on the sensor's screen did not change glucose and was removed. In its place, a shortcut opens
-    **Calibration and smoothing**, which works with it.
+  - the calibration on the sensor's screen did not change glucose and was removed. This sensor does not accept fingerstick
+    calibration.
 - After a gap in the readings no arrow is shown, and a new sensor does not inherit the age of the previous one (Libre 3, G7,
   European Libre 2 and attached readers). On MedLevensohn and SmartGuide the false arrow and change are gone too.
 - Reading from another app's notification: times, limits, ranges and forecasts ("expires in 72 hours") no longer become glucose,

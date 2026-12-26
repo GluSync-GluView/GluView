@@ -10,6 +10,7 @@ import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.therapy.BolusCalculator
+import com.gluview.therapy.Calibration
 import com.gluview.therapy.Carbs
 import com.gluview.therapy.CurrentGlucose
 import com.gluview.therapy.Dose
@@ -107,7 +108,8 @@ class TherapyRepository @Inject constructor(
         val target = last.dateMs - minutes * 60_000L
         val before = sorted.minByOrNull { kotlin.math.abs(it.dateMs - target) } ?: return null
         if (kotlin.math.abs(before.dateMs - target) > 3 * 60_000L || before.dateMs >= last.dateMs) return null
-        return (last.sgvMgDl - before.sgvMgDl) * minutes * 60_000.0 / (last.dateMs - before.dateMs)
+        val series = Calibration.trendSeries(sorted.filter { it.dateMs in before.dateMs..last.dateMs }.map { it.trendPoint() })
+        return (series.last().second - series.first().second) * minutes * 60_000.0 / (last.dateMs - before.dateMs)
     }
 
     /** Registra o que a pessoa confirmou: carbo (refeição) e/ou insulina rápida. */

@@ -1038,6 +1038,33 @@ class AlertManagerTest {
         assertEquals("repete", str(R.string.alert_title_urgent_low), title(alarm))
     }
 
+    // ── Calibração por ponta de dedo ─────────────────────────────────────────
+
+    @Test fun `calibracao que esconderia a baixa nao cala o alarme, e ele diz o valor do sensor`() {
+        run { prefs.saveSmsAlert(true, "5511999990001", "baixa {sgv}") }
+        val zone = com.gluview.app.domain.model.GlucoseThresholds.DEFAULT.classify(72.0, "→", uncalibratedMgDl = 50.0)
+        run { alerts.evaluate(GlucoseReading(72.0, "→", "→", "", zone, 0, false, epochMs = now, uncalibratedMgDl = 50.0)) }
+        scheduler.runCurrent()
+        assertEquals(str(R.string.alert_title_urgent_low), title(alarm))
+        val why = str(R.string.alert_low_without_calibration, "50 mg/dL")
+        assertTrue(text(alarm)!!, text(alarm)!!.let { "72" in it && why in it })
+        assertTrue(why in texts.lastSentTextMessageParams.text)
+    }
+
+    @Test fun `ligar a calibracao com a glicemia parada nao vira queda prevista`() {
+        run {
+            prefs.savePredictive(true, 30)
+            (0..10).forEach { i ->
+                val calibrated = i >= 5
+                db.glucoseDao().insertIfNotExists(com.gluview.app.data.local.entity.GlucoseEntity(dateMs = now - (10 - i) * min,
+                    sgvMgDl = if (calibrated) 80.0 else 105.0, direction = "→", arrow = "→", status = "normal", delta = 0,
+                    isStale = false, minutesAgo = 0, rawValue = 105.0 / 18.0182, sensorMac = "S", uncalibratedMgDl = 105.0.takeIf { calibrated }))
+            }
+        }
+        arrive(80.0)
+        assertSilent("degrau da calibração")
+    }
+
     // ── Oscilar na fronteira da baixa urgente ────────────────────────────────
 
     private val texts get() = shadowOf(context.getSystemService(SmsManager::class.java))

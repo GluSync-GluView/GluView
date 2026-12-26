@@ -67,6 +67,30 @@ class CalibrationTest {
         val f = Calibration.fit(listOf(old, CalPair(now, 100.0, 100.0), CalPair(now, 120.0, 120.0)), now) as Calibration.Fit.Ok
         assertTrue("deslocamento ${f.calibration.offset}", f.calibration.offset in 0.0..10.0)
     }
+
+    @Test fun naoSobeDemaisUmaBaixa() {
+        // Dedo 100 com sensor 100 e dedo 155 com sensor 200: nada muda em 100, mas 50 viraria 72,5.
+        assertEquals(Calibration.Fit.Rejected(CalFitProblem.RAISES_LOW),
+            Calibration.fit(listOf(CalPair(now, 100.0, 100.0), CalPair(now, 155.0, 200.0)), now))
+        // Sensor que marca sempre 20 a menos: continua podendo ser corrigido. 21 já não.
+        fun shift(by: Double) = Calibration.fit(listOf(CalPair(now, 110.0 + by, 110.0), CalPair(now, 120.0 + by, 120.0)), now)
+        assertTrue(shift(20.0) is Calibration.Fit.Ok)
+        assertEquals(Calibration.Fit.Rejected(CalFitProblem.RAISES_LOW), shift(21.0))
+        // Para baixo só antecipa o alarme: vale até a trava dos 100 mg/dL.
+        assertTrue(shift(-29.0) is Calibration.Fit.Ok)
+    }
+
+    private fun trend(vararg shownAndSensor: Pair<Double, Double>) =
+        Calibration.trendSeries(shownAndSensor.mapIndexed { i, (shown, sensor) -> TrendPoint(now + i * 60_000L, shown, sensor) }).map { it.second }
+
+    @Test fun degrauDaCalibracaoNaoViraTendencia() {
+        // Glicemia parada em 120; a calibração (-20) entra no meio.
+        assertEquals(listOf(120.0, 121.0, 120.0, 121.0), trend(120.0 to 120.0, 121.0 to 121.0, 100.0 to 120.0, 101.0 to 121.0))
+        // Sem mudança, vale o que a pessoa vê, mesmo caindo rápido e com inclinação no limite.
+        val falling = listOf(200.0, 190.0, 180.0, 170.0).map { it * 1.6 - 40 to it }.toTypedArray()
+        assertEquals(falling.map { it.first }, trend(*falling))
+        assertEquals(listOf(100.0, 90.0), trend(100.0 to 100.0, 90.0 to 90.0))
+    }
 }
 
 class SmoothingTest {

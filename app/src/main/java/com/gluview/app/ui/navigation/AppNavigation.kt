@@ -385,8 +385,7 @@ fun AppNavigation(
             if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
             // Vindo do assistente logo após o login não há tela anterior: volta à Home.
             Libre2ActivationScreen(
-                onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) },
-                onOpenCalibration = { nav.navigate(Screen.Calibration.route) }
+                onBack = { if (!nav.popBackStack()) nav.navigate(Screen.Home.route) }
             )
         }
         composable(Screen.Libre3Activation.route) {

@@ -248,7 +248,8 @@ class GlucoseRepository @Inject constructor(
         val delta = model?.let { Math.round(delta * it.slope).toInt() } ?: delta
         val thresholds = preferences.glucoseThresholds.first()
         val status = thresholds.status(sgvMgDl)
-        val zone   = thresholds.classify(sgvMgDl, arrow)
+        val sensorValue = uncalibrated.takeIf { model != null || uncalibratedMgDl != null }
+        val zone   = thresholds.classify(sgvMgDl, arrow, uncalibratedMgDl = sensorValue)
         val stored = runCatching { dao.insertIfNotExists(
             GlucoseEntity(
                 dateMs       = dateMs,
@@ -265,7 +266,7 @@ class GlucoseRepository @Inject constructor(
                 sensorAgeMin = sensorAgeMin,
                 confirmed    = confirmed,
                 ownerEmail   = preferences.userEmail.first(),
-                uncalibratedMgDl = if (model != null || uncalibratedMgDl != null) uncalibrated else null,
+                uncalibratedMgDl = sensorValue,
                 rangeMark    = rangeMark?.code
             )
         ) }.onFailure { if (it is CancellationException) throw it }.isSuccess
@@ -283,7 +284,8 @@ class GlucoseRepository @Inject constructor(
             epochMs    = dateMs,
             confirmed  = confirmed,
             rangeMark  = rangeMark,
-            unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac)
+            unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac),
+            uncalibratedMgDl = sensorValue
         )
         if (makeCurrent) _currentReading.value = reading
         return reading
@@ -437,13 +439,14 @@ class GlucoseRepository @Inject constructor(
         direction  = direction,
         arrow      = arrow,
         timestamp  = "",
-        zone       = thresholds.classify(sgvMgDl, arrow, isStale),
+        zone       = thresholds.classify(sgvMgDl, arrow, isStale, uncalibratedMgDl),
         delta      = delta,
         isStale    = isStale,
         minutesAgo = minutesAgo,
         epochMs    = dateMs,
         confirmed  = confirmed,
         rangeMark  = SensorRangeMark.of(rangeMark),
-        unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac)
+        unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac),
+        uncalibratedMgDl = uncalibratedMgDl
     )
 }

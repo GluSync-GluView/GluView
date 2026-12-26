@@ -10,6 +10,7 @@ import com.gluview.therapy.CalPair
 import com.gluview.therapy.CalRejection
 import com.gluview.therapy.Calibration
 import com.gluview.therapy.LinearCalibration
+import com.gluview.therapy.TrendPoint
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +26,11 @@ data class StoredCalPair(val sensorKey: String, val pair: CalPair, val factor: D
         sensorKey == key && factor != null && kotlin.math.abs(factor - currentFactor) < 1e-6
 }
 
+/** Para medir tendência: o valor de fábrica é o bruto gravado; sem ele, o de antes da calibração. */
+fun GlucoseEntity.trendPoint() = TrendPoint(dateMs, sgvMgDl, rawValue?.let { it * MMOL_TO_MGDL } ?: uncalibratedMgDl ?: sgvMgDl)
+
+private const val MMOL_TO_MGDL = 18.0182
+
 sealed interface CalAddResult {
     data class Added(val calibration: LinearCalibration?, val fitProblem: CalFitProblem?) : CalAddResult
     data class Rejected(val reason: CalRejection) : CalAddResult
@@ -34,7 +40,8 @@ sealed interface CalAddResult {
  * Plano 21, F3.1 — calibração com glicemia capilar (desligada por padrão). Vale só para os
  * sensores lidos pelo próprio celular (é aplicada em GlucoseRepository.storeExternalReading, o ponto
  * único de gravação deles) e só para o sensor em que os pares foram feitos: trocou o sensor,
- * recomeça do zero. Leituras vindas da nuvem não são recalibradas.
+ * recomeça do zero, também quando o sensor novo usa o mesmo transmissor (e o mesmo endereço): só vale
+ * o par medido depois do início do sensor atual. Leituras vindas da nuvem não são recalibradas.
  *
  * Depende do DAO (não do repositório) para não criar dependência circular com o repositório.
  */
@@ -44,7 +51,7 @@ class CalibrationManager @Inject constructor(
     private val glucoseDao: GlucoseDao,
     private val sensorHistoryDao: SensorHistoryDao
 ) {
-    @Volatile private var cacheKey: Pair<String, Double>? = null
+    @Volatile private var cacheKey: Triple<String, Double, Long>? = null
     @Volatile private var cacheRaw: String? = null
     @Volatile private var cacheModel: LinearCalibration? = null
 
@@ -70,9 +77,10 @@ class CalibrationManager @Inject constructor(
     suspend fun modelFor(sensorKey: String?, factor: Double = 1.0): LinearCalibration? {
         if (sensorKey.isNullOrBlank() || !enabled()) return null
         val raw = preferences.calibrationPairs.first()
-        val key = sensorKey to factor
+        val start = sensorStart(sensorKey) ?: return null
+        val key = Triple(sensorKey, factor, start)
         if (key == cacheKey && raw == cacheRaw) return cacheModel
-        val fit = Calibration.fit(resolved(raw).filter { it.appliesTo(sensorKey, factor) }.map { it.pair }, System.currentTimeMillis())
+        val fit = Calibration.fit(resolved(raw).filter { it.appliesTo(sensorKey, factor) && it.pair.atMs >= start }.map { it.pair }, System.currentTimeMillis())
         val model = (fit as? Calibration.Fit.Ok)?.calibration
         cacheKey = key; cacheRaw = raw; cacheModel = model
         return model
@@ -83,13 +91,21 @@ class CalibrationManager @Inject constructor(
         glucoseDao.getFrom(preferences.userEmail.first(), System.currentTimeMillis() - 30 * 60_000L)
             .filter { !it.sensorMac.isNullOrBlank() && it.sensorMac != EcoGlucoseEngine.DEVICE }.maxByOrNull { it.dateMs }
 
+    /** Quando o sensor em uso começou; null = o GluView não sabe, e a calibração por ponta de dedo não vale. */
+    private suspend fun sensorStart(sensorKey: String?): Long? =
+        sensorHistoryDao.getActive()?.takeIf { it.mac == sensorKey }?.startedAt
+
+    /** O sensor atual aceita ponta de dedo? Só os que têm o início registrado (null = nenhum sensor agora). */
+    suspend fun supported(): Boolean? = currentSensorKey()?.let { sensorStart(it) != null }
+
     /** Sensor atual: o MAC da leitura mais nova gravada por sensor local. */
     suspend fun currentSensorKey(): String? = currentReading()?.sensorMac
 
     /** O sensor atual e os pares que valem para ele agora. */
     suspend fun current(): Pair<String?, List<StoredCalPair>> {
         val r = currentReading() ?: return null to emptyList()
-        return r.sensorMac to pairs().filter { it.appliesTo(r.sensorMac, fineTuneOf(r)) }
+        val start = sensorStart(r.sensorMac) ?: return r.sensorMac to emptyList()
+        return r.sensorMac to pairs().filter { it.appliesTo(r.sensorMac, fineTuneOf(r)) && it.pair.atMs >= start }
     }
 
     /**
@@ -108,13 +124,13 @@ class CalibrationManager @Inject constructor(
         val rows = glucoseDao.getFrom(preferences.userEmail.first(), atMs - 30 * 60_000L)
             .filter { it.sensorMac == key && fineTuneOf(it) == factor }
         val sensor = rows.map { it.dateMs to (it.uncalibratedMgDl ?: it.sgvMgDl) }
-        val start = sensorHistoryDao.observeActive().first()?.takeIf { it.mac == key }?.startedAt
+        val start = sensorStart(key)
         Calibration.check(atMs, fingerstickMgDl, start, sensor)?.let { return CalAddResult.Rejected(it) }
         val sensorValue = Calibration.sensorAt(atMs, sensor) ?: return CalAddResult.Rejected(CalRejection.NO_RECENT_SENSOR)
         // (o modelo em cache por sensor é refeito no próximo modelFor: a chave de cache inclui o texto dos pares)
         val all = pairs() + StoredCalPair(key, CalPair(atMs, fingerstickMgDl, sensorValue), factor)
         preferences.saveCalibrationPairs(encode(all.takeLast(MAX_STORED)))
-        return when (val f = Calibration.fit(all.filter { it.appliesTo(key, factor) }.map { it.pair }, atMs)) {
+        return when (val f = Calibration.fit(all.filter { it.appliesTo(key, factor) && it.pair.atMs >= (start ?: atMs) }.map { it.pair }, atMs)) {
             is Calibration.Fit.Ok -> CalAddResult.Added(f.calibration, null)
             is Calibration.Fit.Rejected -> CalAddResult.Added(null, f.problem)
         }

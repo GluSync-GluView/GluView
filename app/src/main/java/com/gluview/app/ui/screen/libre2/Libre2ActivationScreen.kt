@@ -49,7 +49,6 @@ import com.gluview.app.ui.components.kit.FactList
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
-import com.gluview.app.ui.components.kit.NavRow
 import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
@@ -66,7 +65,6 @@ internal enum class NfcAvailability { ON, OFF, MISSING }
 @Composable
 fun Libre2ActivationScreen(
     onBack: () -> Unit,
-    onOpenCalibration: () -> Unit,
     viewModel: Libre2ActivationViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -111,7 +109,6 @@ fun Libre2ActivationScreen(
         onBack = onBack,
         onStartNfc = viewModel::startNfc,
         onStopNfc = viewModel::stopNfc,
-        onOpenCalibration = onOpenCalibration,
         onForget = { confirmForget = true },
         onEuCalibrationActive = viewModel::setEuCalibrationActive,
         onEuCalibrationSlope = viewModel::setEuCalibrationSlope,
@@ -134,7 +131,6 @@ internal fun Libre2ActivationContent(
     onBack: () -> Unit,
     onStartNfc: () -> Unit,
     onStopNfc: () -> Unit,
-    onOpenCalibration: () -> Unit,
     onForget: () -> Unit,
     nfc: NfcAvailability = NfcAvailability.ON,
     onOpenNfcSettings: () -> Unit = {},
@@ -204,10 +200,6 @@ internal fun Libre2ActivationContent(
             ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
         }
         if (state.savedSerial.isNotBlank() && !state.isEuSensor) {
-            GluCard {
-                NavRow(stringResource(R.string.cal_title), onOpenCalibration,
-                    subtitle = stringResource(R.string.libre2_calibration_where))
-            }
             ForgetButton(stringResource(R.string.libre2_forget_sensor), onForget)
         }
     }

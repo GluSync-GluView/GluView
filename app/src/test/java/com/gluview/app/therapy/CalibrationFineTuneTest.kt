@@ -1,11 +1,15 @@
 package com.gluview.app.therapy
 
 import android.app.Application
+import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.sibionics.SibionicsProtocol.Reading
 import com.gluview.app.data.sibionics.SibionicsRecorder
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
+import com.gluview.app.domain.model.GlucoseThresholds
+import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.testing.ReadingStore
 import com.gluview.therapy.CalPair
+import com.gluview.therapy.CalRejection
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,7 +40,14 @@ class CalibrationFineTuneTest {
         manager = CalibrationManager(store.prefs, store.db.glucoseDao(), store.db.sensorHistoryDao())
         store.prefs.saveSibionicsSensor(mac = mac, serial = "S", customerId = "1A2B3C4D")
         store.prefs.saveCalibrationEnabled(true)
+        sensorStarted(minAgo = 5 * 24 * 60)
     }
+
+    private fun sensorStarted(minAgo: Int, address: String = mac) = runBlocking {
+        store.db.sensorHistoryDao().endOpenEntries(now)
+        store.db.sensorHistoryDao().insert(SensorHistoryEntity(mac = address, serial = "S", customerId = null, source = "teste", startedAt = now - minAgo * min))
+    }
+
     @After fun tearDown() = store.close()
 
     /** O sensor (de fábrica) mede [factory]; devolve o que o app guarda. */
@@ -48,6 +59,37 @@ class CalibrationFineTuneTest {
     private fun savePairs(vararg p: StoredCalPair) = runBlocking { store.prefs.saveCalibrationPairs(CalibrationManager.encode(p.toList())) }
     /** O sensor marca 2/3 do real: os pares corrigem 40 para 60 e 100 para 120 (+20). */
     private fun pair(sensor: Double, finger: Double, minAgo: Int, factor: Double = 1.0) = StoredCalPair(mac, CalPair(now - minAgo * min, finger, sensor), factor)
+
+    @Test fun `pares do sensor anterior nao valem no novo com o mesmo transmissor`() {
+        savePairs(pair(60.0, 80.0, 600), pair(100.0, 120.0, 300))
+        assertEquals(60.0, measure(40.0), 1.5)
+        sensorStarted(minAgo = 200)
+        assertEquals("sensor novo, mesmo endereço", 40.0, measure(40.0), 0.6)
+        assertEquals(0, runBlocking { manager.current().second.size })
+        // As medidas feitas já no sensor novo valem.
+        savePairs(pair(60.0, 80.0, 600), pair(100.0, 120.0, 300), pair(60.0, 70.0, 60), pair(100.0, 110.0, 30))
+        assertEquals(50.0, measure(40.0), 1.0)
+    }
+
+    @Test fun `sensor sem inicio conhecido nao aceita a calibracao, e a tela sabe disso`() = runBlocking {
+        assertEquals("nenhum sensor agora", null, manager.supported())
+        measure(100.0)
+        assertEquals(true, manager.supported())
+        store.db.sensorHistoryDao().endOpenEntries(now)
+        assertEquals(false, manager.supported())
+        assertEquals(CalAddResult.Rejected(CalRejection.NO_SESSION), manager.add(100.0))
+    }
+
+    @Test fun `a baixa do sensor nao some com a calibracao, e o numero mostrado e o calibrado`() = runBlocking {
+        savePairs(pair(60.0, 80.0, 600), pair(100.0, 120.0, 300))
+        measure(53.0)
+        val r = store.repo.currentReading.value!!
+        assertEquals(73.0, r.sgvMgDl, 0.5)
+        assertEquals(GlucoseZone.URGENT_LOW, r.zone)
+        assertEquals(53.0, r.sensorValueBehindLow(GlucoseThresholds.DEFAULT)!!, 0.5)
+        measure(72.0)
+        assertEquals("72 no sensor e 92 calibrado: nenhum dos dois é baixa", GlucoseZone.NORMAL, store.repo.currentReading.value!!.zone)
+    }
 
     @Test fun `so os pares - corrige uma vez`() {
         savePairs(pair(60.0, 80.0, 600), pair(100.0, 120.0, 300))

@@ -424,7 +424,7 @@ class WearBridge @Inject constructor(
 
         // STALE não vai para o relógio: lá a idade é recalculada pelo relógio do próprio relógio.
         private fun zoneOf(reading: GlucoseReading, limits: GlucoseThresholds): SnapshotZone {
-            val zone = if (reading.zone == GlucoseZone.STALE) limits.classify(reading.sgvMgDl, reading.arrow) else reading.zone
+            val zone = if (reading.zone == GlucoseZone.STALE) limits.classify(reading.sgvMgDl, reading.arrow, uncalibratedMgDl = reading.uncalibratedMgDl) else reading.zone
             return when (zone) {
                 GlucoseZone.URGENT_LOW -> SnapshotZone.URGENT_LOW
                 GlucoseZone.LOW -> SnapshotZone.LOW

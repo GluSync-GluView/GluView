@@ -54,7 +54,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
 
-data class CalUi(val sensorKey: String?, val pairs: List<StoredCalPair>, val fit: Calibration.Fit?)
+/** [supported] = o sensor atual aceita ponta de dedo (o GluView sabe quando ele começou). */
+data class CalUi(val sensorKey: String?, val pairs: List<StoredCalPair>, val fit: Calibration.Fit?, val supported: Boolean = true)
 
 @HiltViewModel
 class CalibrationViewModel @Inject constructor(
@@ -72,7 +73,8 @@ class CalibrationViewModel @Inject constructor(
 
     fun refresh() = viewModelScope.launch {
         val (key, pairs) = manager.current()
-        _ui.value = CalUi(key, pairs, if (pairs.isEmpty()) null else Calibration.fit(pairs.map { it.pair }, System.currentTimeMillis()))
+        _ui.value = CalUi(key, pairs, if (pairs.isEmpty()) null else Calibration.fit(pairs.map { it.pair }, System.currentTimeMillis()),
+            supported = manager.supported() ?: true)
     }
     fun setEnabled(on: Boolean) = viewModelScope.launch { preferences.saveCalibrationEnabled(on) }
     fun setSmoothing(m: SmoothingMethod) = viewModelScope.launch { preferences.saveSmoothingMethod(m) }
@@ -127,6 +129,7 @@ internal fun CalibrationContent(
         if (enabled) {
             GluSection(stringResource(R.string.cal_section_sensor)) {
                 if (ui.sensorKey == null) GluCallout(stringResource(R.string.cal_no_sensor), tone = Tone.Info)
+                else if (!ui.supported) GluCallout(stringResource(R.string.cal_not_supported), tone = Tone.Info)
                 else {
                     GluCard {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -136,6 +139,8 @@ internal fun CalibrationContent(
                                     Text(stringResource(R.string.cal_active, f.calibration.pairs), style = MaterialTheme.typography.titleMedium)
                                     Text(stringResource(R.string.cal_effect, show(100.0), show(f.calibration.apply(100.0)),
                                         show(200.0), show(f.calibration.apply(200.0)), unit.label), style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(R.string.cal_effect, show(55.0), show(f.calibration.apply(55.0)),
+                                        show(70.0), show(f.calibration.apply(70.0)), unit.label), style = MaterialTheme.typography.bodyMedium)
                                 }
                                 is Calibration.Fit.Rejected -> Text(stringResource(fitText(f.problem)), style = MaterialTheme.typography.bodyMedium,
                                     color = if (f.problem == CalFitProblem.TOO_FEW_PAIRS) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
@@ -183,6 +188,7 @@ private fun fitText(p: CalFitProblem) = when (p) {
     CalFitProblem.TOO_FEW_PAIRS -> R.string.cal_fit_few
     CalFitProblem.SLOPE_LIMIT -> R.string.cal_fit_slope
     CalFitProblem.TOO_LARGE -> R.string.cal_fit_large
+    CalFitProblem.RAISES_LOW -> R.string.cal_fit_raises_low
 }
 
 private fun rejectText(r: CalRejection) = when (r) {

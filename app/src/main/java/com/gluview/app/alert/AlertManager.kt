@@ -21,6 +21,7 @@ import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.notification.NotificationHelper
+import com.gluview.app.therapy.trendPoint
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.withAppLanguage
@@ -421,7 +422,8 @@ class AlertManager internal constructor(
 
     private suspend fun byValue(reading: GlucoseReading): GlucoseReading =
         if (!isMarkedOld(reading)) reading
-        else reading.copy(zone = preferences.glucoseThresholds.first().classify(reading.sgvMgDl, reading.arrow), isStale = false)
+        else reading.copy(zone = preferences.glucoseThresholds.first().classify(reading.sgvMgDl, reading.arrow,
+            uncalibratedMgDl = reading.uncalibratedMgDl), isStale = false)
 
     /**
      * O "Sem sinal" da leitura marcada vale como sempre, mas antes dele vem o que o número diz da baixa: a que este
@@ -660,12 +662,10 @@ class AlertManager internal constructor(
 
         // S15 — TTS, no idioma e na unidade do app (antes sempre "Glicemia N" em português e mg/dL).
         if (preferences.ttsEnabled.first()) {
-            speak(when {
-                zone == GlucoseZone.STALE -> title
-                // A baixa que segue sem sinal não pode soar como medida agora.
-                isOld(reading) -> str(R.string.alert_tts, spokenValue(reading), title) + ". " + str(R.string.alert_held_low_age, ageMinutes(reading))
-                else -> str(R.string.alert_tts, spokenValue(reading), title)
-            })
+            speak(if (zone == GlucoseZone.STALE) title
+                  else listOfNotNull(str(R.string.alert_tts, spokenValue(reading), title), lowWithoutCalibration(reading),
+                      // A baixa que segue sem sinal não pode soar como medida agora.
+                      if (isOld(reading)) str(R.string.alert_held_low_age, ageMinutes(reading)) else null).joinToString(". "))
         }
 
         // S18 — log no Room. Com o Não Perturbe ligado, o histórico diz o que aconteceu de fato
@@ -701,7 +701,7 @@ class AlertManager internal constructor(
         val now = clock()
 
         val recent = glucoseRepository.getRecentReadings(now - TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_WINDOW_MIN))
-        val ratePerMin = AlertRules.slopePerMin(recent.map { it.dateMs to it.sgvMgDl })
+        val ratePerMin = AlertRules.slopePerMin(com.gluview.therapy.Calibration.trendSeries(recent.map { it.trendPoint() }))
         // Até o limite "Urgente baixo" do usuário (L2; antes 55 fixo).
         val urgentLow = preferences.glucoseThresholds.first().urgentLow
         val minutesToHypo = AlertRules.minutesToReach(reading.sgvMgDl, urgentLow, ratePerMin)
@@ -793,6 +793,7 @@ class AlertManager internal constructor(
         val message = withSubject(template
             .replace("{sgv}", reading.rangeMark?.label ?: reading.sgvMgDl.toInt().toString())
             .replace("{arrow}", reading.arrow), reading) +
+            lowWithoutCalibration(reading)?.let { " ($it)" }.orEmpty() +
             if (reading.epochMs > 0L) " " + str(R.string.alert_sms_measured_at, hourText(measuredMs(reading))) else ""
         // Plano OTA (E7) — antes a falta de permissão caía no catch vazio e o SMS de hipo deixava
         // de sair sem nenhum rastro. Uma atualização fora de loja pode revogar SEND_SMS; agora fica
@@ -899,9 +900,16 @@ class AlertManager internal constructor(
             return signalLoss.cause().textRes?.let { "$body ${str(it)}" } ?: body
         }
         val value = AlertRules.valueText(unit(), reading.sgvMgDl, reading.arrow, reading.delta, reading.rangeMark)
-        // Baixa que segue alarmando sem sinal: diz a idade, para o número não passar por atual.
-        return if (isOld(reading)) "$value · ${str(R.string.alert_held_low_age, ageMin)}" else value
+        return listOfNotNull(value, lowWithoutCalibration(reading),
+            // Baixa que segue alarmando sem sinal: diz a idade, para o número não passar por atual.
+            if (isOld(reading)) str(R.string.alert_held_low_age, ageMin) else null).joinToString(" · ")
     }
+
+    /** "sem a calibração, 50 mg/dL": por que é baixa se o número mostrado não é. */
+    private suspend fun lowWithoutCalibration(reading: GlucoseReading): String? =
+        reading.sensorValueBehindLow(preferences.glucoseThresholds.first())?.let {
+            str(R.string.alert_low_without_calibration, AlertRules.valueText(unit(), it, "", 0))
+        }
 
     private suspend fun zoneTitle(zone: GlucoseZone): String = when (zone) {
         GlucoseZone.URGENT_LOW  -> str(R.string.alert_title_urgent_low)

@@ -408,6 +408,8 @@ internal fun PatientHomeContent(
                         uiState.reading?.let { reading ->
                             GlucoseCard(
                                 reading            = reading,
+                                sensorBehindLow    = reading.sensorValueBehindLow(com.gluview.app.domain.model.GlucoseThresholds(
+                                    state.urgentLowThreshold, hipoThreshold, hiperThreshold, state.urgentHighThreshold)),
                                 lastSignalMs       = uiState.lastSignalMs,
                                 unit               = uiState.unit,
                                 nowMs              = nowMs,
@@ -696,6 +698,8 @@ private fun ActivityTodayLine(a: com.gluview.app.data.health.TodayActivity) {
 @Composable
 private fun GlucoseCard(
     reading: com.gluview.app.domain.model.GlucoseReading,
+    /** Valor do sensor sem a calibração, quando é ele que faz desta leitura uma baixa. */
+    sensorBehindLow: Double?,
     unit: GlucoseUnit,
     nowMs: Long,
     /** Medição mais nova recebida, mesmo a provisória escondida do gráfico (0 = a do [reading]). */
@@ -794,7 +798,11 @@ private fun GlucoseCard(
                 }
             }
         },
-        below = if (!(noSignal && !sensorWarmup.active)) null else {
+        below = if (!noSignal && sensorBehindLow != null) { {
+            // O número diz que não é baixa, mas o cartão e o alarme dizem: explica de onde veio.
+            Text(stringResource(R.string.home_low_without_calibration, with(unit) { sensorBehindLow.toDisplay() }, unit.label),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } } else if (!(noSignal && !sensorWarmup.active)) null else {
             {
                 // S32 — aviso pulsante de sensor sem sinal (nunca no aquecimento: o banner de
                 // aquecimento já explica). O pulso fica só no fundo; o texto mantém o contraste.
