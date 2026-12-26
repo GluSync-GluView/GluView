@@ -12,6 +12,7 @@ import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import com.gluview.app.util.isFromFuture
+import com.gluview.app.util.recentInstantOf
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.SensorRangeMark
@@ -195,30 +196,50 @@ class GlucoseRepository @Inject constructor(
         // regravado a cada consulta. Agora o banco só recebe medições com a hora certa, pela consulta
         // por período; o "wear" fica para o valor atual (tela, notificação, alertas).
         val newest = if (dto.stale) null else runCatching { syncFromCloudSince(minGapMs = 0L) }.getOrNull()
-        // Hora real da medição: a do histórico quando ele traz esta mesma leitura; senão, agora menos
-        // a idade informada pelo servidor.
-        val measuredAtMs = newest?.takeIf { it.sgvMgDl == dto.sgv && now - it.dateMs in 0..freshWindowMs }?.dateMs
-            ?: (now - (dto.minutosAtras ?: 0) * 60_000L)
-
-        // Consulta que falhou não diz nada: a última linha do banco pode ser do sensor de antes.
-        val origin = if (dto.stale) dao.getLatestAtOrBefore(preferences.userEmail.first(), now + 60_000L) else newest
-
-        val reading = GlucoseReading(
-            sgvMgDl   = dto.sgv,
-            direction = dto.arrow,
-            arrow     = dto.arrow,
-            timestamp = dto.time,
-            zone      = zone,
-            delta     = dto.delta,
-            isStale   = dto.stale,
-            minutesAgo = ((now - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
-            epochMs   = measuredAtMs,
-            // O "wear" não diz de que sensor veio; o histórico diz. Sem ele, a origem é desconhecida.
-            unproven  = origin == null || EcoGlucoseEngine.isEcoSensor(origin.sensorMac)
-        )
-        _currentReading.value = reading
-        reading
+        val previous = _currentReading.value
+        val reading: GlucoseReading
+        if (newest != null && newest.sgvMgDl != dto.sgv && now - newest.dateMs in -FUTURE_TOLERANCE_MS..freshWindowMs) {
+            // O histórico foi consultado depois do "wear" e já traz uma medição mais nova: vale ela, com a hora dela.
+            reading = newest.toDomain(thresholds)
+        } else {
+            // Hora real da medição: a do histórico quando ele traz esta mesma leitura; a idade, quando o servidor a
+            // informa; a hora do próprio "wear"; ou a já conhecida, se o valor é o mesmo da consulta anterior.
+            // Só um valor novo, sem nenhuma delas, recebe a hora da consulta (o servidor garante no máximo 15 min).
+            val measuredAtMs = newest?.takeIf { it.sgvMgDl == dto.sgv && now - it.dateMs in -FUTURE_TOLERANCE_MS..freshWindowMs }?.dateMs
+                ?: dto.minutosAtras?.let { now - it * 60_000L }
+                ?: recentInstantOf(dto.time, now, freshWindowMs)
+                ?: previous?.takeIf { it.patientId == null && it.sgvMgDl == dto.sgv && it.epochMs > 0L && !it.isFromFuture(now) }?.epochMs
+                ?: now
+            // Consulta que falhou não diz nada: a última linha do banco pode ser do sensor de antes.
+            val origin = if (dto.stale) dao.getLatestAtOrBefore(preferences.userEmail.first(), now + 60_000L) else newest
+            reading = GlucoseReading(
+                sgvMgDl   = dto.sgv,
+                direction = dto.arrow,
+                arrow     = dto.arrow,
+                timestamp = dto.time,
+                zone      = zone,
+                delta     = dto.delta,
+                isStale   = dto.stale,
+                minutesAgo = ((now - measuredAtMs) / 60_000L).toInt().coerceAtLeast(0),
+                epochMs   = measuredAtMs,
+                // O "wear" não diz de que sensor veio; o histórico diz. Sem ele, a origem é desconhecida.
+                unproven  = origin == null || EcoGlucoseEngine.isEcoSensor(origin.sensorMac)
+            )
+        }
+        offerCloudReading(reading)
     }.getOrNull()
+
+    /**
+     * Uma leitura vinda da nuvem. A consulta e o tempo real chegam fora de ordem: a mais velha nunca entra no
+     * lugar da mais nova. Devolve a que ficou valendo.
+     */
+    fun offerCloudReading(reading: GlucoseReading): GlucoseReading {
+        while (true) {
+            val current = _currentReading.value
+            if (current != null && current.patientId == reading.patientId && !current.isFromFuture() && current.epochMs > reading.epochMs) return current
+            if (_currentReading.compareAndSet(current, reading)) return reading
+        }
+    }
 
     fun updateReading(reading: GlucoseReading) { _currentReading.value = reading }
 

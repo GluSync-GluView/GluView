@@ -1,5 +1,9 @@
 package com.gluview.app.service
 
+import kotlinx.coroutines.isActive
+import android.os.SystemClock
+import com.gluview.app.util.accountIdOf
+import com.microsoft.signalr.HubConnectionState
 import androidx.annotation.RequiresApi
 import com.gluview.app.util.smoothed
 import android.content.Intent
@@ -150,6 +154,12 @@ class GluSyncService : LifecycleService() {
     // Tag "device" enviada ao GluSync — derivada da fonte ativa.
     @Volatile private var uploadDevice = "GluView-Sibionics"
     @Volatile private var hubConnection: HubConnection? = null
+    /** Servidor e conta da [hubConnection]: outra conta não reaproveita a conexão. */
+    @Volatile private var hubFor = ""
+    private var signalRJob: Job? = null
+    private val signalRLock = Any()
+    /** Hora da última consulta periódica, no relógio que não volta. */
+    @Volatile private var lastPollUptimeMs = 0L
     private var lastCleanupMs = 0L
     private var consecutiveErrors = 0
     private var errorNotificationShown = false
@@ -503,6 +513,9 @@ class GluSyncService : LifecycleService() {
         }
         activeSource?.stop()
         localReadingJob?.cancel()
+        // Trocou da nuvem para o sensor com o serviço ligado: a consulta e o tempo real param aqui.
+        pollingJob?.cancel()
+        stopSignalR()
         activeSource = sensor
         uploadDevice = when {
             source == DataSourceType.LIBRE2_PLUS -> "GluView-Libre2"
@@ -544,9 +557,14 @@ class GluSyncService : LifecycleService() {
     /** Leituras vindas do GluSync: o que faltou, a consulta periódica e o tempo real. */
     private suspend fun startCloud() {
         withContext(Dispatchers.IO) { repository.backfillIfNeeded() }
-        startPolling()
-        startSignalR()
+        // O vigia passa aqui a cada 15 min: consulta em dia e conexão de pé ficam como estão.
+        val intervalMs = TimeUnit.MINUTES.toMillis(preferences.pollingInterval.first().toLong())
+        if (pollingJob?.isActive != true || SystemClock.elapsedRealtime() - lastPollUptimeMs >= intervalMs) startPolling()
+        val connected = hubConnection?.connectionState == HubConnectionState.CONNECTED
+        if (!connected || hubFor != hubAccount()) startSignalR()
     }
+
+    private suspend fun hubAccount() = "${preferences.baseUrl.first().trimEnd('/')}|${preferences.userEmail.first()}"
 
     /**
      * Reconexão manual do ícone Bluetooth. A seleção vem sempre da fonte salva no DataStore,
@@ -592,6 +610,7 @@ class GluSyncService : LifecycleService() {
         pollingJob?.cancel()
         pollingJob = lifecycleScope.launch {
             while (true) {
+                lastPollUptimeMs = SystemClock.elapsedRealtime()
                 poll()
                 val intervalMinutes = preferences.pollingInterval.first()
                 delay(TimeUnit.MINUTES.toMillis(intervalMinutes.toLong()))
@@ -604,11 +623,10 @@ class GluSyncService : LifecycleService() {
             consecutiveErrors++
             serviceMonitor.recordError("Falha ao buscar dados")
             appLogger.error("POLL", "Falha ao buscar leitura", mapOf("consecutiveErrors" to consecutiveErrors))
-            if (consecutiveErrors >= 3 && !errorNotificationShown) {
+            // Na 3ª falha, aviso de sincronização; na 10ª a sessão pode ter expirado, e o texto muda.
+            if (consecutiveErrors == 3 || consecutiveErrors == 10) {
                 errorNotificationShown = true
-                // Após 10 falhas a sessão pode ter expirado — muda o texto da notificação
-                val extendedFailure = consecutiveErrors >= 10
-                notificationHelper.showErrorNotification(extendedFailure)
+                notificationHelper.showErrorNotification(sessionExpired = consecutiveErrors >= 10)
             }
             return
         }
@@ -891,8 +909,7 @@ class GluSyncService : LifecycleService() {
         localReadingJob?.cancel()
         activeSource?.stop()
         activeSource = null
-        hubConnection?.stop()
-        hubConnection = null
+        stopSignalR()
         followed.start(lifecycleScope) { reading -> if (reading != null) updateNotificationForReading(reading) else showNoReading() }
     }
 
@@ -907,15 +924,25 @@ class GluSyncService : LifecycleService() {
 
     // ── SignalR ───────────────────────────────────────────────────────────────
 
-    private fun startSignalR() {
-        hubConnection?.stop()
-        hubConnection = null
-        // Build demo: não há servidor de tempo real (o DemoBackend só responde HTTP); o polling basta.
-        if (com.gluview.app.demo.DemoMode.active) return
+    /** Fecha a conexão e impede que uma ainda em preparo apareça depois. */
+    private fun stopSignalR() = synchronized(signalRLock) {
+        signalRJob?.cancel()
+        signalRJob = null
+        val old = hubConnection
+        hubConnection = null   // antes do stop(): o onClosed dela não pode achar que ainda é a atual
+        old?.stop()
+        serviceMonitor.recordSignalR(false)
+    }
 
-        lifecycleScope.launch(Dispatchers.IO) {
+    private fun startSignalR() = synchronized(signalRLock) {
+        stopSignalR()
+        // Build demo: não há servidor de tempo real (o DemoBackend só responde HTTP); o polling basta.
+        if (com.gluview.app.demo.DemoMode.active) return@synchronized
+
+        signalRJob = lifecycleScope.launch(Dispatchers.IO) {
             val baseUrl = preferences.baseUrl.first().trimEnd('/')
             if (baseUrl.isBlank()) return@launch
+            val account = hubAccount()
 
             val connection = HubConnectionBuilder
                 .create("$baseUrl/ws/live")
@@ -930,25 +957,36 @@ class GluSyncService : LifecycleService() {
 
             connection.on("NovaMedicao", { dto: NovaMedicaoDto ->
                 val reading = liveReading(dto, repository.currentReading.value, thresholds, System.currentTimeMillis()) ?: return@on
-                repository.updateReading(reading)
+                // A consulta periódica pode ter trazido uma mais nova neste instante.
+                if (repository.offerCloudReading(reading) !== reading) return@on
                 alertManager.evaluate(reading)
                 lifecycleScope.launch(appLogger.crashGuard("SERVICE")) { updateNotificationForReading(reading) }
             }, NovaMedicaoDto::class.java)
 
-            hubConnection = connection
+            val adopted = synchronized(signalRLock) {
+                isActive.also { if (it) { hubConnection = connection; hubFor = account } }
+            }
+            if (!adopted) return@launch   // parou, ou já há outra a caminho; esta nem chegou a abrir
             connection.onClosed { e ->
-                serviceMonitor.recordSignalR(false)
+                if (hubConnection == connection) serviceMonitor.recordSignalR(false)
                 appLogger.error("SIGNALR", "Conexão encerrada", mapOf("erro" to (e?.message ?: "desconhecido")))
                 if (hubConnection == connection) scheduleSignalRReconnect(connection)
             }
             connection.start().subscribe(
                 {
+                    // Fechada enquanto ainda conectava: não pode ficar aberta sem dono.
+                    if (hubConnection != connection) { connection.stop(); return@subscribe }
                     signalRRetryMs = 30_000L   // reset backoff após conexão bem-sucedida
                     serviceMonitor.recordSignalR(true)
+                    // O servidor só manda as leituras a quem assina o paciente, mesmo sendo a própria conta.
+                    val self = accountIdOf(runBlocking { preferences.accessToken.first() })
+                    if (self == null) appLogger.error("SIGNALR", "Sem identificador da conta: leituras só pela consulta")
+                    else runCatching { connection.send("SubscribePatient", self) }
+                        .onFailure { e -> appLogger.error("SIGNALR", "Falha ao assinar as leituras", mapOf("erro" to (e.message ?: "?"))) }
                     appLogger.usage("SIGNALR", "Conectado", mapOf("url" to "$baseUrl/ws/live"))
                 },
                 { err ->
-                    serviceMonitor.recordSignalR(false)
+                    if (hubConnection == connection) serviceMonitor.recordSignalR(false)
                     val msg = err?.message
                     appLogger.error("SIGNALR", "Falha ao conectar", mapOf("erro" to (msg ?: "desconhecido")))
                     // Access token (validade 1h) pode ter expirado sem nenhuma chamada REST no
@@ -1095,8 +1133,7 @@ class GluSyncService : LifecycleService() {
         followed.stop()
         tokenRefreshJob?.cancel()
         visualRefreshTickJob?.cancel()
-        hubConnection?.stop()
-        hubConnection = null
+        stopSignalR()
         activeSource?.stop()
         activeSource = null
         gluSyncUploader.stop()
