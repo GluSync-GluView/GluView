@@ -62,6 +62,23 @@ internal object AlertRules {
      */
     const val HELD_LOW_MAX_MIN = 120L
 
+    /** Intervalo mínimo entre dois SMS de baixa (ver [smsDue]). */
+    const val SMS_MIN_GAP_MIN = 15L
+
+    /** Na mesma baixa, uma segunda ligação só depois disto: oscilar na fronteira não pode ligar a cada poucos minutos. */
+    const val CALL_MIN_GAP_MIN = 30L
+
+    /** Menos de [gapMin] minutos desde [lastMs]. Hora no futuro (relógio do celular que voltou) não conta. */
+    fun isRecent(lastMs: Long, nowMs: Long, gapMin: Long): Boolean =
+        lastMs > 0L && nowMs - lastMs in 0 until gapMin * 60_000L
+
+    /**
+     * Manda SMS ao entrar na baixa? Um a cada [SMS_MIN_GAP_MIN] minutos, e a piora de baixa para baixa urgente
+     * passa uma vez dentro desse prazo. [lastMs]: último SMS; [lastUrgentMs]: último da baixa urgente.
+     */
+    fun smsDue(urgent: Boolean, lastMs: Long, lastUrgentMs: Long, nowMs: Long): Boolean =
+        !isRecent(lastMs, nowMs, SMS_MIN_GAP_MIN) || urgent && !isRecent(lastUrgentMs, nowMs, SMS_MIN_GAP_MIN)
+
     fun isFastDrop(arrow: String): Boolean = arrow == GlucoseThresholds.FAST_DROP_ARROW
 
     /**

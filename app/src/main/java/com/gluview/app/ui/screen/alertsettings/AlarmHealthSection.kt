@@ -34,6 +34,7 @@ internal enum class AlarmIssueText(@StringRes val title: Int, @StringRes val bod
     ALERT_CHANNEL_OFF(R.string.alarm_health_alert_channel_title, R.string.alarm_health_alert_channel_body, R.string.alarm_health_open),
     CALL_NOT_ALLOWED(R.string.alarm_health_call_title, R.string.alarm_health_call_body, R.string.alarm_health_open),
     SMS_NOT_ALLOWED(R.string.alarm_health_sms_title, R.string.alarm_health_sms_body, R.string.alarm_health_open),
+    SMS_FAILED(R.string.alarm_health_sms_failed_title, R.string.alarm_health_sms_failed_body, null),
     CHANNEL_SILENT(R.string.alarm_health_silent_title, R.string.alarm_health_silent_body, R.string.alarm_health_open),
     BATTERY_OPTIMIZED(R.string.alarm_health_battery_title, R.string.alarm_health_battery_body, R.string.alarm_health_open),
     SILENCED(R.string.alarm_health_silenced_title, R.string.alarm_health_silenced_body, R.string.alarm_health_unsilence);

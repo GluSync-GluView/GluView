@@ -30,6 +30,7 @@ class AlarmHealthTest {
             AlarmIssue.ALERT_CHANNEL_OFF to ch(AlarmChannel.ALERT, ChannelSound.BLOCKED),
             AlarmIssue.CALL_NOT_ALLOWED to ok.copy(callAllowed = false),
             AlarmIssue.SMS_NOT_ALLOWED to ok.copy(smsAllowed = false),
+            AlarmIssue.SMS_FAILED to ok.copy(smsFailed = true),
             AlarmIssue.CHANNEL_SILENT to ch(AlarmChannel.ALERT, ChannelSound.SILENT),
             AlarmIssue.BATTERY_OPTIMIZED to ok.copy(batteryExempt = false),
             AlarmIssue.SILENCED to ok.copy(silencedUntilMs = ok.nowMs + 1)
@@ -51,6 +52,12 @@ class AlarmHealthTest {
         assertEquals(all.sortedBy { it.severity }, all)
         assertEquals(AlarmIssue.NOTIFICATIONS_OFF, AlarmHealth.homeNotice(all))
         assertNull(AlarmHealth.homeNotice(issues(ok.copy(alarmVolume = 0f, batteryExempt = false))))
+    }
+
+    @Test fun `ligacao ou SMS que nao vai chegar ao familiar aparece na Home`() {
+        assertEquals(AlarmIssue.CALL_NOT_ALLOWED, AlarmHealth.homeNotice(issues(ok.copy(callAllowed = false))))
+        assertEquals(AlarmIssue.SMS_NOT_ALLOWED, AlarmHealth.homeNotice(issues(ok.copy(smsAllowed = false, smsFailed = true))))
+        assertEquals(AlarmIssue.SMS_FAILED, AlarmHealth.homeNotice(issues(ok.copy(smsFailed = true))))
     }
 
     @Test fun `ciencia tira da Home so a urgente baixa sem alerta e mantem na lista`() {

@@ -22,7 +22,8 @@ class AlarmHealthReader @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
     private val notificationHelper: NotificationHelper,
-    private val serviceMonitor: ServiceMonitor
+    private val serviceMonitor: ServiceMonitor,
+    private val alerts: AlertManager
 ) {
     suspend fun issues(): List<AlarmIssue> = AlarmHealth.evaluate(read())
 
@@ -53,6 +54,7 @@ class AlarmHealthReader @Inject constructor(
             }.getOrDefault(true),
             callAllowed = !preferences.callAlertEnabled.first() || granted(Manifest.permission.CALL_PHONE),
             smsAllowed = !preferences.smsAlertEnabled.first() || granted(Manifest.permission.SEND_SMS),
+            smsFailed = preferences.smsAlertEnabled.first() && alerts.lastSmsFailed,
             silencedUntilMs = preferences.alertSilencedUntilMs.first(),
             nowMs = System.currentTimeMillis()
         )

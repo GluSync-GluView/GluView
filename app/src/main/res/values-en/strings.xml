@@ -499,6 +499,7 @@
     <string name="glucose_lo_spoken">below what the sensor can measure</string>
     <string name="glucose_hi_spoken">above what the sensor can measure</string>
     <string name="alert_tts">Glucose %1$s, %2$s</string>
+    <string name="alert_sms_measured_at">(measured at %1$s)</string>
     <string name="alert_predictive_title">Predicted low in ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, falling %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Message</string>
@@ -1004,7 +1005,7 @@
     <string name="alertsettings_behavior_section">Behavior</string>
     <string name="alertsettings_quiet_rule">Silences only light notifications; alarms and alerts that override Do Not Disturb still sound.</string>
     <string name="alertsettings_emergency_section">Emergency</string>
-    <string name="alertsettings_sms_message_hint">Empty uses the template. {sgv} and {arrow} are replaced by the value and arrow.</string>
+    <string name="alertsettings_sms_message_hint">Leave empty to use the template. {sgv} and {arrow} are replaced with the value and the arrow. The time of the reading always goes at the end. At most one text every 15 min, plus one if the low becomes urgent.</string>
     <string name="alertsettings_followers_section">Followers</string>
     <string name="alertsettings_followers_toggle">Notify followers when an alert fires</string>
     <string name="alertsettings_followers_all">No follower selected: everyone is notified. Select some to notify only them.</string>
@@ -2633,6 +2634,8 @@
     <string name="alarm_health_call_body">You turned on the call for urgent lows, but Android does not let GluView make calls. Allow “Phone” in the app permissions.</string>
     <string name="alarm_health_sms_title">SMS not allowed</string>
     <string name="alarm_health_sms_body">You turned on the SMS for lows, but Android does not let GluView send messages. Allow “SMS” in the app permissions.</string>
+    <string name="alarm_health_sms_failed_title">The alert text message was not sent</string>
+    <string name="alarm_health_sms_failed_body">The last text message to your family member was not sent. Check the phone signal, credit and SIM card. This warning goes away once a message is sent.</string>
     <string name="alertsettings_number_required">Without a number, nothing is sent.</string>
     <string name="search_kw_alarm_health">not ringing, no sound, volume, mute, blocked, battery, test</string>
 

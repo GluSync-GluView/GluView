@@ -29,6 +29,8 @@ enum class AlarmIssue(val severity: AlarmSeverity) {
     CALL_NOT_ALLOWED(AlarmSeverity.HIGH),
     /** O SMS na baixa está ligado, mas falta a permissão de SMS. */
     SMS_NOT_ALLOWED(AlarmSeverity.HIGH),
+    /** O último SMS de baixa não saiu (sem sinal, sem crédito, sem chip). */
+    SMS_FAILED(AlarmSeverity.HIGH),
     /** Algum canal em uso foi posto em “silencioso” no Android: aparece, mas não faz som. */
     CHANNEL_SILENT(AlarmSeverity.MEDIUM),
     /** A economia de bateria vale para o GluView: o Android pode atrasar as leituras de madrugada. */
@@ -62,6 +64,8 @@ data class AlarmHealthState(
     /** Ligação e SMS: false só quando a opção está ligada e o Android não deixa. */
     val callAllowed: Boolean = true,
     val smsAllowed: Boolean = true,
+    /** O SMS está ligado e o último não saiu. */
+    val smsFailed: Boolean = false,
     val silencedUntilMs: Long = 0L,
     val nowMs: Long = 0L
 )
@@ -89,19 +93,23 @@ object AlarmHealth {
         if (s.urgentLowEnabled && s.urgentLowDnd in DND_BLOCKED) add(AlarmIssue.DND_BLOCKING)
         if (!s.callAllowed) add(AlarmIssue.CALL_NOT_ALLOWED)
         if (!s.smsAllowed) add(AlarmIssue.SMS_NOT_ALLOWED)
+        else if (s.smsFailed) add(AlarmIssue.SMS_FAILED)
         if (s.backgroundRestricted) add(AlarmIssue.BACKGROUND_RESTRICTED)
         else if (!s.batteryExempt) add(AlarmIssue.BATTERY_OPTIMIZED)
         if (s.silencedUntilMs > s.nowMs) add(AlarmIssue.SILENCED)
     }.sortedBy { it.severity }
 
     /**
-     * O que a tela inicial mostra: só o que impede os alertas de vez. Com [urgentLowOffAcknowledged] a
+     * O que a tela inicial mostra: o que impede os alertas de vez, e a ligação ou o SMS que a pessoa ligou e não
+     * vai chegar a quem ela conta que seja avisado. Com [urgentLowOffAcknowledged] a
      * pessoa já deu ciência da urgente baixa sem alerta, e só esse aviso sai da Home: os outros
      * continuam, e a lista em Configurar alertas mostra todos.
      */
     fun homeNotice(issues: List<AlarmIssue>, urgentLowOffAcknowledged: Boolean = false): AlarmIssue? = issues.firstOrNull {
-        it.severity == AlarmSeverity.CRITICAL && !(urgentLowOffAcknowledged && canAcknowledge(it))
+        (it.severity == AlarmSeverity.CRITICAL || it in FAMILY_WARNING_BROKEN) && !(urgentLowOffAcknowledged && canAcknowledge(it))
     }
+
+    private val FAMILY_WARNING_BROKEN = setOf(AlarmIssue.CALL_NOT_ALLOWED, AlarmIssue.SMS_NOT_ALLOWED, AlarmIssue.SMS_FAILED)
 
     /**
      * Só a urgente baixa sem alerta aceita ciência: é uma escolha feita no próprio app. Os outros

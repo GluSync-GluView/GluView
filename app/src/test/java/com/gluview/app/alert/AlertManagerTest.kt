@@ -1037,4 +1037,85 @@ class AlertManagerTest {
         dismissAll(); pass(3)
         assertEquals("repete", str(R.string.alert_title_urgent_low), title(alarm))
     }
+
+    // ── Oscilar na fronteira da baixa urgente ────────────────────────────────
+
+    private val texts get() = shadowOf(context.getSystemService(SmsManager::class.java))
+    private fun everyMinute(vararg values: Int) = values.forEach { arrive(it.toDouble()); pass(1) }
+
+    @Test fun `glicemia que oscila em 55 leva a ligacao na hora marcada e uma vez so`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 5) }
+        everyMinute(54, 56, 55, 56)
+        assertEquals(emptyList<String>(), calls)
+        everyMinute(56, 54, 56, 54, 56, 54, 56, 54, 56, 54, 56, 54)
+        assertEquals("uma ligação, cinco minutos depois da primeira urgente", listOf("5511999990000"), calls)
+        everyMinute(*IntArray(24) { if (it % 2 == 0) 56 else 54 })
+        assertEquals("segue baixa meia hora depois: liga de novo", 2, calls.size)
+    }
+
+    @Test fun `ligacao de baixa que passou nao sai, e a baixa seguinte conta do zero`() {
+        run { prefs.saveCallAlert(true, "5511999990000", 5) }
+        everyMinute(54, 56, 80, 82, 81, 84, 54)
+        assertEquals(emptyList<String>(), calls)
+        pass(4)
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun `SMS nao se repete a cada troca de faixa, a piora passa uma vez e o reinicio nao manda outro`() {
+        run { prefs.saveSmsAlert(true, "5511999990001", "") }
+        fun sent(): String? = texts.lastSentTextMessageParams?.text.also { texts.clearLastSentTextMessageParams() }
+        arrive(66.0); assertNotNull("entrou na baixa", sent())
+        pass(1); arrive(54.0); assertNotNull("piorou para urgente", sent())
+        for (v in listOf(56.0, 54.0, 71.0, 69.0, 54.0)) { pass(1); arrive(v); assertNull("$v", sent()) }
+        alerts = newManager(); pass(1); arrive(53.0)
+        assertNull("processo novo na mesma baixa", sent())
+        pass(15); arrive(60.0)
+        assertNotNull("quinze minutos depois avisa de novo", sent())
+    }
+
+    @Test fun `SMS que nao saiu e tentado na proxima entrada na baixa e aparece na Saude dos alarmes`() {
+        run { prefs.saveSmsAlert(true, "5511999990001", "") }
+        arrive(54.0)
+        alerts.onSmsResult(sent = false, code = 2)
+        assertTrue(alerts.lastSmsFailed)
+        texts.clearLastSentTextMessageParams()
+        pass(1); arrive(60.0)
+        assertNotNull(texts.lastSentTextMessageParams)
+        alerts.onSmsResult(sent = true, code = -1)
+        assertTrue(!alerts.lastSmsFailed)
+    }
+
+    @Test fun `SMS diz a hora da medicao`() {
+        run { prefs.saveSmsAlert(true, "5511999990001", "baixa {sgv}") }
+        arrive(54.0)
+        val hour = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(now))
+        assertEquals("baixa 54 " + str(R.string.alert_sms_measured_at, hour), texts.lastSentTextMessageParams.text)
+    }
+
+    @Test fun `mensagem longa vai em partes`() {
+        run { prefs.saveSmsAlert(true, "5511999990001", "Atenção: a glicemia está baixa, em {sgv} {arrow}. Ligue para mim agora e, se eu não atender, venha até aqui.") }
+        arrive(54.0)
+        assertNull(texts.lastSentTextMessageParams)
+        assertTrue(texts.lastSentMultipartTextMessageParams.parts.size > 1)
+    }
+
+    @Test fun `sem sinal ao lado da baixa tambem se repete, e fica sozinho quando ela deixa de valer`() {
+        run { prefs.saveReAlarm(true, 5) }
+        arrive(50.0)
+        passWithoutSignal(30)
+        assertNotNull(shown(staleBeside))
+        dismissAll(); passWithoutSignal(6)
+        assertNotNull("a baixa repete", shown(alarm))
+        assertNotNull("o sem sinal também", shown(staleBeside))
+        passWithoutSignal(95); dismissAll(); passWithoutSignal(6)
+        assertNull("a baixa de duas horas atrás não", shown(alarm))
+        assertEquals(str(R.string.alert_title_stale), title(notice))
+        assertNull(shown(staleBeside))
+    }
+
+    @Test fun `com a repeticao desligada o sem sinal ao lado da baixa toca uma vez`() {
+        run { prefs.saveReAlarm(false, 5) }
+        arrive(50.0); passWithoutSignal(30); dismissAll(); passWithoutSignal(30)
+        assertEquals(0, posted.size())
+    }
 }

@@ -85,6 +85,10 @@ class AlertManager internal constructor(
     private class ReAlarm(val zone: GlucoseZone, val reading: GlucoseReading, val everyMs: Long, var dueMs: Long)
     private var reAlarm: ReAlarm? = null
     private var callDueMs: Long? = null
+    /** Última ligação desta baixa (0 = nenhuma). */
+    private var lastCallMs = 0L
+    /** Repetição do "Sem sinal" que entrou ao lado de uma baixa: a dela segue em [reAlarm]. */
+    private var staleReAlarm: ReAlarm? = null
 
     /** Hora da leitura mais nova conhecida, nunca no futuro: dela sai a hora de avisar "Sem sinal". */
     private var newestReadingMs = 0L
@@ -99,7 +103,7 @@ class AlertManager internal constructor(
     /** O sinal caiu durante esta baixa e o alarme dela continua (opção "Manter o alarme de baixa sem sinal"). */
     @Volatile private var heldLow: GlucoseReading? = null
 
-    /** Só a hora em que o sensor foi esquecido (ver [onReadingStopped]): tem de valer também no próximo processo. */
+    /** A hora em que o sensor foi esquecido (ver [onReadingStopped]) e a do último SMS: têm de valer também no próximo processo. */
     private val localState by lazy { context.getSharedPreferences("alert_state", Context.MODE_PRIVATE) }
 
     /** Já avisou que está caindo rápido nesta permanência na zona de baixa. */
@@ -211,7 +215,10 @@ class AlertManager internal constructor(
         predictivePending = false
         lastPredictiveAtMs = 0L
         reAlarm = null
+        staleReAlarm = null
         callDueMs = null
+        lastCallMs = 0L
+        localState.edit().remove(KEY_LAST_SMS_AT).remove(KEY_LAST_URGENT_SMS_AT).apply()
         wakeUp.cancel()
         notificationHelper.cancelAllAlerts()
     }
@@ -264,7 +271,9 @@ class AlertManager internal constructor(
         callDueMs?.let { due ->
             if (clock() < due) return@let
             callDueMs = null
-            if (!stillActive(GlucoseZone.URGENT_LOW)) return@let
+            // De 54 para 56 a baixa não passou: a contagem começou na urgente e vale enquanto for baixa.
+            if (AlertRules.LOW_ZONES.none(::stillActive)) return@let
+            lastCallMs = clock()
             // Só o interruptor dela: há quem desligue os avisos deste celular e conte com a ligação.
             if (preferences.callAlertEnabled.first()) makeCall()
             else appLogger.usage("ALERT", "Ligação marcada não feita: foi desligada nos Ajustes")
@@ -278,6 +287,15 @@ class AlertManager internal constructor(
                 ?.takeIf { it.zone == r.zone && it.epochMs >= r.reading.epochMs } ?: r.reading
             fireZoneAlert(current, r.zone)
         }
+        staleReAlarm?.let { r ->
+            if (clock() < r.dueMs) return@let
+            if (lastZone != GlucoseZone.STALE || !preferences.reAlarmEnabled.first()) { staleReAlarm = null; return@let }
+            r.dueMs = clock() + r.everyMs
+            // A baixa sem sinal deixou de valer (duas horas): o "Sem sinal" passa a ser o único aviso.
+            val besideLow = AlertRules.LOW_ZONES.any(::stillActive)
+            if (!besideLow) notificationHelper.cancelAllAlerts()
+            fireZoneAlert(r.reading, GlucoseZone.STALE, besideLow = besideLow)
+        }
     }
 
     /** Marca o próximo prazo: aqui dentro (celular acordado) e no despertador do Android (dormindo). */
@@ -287,7 +305,7 @@ class AlertManager internal constructor(
         // fim da soneca. O despertador fica como está: num processo novo, ainda vale o que o anterior marcou.
         if (newestReadingMs <= 0L) return
         val now = clock()
-        val timed = listOfNotNull(silencedUntil.takeIf { snoozePending }, callDueMs, reAlarm?.dueMs).minOrNull()
+        val timed = listOfNotNull(silencedUntil.takeIf { snoozePending }, callDueMs, reAlarm?.dueMs, staleReAlarm?.dueMs).minOrNull()
         timerJob = timed?.let { due ->
             scope.launch {
                 delay((due - now).coerceAtLeast(0L))
@@ -485,12 +503,14 @@ class AlertManager internal constructor(
         if (zone == GlucoseZone.STALE && previous in AlertRules.LOW_ZONES && low != null &&
             preferences.keepLowAlarmWithoutSignal.first()) {
             heldLow = low
+            staleReAlarm = newReAlarm(zone, reading)
             fireZoneAlert(reading, zone, besideLow = true)
             return
         }
 
         val held = heldLow
         heldLow = null
+        staleReAlarm = null
         if (held != null) {
             notificationHelper.cancelStaleBesideLow()
             // O sinal voltou e segue na mesma baixa: o alarme que já vale continua, sem recomeçar. Se o sinal
@@ -502,7 +522,9 @@ class AlertManager internal constructor(
 
     private suspend fun enterZone(reading: GlucoseReading) {
         reAlarm = null
-        callDueMs = null
+        staleReAlarm = null
+        // Oscilar entre baixa urgente e baixa não é melhora: o prazo da ligação só cai quando a baixa passa.
+        if (reading.zone !in AlertRules.LOW_ZONES) { callDueMs = null; lastCallMs = 0L }
         // O alarme da zona anterior para de tocar (o de alarme toca até ser atendido): sair de
         // "baixa urgente" para "baixa" não pode deixar o som da urgente tocando.
         notificationHelper.cancelAllAlerts()
@@ -548,13 +570,11 @@ class AlertManager internal constructor(
         // Repetição e ligação são marcadas antes de tudo: nada do que o primeiro aviso faz pode impedi-las.
         // S14 — re-alarme: a tela promete "re-alarmar se não resolvido" a cada intervalo. Antes tocava
         // uma vez só e repetia o valor de quando a zona começou.
-        if (preferences.reAlarmEnabled.first()) {
-            val everyMs = TimeUnit.MINUTES.toMillis(preferences.reAlarmInterval.first().coerceAtLeast(1).toLong())
-            reAlarm = ReAlarm(zone, reading, everyMs, clock() + everyMs)
-        }
+        reAlarm = newReAlarm(zone, reading)
 
         // S16 — agenda ligação em hipo urgente
-        if (zone == GlucoseZone.URGENT_LOW && preferences.callAlertEnabled.first()) {
+        if (zone == GlucoseZone.URGENT_LOW && callDueMs == null && preferences.callAlertEnabled.first() &&
+            !AlertRules.isRecent(lastCallMs, clock(), AlertRules.CALL_MIN_GAP_MIN)) {
             callDueMs = clock() + TimeUnit.MINUTES.toMillis(preferences.callAlertDelay.first().toLong())
         }
 
@@ -563,8 +583,14 @@ class AlertManager internal constructor(
         // S17 — envia SMS em hipo (urgente ou simples)
         if ((zone == GlucoseZone.URGENT_LOW || zone == GlucoseZone.LOW)
             && preferences.smsAlertEnabled.first()) {
-            sendSms(reading)
+            sendSms(reading, urgent = zone == GlucoseZone.URGENT_LOW)
         }
+    }
+
+    private suspend fun newReAlarm(zone: GlucoseZone, reading: GlucoseReading): ReAlarm? {
+        if (!preferences.reAlarmEnabled.first()) return null
+        val everyMs = TimeUnit.MINUTES.toMillis(preferences.reAlarmInterval.first().coerceAtLeast(1).toLong())
+        return ReAlarm(zone, reading, everyMs, clock() + everyMs)
     }
 
     // ── Disparo por zona ──────────────────────────────────────────────────────
@@ -634,8 +660,12 @@ class AlertManager internal constructor(
 
         // S15 — TTS, no idioma e na unidade do app (antes sempre "Glicemia N" em português e mg/dL).
         if (preferences.ttsEnabled.first()) {
-            speak(if (zone == GlucoseZone.STALE) title
-                  else str(R.string.alert_tts, spokenValue(reading), title))
+            speak(when {
+                zone == GlucoseZone.STALE -> title
+                // A baixa que segue sem sinal não pode soar como medida agora.
+                isOld(reading) -> str(R.string.alert_tts, spokenValue(reading), title) + ". " + str(R.string.alert_held_low_age, ageMinutes(reading))
+                else -> str(R.string.alert_tts, spokenValue(reading), title)
+            })
         }
 
         // S18 — log no Room. Com o Não Perturbe ligado, o histórico diz o que aconteceu de fato
@@ -745,15 +775,25 @@ class AlertManager internal constructor(
 
     // ── S17 — SMS ─────────────────────────────────────────────────────────────
 
-    private suspend fun sendSms(reading: GlucoseReading) {
+    /**
+     * Um a cada [AlertRules.SMS_MIN_GAP_MIN] minutos, com a hora do último em disco: nem a glicemia que oscila nem o
+     * app que reinicia no meio da baixa enchem o familiar de mensagens. Leva a hora da medição.
+     */
+    private suspend fun sendSms(reading: GlucoseReading, urgent: Boolean) {
         val contact = preferences.smsContact.first()
         if (contact.isBlank()) return
+        val now = clock()
+        if (!AlertRules.smsDue(urgent, localState.getLong(KEY_LAST_SMS_AT, 0L), localState.getLong(KEY_LAST_URGENT_SMS_AT, 0L), now)) {
+            appLogger.usage("ALERT", "SMS não repetido: já saiu um há pouco")
+            return
+        }
         // O modelo padrão é o mesmo que a tela mostra, no idioma do app ({sgv} segue em mg/dL, como
         // a ajuda da tela explica).
         val template = preferences.smsMessage.first().ifBlank { str(R.string.alertsettings_sms_default_message) }
         val message = withSubject(template
             .replace("{sgv}", reading.rangeMark?.label ?: reading.sgvMgDl.toInt().toString())
-            .replace("{arrow}", reading.arrow), reading)
+            .replace("{arrow}", reading.arrow), reading) +
+            if (reading.epochMs > 0L) " " + str(R.string.alert_sms_measured_at, hourText(measuredMs(reading))) else ""
         // Plano OTA (E7) — antes a falta de permissão caía no catch vazio e o SMS de hipo deixava
         // de sair sem nenhum rastro. Uma atualização fora de loja pode revogar SEND_SMS; agora fica
         // registrado (log e verificação pós-atualização mostram na tela Atualizações).
@@ -768,12 +808,36 @@ class AlertManager internal constructor(
                 @Suppress("DEPRECATION")
                 SmsManager.getDefault()
             }
-            sms?.sendTextMessage(contact, null, message, null, null)
-            appLogger.usage("ALERT", "SMS de alerta enviado")
+            requireNotNull(sms)
+            // Com seta ou acento cabem 70 caracteres por mensagem: a longa vai em partes, senão o Android a recusa.
+            val parts = sms.divideMessage(message)
+            val result = AlertSmsSentReceiver.intent(context)
+            if (parts.size > 1) sms.sendMultipartTextMessage(contact, null, parts, ArrayList(parts.map { result }), null)
+            else sms.sendTextMessage(contact, null, message, result, null)
+            localState.edit().putLong(KEY_LAST_SMS_AT, now).apply { if (urgent) putLong(KEY_LAST_URGENT_SMS_AT, now) }.commit()
+            appLogger.usage("ALERT", "SMS de alerta entregue ao Android", mapOf("partes" to parts.size))
         } catch (e: Exception) {
             appLogger.error("ALERT", "SMS de alerta falhou", mapOf("erro" to e.javaClass.simpleName))
+            onSmsResult(sent = false, code = 0)
         }
     }
+
+    /**
+     * O Android disse se o SMS saiu (sem sinal, sem crédito, sem chip…). Na falha, a próxima entrada na baixa tenta de
+     * novo sem esperar o intervalo, e a Saúde dos alarmes e a tela inicial mostram até um SMS sair.
+     */
+    fun onSmsResult(sent: Boolean, code: Int) {
+        if (sent) appLogger.usage("ALERT", "SMS de alerta enviado")
+        else appLogger.error("ALERT", "O Android não conseguiu enviar o SMS de alerta", mapOf("codigo" to code))
+        localState.edit().putBoolean(KEY_SMS_FAILED, !sent)
+            .apply { if (!sent) remove(KEY_LAST_SMS_AT).remove(KEY_LAST_URGENT_SMS_AT) }.commit()
+    }
+
+    /** O último SMS de alerta não saiu. */
+    val lastSmsFailed: Boolean get() = localState.getBoolean(KEY_SMS_FAILED, false)
+
+    private suspend fun hourText(ms: Long): String =
+        android.text.format.DateFormat.getTimeFormat(context.withAppLanguage(preferences.appLanguage.first())).format(java.util.Date(ms))
 
     // ── S15 — Período de silêncio ─────────────────────────────────────────────
 
@@ -823,8 +887,11 @@ class AlertManager internal constructor(
         null -> with(unit()) { reading.sgvMgDl.toDisplay() }
     }
 
+    private fun ageMinutes(reading: GlucoseReading): Int =
+        if (reading.epochMs > 0) ((clock() - measuredMs(reading)) / 60_000L).toInt() else 0
+
     private suspend fun buildMessage(reading: GlucoseReading, zone: GlucoseZone): String {
-        val ageMin = if (reading.epochMs > 0) ((clock() - measuredMs(reading)) / 60_000L).toInt() else 0
+        val ageMin = ageMinutes(reading)
         if (zone == GlucoseZone.STALE) {
             val min = ageMin
             val body = str(R.string.alert_stale_body, min.coerceAtLeast(0))
@@ -851,6 +918,9 @@ class AlertManager internal constructor(
         /** Folga para o serviço terminar de parar (ver [onReadingStopped]). */
         const val SERVICE_STOP_MS = 2_000L
         const val KEY_FORGOTTEN_AT = "sensor_forgotten_at"
+        const val KEY_LAST_SMS_AT = "last_sms_at"
+        const val KEY_LAST_URGENT_SMS_AT = "last_urgent_sms_at"
+        const val KEY_SMS_FAILED = "sms_failed"
     }
 }
 

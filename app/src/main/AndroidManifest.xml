@@ -287,6 +287,11 @@
             android:name=".alert.AlertWakeUpReceiver"
             android:exported="false" />
 
+        <!-- O Android diz se o SMS de alerta saiu. Só PendingIntent do próprio app. -->
+        <receiver
+            android:name=".alert.AlertSmsSentReceiver"
+            android:exported="false" />
+
         <!-- Plano 17 (Fase 2) — lembretes. Alarme e botões: só PendingIntent do próprio app. -->
         <receiver
             android:name=".service.ReminderAlarmReceiver"

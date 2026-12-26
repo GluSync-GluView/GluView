@@ -507,6 +507,7 @@
     <string name="glucose_lo_spoken">abaixo do que o sensor mede</string>
     <string name="glucose_hi_spoken">acima do que o sensor mede</string>
     <string name="alert_tts">Glicemia %1$s, %2$s</string>
+    <string name="alert_sms_measured_at">(medida às %1$s)</string>
     <string name="alert_predictive_title">Baixa prevista em ~%1$d min</string>
     <string name="alert_predictive_body">%1$s, caindo %2$s %3$s/min</string>
     <string name="alertsettings_sms_message_label">Mensagem</string>
@@ -1013,7 +1014,7 @@
     <string name="alertsettings_behavior_section">Comportamento</string>
     <string name="alertsettings_quiet_rule">Suprime só as notificações leves; alarmes e alertas que ignoram o Não perturbe continuam tocando.</string>
     <string name="alertsettings_emergency_section">Emergência</string>
-    <string name="alertsettings_sms_message_hint">Vazio usa o modelo. {sgv} e {arrow} são trocados pelo valor e pela seta.</string>
+    <string name="alertsettings_sms_message_hint">Vazio usa o modelo. {sgv} e {arrow} são trocados pelo valor e pela seta. A hora da medição vai sempre no fim. Sai no máximo um SMS a cada 15 min, e mais um se a baixa virar urgente.</string>
     <string name="alertsettings_followers_section">Seguidores</string>
     <string name="alertsettings_followers_toggle">Avisar seguidores quando um alerta disparar</string>
     <string name="alertsettings_followers_all">Nenhum seguidor marcado: todos são avisados. Marque alguns para avisar só eles.</string>
@@ -2645,6 +2646,8 @@
     <string name="alarm_health_call_body">Você ligou a ligação na baixa urgente, mas o Android não deixa o GluView telefonar. Libere “Telefone” nas permissões do app.</string>
     <string name="alarm_health_sms_title">SMS sem permissão</string>
     <string name="alarm_health_sms_body">Você ligou o SMS na baixa, mas o Android não deixa o GluView mandar mensagens. Libere “SMS” nas permissões do app.</string>
+    <string name="alarm_health_sms_failed_title">O SMS de alerta não saiu</string>
+    <string name="alarm_health_sms_failed_body">O último SMS para o familiar não foi enviado. Confira o sinal, o crédito e o chip do celular. Este aviso some quando um SMS sair.</string>
     <string name="alertsettings_number_required">Sem um número, nada é enviado.</string>
     <string name="search_kw_alarm_health">não toca, sem som, volume, mudo, bloqueado, bateria, teste, testar</string>
 
