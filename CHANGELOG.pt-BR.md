@@ -123,6 +123,12 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   depois que o GluSync confirma que tem ela; sem a nuvem liberada, nada é apagado. Se a hora do celular saltar dias, a limpeza
   espera.
 - Diário: a correção feita em outro celular num registro antigo chega em até um dia.
+- **Mi Band 5 e 6, visor desenhado:** ele era uma foto, e a glicemia ficava parada na pulseira. Agora vai de novo a cada leitura
+  nova, no intervalo da **Atualização automática**; com ela desligada, o app recusa visor com glicemia e explica. Sem leitura
+  nova, aparece "--", também no visor padrão. Reenvie o visor que já está na pulseira. (Sem teste real.)
+- Visor desenhado: a glicemia, a variação e a meta aparecem na sua unidade, e LO e HI aparecem como LO e HI.
+- Mi Band 5: o visor do editor e o da loja usam o protocolo dela, e não o da Mi Band 6 (sem teste real).
+- Mi Band: "Atualizar a cada nova medição" não reenvia mais o visor quando não há leitura nova.
 
 **Segurança**
 - Servidor local: páginas abertas no celular não conseguem mais ler a sua glicemia, e uma conexão cortada não fecha o app. Sem

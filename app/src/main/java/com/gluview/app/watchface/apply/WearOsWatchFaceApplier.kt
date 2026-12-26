@@ -56,6 +56,7 @@ class WearOsWatchFaceApplier @Inject constructor(
             unitLabel = unit.label,
             targetLow = limits.low.roundToInt(),
             targetHigh = limits.high.roundToInt(),
+            rangeText = with(unit) { "${limits.low.toDouble().toDisplay()}-${limits.high.toDouble().toDisplay()}" },
         )
         // Traduzir + assinar + validar é pesado (validador oficial): fora da thread principal.
         val built = withContext(Dispatchers.IO) { runCatching { WatchFaceBuilder(context).build(design, options) } }

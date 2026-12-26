@@ -690,11 +690,11 @@
     <string name="miband_authkey_label">Authentication key</string>
     <string name="miband_connecting">Connecting…</string>
     <string name="miband_connect_authenticate">Test connection</string>
-    <string name="miband_send_current_watchface">Send watch face with current glucose</string>
+    <string name="miband_send_current_watchface">Send the default watch face with the current glucose</string>
     <string name="miband_auto_update">Automatic update</string>
-    <string name="miband_auto_update_desc">Resends the watch face to the band with the latest reading, at the interval configured below</string>
+    <string name="miband_auto_update_desc">Resends the band’s watch face (the default one or the one you designed) with the latest reading, at the interval configured below. Without a new reading, the glucose is replaced by “--”.</string>
     <string name="miband_update_every_reading">Update on every new reading</string>
-    <string name="miband_update_every_reading_desc">Ignores the interval below and resends the watch face on every new sensor reading (~1/min). If the sensor goes silent past the time configured under Sensor, the band is still updated to show “Xmin no signal”, making it visible that data has stopped coming in.</string>
+    <string name="miband_update_every_reading_desc">Ignores the interval below and resends the watch face on every new sensor reading (~1/min). Uses more of the band’s battery.</string>
     <string name="miband_special_period">Special period</string>
     <string name="miband_special_period_desc">Outside this period, the default interval below is used. Useful for updating less often overnight, for example.</string>
     <string name="miband_from">From</string>
@@ -1281,6 +1281,7 @@
     <string name="wf_resize_named">Resize %1$s</string>
     <string name="wf_msg_sent">Watch face sent to the band.</string>
     <string name="wf_msg_needs_setup">Set up the Mi Band (address, key and Bluetooth permission) before sending.</string>
+    <string name="wf_msg_needs_auto_send">This watch face shows your glucose. Turn on Automatic update for the Mi Band, or it would stay frozen on an old value.</string>
     <string name="wf_msg_unsupported">There is no automatic sending for this wearable yet.</string>
     <string name="wf_msg_in_progress">Sending to this wearable is still in development.</string>
     <string name="wf_msg_failed">Could not send the watch face: %1$s</string>

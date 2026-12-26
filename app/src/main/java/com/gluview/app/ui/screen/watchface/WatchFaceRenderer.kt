@@ -90,16 +90,16 @@ data class WatchFaceRuntimeData(
     val timeFormat: TimeFormat = TimeFormat.H24,
     /** 0..100. Usado pelo componente PhoneBatteryKind (bateria do celular). */
     val batteryPercent: Int = 0,
-    /** Usado pelo GlucoseUnitKind (rótulo "mg/dL"/"mmol/L"). Não afeta GlucoseCurrentKind/
-     *  GlucoseDeltaKind, que continuam sempre em mg/dL — mudar isso seria alterar comportamento
-     *  já em produção, fora do escopo desta adição. */
+    /** Vale para o rótulo, o valor, a variação, a meta e o gráfico. */
     val unit: GlucoseUnit = GlucoseUnit.MG_DL,
     /** Palavras desenhadas no visor no idioma do app (idade da leitura, avisos). */
     val words: WatchFaceWords = WatchFaceWords(),
     /** Último estado do AndroidAPS (componentes de bomba); null = integração desligada ou sem estado. */
     val aaps: com.gluview.app.nightscout.AapsStatus? = null,
     /** Último bolus (U) das últimas 24 h no diário; null = nenhum. */
-    val lastBolusU: Double? = null
+    val lastBolusU: Double? = null,
+    /** Minutos sem leitura nova até o valor virar "--" (Ajustes > Sensor). */
+    val noSignalMin: Int = 20
 )
 
 data class WatchFaceCanvasOptions(

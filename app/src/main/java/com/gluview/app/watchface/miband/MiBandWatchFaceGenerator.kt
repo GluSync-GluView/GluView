@@ -42,6 +42,7 @@ data class MiBandWatchData(
     val arrowName: String,   // nome do PNG em assets/.../arrows (ex.: "Flat", "SingleUp")
     val isHigh: Boolean,
     val isLow: Boolean,
+    /** Leitura vencida: sai "--" em cinza no lugar do valor, sem seta. */
     val isStale: Boolean,
     val graph: Bitmap?,
     /** Modo seguidor: de quem é a glicemia; vai na linha da variação, que encolhe até caber. */
@@ -209,7 +210,7 @@ class MiBandWatchFaceGenerator(
         }
 
         // seta de tendência
-        loadArrow(d.arrowName)?.let { arrow ->
+        if (!d.isStale) loadArrow(d.arrowName)?.let { arrow ->
             val p = config.arrowPosition
             canvas.save()
             canvas.rotate(p.rotate.toFloat(), p.x.toFloat(), p.y.toFloat())
@@ -219,10 +220,10 @@ class MiBandWatchFaceGenerator(
 
         // valor da glicemia
         val bgPaint = textPaint(config.bgValue.textSettings)
-        if (d.isHigh) bgPaint.color = config.bgValue.colorHigh
-        if (d.isLow) bgPaint.color = config.bgValue.colorLow
-        bgPaint.isStrikeThruText = d.isStale
-        drawText(canvas, format(config.bgValue.textPattern, d.bgValue, d.timeText), config.bgValue.position, bgPaint)
+        if (d.isHigh && !d.isStale) bgPaint.color = config.bgValue.colorHigh
+        if (d.isLow && !d.isStale) bgPaint.color = config.bgValue.colorLow
+        if (d.isStale) bgPaint.color = STALE_COLOR
+        drawText(canvas, format(config.bgValue.textPattern, if (d.isStale) "--" else d.bgValue, d.timeText), config.bgValue.position, bgPaint)
 
         // delta + horário — a fonte diminui até caber na largura (antes "há 25min sem sinal · 14:05"
         // tinha ~250px num visor de 152 e o começo era cortado).
@@ -286,3 +287,4 @@ class MiBandWatchFaceGenerator(
 
 /** Menor fonte do texto de delta/hora antes de desistir de encolher (px do visor). */
 private const val MIN_DELTA_TEXT_PX = 12f
+private val STALE_COLOR = 0xFF9E9E9E.toInt()

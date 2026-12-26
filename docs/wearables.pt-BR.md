@@ -10,7 +10,7 @@ Zepp/Mi Fitness aberto) — mostra a glicemia, seta de tendência e um mini-grá
 1. Aba **Wearables → Mi Band 6 → Configurar**.
 2. Pareie: informe o MAC e a chave de autenticação da band (ou use o botão de parear, se
    disponível no seu Android).
-3. Toque em **Enviar visor com glicemia atual** pra testar.
+3. Toque em **Enviar o visor padrão com a glicemia atual** pra testar.
 4. Ative **Atualização automática** pra manter o visor sempre atualizado — configure o
    intervalo (ex.: a cada 5 min de dia, a cada 30 min à noite).
 
@@ -28,6 +28,9 @@ Zepp/Mi Fitness aberto) — mostra a glicemia, seta de tendência e um mini-grá
 
 Em **Wearables → Editar visor**, dá pra personalizar posição, tamanho, cor e fonte de cada
 elemento (glicemia, gráfico, seta, hora) — inclui modelos prontos pra começar rápido.
+
+Na Mi Band 5 e 6, visor com glicemia precisa da **Atualização automática** ligada: o visor é uma imagem, e o app a
+envia de novo a cada leitura nova. Quando as leituras param, "--" toma o lugar da glicemia.
 
 ## Relógios Wear OS (beta)
 

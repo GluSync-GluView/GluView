@@ -124,6 +124,14 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   after GluSync confirms that it has it; without cloud access, nothing is deleted. If the phone's clock jumps by days, the
   cleanup waits.
 - Diary: a correction made on another phone to an old entry arrives within a day.
+- **Mi Band 5 and 6, faces you designed:** the face was a picture, so the glucose stayed frozen on the band. It is now sent again
+  with each new reading, at the **Automatic update** interval; with that off, the app refuses a face that shows glucose and says
+  why. Without a new reading it shows "--", and so does the default face. Send again the face that is already on the band. (Not
+  tested on a real device.)
+- Faces you designed: glucose, change and target range follow your unit, and LO and HI show as LO and HI.
+- Mi Band 5: faces from the editor and from the store use its own protocol instead of the Mi Band 6 one (not tested on a real
+  device).
+- Mi Band: "Update on every new reading" no longer resends the face when there is no new reading.
 
 **Security**
 - Local server: web pages opened on the phone can no longer read your glucose, and a dropped connection does not close the app.

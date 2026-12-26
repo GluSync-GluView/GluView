@@ -350,6 +350,7 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_MIBAND_AUTH_KEY       = stringPreferencesKey("miband_auth_key")
     /** F7.2: modelo Huami/Amazfit (id do HuamiLegacyModel); vazio = Mi Band 6, o de sempre. */
     val KEY_MIBAND_MODEL          = stringPreferencesKey("miband_model")
+    val KEY_MIBAND_DRAWN_FACE     = stringPreferencesKey("miband_drawn_face")
     /** F7.4: pulseira Xiaomi nova (Mi Band 8) para levar os alertas. */
     val KEY_XIAOMI_MAC            = stringPreferencesKey("xiaomi_band_mac")
     val KEY_XIAOMI_KEY            = stringPreferencesKey("xiaomi_band_key")

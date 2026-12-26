@@ -161,7 +161,10 @@ class MiBandViewModel @Inject constructor(
 
     fun onAutoSendChange(enabled: Boolean) {
         _autoSend.value = enabled
-        viewModelScope.launch { prefs.saveMiBandAutoSend(enabled) }
+        viewModelScope.launch {
+            if (enabled) pusher.dropFaceWithoutGlucose()
+            prefs.saveMiBandAutoSend(enabled)
+        }
     }
 
     fun onUpdateEveryReadingChange(enabled: Boolean) {

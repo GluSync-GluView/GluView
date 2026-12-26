@@ -40,7 +40,7 @@ import javax.inject.Singleton
  * data(1532), band confirma cada chunk com 0xd4+offset → COMPLETE(0xd5) → FINALIZE(0xd6).
  */
 @Singleton
-class MiBandUploader @Inject constructor(
+open class MiBandUploader @Inject constructor(
     @ApplicationContext private val context: Context,
     private val link: HuamiBandLink
 ) {
@@ -84,7 +84,7 @@ class MiBandUploader @Inject constructor(
 
     private fun emit(m: String) { Log.i(tag, m); log(m) }
 
-    suspend fun connectAndUpload(mac: String, key: ByteArray, fw: ByteArray, logger: (String) -> Unit,
+    open suspend fun connectAndUpload(mac: String, key: ByteArray, fw: ByteArray, logger: (String) -> Unit,
                                  profile: HuamiProfile = HuamiProfile.MI_BAND_6): Boolean {
         if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         return link.face(late = false) { upload(mac, key, fw, logger, profile) }

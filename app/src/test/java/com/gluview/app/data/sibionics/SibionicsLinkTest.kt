@@ -52,7 +52,7 @@ class SibionicsLinkTest {
         discovery = SensorDiscovery(ble, store.logger)
         source = SibionicsBleSource(ble, store.repo, holder, store.prefs, NotificationHelper(store.context), store.logger,
             SibionicsOracle(OracleLog(store.context)),
-            MiBandWatchFacePusher(store.context, store.prefs, store.repo, MiBandUploader(store.context, HuamiBandLink())),
+            MiBandWatchFacePusher(store.context, store.prefs, store.repo, MiBandUploader(store.context, HuamiBandLink()), SibionicsStatusHolder()),
             store.db.sensorHistoryDao(), discovery)
     }
     @After fun tearDown() { source.stop(); store.close() }

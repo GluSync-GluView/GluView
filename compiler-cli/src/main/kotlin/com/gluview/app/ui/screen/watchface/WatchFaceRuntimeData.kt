@@ -32,5 +32,7 @@ data class WatchFaceRuntimeData(
     /** Estado do AndroidAPS (componentes de bomba). O servidor não tem esse dado: fica null e os
      *  componentes desenham "--", como no app sem a integração. */
     val aaps: com.gluview.app.nightscout.AapsStatus? = null,
-    val lastBolusU: Double? = null
+    val lastBolusU: Double? = null,
+    /** Minutos sem leitura nova até o valor virar "--" (Ajustes > Sensor). */
+    val noSignalMin: Int = 20
 )

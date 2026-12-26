@@ -3,7 +3,6 @@ package com.gluview.app.watchface
 import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
-import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.epochMsToTimeOfDay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -27,8 +26,12 @@ data class SizeF(val width: Float, val height: Float)
 sealed interface ComponentKind {
     val id: String
     val label: String
+    /** Mostra a glicemia (ou algo tirado dela): parado na pulseira, passa por valor de agora. */
+    val showsGlucose: Boolean get() = false
     fun baseSize(variation: Int): SizeF
 }
+
+fun WatchFaceDesign.showsGlucose(): Boolean = components.any { ComponentRegistry.byId(it.typeId).showsGlucose }
 
 /**
  * A maioria dos tipos: um texto formatado a partir do runtime (e, quando o tipo precisar, do
@@ -79,6 +82,15 @@ data class WatchFaceWords(
  */
 fun labelledText(component: WatchFaceComponent, text: String, words: WatchFaceWords): String =
     "${words.shortLabels[component.typeId] ?: component.label.substringBefore(" ")}\n$text"
+
+private const val NO_VALUE = "--"
+
+private fun ageMinutes(reading: GlucoseReading, nowMs: Long): Int =
+    if (reading.epochMs > 0L) ((nowMs - reading.epochMs) / 60_000L).toInt().coerceAtLeast(0) else reading.minutesAgo
+
+/** A leitura que ainda vale; passado o tempo de "sem sinal", o visor mostra "--" e não o número velho. */
+private fun freshReading(runtime: WatchFaceRuntimeData): GlucoseReading? =
+    runtime.reading?.takeUnless { it.isStale || ageMinutes(it, runtime.nowMs) >= runtime.noSignalMin }
 
 /** "há Xmin" / "agora" — usado por ReadingAgeKind. */
 private fun ageText(minutesAgo: Int, words: WatchFaceWords): String = when {
@@ -168,18 +180,20 @@ object WeekdayKind : TextComponentKind {
 
 object GlucoseCurrentKind : TextComponentKind {
     override val id = "glucose_current"
+    override val showsGlucose = true
     override val label = "Glicemia atual"
     override fun baseSize(variation: Int) = SizeF(150f + variation * 5f, 70f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
-        runtime.reading?.let { "${it.sgvMgDl.toInt()} ${it.arrow}" } ?: "--"
+        freshReading(runtime)?.let { r -> with(runtime.unit) { r.valueText() } + " ${r.arrow}" } ?: NO_VALUE
 }
 
 object GlucoseDeltaKind : TextComponentKind {
     override val id = "glucose_delta"
+    override val showsGlucose = true
     override val label = "Variacao (delta)"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
-        runtime.reading?.let { deltaText(it, runtime.nowMs, runtime.timeFormat) } ?: "--"
+        runtime.reading?.let { deltaText(it, runtime) } ?: NO_VALUE
 }
 
 object GlucoseUnitKind : TextComponentKind {
@@ -192,6 +206,7 @@ object GlucoseUnitKind : TextComponentKind {
 
 object LastReadingTimeKind : TextComponentKind {
     override val id = "last_reading_time"
+    override val showsGlucose = true
     override val label = "Horario da ultima leitura"
     override fun baseSize(variation: Int) = SizeF(120f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
@@ -203,11 +218,12 @@ object LastReadingTimeKind : TextComponentKind {
 
 object ReadingAgeKind : TextComponentKind {
     override val id = "reading_age"
+    override val showsGlucose = true
     override val label = "Idade da leitura"
     override fun baseSize(variation: Int) = SizeF(110f + variation * 3f, 32f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
-        val reading = runtime.reading ?: return "--"
-        return ageText(reading.minutesAgo, runtime.words)
+        val reading = freshReading(runtime) ?: return NO_VALUE
+        return ageText(ageMinutes(reading, runtime.nowMs), runtime.words)
     }
 }
 
@@ -216,15 +232,16 @@ object TargetRangeKind : TextComponentKind {
     override val label = "Faixa de meta"
     override fun baseSize(variation: Int) = SizeF(110f + variation * 3f, 32f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String =
-        "${runtime.hipo.toInt()}-${runtime.hiper.toInt()}"
+        with(runtime.unit) { "${runtime.hipo.toDouble().toDisplay()}-${runtime.hiper.toDouble().toDisplay()}" }
 }
 
 object HipoAlertKind : TextComponentKind {
     override val id = "hipo_alert"
+    override val showsGlucose = true
     override val label = "Alerta de hipoglicemia"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
-        val r = runtime.reading?.takeUnless { it.isStale } ?: return ""
+        val r = freshReading(runtime) ?: return ""
         // A faixa da leitura, a mesma da cor e do alarme: no limite exato já é baixa.
         return if (r.zone == GlucoseZone.LOW || r.zone == GlucoseZone.URGENT_LOW || r.sgvMgDl <= runtime.hipo) runtime.words.low else ""
     }
@@ -232,10 +249,11 @@ object HipoAlertKind : TextComponentKind {
 
 object HiperAlertKind : TextComponentKind {
     override val id = "hiper_alert"
+    override val showsGlucose = true
     override val label = "Alerta de hiperglicemia"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
-        val r = runtime.reading?.takeUnless { it.isStale } ?: return ""
+        val r = freshReading(runtime) ?: return ""
         return if (r.sgvMgDl >= runtime.hiper) runtime.words.high else ""
     }
 }
@@ -265,6 +283,7 @@ object PhoneBatteryKind : TextComponentKind {
 
 object GlucoseChartKind : ChartComponentKind {
     override val id = "glucose_chart"
+    override val showsGlucose = true
     override val label = "Grafico de glicemia"
     override fun baseSize(variation: Int) = SizeF(230f + variation * 4f, 92f)
 }
@@ -347,11 +366,10 @@ object InsulinPumpConnectedKind : StatusComponentKind {
 }
 
 /** "+3 · 14:32" — usado só por [GlucoseDeltaKind]; antes duplicado em WatchFaceRenderer.kt e WatchFaceDesignGenerator.kt. */
-private fun deltaText(reading: GlucoseReading, nowMs: Long, timeFormat: TimeFormat): String {
-    val sign = if (reading.delta > 0) "+" else ""
-    val measuredAtMs = if (reading.epochMs > 0L) reading.epochMs else nowMs - reading.minutesAgo * 60_000L
-    val timeText = epochMsToTimeOfDay(measuredAtMs, timeFormat)
-    return "$sign${reading.delta} · $timeText"
+private fun deltaText(reading: GlucoseReading, runtime: WatchFaceRuntimeData): String {
+    val delta = freshReading(runtime)?.let { with(runtime.unit) { it.sgvMgDl.deltaToDisplay(it.delta) } } ?: NO_VALUE
+    val measuredAtMs = if (reading.epochMs > 0L) reading.epochMs else runtime.nowMs - reading.minutesAgo * 60_000L
+    return "$delta · ${epochMsToTimeOfDay(measuredAtMs, runtime.timeFormat)}"
 }
 
 object ComponentRegistry {

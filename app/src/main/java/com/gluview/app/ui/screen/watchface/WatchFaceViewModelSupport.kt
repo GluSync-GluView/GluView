@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 
 private data class RuntimeExtras(
     val limits: GlucoseThresholds, val timeFormat: String, val unit: String,
-    val words: com.gluview.app.watchface.WatchFaceWords
+    val words: com.gluview.app.watchface.WatchFaceWords, val noSignalMin: Int
 )
 
 /**
@@ -67,14 +67,14 @@ fun watchFaceRuntimeFlow(
         statusHolder.status,
         combine(
             preferences.glucoseThresholds, preferences.timeFormat, preferences.glucoseUnit,
-            preferences.appLanguage.map { context.withAppLanguage(it).watchFaceWords() }
-        ) { limits, tf, unit, words -> RuntimeExtras(limits, tf, unit, words) }
+            preferences.appLanguage.map { context.withAppLanguage(it).watchFaceWords() }, preferences.sensorNoSignalMin
+        ) { limits, tf, unit, words, noSignal -> RuntimeExtras(limits, tf, unit, words, noSignal) }
     ) { now, reading, graphRows, sensorStatus, extras ->
         WatchFaceRuntimeData(
             now, reading, graphRows, sensorStatus, extras.limits.low, extras.limits.high,
             extras.limits.urgentLow, extras.limits.urgentHigh,
             TimeFormat.fromString(extras.timeFormat), PhoneBattery.currentPercent(context),
-            GlucoseUnit.fromString(extras.unit), extras.words
+            GlucoseUnit.fromString(extras.unit), extras.words, noSignalMin = extras.noSignalMin
         )
     }.let { base ->
         // Componentes de bomba: o estado do AndroidAPS e o último bolus do diário (plano da aba AAPS).
@@ -101,8 +101,10 @@ data class WatchFaceMessage(val text: UiText, val action: WatchFaceMessageAction
 fun ApplyResult.toMessage(): WatchFaceMessage = when (this) {
     is ApplyResult.Success     -> WatchFaceMessage(UiText.Res(R.string.wf_msg_sent))
     is ApplyResult.Delivered   -> WatchFaceMessage(UiText.Res(messageRes))
-    // Com frase própria (applier Wear OS), sem o atalho "configurar a Mi Band".
-    is ApplyResult.NeedsSetup  -> messageRes?.let { WatchFaceMessage(UiText.Res(it)) }
+    // Com frase própria (applier Wear OS), sem o atalho "configurar a Mi Band", que é onde fica o envio automático.
+    is ApplyResult.NeedsSetup  -> messageRes?.let {
+        WatchFaceMessage(UiText.Res(it), WatchFaceMessageAction.SETUP_MIBAND.takeIf { _ -> it == R.string.wf_msg_needs_auto_send })
+    }
         ?: WatchFaceMessage(UiText.Res(R.string.wf_msg_needs_setup), WatchFaceMessageAction.SETUP_MIBAND)
     is ApplyResult.Unsupported -> WatchFaceMessage(UiText.Res(messageRes ?: R.string.wf_msg_unsupported))
     is ApplyResult.InProgress  -> WatchFaceMessage(UiText.Res(R.string.wf_msg_in_progress))

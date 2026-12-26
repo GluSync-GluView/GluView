@@ -697,11 +697,11 @@
     <string name="miband_authkey_label">Clave de autenticación</string>
     <string name="miband_connecting">Conectando…</string>
     <string name="miband_connect_authenticate">Probar conexión</string>
-    <string name="miband_send_current_watchface">Enviar carátula con la glucosa actual</string>
+    <string name="miband_send_current_watchface">Enviar la carátula estándar con la glucosa actual</string>
     <string name="miband_auto_update">Actualización automática</string>
-    <string name="miband_auto_update_desc">Reenvía la carátula a la pulsera con la lectura más reciente, en el intervalo configurado abajo</string>
+    <string name="miband_auto_update_desc">Reenvía la carátula de la pulsera (la estándar o la que diseñaste) con la lectura más reciente, en el intervalo configurado abajo. Sin lectura nueva, la glucosa se reemplaza por “--”.</string>
     <string name="miband_update_every_reading">Actualizar con cada nueva medición</string>
-    <string name="miband_update_every_reading_desc">Ignora el intervalo de abajo y reenvía la carátula con cada lectura nueva del sensor (~1/min). Si el sensor se queda sin señal más allá del tiempo configurado en Sensor, la pulsera se actualiza igual mostrando “Xmin sin señal”, para que se vea que los datos dejaron de llegar.</string>
+    <string name="miband_update_every_reading_desc">Ignora el intervalo de abajo y reenvía la carátula con cada lectura nueva del sensor (~1/min). Gasta más batería de la pulsera.</string>
     <string name="miband_special_period">Período especial</string>
     <string name="miband_special_period_desc">Fuera de ese período, usa el intervalo estándar de abajo. Útil para actualizar menos durante la madrugada, por ejemplo.</string>
     <string name="miband_from">De</string>
@@ -1288,6 +1288,7 @@
     <string name="wf_resize_named">Cambiar el tamaño de %1$s</string>
     <string name="wf_msg_sent">Carátula enviada a la pulsera.</string>
     <string name="wf_msg_needs_setup">Configura la Mi Band (dirección, clave y permiso de Bluetooth) antes de enviar.</string>
+    <string name="wf_msg_needs_auto_send">Esta carátula muestra la glucosa. Activa la Actualización automática de la Mi Band; si no, quedaría fija con un valor viejo.</string>
     <string name="wf_msg_unsupported">Todavía no hay envío automático para este wearable.</string>
     <string name="wf_msg_in_progress">El envío a este wearable todavía está en desarrollo.</string>
     <string name="wf_msg_failed">No se pudo enviar la carátula: %1$s</string>

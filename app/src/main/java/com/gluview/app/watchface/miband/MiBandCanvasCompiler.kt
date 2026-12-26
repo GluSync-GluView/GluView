@@ -78,7 +78,8 @@ class MiBandCanvasCompiler(private val context: Context) : WatchfaceCompiler {
     private fun drawChart(canvas: Canvas, c: WatchFaceComponent, runtime: WatchFaceRuntimeData, box: RectF) {
         val bmp = GlucoseGraphRenderer.renderWatchface(
             runtime.graphReadings, box.width().roundToInt(), box.height().roundToInt(), hoursBack = MIBAND_GRAPH_HOURS,
-            hipo = runtime.hipo, hiper = runtime.hiper, urgentLow = runtime.urgentLow, urgentHigh = runtime.urgentHigh
+            hipo = runtime.hipo, hiper = runtime.hiper, unit = runtime.unit,
+            urgentLow = runtime.urgentLow, urgentHigh = runtime.urgentHigh
         )
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = (c.alpha.coerceIn(0f, 1f) * 255).roundToInt() }
         canvas.drawBitmap(bmp, box.left, box.top, paint)

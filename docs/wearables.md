@@ -9,7 +9,7 @@ open). It shows the glucose, the trend arrow and a mini chart.
 
 1. **Wearables › Mi Band 6 › Configure** tab.
 2. Pair it: enter the band's MAC and authentication key (or use the pair button, if your Android has it).
-3. Tap **Send watch face with current glucose** to test it.
+3. Tap **Send the default watch face with the current glucose** to test it.
 4. Turn on **Automatic update** to keep the watch face up to date, and set the interval (e.g., every 5 min during the
    day, every 30 min at night).
 
@@ -26,6 +26,9 @@ open). It shows the glucose, the trend arrow and a mini chart.
 
 In **Wearables › Edit watch face**, you can customize the position, size, color and font of each element (glucose, chart,
 arrow, time). It includes ready-made designs to start quickly.
+
+On the Mi Band 5 and 6 a face that shows glucose needs **Automatic update** on: the face is a picture, and the app sends it
+again with each new reading. When readings stop, "--" replaces the glucose.
 
 ## Wear OS watches (beta)
 

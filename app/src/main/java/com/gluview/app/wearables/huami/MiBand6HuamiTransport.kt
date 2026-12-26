@@ -65,7 +65,7 @@ class MiBand6HuamiTransport(
     override suspend fun send(command: WearableCommand): Boolean = when (command) {
         is WearableCommand.SendGlucose -> {
             // Reusa exatamente o pusher atual (gera+envia visor); sem mudança de protocolo.
-            val ok = pusher.send(staleOverrideText = if (command.payload.stale) command.payload.deltaText else null) { }
+            val ok = pusher.send { }
             connected = ok || connected
             ok
         }

@@ -13,8 +13,10 @@ import com.gluview.app.data.remote.dto.WatchfaceProjectDto
 import com.gluview.app.data.remote.dto.WatchfaceStoreListingDto
 import com.gluview.app.watchface.WearableDefinitionCatalog
 import com.gluview.app.watchface.apply.ApplyResult
+import com.gluview.app.watchface.miband.HuamiProfile
 import com.gluview.app.watchface.miband.MiBandUploader
 import com.gluview.app.watchface.miband.MiBandWatchfaceInstaller
+import com.gluview.app.wearables.huami.HuamiLegacyModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -202,8 +204,11 @@ class WatchFaceRepository @Inject constructor(
                 }
             }
             val bytes = response.body()?.bytes() ?: return ApplyResult.Failure("Resposta vazia do GluSync")
-            val installer = MiBandWatchfaceInstaller(uploader, mac, parseHex(authKey))
+            val profile = HuamiLegacyModel.fromId(wearableId)?.let(HuamiProfile::of)
+                ?: return ApplyResult.Failure("Pulseira desconhecida: $wearableId")
+            val installer = MiBandWatchfaceInstaller(uploader, mac, parseHex(authKey), profile)
             val ok = installer.install(bytes, onLog)
+            if (ok) preferences.saveMiBandDrawnFace("")
             if (ok) ApplyResult.Success
             else ApplyResult.Failure("Falha ao enviar por Bluetooth", com.gluview.app.R.string.wf_fail_bluetooth)
         } catch (e: Exception) {

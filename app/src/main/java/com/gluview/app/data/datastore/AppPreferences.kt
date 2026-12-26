@@ -659,6 +659,8 @@ class AppPreferences @Inject constructor(
     val miBandMac: Flow<String>             = dataStore.data.safeMap("") { it[KEY_MIBAND_MAC]      ?: "" }
     val miBandAuthKey: Flow<String>         = dataStore.data.safeMap("") { it[KEY_MIBAND_AUTH_KEY] ?: "" }
     val miBandModel: Flow<String>           = dataStore.data.safeMap("mi_band_6") { it[KEY_MIBAND_MODEL] ?: "mi_band_6" }
+    /** O visor desenhado que está na pulseira ([com.gluview.app.watchface.miband.MiBandDrawnFace]); vazio = o visor padrão. */
+    val miBandDrawnFace: Flow<String>       = dataStore.data.safeMap("") { it[KEY_MIBAND_DRAWN_FACE] ?: "" }
     val xiaomiBandMac: Flow<String>         = dataStore.data.safeMap("") { it[KEY_XIAOMI_MAC] ?: "" }
     val xiaomiBandKey: Flow<String>         = dataStore.data.safeMap("") { it[KEY_XIAOMI_KEY] ?: "" }
     val xiaomiAlertsEnabled: Flow<Boolean>  = dataStore.data.safeMap(false) { it[KEY_XIAOMI_ALERTS] ?: false }
@@ -951,6 +953,7 @@ class AppPreferences @Inject constructor(
     }
 
     suspend fun saveMiBandModel(modelId: String) = dataStore.edit { it[KEY_MIBAND_MODEL] = modelId }
+    suspend fun saveMiBandDrawnFace(json: String) = dataStore.edit { it[KEY_MIBAND_DRAWN_FACE] = json }
 
     suspend fun saveXiaomiBand(mac: String, key: String) = dataStore.edit {
         it[KEY_XIAOMI_MAC] = mac.trim().uppercase()

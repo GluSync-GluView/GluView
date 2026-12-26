@@ -4,23 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
-import com.gluview.app.data.repository.GlucoseRepository
-import com.gluview.app.data.sibionics.SibionicsStatusHolder
-import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
-import com.gluview.app.util.applyDisplayMode
-import com.gluview.app.util.toGraphReading
-import com.gluview.app.ui.screen.watchface.watchFaceWords
-import com.gluview.app.util.withAppLanguage
 import com.gluview.app.watchface.WatchFaceDesign
-import com.gluview.app.watchface.miband.MiBandTemplateSpec
-import com.gluview.app.watchface.miband.MiBandUploader
-import com.gluview.app.watchface.miband.MiBandWatchfaceInstaller
-import com.gluview.app.watchface.miband.WatchFaceDesignGenerator
+import com.gluview.app.watchface.miband.MiBandWatchFacePusher
+import com.gluview.app.watchface.showsGlucose
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,18 +19,14 @@ import javax.inject.Singleton
  * não precisa de app no relógio — o celular fala o protocolo BLE Huami/Xiaomi e faz upload do
  * watchface, re-enviando para refletir glicemia/hora ao vivo. Coexiste com Zepp/Mi Fitness/MiNotify.
  *
- * Caminho ADITIVO e separado do envio automático de layout fixo ([com.gluview.app.watchface.miband.MiBandWatchFacePusher]),
- * que não é tocado por esta classe. Aqui: um visor desenhado livremente no editor
- * ([com.gluview.app.watchface.WatchFaceDesign]) é renderizado por [WatchFaceDesignGenerator] e
- * enviado via [MiBandUploader] (mesmo transporte BLE já validado na band real).
+ * Aqui só se confere o que falta para enviar um visor desenhado no editor ([WatchFaceDesign]); desenhar,
+ * enviar e reenviar a cada leitura nova é com o [MiBandWatchFacePusher].
  */
 @Singleton
 class MiBand6WatchFaceApplier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
-    private val glucoseRepository: GlucoseRepository,
-    private val statusHolder: SibionicsStatusHolder,
-    private val uploader: MiBandUploader
+    private val pusher: MiBandWatchFacePusher
 ) : WatchFaceApplier {
 
     override val id = "miband_huami"
@@ -64,47 +50,14 @@ class MiBand6WatchFaceApplier @Inject constructor(
             return ApplyResult.NeedsSetup("Auth key inválida — deve ter 32 caracteres hexadecimais.")
         }
 
-        return try {
-            val runtime = snapshotRuntime()
-            val fw = withContext(Dispatchers.Default) {
-                WatchFaceDesignGenerator(context, MiBandTemplateSpec.MI_BAND_6).generate(design, runtime)
-            }
-            val installer = MiBandWatchfaceInstaller(uploader, mac, parseHex(authKey))
-            var lastLog = ""
-            val ok = withContext(Dispatchers.IO) {
-                installer.install(fw) { lastLog = it }
-            }
-            if (ok) ApplyResult.Success
-            else ApplyResult.Failure(lastLog.ifBlank { "sem detalhes" })
-        } catch (e: Exception) {
-            ApplyResult.Failure(e.message ?: "erro desconhecido ao gerar/enviar o visor")
+        if (design.showsGlucose() && !preferences.miBandAutoSend.first()) {
+            // O visor é uma imagem: sem reenvio, a glicemia de agora ficaria na pulseira para sempre.
+            return ApplyResult.NeedsSetup("visor com glicemia sem envio automatico ligado",
+                R.string.wf_msg_needs_auto_send)
         }
-    }
-
-    /** Snapshot único dos dados ao vivo (espelha o que WatchFaceEditorViewModel/WatchFaceManagerViewModel
-     *  já expõem ao preview em StateFlow) — aqui é sob demanda, no momento de aplicar. */
-    private suspend fun snapshotRuntime(): WatchFaceRuntimeData {
-        val reading = glucoseRepository.latest()
-        val calFactor = preferences.sibionicsCalFactor.first()
-        val fromMs = System.currentTimeMillis() - 3 * 3_600_000L
-        // L11: modo de exibição do Sibionics também no visor.
-        val mode = com.gluview.app.data.sibionics.GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-        val graphReadings = glucoseRepository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading(calFactor) }
-            .applyDisplayMode(mode)
-        return WatchFaceRuntimeData(
-            nowMs = System.currentTimeMillis(),
-            reading = reading,
-            graphReadings = graphReadings,
-            sensorStatus = statusHolder.status.value,
-            hipo = preferences.lowThreshold.first(),
-            hiper = preferences.highThreshold.first(),
-            urgentLow = preferences.urgentLowThreshold.first(),
-            urgentHigh = preferences.urgentHighThreshold.first(),
-            timeFormat = com.gluview.app.util.TimeFormat.fromString(preferences.timeFormat.first()),
-            batteryPercent = com.gluview.app.util.PhoneBattery.currentPercent(context),
-            unit = com.gluview.app.util.GlucoseUnit.fromString(preferences.glucoseUnit.first()),
-            words = context.withAppLanguage(preferences.appLanguage.first()).watchFaceWords()
-        )
+        var lastLog = ""
+        return if (pusher.sendDrawn(design) { lastLog = it }) ApplyResult.Success
+        else ApplyResult.Failure(lastLog.ifBlank { "sem detalhes" })
     }
 
     private fun hasBtConnectPermission(): Boolean =
@@ -114,11 +67,6 @@ class MiBand6WatchFaceApplier @Inject constructor(
     private fun isValidAuthKey(key: String): Boolean {
         val k = key.removePrefix("0x")
         return k.length == 32 && k.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
-    }
-
-    private fun parseHex(hex: String): ByteArray {
-        val k = hex.removePrefix("0x")
-        return ByteArray(k.length / 2) { i -> ((k[i * 2].digitToInt(16) shl 4) + k[i * 2 + 1].digitToInt(16)).toByte() }
     }
 
     companion object {

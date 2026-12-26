@@ -41,6 +41,8 @@ object WffCompiler {
         val unitLabel: String = "mg/dL",
         val targetLow: Int = 70,
         val targetHigh: Int = 180,
+        /** A meta já na unidade da pessoa ("3,9-10,0"); null = os dois números acima, em mg/dL. */
+        val rangeText: String? = null,
     )
 
     data class WffResult(val xml: String, val unsupported: List<WatchFaceComponent>, val slotCount: Int)
@@ -85,7 +87,7 @@ object WffCompiler {
         "insulin_iob", "insulin_basal_rate", "insulin_last_bolus", "insulin_reservoir",
         "insulin_pump_battery", "insulin_pump_connected" -> Mapping.Static { _, _ -> "--" }
         "glucose_unit" -> Mapping.Static { _, o -> o.unitLabel }
-        "target_range" -> Mapping.Static { _, o -> "${o.targetLow}-${o.targetHigh}" }
+        "target_range" -> Mapping.Static { _, o -> o.rangeText ?: "${o.targetLow}-${o.targetHigh}" }
         "fixed_text" -> Mapping.Static { c, _ -> c.customText.orEmpty() }
         else -> Mapping.Unsupported
     }

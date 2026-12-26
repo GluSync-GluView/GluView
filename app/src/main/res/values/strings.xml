@@ -699,11 +699,11 @@
     <string name="miband_authkey_label">Chave de autenticação</string>
     <string name="miband_connecting">Conectando…</string>
     <string name="miband_connect_authenticate">Testar conexão</string>
-    <string name="miband_send_current_watchface">Enviar visor com glicemia atual</string>
+    <string name="miband_send_current_watchface">Enviar o visor padrão com a glicemia atual</string>
     <string name="miband_auto_update">Atualização automática</string>
-    <string name="miband_auto_update_desc">Reenvia o visor à pulseira com a leitura mais recente, no intervalo configurado abaixo</string>
+    <string name="miband_auto_update_desc">Reenvia o visor da pulseira (o padrão ou o que você desenhou) com a leitura mais recente, no intervalo configurado abaixo. Sem leitura nova, a glicemia dá lugar a “--”.</string>
     <string name="miband_update_every_reading">Atualizar a cada nova medição</string>
-    <string name="miband_update_every_reading_desc">Ignora o intervalo abaixo e reenvia o visor a cada leitura nova do sensor (~1/min). Se o sensor ficar sem sinal além do tempo configurado em Sensor, a pulseira é atualizada mesmo assim mostrando “há Xmin sem sinal”, para deixar visível que os dados pararam de chegar.</string>
+    <string name="miband_update_every_reading_desc">Ignora o intervalo abaixo e reenvia o visor a cada leitura nova do sensor (~1/min). Gasta mais bateria da pulseira.</string>
     <string name="miband_special_period">Período especial</string>
     <string name="miband_special_period_desc">Fora desse período, usa o intervalo padrão abaixo. Útil pra atualizar menos durante a madrugada, por exemplo.</string>
     <string name="miband_from">De</string>
@@ -1290,6 +1290,7 @@
     <string name="wf_resize_named">Redimensionar %1$s</string>
     <string name="wf_msg_sent">Visor enviado para a pulseira.</string>
     <string name="wf_msg_needs_setup">Configure a Mi Band (endereço, chave e permissão de Bluetooth) antes de enviar.</string>
+    <string name="wf_msg_needs_auto_send">Este visor mostra a glicemia. Ligue a Atualização automática da Mi Band, senão ele ficaria parado com um valor velho.</string>
     <string name="wf_msg_unsupported">Ainda não há envio automático para este wearable.</string>
     <string name="wf_msg_in_progress">O envio para este wearable ainda está em desenvolvimento.</string>
     <string name="wf_msg_failed">Não foi possível enviar o visor: %1$s</string>
