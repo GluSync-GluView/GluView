@@ -9,6 +9,7 @@ import com.gluview.app.alert.AlertManager
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.libre3.Libre3NfcActivator
+import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
@@ -87,6 +88,9 @@ class Libre3ActivationViewModel @Inject constructor(
             withContext(NonCancellable) { onTag(tag) }
         }
     }
+
+    /** A permissão de Bluetooth chegou com a tela aberta. */
+    fun onBluetoothAllowed() { viewModelScope.launch { BluetoothAccess.onAllowed(context, preferences) } }
 
     fun stopNfc() {
         nfcJob?.cancel(); nfcJob = null

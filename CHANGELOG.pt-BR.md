@@ -73,6 +73,11 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   perdeu. Tirar a permissão de Bluetooth não fecha mais o app, e a leitura volta sozinha quando você devolve a permissão
   (G6, G7, SmartGuide e MedLevensohn) ou religa o Bluetooth (Libre 3, G7 e leitores acoplados).
 - Trocar ou ativar um sensor: sair da tela no meio não deixa mais o app parado, sem leitura.
+- **Libre 2 Plus e Libre 3** pedem a permissão de Bluetooth antes de ativar o sensor. Sem ela o sensor era ativado e nenhuma
+  leitura chegava, e com o Libre 2 o app fechava. Se você recusar, a tela diz o que falta e tem um botão para permitir, e a
+  aba Sensor também (sem teste de verdade).
+- Configurar sensor: com o Bluetooth desligado ou sem a permissão, o Dexcom G7 diz isso em vez de mandar parear de novo. No
+  Android 9 a 11, o app pede para ligar a localização do celular, que a busca do sensor precisa.
 - Sibionics China: código de calibração errado é recusado com aviso e não mostra glicemia. Um código longo demais fechava o app.
 - Dexcom G7: uma chave recusada não é mais repetida para sempre, e o app não volta ao sensor anterior nem
   mostra o novo como vencido.

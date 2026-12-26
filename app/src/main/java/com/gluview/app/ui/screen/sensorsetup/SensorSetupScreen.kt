@@ -1,11 +1,6 @@
 package com.gluview.app.ui.screen.sensorsetup
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +61,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gluview.app.data.notificationsource.NotificationAccess
@@ -76,6 +70,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.mlkit.common.MlKitException
 import com.gluview.app.R
+import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.sensor.FailureReason
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SetupState
@@ -140,16 +135,6 @@ fun SensorSetupScreen(
         )
     }
 
-    // Permissões de Bluetooth são pedidas ANTES de abrir a câmera: descobrir só depois de
-    // escanear que faltava permissão obrigaria o usuário a repetir o passo do código.
-    val blePerms = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-    }
-
     // L19: cancelar ou falhar a leitura volta ao passo da caixa com o motivo (antes ficava preso
     // em "Lendo o código" sem câmera nenhuma aberta).
     fun openScanner() {
@@ -165,37 +150,27 @@ fun SensorSetupScreen(
             }
     }
 
-    val permLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results -> if (results.values.all { it }) openScanner() else viewModel.scanAborted(ScanNotice.PERMISSION_DENIED) }
-
-    fun blePermsGranted() = blePerms.all {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }
+    // Permissões de Bluetooth são pedidas ANTES de abrir a câmera: descobrir só depois de
+    // escanear que faltava permissão obrigaria o usuário a repetir o passo do código.
+    val askThenScan = rememberBluetoothRequest { allowed -> if (allowed) openScanner() else viewModel.scanAborted(ScanNotice.PERMISSION_DENIED) }
 
     fun scanWithPermissions() {
-        if (blePermsGranted()) openScanner() else permLauncher.launch(blePerms)
+        if (BluetoothAccess.canSearch(context)) openScanner() else askThenScan(true)
     }
 
     // Tentar de novo com a caixa já lida: pede a permissão que faltar e repete só a busca.
-    val retryPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { if (viewModel.retry()) scanWithPermissions() }
+    val askThenRetry = rememberBluetoothRequest { if (viewModel.retry()) scanWithPermissions() }
 
-    // Smart 2.0: sem código de embalagem — a busca começa direto, depois da permissão.
-    val nearbyPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { results -> if (results.values.all { it }) viewModel.searchNearby() }
+    // Smart 2.0: sem código de embalagem — a busca começa direto, depois da permissão. Com a recusa, o
+    // próprio assistente mostra o que falta e o botão de permitir.
+    val askThenSearch = rememberBluetoothRequest { viewModel.searchNearby() }
 
     // SmartGuide: o PIN é digitado depois da caixa; a busca começa com ele.
     var pendingPinForPerms by remember { mutableStateOf<String?>(null) }
-    val pinPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { pendingPinForPerms?.let(viewModel::onPinEntered); pendingPinForPerms = null }
+    val askThenPin = rememberBluetoothRequest { pendingPinForPerms?.let(viewModel::onPinEntered); pendingPinForPerms = null }
 
     fun retry() {
-        val failed = state as? SetupState.Failed
-        if (failed?.code != null && !blePermsGranted()) retryPermLauncher.launch(blePerms)
+        if ((state as? SetupState.Failed)?.reason == FailureReason.BLUETOOTH_PERMISSION) askThenRetry(true)
         else if (viewModel.retry()) scanWithPermissions()
     }
 
@@ -224,7 +199,7 @@ fun SensorSetupScreen(
         },
         onContinue = { viewModel.readyToScan(); scanWithPermissions() },
         onSearchNearby = {
-            if (blePermsGranted()) viewModel.searchNearby() else nearbyPermLauncher.launch(blePerms)
+            if (BluetoothAccess.canSearch(context)) viewModel.searchNearby() else askThenSearch(true)
         },
         onCancel = viewModel::cancel,
         onDone = { viewModel.cancel(); onDone() },
@@ -232,13 +207,16 @@ fun SensorSetupScreen(
         onBluetoothSettings = {
             runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
         },
+        onLocationSettings = {
+            runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        },
         onAdvanced = onAdvanced,
         onEnterSerial = viewModel::enterSerialManually,
         onSerialEntered = viewModel::onSerialEntered,
         // O PIN dispara a busca por Bluetooth: pede a permissão antes, se faltar.
         onPinEntered = { pin ->
-            if (blePermsGranted()) viewModel.onPinEntered(pin)
-            else { pendingPinForPerms = pin; pinPermLauncher.launch(blePerms) }
+            if (BluetoothAccess.canSearch(context)) viewModel.onPinEntered(pin)
+            else { pendingPinForPerms = pin; askThenPin(true) }
         },
         appBridge = appBridge,
         onOpenNotificationAccess = {
@@ -273,6 +251,7 @@ internal fun SensorSetupContent(
     onRetry: () -> Unit,
     onAdvanced: () -> Unit,
     onBluetoothSettings: () -> Unit = {},
+    onLocationSettings: () -> Unit = {},
     onEnterSerial: () -> Unit = {},
     onSerialEntered: (String) -> Unit = {},
     onPinEntered: (String) -> Unit = {},
@@ -326,7 +305,7 @@ internal fun SensorSetupContent(
                 else BroadcastStep(ownPackage, onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
             is SetupState.Failed -> FailedStep(state.reason, onRetry,
                 // O ajuste manual procura e grava um GS1: não serve para o Eco.
-                onAdvanced.takeUnless { state.type?.isSibionicsEco == true }, onBluetoothSettings)
+                onAdvanced.takeUnless { state.type?.isSibionicsEco == true }, onBluetoothSettings, onLocationSettings)
         }
     }
 }
@@ -689,13 +668,16 @@ private fun ColumnScope.ReadyStep(
 }
 
 @Composable
-private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, onAdvanced: (() -> Unit)?, onBluetoothSettings: () -> Unit) {
+private fun ColumnScope.FailedStep(
+    reason: FailureReason, onRetry: () -> Unit, onAdvanced: (() -> Unit)?, onBluetoothSettings: () -> Unit, onLocationSettings: () -> Unit
+) {
     StepIcon(Icons.Default.ErrorOutline, tone = Tone.Danger)
     StepHeader(
         title = stringResource(when (reason) {
             FailureReason.INVALID_CODE          -> R.string.setup_error_code_title
             FailureReason.SENSOR_NOT_FOUND      -> R.string.setup_error_notfound_title
             FailureReason.BLUETOOTH_UNAVAILABLE -> R.string.setup_error_bluetooth_title
+            FailureReason.LOCATION_OFF          -> R.string.setup_error_location_title
             FailureReason.BLUETOOTH_PERMISSION  -> R.string.setup_error_permission_title
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_title
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_title
@@ -712,6 +694,7 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
             FailureReason.INVALID_CODE          -> R.string.setup_error_code_body
             FailureReason.SENSOR_NOT_FOUND      -> R.string.setup_error_notfound_body
             FailureReason.BLUETOOTH_UNAVAILABLE -> R.string.setup_error_bluetooth_body
+            FailureReason.LOCATION_OFF          -> R.string.setup_error_location_body
             FailureReason.BLUETOOTH_PERMISSION  -> R.string.setup_error_permission_body
             FailureReason.PAIRING_FAILED        -> R.string.setup_error_pairing_body
             FailureReason.PAIRING_TIMEOUT       -> R.string.setup_error_pairing_timeout_body
@@ -729,6 +712,11 @@ private fun ColumnScope.FailedStep(reason: FailureReason, onRetry: () -> Unit, o
     if (reason == FailureReason.BLUETOOTH_UNAVAILABLE) {
         OutlinedButton(onClick = onBluetoothSettings, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.setup_open_bluetooth_settings), textAlign = TextAlign.Center)
+        }
+    }
+    if (reason == FailureReason.LOCATION_OFF) {
+        OutlinedButton(onClick = onLocationSettings, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.setup_open_location_settings), textAlign = TextAlign.Center)
         }
     }
     Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

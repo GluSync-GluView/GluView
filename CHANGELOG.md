@@ -73,6 +73,11 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   missed. Losing the Bluetooth permission no longer closes the app, and readings come back on their own when you give the
   permission back (G6, G7, SmartGuide and MedLevensohn) or turn Bluetooth on again (Libre 3, G7 and attached readers).
 - Changing or activating a sensor: leaving the screen halfway no longer leaves the app stopped, with no readings.
+- **Libre 2 Plus and Libre 3** ask for the Bluetooth permission before activating the sensor. Without it the sensor was
+  activated and no reading came in, and with Libre 2 the app closed. If you refuse, the screen says what is missing and has
+  a button to allow it, and so does the Sensor tab (not tested for real).
+- Setting up a sensor: with Bluetooth off or without the permission, Dexcom G7 says so instead of asking you to pair again.
+  On Android 9 to 11, the app asks you to turn on the phone's location, which the sensor search needs.
 - Sibionics China: a wrong calibration code is refused with a warning and shows no glucose. One that was too long closed the app.
 - Dexcom G7: a refused key is no longer repeated forever, and the app does not go back to the previous sensor or show
   the new one as expired.

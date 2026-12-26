@@ -317,8 +317,10 @@ class Libre2BleManager @Inject constructor(
         // status 147 se o sensor não estiver anunciando naquele instante. Com autoConnect o stack conecta
         // em segundo plano quando o sensor aparece — essencial logo após a ativação (warm-up).
         val autoConnect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        // Sem a permissão de Bluetooth (Android 12+) o Android lança exceção até para ler o pareamento.
+        val bondState: Any = runCatching { device.bondState }.getOrElse { it::class.simpleName ?: "?" }
         appLogger.usage(LOG, "Conectando",
-            mapOf("mac" to mac, "bondState" to device.bondState, "autoConnect" to autoConnect))
+            mapOf("mac" to mac, "bondState" to bondState, "autoConnect" to autoConnect))
         connectStartMs = SystemClock.elapsedRealtime()
         gatt = runCatching {
             device.connectGatt(context, autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)

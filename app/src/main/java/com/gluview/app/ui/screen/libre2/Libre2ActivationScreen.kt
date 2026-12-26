@@ -53,6 +53,8 @@ import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.screen.sensorscan.ForgetButton
+import com.gluview.app.ui.screen.sensorsetup.BluetoothPermissionCallout
+import com.gluview.app.ui.screen.sensorsetup.rememberBluetoothPermission
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.formatDateTime
@@ -72,20 +74,24 @@ fun Libre2ActivationScreen(
     var confirmForget by remember { mutableStateOf(false) }
     // NFC desligado: antes a tela ficava "Encoste o sensor" sem nada acontecer. Reavalia ao voltar
     // dos ajustes do sistema.
-    var nfc by remember { mutableStateOf(NfcAvailability.ON) }
-    LifecycleResumeEffect(Unit) {
+    fun readNfc(): NfcAvailability {
         val adapter = NfcAdapter.getDefaultAdapter(context)
-        nfc = when {
+        return when {
             adapter == null    -> NfcAvailability.MISSING
             !adapter.isEnabled -> NfcAvailability.OFF
             else               -> NfcAvailability.ON
         }
-        onPauseOrDispose {}
     }
+    var nfc by remember { mutableStateOf(readNfc()) }
+    LifecycleResumeEffect(Unit) { nfc = readNfc(); onPauseOrDispose {} }
+
+    val usable = DataSourceType.LIBRE2_PLUS.isUsableOnThisDevice
+    // Sem a permissão de Bluetooth o sensor seria ativado e nenhuma leitura chegaria: ela vem antes do NFC.
+    val bluetooth = rememberBluetoothPermission(askOnOpen = usable && nfc != NfcAvailability.MISSING, onAllowed = viewModel::onBluetoothAllowed)
 
     // Ao entrar nesta tela o objetivo já é ler o Libre: arma o reader-mode imediatamente para
     // que o primeiro toque no sensor não dependa de um segundo botão intermediário.
-    LaunchedEffect(Unit) { viewModel.autoStartNfcIfNeeded() }
+    LaunchedEffect(bluetooth.allowed) { if (bluetooth.allowed) viewModel.autoStartNfcIfNeeded() }
     DisposableEffect(Unit) {
         onDispose { viewModel.stopNfc() }
     }
@@ -103,8 +109,10 @@ fun Libre2ActivationScreen(
 
     Libre2ActivationContent(
         state = state,
-        usable = DataSourceType.LIBRE2_PLUS.isUsableOnThisDevice,
+        usable = usable,
         nfc = nfc,
+        bluetoothAllowed = bluetooth.allowed,
+        onAllowBluetooth = bluetooth.ask,
         onOpenNfcSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) } },
         onBack = onBack,
         onStartNfc = viewModel::startNfc,
@@ -134,6 +142,8 @@ internal fun Libre2ActivationContent(
     onForget: () -> Unit,
     nfc: NfcAvailability = NfcAvailability.ON,
     onOpenNfcSettings: () -> Unit = {},
+    bluetoothAllowed: Boolean = true,
+    onAllowBluetooth: () -> Unit = {},
     onEuCalibrationActive: (Boolean) -> Unit = {},
     onEuCalibrationSlope: (Boolean) -> Unit = {},
     onEuCalibrationExclude: (String, Boolean) -> Unit = { _, _ -> }
@@ -145,6 +155,7 @@ internal fun Libre2ActivationContent(
                     // Aparelho 32 bits (NativeSensorSupport): sem a biblioteca da Abbott.
                     !usable -> GluCallout(stringResource(R.string.libre2_unavailable_on_device), tone = Tone.Danger)
                     nfc == NfcAvailability.MISSING -> GluCallout(stringResource(R.string.libre2_nfc_missing), tone = Tone.Danger)
+                    !bluetoothAllowed && !state.activating -> BluetoothPermissionCallout(stringResource(R.string.libre_bluetooth_permission_body), onAllowBluetooth)
                     nfc == NfcAvailability.OFF && !state.activating -> GluCallout(
                         stringResource(R.string.libre2_nfc_off_body), tone = Tone.Warning, announce = true,
                         title = stringResource(R.string.libre2_nfc_off_title),

@@ -1,9 +1,6 @@
 package com.gluview.app.data.sensor
 
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothManager
 import android.content.Context
-import android.content.pm.PackageManager
 import com.gluview.app.data.accuchek.AccuChekBleManager
 import com.gluview.app.data.accuchek.cgm.SmartGuidePackageParser
 import com.gluview.app.data.datastore.AppPreferences
@@ -146,6 +143,9 @@ enum class FailureReason {
 
     /** Bluetooth desligado. */
     BLUETOOTH_UNAVAILABLE,
+
+    /** Android 9 a 11: com a localização do celular desligada, a busca por Bluetooth não acha nada. */
+    LOCATION_OFF,
 
     /** O pareamento foi recusado (PIN errado, cancelado ou sensor preso a outro celular). */
     PAIRING_FAILED,
@@ -399,12 +399,12 @@ class SensorSetupCoordinator @Inject constructor(
         }
         if (runningJob?.isActive == true) return
         runningJob = scope.launch {
-            val paired = dexcomG7Ble.bondedG7s()
-            if (paired.isNullOrEmpty()) {
-                // Null = sem a permissão de Bluetooth: mandar parear no app oficial não resolveria nada.
-                val reason = if (paired == null) FailureReason.BLUETOOTH_PERMISSION else FailureReason.G7_NOT_PAIRED
-                appLogger.error(LOG, "Dexcom G7 sem pareamento neste celular", mapOf("motivo" to reason.name))
-                _state.value = SetupState.Failed(reason, type)
+            // Sem permissão ou com o Bluetooth desligado a lista de pareados vem vazia: mandar parear não resolveria.
+            val reason = BluetoothAccess.problem(context, search = false)
+                ?: FailureReason.G7_NOT_PAIRED.takeIf { dexcomG7Ble.bondedG7s().isNullOrEmpty() }
+            if (reason != null) {
+                appLogger.error(LOG, "Dexcom G7 não configurado", mapOf("motivo" to reason.name))
+                _state.value = SetupState.Failed(reason, type, SensorCode(connectionCode = code, serial = ""))
                 return@launch
             }
             preferences.saveDexcomG7Code(code)
@@ -449,7 +449,7 @@ class SensorSetupCoordinator @Inject constructor(
             type == null -> { _state.value = SetupState.ChoosingSensor; false }
             // ID errado: volta para digitar (tentar de novo com o mesmo ID daria o mesmo erro).
             s.reason == FailureReason.WRONG_TRANSMITTER_ID -> { _state.value = SetupState.EnteringSerial(type); false }
-            type == DataSourceType.DEXCOM_G7 -> { _state.value = SetupState.EnteringSerial(type); false }
+            type == DataSourceType.DEXCOM_G7 -> { onDexcomG7Code(code?.connectionCode.orEmpty()); false }
             code != null && type == DataSourceType.ACCU_CHEK_SMARTGUIDE && pendingPin == null ->
                 { _state.value = SetupState.EnteringPin(type, code); false }
             code != null -> {
@@ -523,7 +523,7 @@ class SensorSetupCoordinator @Inject constructor(
         // Sem rádio ligado não há o que procurar. Checar aqui (e não deixar a busca falhar por
         // timeout) é o que diferencia "ligue o Bluetooth" de "não encontramos seu sensor" —
         // duas telas com ações completamente diferentes para quem está com a caixa na mão.
-        bluetoothProblem()?.let { reason ->
+        BluetoothAccess.problem(context)?.let { reason ->
             appLogger.error(LOG, "Busca abortada — Bluetooth indisponível", mapOf("motivo" to reason.name))
             _state.value = SetupState.Failed(reason, type, code)
             return
@@ -857,25 +857,6 @@ class SensorSetupCoordinator @Inject constructor(
             appLogger.error(LOG, "Falha ao reiniciar o serviço após configurar o sensor",
                 mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
         }
-    }
-
-    /**
-     * O que impede a busca, separado (L19): permissão de Bluetooth negada (a partir do Android 12 são
-     * permissões próprias, antes disso o scan dependia de localização) ou adaptador desligado.
-     */
-    private fun bluetoothProblem(): FailureReason? {
-        val needed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            arrayOf(android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (!needed.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
-            return FailureReason.BLUETOOTH_PERMISSION
-        }
-        val adapter: BluetoothAdapter? =
-            (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
-        if (adapter == null || !adapter.isEnabled) return FailureReason.BLUETOOTH_UNAVAILABLE
-        return null
     }
 
     private fun currentType(): DataSourceType? = when (val s = _state.value) {

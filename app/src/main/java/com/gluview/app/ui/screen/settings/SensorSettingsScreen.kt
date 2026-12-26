@@ -73,6 +73,8 @@ internal data class SensorUi(
     val appBridgeLabel: String = "",
     /** Fonte pela notificação sem o "Acesso a notificações" liberado: nada chega. */
     val appBridgeAccessMissing: Boolean = false,
+    /** Fonte por Bluetooth sem a permissão: nada chega. */
+    val bluetoothMissing: Boolean = false,
     /** Sensores usados neste aparelho (3 meses), o atual primeiro; veio dos ajustes avançados na 1.8.9. */
     val sensorHistory: List<com.gluview.app.data.local.entity.SensorHistoryEntity> = emptyList(),
     /** Avisar antes do prazo do fabricante. */
@@ -105,7 +107,9 @@ internal data class SensorActions(
     /** Libre 3: ativar/assumir por NFC. */
     val onLibre3Activation: () -> Unit = {},
     /** Plano 27, A4: abre o "Acesso a notificações" do Android. */
-    val onNotificationAccess: () -> Unit = {}
+    val onNotificationAccess: () -> Unit = {},
+    /** Falta a permissão de Bluetooth: pede. */
+    val onAllowBluetooth: () -> Unit = {}
 )
 
 /**
@@ -150,6 +154,8 @@ fun SensorSettingsScreen(
         onPauseOrDispose { }
     }
 
+    val bluetooth = rememberBluetoothPermission(askOnOpen = false, onAllowed = viewModel::onBluetoothAllowed)
+
     SensorContent(
         ui = SensorUi(dataSource, sensorWarnEnabled, sensorAgingDays, sensorNoSignalMin,
             sensorVariantId, smartGuideSerial, medLevSerial, sibionicsGs3AccountId, currentSerial,
@@ -158,7 +164,8 @@ fun SensorSettingsScreen(
             endReminder = sensorEndReminder,
             eco = ecoStatus,
             timeFormat = uiState.timeFormat,
-            appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess),
+            appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess,
+            bluetoothMissing = DataSourceType.fromId(dataSource).usesBluetooth && !bluetooth.allowed),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
             viewModel::onSensorAgingDaysChange, viewModel::onSensorNoSignalMinChange,
             onSensorSetup, onSensorScanner, onLibre2Activation,
@@ -168,6 +175,7 @@ fun SensorSettingsScreen(
                 runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }
                     .onFailure { runCatching { context.startActivity(NotificationAccess.generalSettingsIntent()) } }
             },
+            onAllowBluetooth = bluetooth.ask,
             onStopSensor = { confirmStopSensor = true },
             onSmartGuideRepair = {
                 viewModel.forgetSmartGuidePairing { ok ->
@@ -258,6 +266,7 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
     Page(title = stringResource(R.string.settings_sensor_section_title), onBack = onBack, snackbarHostState = snackbarHostState) {
         GluSection(stringResource(R.string.settings_current_sensor_section)) {
             CurrentSensorCard(ui, currentSource)
+            if (ui.bluetoothMissing) BluetoothPermissionCallout(stringResource(R.string.settings_bluetooth_permission_body), actions.onAllowBluetooth)
             CurrentSensorActions(ui, currentSource, actions)
         }
 

@@ -16,6 +16,7 @@ import com.gluview.app.data.remote.dto.AccessRequestFeatures
 import com.gluview.app.data.repository.AccessRequestRepository
 import com.gluview.app.data.repository.AppConfigRepository
 import com.gluview.app.data.repository.CloudAccessRepository
+import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.repository.AuthRepository
 import com.gluview.app.data.repository.CaregiverRepository
@@ -263,6 +264,9 @@ class SettingsViewModel @Inject constructor(
             restartReadingService(context)
         }
     }
+
+    /** A permissão de Bluetooth chegou com a aba Sensor aberta. */
+    fun onBluetoothAllowed() { viewModelScope.launch { BluetoothAccess.onAllowed(context, preferences) } }
 
     fun onSensorWarnEnabledChange(enabled: Boolean) {
         viewModelScope.launch {

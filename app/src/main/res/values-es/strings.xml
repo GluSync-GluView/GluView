@@ -854,7 +854,7 @@
     <string name="setup_error_notfound_title">No encontramos tu sensor</string>
     <string name="setup_error_notfound_body">Deja el teléfono cerca del sensor, confirma que el Bluetooth esté activado e inténtalo de nuevo.</string>
     <string name="setup_error_bluetooth_title">Bluetooth desactivado</string>
-    <string name="setup_error_bluetooth_body">Activa el Bluetooth para que GluView encuentre tu sensor. La caja ya fue leída: después solo intenta de nuevo.</string>
+    <string name="setup_error_bluetooth_body">Activa el Bluetooth para que GluView encuentre tu sensor e inténtalo de nuevo. Lo que ya informaste sigue valiendo.</string>
     <string name="setup_error_unknown_title">Algo salió mal</string>
     <string name="setup_error_unknown_body">No pudimos terminar la configuración. Inténtalo de nuevo en unos momentos.</string>
     <string name="settings_change_sensor">Cambiar de sensor</string>
@@ -1388,8 +1388,13 @@
     <string name="settings_display_name_load_failed">No se pudo cargar tu nombre ahora; no se puede cambiar hasta que cargue.</string>
     <string name="home_fetch_error">No se pudo obtener la glucosa de GluSync. Desliza la pantalla hacia abajo para intentarlo de nuevo.</string>
     <string name="setup_error_permission_title">Falta el permiso de dispositivos cercanos</string>
-    <string name="setup_error_permission_body">Sin ese permiso, GluView no puede buscar el sensor por Bluetooth. La caja ya fue leída: permítelo y lo intentamos de nuevo.</string>
+    <string name="setup_error_permission_body">Sin ese permiso, GluView no puede usar el Bluetooth para comunicarse con el sensor. Permítelo y lo intentamos de nuevo: lo que ya informaste sigue valiendo.</string>
     <string name="setup_open_bluetooth_settings">Abrir ajustes de Bluetooth</string>
+    <string name="setup_error_location_title">Ubicación desactivada</string>
+    <string name="setup_error_location_body">En esta versión de Android, la búsqueda por Bluetooth solo funciona con la ubicación del teléfono activada. Activa la ubicación e inténtalo de nuevo. GluView no usa ni guarda dónde estás.</string>
+    <string name="setup_open_location_settings">Abrir ajustes de ubicación</string>
+    <string name="libre_bluetooth_permission_body">Una vez activado, el sensor envía la glucosa por Bluetooth. Sin ese permiso ninguna lectura llega a GluView, por eso la activación solo empieza después de que lo permitas.</string>
+    <string name="settings_bluetooth_permission_body">Sin ese permiso, GluView no puede recibir la glucosa del sensor.</string>
     <string name="setup_allow_and_retry">Permitir e intentar de nuevo</string>
     <string name="setup_notice_permission">Sin el permiso de dispositivos cercanos no se puede continuar. Toca “Escanear el código” y permítelo cuando el teléfono lo pida.</string>
     <string name="setup_notice_cancelled">La lectura se canceló. Cuando tengas la caja a mano, toca “Escanear el código”.</string>

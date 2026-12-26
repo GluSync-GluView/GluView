@@ -16,6 +16,7 @@ import com.gluview.app.data.libre2.Libre2Reading
 import com.gluview.app.data.libre2.libre2EuArrow
 import com.gluview.app.data.libre2.Libre2NfcController
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
@@ -167,6 +168,9 @@ class Libre2ActivationViewModel @Inject constructor(
             if (preferences.libre2Uid.first().isBlank()) startNfc()
         }
     }
+
+    /** A permissão de Bluetooth chegou com a tela aberta. */
+    fun onBluetoothAllowed() { viewModelScope.launch { BluetoothAccess.onAllowed(context, preferences) } }
 
     fun stopNfc() {
         nfcJob?.cancel(); nfcJob = null

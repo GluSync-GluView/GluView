@@ -51,6 +51,8 @@ import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.screen.sensorscan.ForgetButton
+import com.gluview.app.ui.screen.sensorsetup.BluetoothPermissionCallout
+import com.gluview.app.ui.screen.sensorsetup.rememberBluetoothPermission
 import com.gluview.app.ui.theme.Spacing
 
 private enum class Libre3Nfc { ON, OFF, MISSING }
@@ -64,17 +66,20 @@ fun Libre3ActivationScreen(
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     var confirmForget by remember { mutableStateOf(false) }
-    var nfc by remember { mutableStateOf(Libre3Nfc.ON) }
-    LifecycleResumeEffect(Unit) {
+    fun readNfc(): Libre3Nfc {
         val adapter = NfcAdapter.getDefaultAdapter(context)
-        nfc = when {
+        return when {
             adapter == null -> Libre3Nfc.MISSING
             !adapter.isEnabled -> Libre3Nfc.OFF
             else -> Libre3Nfc.ON
         }
-        onPauseOrDispose {}
     }
-    LaunchedEffect(Unit) { viewModel.autoStartNfcIfNeeded() }
+    var nfc by remember { mutableStateOf(readNfc()) }
+    LifecycleResumeEffect(Unit) { nfc = readNfc(); onPauseOrDispose {} }
+    val usable = DataSourceType.LIBRE3.isUsableOnThisDevice
+    // Sem a permissão de Bluetooth o sensor seria ativado e nenhuma leitura chegaria: ela vem antes do NFC.
+    val bluetooth = rememberBluetoothPermission(askOnOpen = usable && nfc != Libre3Nfc.MISSING, onAllowed = viewModel::onBluetoothAllowed)
+    LaunchedEffect(bluetooth.allowed) { if (bluetooth.allowed) viewModel.autoStartNfcIfNeeded() }
     DisposableEffect(Unit) { onDispose { viewModel.stopNfc() } }
 
     if (confirmForget) {
@@ -87,7 +92,6 @@ fun Libre3ActivationScreen(
         )
     }
 
-    val usable = DataSourceType.LIBRE3.isUsableOnThisDevice
     Page(title = stringResource(R.string.sensor_model_libre3), onBack = onBack) {
         GluCallout(stringResource(R.string.libre3_untested_warning), tone = Tone.Warning)
         GluSection(stringResource(R.string.libre3_activate_title), description = stringResource(R.string.libre3_activate_desc)) {
@@ -95,6 +99,7 @@ fun Libre3ActivationScreen(
                 when {
                     !usable -> GluCallout(stringResource(R.string.libre3_unavailable_on_device), tone = Tone.Danger)
                     nfc == Libre3Nfc.MISSING -> GluCallout(stringResource(R.string.libre3_nfc_missing), tone = Tone.Danger)
+                    !bluetooth.allowed && !state.activating -> BluetoothPermissionCallout(stringResource(R.string.libre_bluetooth_permission_body), bluetooth.ask)
                     nfc == Libre3Nfc.OFF && !state.activating -> GluCallout(
                         stringResource(R.string.libre3_nfc_off_body), tone = Tone.Warning, announce = true,
                         title = stringResource(R.string.libre2_nfc_off_title),
