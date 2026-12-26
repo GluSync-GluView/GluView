@@ -144,7 +144,8 @@ class LocalHttpServer(
                 if (i > 0) headers[line.substring(0, i).trim().lowercase()] = line.substring(i + 1).trim()
             }
             if (parts.size < 2) Response(400, "text/plain", "bad request")
-            else runCatching { route(parts[0], parts[1], headers) }.getOrElse { Response(500, "text/plain", "error") }
+            else if (!localOnly && !isPrivateNetwork(sock.inetAddress)) Response(403, "text/plain", "private networks only")
+            else runCatching { route(parts[0], parts[1], headers, fromDevice = sock.inetAddress?.isLoopbackAddress == true) }.getOrElse { Response(500, "text/plain", "error") }
         } catch (e: TooLong) {
             Response(431, "text/plain", "request too large")
         }
@@ -165,13 +166,16 @@ class LocalHttpServer(
 
     data class Response(val status: Int, val type: String, val body: String)
 
-    /** Roteamento puro (testável sem socket). */
-    fun route(method: String, target: String, headers: Map<String, String>): Response {
+    /** Roteamento puro (testável sem socket). [fromDevice]: o pedido saiu deste mesmo celular. */
+    fun route(method: String, target: String, headers: Map<String, String>, fromDevice: Boolean = false): Response {
         if (method != "GET" && method != "HEAD") return Response(405, "text/plain", "only GET")
         val path = target.substringBefore('?').trimEnd('/').ifEmpty { "/" }
         val query = parseQuery(target.substringAfter('?', ""))
-        if (!hasSecret && fromWebPage(headers)) return Response(403, "application/json", Json.write(mapOf("status" to 403, "message" to "Forbidden")))
-        if (!authorized(headers, query)) return Response(401, "application/json", Json.write(mapOf("status" to 401, "message" to "Unauthorized")))
+        val webPage = fromWebPage(headers)
+        // Os apps do Garmin e do Zepp OS pedem por dentro do celular e não têm onde guardar a senha. Página web, não.
+        val ownWatch = fromDevice && path == "/watch.json" && !webPage
+        if (!hasSecret && webPage) return Response(403, "application/json", Json.write(mapOf("status" to 403, "message" to "Forbidden")))
+        if (!ownWatch && !authorized(headers, query)) return Response(401, "application/json", Json.write(mapOf("status" to 401, "message" to "Unauthorized")))
         val count = query["count"]?.toIntOrNull()?.coerceIn(1, 1000) ?: 24
         val since = query["find[date][\$gt]"]?.toLongOrNull() ?: query["find[date][\$gte]"]?.toLongOrNull()
         return when (path) {
@@ -188,6 +192,15 @@ class LocalHttpServer(
             "/" -> Response(200, "text/html", page())
             else -> Response(404, "application/json", Json.write(mapOf("status" to 404, "message" to "Not found")))
         }
+    }
+
+    /** Só redes privadas (casa, trabalho, VPN): a resposta vai sem cifra, e a operadora pode dar um endereço alcançável de fora. */
+    internal fun isPrivateNetwork(a: InetAddress?): Boolean {
+        if (a == null) return false
+        if (a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress) return true
+        val b = a.address
+        return if (b.size == 4) b[0] == 100.toByte() && (b[1].toInt() and 0xC0) == 64 // 100.64.0.0/10, das VPNs de malha
+        else (b[0].toInt() and 0xFE) == 0xFC // fc00::/7
     }
 
     private fun json(v: Any?) = Response(200, "application/json", Json.write(v))

@@ -12,7 +12,8 @@ import java.nio.ByteBuffer
  *
  * Em cada conexão o contador de cada lado começa em 1 e só sobe: quadro repetido ou fora de ordem
  * derruba a conexão. A sessão ainda é amarrada a um desafio aleatório do seguidor (hello → welcome),
- * então gravar e repetir uma conexão antiga não engana o seguidor.
+ * então gravar e repetir uma conexão antiga não engana o seguidor. No outro sentido, o paciente manda um número
+ * aleatório no "bem-vindo" e só conta o seguidor como conectado quando ele o devolve (hello com `v` ≥ 2).
  */
 object MirrorProtocol {
     const val VERSION: Byte = 1

@@ -2,6 +2,7 @@ package com.gluview.app.mirror
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import com.gluview.app.BuildConfig
@@ -33,6 +34,7 @@ import com.gluview.mirror.MirrorThresholds
 import com.gluview.mirror.PairingCode
 import com.gluview.mirror.StunClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,9 +42,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetSocketAddress
@@ -78,13 +83,18 @@ data class FollowedView(
     }
 }
 
+/** O que muda o servidor web local. */
+internal data class HttpConfig(val port: Int, val onWifi: Boolean, val secret: String?)
+
 /** Estado dos servidores deste celular (para a tela). */
 data class MirrorServerStatus(
     val shareRunning: Boolean = false,
     val connectedFollowers: Set<String> = emptySet(),
     val httpRunning: Boolean = false,
     val wifiAddress: String? = null,
-    val error: String? = null,
+    /** Um erro por servidor: o outro no ar não esconde o que não abriu. */
+    val shareError: String? = null,
+    val httpError: String? = null,
     /** F2.4: endereços que o seguidor tenta, na ordem (rede local → IPv6 → público → STUN). */
     val candidates: List<MirrorCandidate> = emptyList()
 )
@@ -124,13 +134,19 @@ class MirrorManager @Inject constructor(
         @Volatile var lastAddress: String? = null
         /** O paciente tirou o acesso: sem alarmes nem novas tentativas até a pessoa remover ou parear de novo. */
         @Volatile var revoked = false
+        /** O aviso deste acompanhado já saiu da tela porque a glicemia e a conexão normalizaram. */
+        @Volatile var cleared = false
     }
 
     private val followed = ConcurrentHashMap<String, Followed>()
     private var shareServer: MirrorServer? = null
     private var shareConfig: Pair<Int, Boolean>? = null
     private var httpServer: LocalHttpServer? = null
-    private var httpConfig: MirrorSettings? = null
+    private var httpConfig: HttpConfig? = null
+    /** Uma aplicação de ajustes por vez: a da pessoa e a nova tentativa das portas. */
+    private val applyLock = Mutex()
+    private var portAttempts = 0
+    private var portRetry: Job? = null
     private var scope: CoroutineScope? = null
     private var jobs = mutableListOf<Job>()
     private val discovered = CopyOnWriteArrayList<String>()
@@ -155,7 +171,7 @@ class MirrorManager @Inject constructor(
         this.scope = scope
         jobs += scope.launch(Dispatchers.IO) {
             store.load()
-            store.settings.collect { runCatching { reconcile(it) }.onFailure { e -> log("Falha ao aplicar ajustes", e) } }
+            store.settings.collect { apply(it) }
         }
         jobs += scope.launch(Dispatchers.IO) {
             while (isActive) { runCatching { tickAlerts() }; refreshViews(); delay(30_000L) }
@@ -163,6 +179,21 @@ class MirrorManager @Inject constructor(
         // F2.4: renova o IP público pelo STUN a cada 10 min enquanto o compartilhamento estiver ligado.
         jobs += scope.launch(Dispatchers.IO) {
             while (isActive) { runCatching { refreshStun() }; delay(60_000L) }
+        }
+    }
+
+    private suspend fun apply(s: MirrorSettings) = applyLock.withLock {
+        try { reconcile(s) } catch (e: CancellationException) { throw e } catch (e: Exception) { log("Falha ao aplicar ajustes", e) }
+    }
+
+    /** Porta ocupada (outro app, ou o próprio GluView ainda fechando a de antes): tenta de novo enquanto a opção estiver ligada. */
+    private fun retryPorts() {
+        if (portRetry?.isActive == true) return
+        val wait = portRetryDelayMs(portAttempts++)
+        portRetry = scope?.launch(Dispatchers.IO) {
+            delay(wait)
+            portRetry = null
+            apply(store.settings.value)
         }
     }
 
@@ -197,6 +228,7 @@ class MirrorManager @Inject constructor(
     @Synchronized
     fun stop() {
         jobs.forEach { it.cancel() }; jobs.clear()
+        portRetry?.cancel(); portRetry = null; portAttempts = 0
         scope = null
         followed.values.forEach { it.client.stop() }; followed.clear()
         wakeUp.cancel(WakeUpSlot.MIRROR)
@@ -264,7 +296,10 @@ class MirrorManager @Inject constructor(
         // Servidor do espelho (paciente).
         val wantShare = s.shareEnabled && !follower
         val shareKey = s.sharePort to wantShare
+        var portBusy = false
         if (shareKey != shareConfig) {
+            shareConfig = null
+            _status.update { it.copy(shareError = null) }
             shareServer?.stop(); shareServer = null; stopNsd()
             if (wantShare) {
                 val srv = MirrorServer(
@@ -280,25 +315,32 @@ class MirrorManager @Inject constructor(
                         override fun onError(message: String) { appLogger.usage("MIRROR", message) }
                     }
                 )
-                runCatching { srv.start() }.onSuccess { shareServer = srv; registerNsd(s.sharePort); kickStun() }
-                    .onFailure { e -> setError(res.getString(R.string.mirror_err_port, s.sharePort)); log("Falha ao abrir o espelho", e) }
-            }
-            shareConfig = shareKey
+                runCatching { srv.start() }.onSuccess { shareServer = srv; shareConfig = shareKey; registerNsd(s.sharePort); kickStun() }
+                    .onFailure { e ->
+                        srv.stop(); portBusy = true
+                        _status.update { it.copy(shareError = res.getString(R.string.mirror_err_port, s.sharePort)) }
+                        log("Falha ao abrir o espelho", e)
+                    }
+            } else shareConfig = shareKey
         }
         // Servidor web local.
         // Na rede Wi-Fi a senha é obrigatória, com 12+ caracteres (quem tem a senha lê a glicemia).
         val httpWanted = s.httpEnabled && (!s.httpOnWifi || s.httpSecret.length >= 12)
-        val httpKey = s.copy(shared = emptyList(), followed = emptyList(), shareEnabled = false, patientName = "")
-            .takeIf { httpWanted }
+        val httpKey = httpConfigOf(s).takeIf { httpWanted }
         if (httpKey != httpConfig) {
-            httpServer?.stop(); httpServer = null
-            if (httpWanted) {
-                val srv = LocalHttpServer(s.httpPort, !s.httpOnWifi, s.httpSecret.ifBlank { null }, httpData())
-                runCatching { srv.start() }.onSuccess { httpServer = srv }
-                    .onFailure { e -> setError(res.getString(R.string.mirror_err_port, s.httpPort)); log("Falha ao abrir o servidor local", e) }
+            httpServer?.stop(); httpServer = null; httpConfig = null
+            if (httpKey != null) {
+                val srv = LocalHttpServer(httpKey.port, !httpKey.onWifi, httpKey.secret, httpData())
+                runCatching { srv.start() }.onSuccess { httpServer = srv; httpConfig = httpKey; _status.update { it.copy(httpError = null) } }
+                    .onFailure { e ->
+                        srv.stop(); portBusy = true
+                        _status.update { it.copy(httpError = res.getString(R.string.mirror_err_port, s.httpPort)) }
+                        log("Falha ao abrir o servidor local", e)
+                    }
             }
-            httpConfig = httpKey
         }
+        if (httpKey == null) _status.update { it.copy(httpError = null) }
+        if (portBusy) retryPorts() else portAttempts = 0
         // Clientes (seguidor).
         val wanted = s.followed.associateBy { it.pairIdHex }
         followed.keys.filter { it !in wanted }.forEach { followed.remove(it)?.client?.stop() }
@@ -386,8 +428,10 @@ class MirrorManager @Inject constructor(
     /** Chamado pelo despertador do Android: confere os alertas mesmo com o celular dormindo. */
     suspend fun checkAlerts() = tickAlerts()
 
-    private fun scheduleWakeUp(now: Long) {
-        val next = followed.values.filterNot { it.revoked }
+    private suspend fun scheduleWakeUp(now: Long) {
+        // Na soneca nada toca: a próxima conferência é no fim dela.
+        val snoozed = preferences.alertSilencedUntilMs.first().takeIf { it > now && followed.values.any { f -> !f.revoked } }
+        val next = snoozed ?: followed.values.filterNot { it.revoked }
             .mapNotNull { it.alerts.nextCheckMs(now, it.state.latest(), it.lastAlive, it.cfg.alerts, it.startedMs) }.minOrNull()
         if (next != null) wakeUp.at(next, WakeUpSlot.MIRROR) else wakeUp.cancel(WakeUpSlot.MIRROR)
     }
@@ -398,10 +442,15 @@ class MirrorManager @Inject constructor(
     }
 
     private suspend fun fireAlerts(now: Long) {
+        // A soneca cala todos os alarmes do app, inclusive estes. O que continuar valendo toca quando ela acabar.
+        val snoozed = now < preferences.alertSilencedUntilMs.first()
         for (f in followed.values) {
-            if (f.revoked) continue
+            if (f.revoked || snoozed) continue
             val th = f.meta?.thresholds ?: MirrorThresholds()
-            val kind = f.alerts.evaluate(now, f.state.latest(), f.lastAlive, th, f.cfg.alerts, f.startedMs) ?: continue
+            val kind = f.alerts.evaluate(now, f.state.latest(), f.lastAlive, th, f.cfg.alerts, f.startedMs)
+            if (f.alerts.isClear && !f.cleared) notifications.cancelMirrorAlert(notifId(f.cfg))
+            f.cleared = f.alerts.isClear
+            if (kind == null) continue
             val c = context.withAppLanguage(preferences.appLanguage.first())
             val name = f.meta?.patientName?.ifBlank { null } ?: f.cfg.name
             // Na unidade de Ajustes (antes sempre "mg/dL", mesmo para quem usa mmol/L).
@@ -420,11 +469,13 @@ class MirrorManager @Inject constructor(
     }
 
     private fun notify(cfg: FollowedPatient, message: String, kind: FollowerAlertKind, urgent: Boolean, name: String = cfg.name) {
-        val id = 7_000 + (cfg.pairIdHex.hashCode() and 0x3ff)
+        val id = notifId(cfg)
         notifications.showAlertNotification(name.ifBlank { res.getString(R.string.mirror_title) }, message,
             if (urgent) NotificationHelper.CHANNEL_ALARM else NotificationHelper.CHANNEL_ALERT, id)
         appLogger.usage("MIRROR", "Alerta do seguidor", mapOf("tipo" to kind.name))
     }
+
+    private fun notifId(cfg: FollowedPatient) = 7_000 + (cfg.pairIdHex.hashCode() and 0x3ff)
 
     private fun refreshViews() {
         val now = System.currentTimeMillis()
@@ -436,13 +487,12 @@ class MirrorManager @Inject constructor(
         }
     }
 
-    private fun refreshStatus() {
-        _status.value = _status.value.copy(
+    private fun refreshStatus() = _status.update { st ->
+        st.copy(
             shareRunning = shareServer != null,
             connectedFollowers = shareServer?.connectedPairs ?: emptySet(),
             httpRunning = httpServer != null,
             wifiAddress = wifiIpv4(),
-            error = if (shareServer == null && httpServer == null) _status.value.error else null,
             candidates = if (shareServer != null) runCatching { patientCandidates() }.getOrDefault(emptyList()) else emptyList()
         )
     }
@@ -464,8 +514,6 @@ class MirrorManager @Inject constructor(
             else -> R.string.mirror_err_dropped
         })
     }
-
-    private fun setError(msg: String) { _status.value = _status.value.copy(error = msg) }
 
     private suspend fun history(sinceMs: Long, withUnproven: Boolean = true): List<MirrorReading> =
         repository.getRecentReadings(sinceMs).filter { !it.isStale && (withUnproven || !EcoGlucoseEngine.isEcoSensor(it.sensorMac)) }.map {
@@ -505,7 +553,13 @@ class MirrorManager @Inject constructor(
 
     fun wifiIpv4(): String? = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        cm.allNetworks.asSequence().mapNotNull { cm.getLinkProperties(it) }
+        // Só Wi-Fi ou cabo: a operadora e a VPN também dão endereço "de rede local", que o outro celular não alcança.
+        cm.allNetworks.asSequence().filter { n ->
+            cm.getNetworkCapabilities(n)?.let { c ->
+                !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+            } == true
+        }.mapNotNull { cm.getLinkProperties(it) }
             .flatMap { it.linkAddresses.asSequence() }.map { it.address }
             .firstOrNull { it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress }?.hostAddress
     }.getOrNull()
@@ -575,6 +629,13 @@ class MirrorManager @Inject constructor(
 
         /** De quanto em quanto tempo a última resposta do outro celular é guardada no aparelho. */
         private const val ALIVE_SAVE_MS = 60_000L
+
+        /** A senha só vale com o servidor aberto no Wi-Fi: fora dele não há campo para vê-la. */
+        internal fun httpConfigOf(s: MirrorSettings) =
+            HttpConfig(s.httpPort, s.httpOnWifi, s.httpSecret.takeIf { s.httpOnWifi && it.isNotBlank() })
+
+        /** 5 s, 10 s, 20 s... até 5 min entre as tentativas de abrir a porta. */
+        internal fun portRetryDelayMs(attempt: Int): Long = (5_000L shl attempt.coerceIn(0, 6)).coerceAtMost(5 * 60_000L)
 
         /** Direção Nightscout a partir do que o app guarda (direção, ou só a seta). */
         fun arrowToDirection(arrow: String, direction: String): String {

@@ -1915,7 +1915,7 @@
     <string name="mirror_subtitle">Seguir e compartilhar sem servidor; servidor local</string>
     <string name="mirror_intro">Mande a sua glicemia direto para o celular de quem você escolher, ou siga alguém, sem passar pelo servidor do GluView. Funciona na mesma rede Wi-Fi e pela internet quando o celular do paciente é alcançável (IPv6, VPN ou porta liberada no roteador).</string>
     <string name="mirror_default_patient">Paciente</string>
-    <string name="mirror_err_port">Não deu para abrir a porta %1$d. Outro app pode estar usando; troque a porta.</string>
+    <string name="mirror_err_port">Não deu para abrir a porta %1$d. Outro app pode estar usando. O GluView tenta de novo sozinho; se continuar, troque a porta.</string>
     <string name="mirror_revoked">O paciente parou de compartilhar com este celular.</string>
     <string name="mirror_alert_link_down">Sem notícias do celular do paciente há mais de %1$d min. A glicemia pode ter mudado.</string>
     <string name="mirror_alert_no_data">O celular do paciente está conectado, mas não chega leitura nova do sensor.</string>
@@ -1945,10 +1945,11 @@
     <string name="mirror_http_desc" tools:ignore="Typos">Para relógios e apps que leem a glicemia do celular (o mesmo formato do xDrip e do Juggluco, porta 17580). Só leitura.</string>
     <string name="mirror_http_enable">Ligar o servidor local</string>
     <string name="mirror_http_wifi">Também na rede Wi-Fi</string>
-    <string name="mirror_http_wifi_desc">Desligado: só apps deste celular. Ligado: qualquer aparelho da rede com a senha.</string>
+    <string name="mirror_http_wifi_desc">Desligado: só apps deste celular. Ligado: qualquer aparelho da rede com a senha. Os dados vão sem cifra: use só numa rede de confiança.</string>
     <string name="mirror_http_secret">Senha do servidor</string>
-    <string name="mirror_http_secret_hint">Obrigatória na rede Wi-Fi, mínimo de 12 caracteres. Sem senha, qualquer app deste celular pode ler a glicemia.</string>
+    <string name="mirror_http_secret_hint">Obrigatória na rede Wi-Fi, mínimo de 12 caracteres. Os apps deste celular continuam lendo a glicemia atual sem ela, porque é assim que os relógios Garmin e Zepp OS funcionam.</string>
     <string name="mirror_http_port">Porta</string>
+    <string name="mirror_http_port_watches">Os relógios Garmin e Zepp OS só encontram a glicemia na porta %1$d. Com outra, eles ficam sem dados.</string>
     <string name="mirror_http_recent">Últimos acessos (%1$d)</string>
     <string name="mirror_safety">Quem tem o código ou a senha consegue ver a sua glicemia. Compartilhe só com quem você confia. O seguidor recebe alerta quando a ligação cai, separado de \"sem sinal\" do sensor. Leitura velha nunca aparece como atual.</string>
     <string name="mirror_confirm_title">Seguir %1$s?</string>

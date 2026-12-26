@@ -1913,7 +1913,7 @@
     <string name="mirror_subtitle">Seguir y compartir sin servidor; servidor local</string>
     <string name="mirror_intro">Envía tu glucosa directamente al teléfono de quien elijas, o sigue a alguien, sin pasar por el servidor de GluView. Funciona en la misma red Wi-Fi y por internet cuando el teléfono del paciente es accesible (IPv6, VPN o un puerto abierto en el router).</string>
     <string name="mirror_default_patient">Paciente</string>
-    <string name="mirror_err_port">No se pudo abrir el puerto %1$d. Puede que otra app lo esté usando; cambia el puerto.</string>
+    <string name="mirror_err_port">No se pudo abrir el puerto %1$d. Puede que otra app lo esté usando. GluView sigue intentándolo solo; si continúa, cambia el puerto.</string>
     <string name="mirror_revoked">El paciente dejó de compartir con este teléfono.</string>
     <string name="mirror_alert_link_down">Sin noticias del teléfono del paciente desde hace más de %1$d min. La glucosa puede haber cambiado.</string>
     <string name="mirror_alert_no_data">El teléfono del paciente está conectado, pero no llega ninguna lectura nueva del sensor.</string>
@@ -1942,10 +1942,11 @@
     <string name="mirror_http_desc">Para relojes y apps que leen la glucosa del teléfono (el mismo formato que xDrip y Juggluco, puerto 17580). Solo lectura.</string>
     <string name="mirror_http_enable">Activar el servidor local</string>
     <string name="mirror_http_wifi">También en la red Wi-Fi</string>
-    <string name="mirror_http_wifi_desc">Desactivado: solo las apps de este teléfono. Activado: cualquier dispositivo de la red con la contraseña.</string>
+    <string name="mirror_http_wifi_desc">Desactivado: solo las apps de este teléfono. Activado: cualquier dispositivo de la red con la contraseña. Los datos van sin cifrar: úsalo solo en una red de confianza.</string>
     <string name="mirror_http_secret">Contraseña del servidor</string>
-    <string name="mirror_http_secret_hint">Obligatoria en la red Wi-Fi, mínimo 12 caracteres. Sin contraseña, cualquier app de este teléfono puede leer la glucosa.</string>
+    <string name="mirror_http_secret_hint">Obligatoria en la red Wi-Fi, mínimo 12 caracteres. Las apps de este teléfono siguen leyendo la glucosa actual sin ella, porque así funcionan los relojes Garmin y Zepp OS.</string>
     <string name="mirror_http_port">Puerto</string>
+    <string name="mirror_http_port_watches">Los relojes Garmin y Zepp OS solo encuentran la glucosa en el puerto %1$d. Con otro, se quedan sin datos.</string>
     <string name="mirror_http_recent">Últimos accesos (%1$d)</string>
     <string name="mirror_safety">Quien tenga el código o la contraseña puede ver tu glucosa. Compártelo solo con personas de confianza. El seguidor recibe una alerta cuando se cae la conexión, aparte del \"sin señal\" del sensor. Una lectura antigua nunca aparece como actual.</string>
     <string name="mirror_confirm_title">¿Seguir a %1$s?</string>

@@ -21,6 +21,10 @@ class FollowerAlerts {
     private var activeKind: FollowerAlertKind? = null
     private var lastFiredMs = 0L
 
+    /** A última conferência viu tudo bem: link de pé, leitura atual e dentro da faixa. O aviso na tela já pode sair. */
+    @get:Synchronized var isClear = false
+        private set
+
     /** Condição atual (ou null se tudo bem). */
     fun condition(nowMs: Long, latest: MirrorReading?, lastAliveMs: Long, thresholds: MirrorThresholds,
                   prefs: FollowerAlertPrefs, startedMs: Long = 0L): FollowerAlertKind? {
@@ -71,6 +75,8 @@ class FollowerAlerts {
     fun evaluate(nowMs: Long, latest: MirrorReading?, lastAliveMs: Long, thresholds: MirrorThresholds,
                  prefs: FollowerAlertPrefs, startedMs: Long = 0L): FollowerAlertKind? {
         val kind = condition(nowMs, latest, lastAliveMs, thresholds, prefs, startedMs)
+        // Sem condição porque ainda não conectou não quer dizer que normalizou.
+        isClear = kind == null && latest != null && FollowerState.linkStatus(nowMs, lastAliveMs, prefs.linkTimeoutMin) == LinkStatus.OK
         if (kind == null) { activeKind = null; return null }
         val fire = kind != activeKind || nowMs - lastFiredMs >= prefs.repeatMin * 60_000L
         activeKind = kind

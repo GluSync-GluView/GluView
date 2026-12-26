@@ -185,7 +185,7 @@ internal fun MirrorContent(
     Page(title = stringResource(R.string.mirror_title), onBack = onBack) {
         Text(stringResource(R.string.mirror_intro), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        status.error?.let { GluCallout(it, tone = Tone.Danger) }
+        listOfNotNull(status.shareError, status.httpError).distinct().forEach { GluCallout(it, tone = Tone.Danger) }
 
         // ---------------- Seguir alguém
         GluSection(stringResource(R.string.mirror_section_follow), description = stringResource(R.string.mirror_follow_desc)) {
@@ -252,6 +252,8 @@ internal fun MirrorContent(
             OutlinedTextField(portText ?: s.httpPort.toString(), { v -> val t = v.filter(Char::isDigit).take(5); portText = t
                 t.toIntOrNull()?.takeIf { it in 1024..65535 }?.let { p -> vm.update { it.copy(httpPort = p) } } },
                 label = { Text(stringResource(R.string.mirror_http_port)) }, singleLine = true,
+                supportingText = if (s.httpPort == LocalHttpServer.DEFAULT_PORT) null
+                    else ({ Text(stringResource(R.string.mirror_http_port_watches, LocalHttpServer.DEFAULT_PORT)) }),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             if (status.httpRunning) {
                 val reqs = httpRequests

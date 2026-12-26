@@ -110,7 +110,7 @@ class MirrorClient(
             val seq = AtomicLong(0)
             val challenge = MirrorCrypto.b64(ByteArray(16).also { random.nextBytes(it) })
             MirrorProtocol.writeFrame(out, pairId, key, seq.incrementAndGet(),
-                mapOf("t" to "hello", "c" to challenge, "since" to since(), "v" to 1))
+                mapOf("t" to "hello", "c" to challenge, "since" to since(), "v" to 2))
 
             var lastSeq = 0L
             var welcomed = false
@@ -122,6 +122,8 @@ class MirrorClient(
                 when (msg.str("t")) {
                     "welcome" -> {
                         if (msg.str("c") != challenge) throw IOException("desafio não confere")
+                        // Prova ao paciente que esta conexão é ao vivo (GluView antigo não manda o número).
+                        msg.str("n")?.let { MirrorProtocol.writeFrame(out, pairId, key, seq.incrementAndGet(), mapOf("t" to "ok", "n" to it)) }
                         welcomed = true
                         connectedOnce = true
                         listener.onConnected(MirrorMeta(msg.str("name").orEmpty(),

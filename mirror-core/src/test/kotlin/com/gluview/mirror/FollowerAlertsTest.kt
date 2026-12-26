@@ -15,6 +15,16 @@ class FollowerAlertsTest {
         assertEquals(FollowerAlertKind.LINK_DOWN, a.evaluate(now, r(50.0), now - 11 * 60_000L, th, prefs))
     }
 
+    @Test fun normalizouSoComLinkDePeELeituraAtualNaFaixa() {
+        val a = FollowerAlerts()
+        fun clear(latest: MirrorReading?, aliveMs: Long): Boolean { a.evaluate(now, latest, aliveMs, th, prefs); return a.isClear }
+        assertEquals("nunca conectou: não se sabe", false, clear(null, 0L))
+        assertEquals("baixa", false, clear(r(50.0), now))
+        assertEquals("link caído", false, clear(r(120.0), now - 11 * 60_000L))
+        assertEquals("leitura velha", false, clear(r(120.0, 25), now))
+        assertEquals(true, clear(r(120.0), now))
+    }
+
     @Test fun nuncaConectouNaoAlarma() = assertNull(FollowerAlerts().evaluate(now, null, 0L, th, prefs))
 
     @Test fun depoisDeReiniciarOLinkCaidoAlarmaMasDaTempoDeConectar() {

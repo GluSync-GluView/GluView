@@ -559,6 +559,9 @@ class NotificationHelper @Inject constructor(
 
     fun cancelError() = manager.cancel(NOTIF_ID_ERROR)
 
+    /** Aviso de quem é seguido pelo espelho (id próprio de cada pessoa): normalizou. */
+    fun cancelMirrorAlert(notifId: Int) = manager.cancel(notifId)
+
     /**
      * O Android não deixou o serviço rodar: não chegam leituras nem alertas até abrir o app. Sem som nem
      * vibração (não é alarme), para valer também para quem desligou todos os alertas.

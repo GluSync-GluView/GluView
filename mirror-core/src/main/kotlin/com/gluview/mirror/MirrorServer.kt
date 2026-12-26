@@ -10,6 +10,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -35,7 +36,9 @@ class MirrorServer(
     /** Quem conecta tem este tempo para provar que é um par conhecido. */
     private val helloTimeoutMs: Long = 15_000L,
     /** Endereços atuais do paciente (F2.4), mandados no "bem-vindo" para o seguidor guardar. */
-    private val candidates: () -> List<MirrorCandidate> = { emptyList() }
+    private val candidates: () -> List<MirrorCandidate> = { emptyList() },
+    /** De quanto em quanto tempo o histórico recuperado depois (o sensor voltou ao alcance) vai para quem já está conectado. */
+    private val catchUpMs: Long = 5 * 60_000L
 ) {
     interface Listener {
         fun onFollowerConnected(pairIdHex: String, remote: String) {}
@@ -43,11 +46,21 @@ class MirrorServer(
         fun onError(message: String) {}
     }
 
-    private class Session(val pairId: ByteArray, val key: ByteArray, val socket: Socket, val out: DataOutputStream) {
+    private class Session(val pairId: ByteArray, val key: ByteArray, val socket: Socket, val out: DataOutputStream, val order: Long) {
         val seq = AtomicLong(0)
         val pairHex: String = MirrorCrypto.hex(pairId)
         @Volatile var lastSentEpoch = 0L
+        /** Respondeu ao número aleatório deste servidor: é o seguidor ao vivo, e não uma gravação repetida. */
+        @Volatile var proven = false
+        /** Medições já mandadas nesta conexão (só com a sessão na mão). */
+        val sent = HashSet<Long>()
+        var lastCatchUp = 0L
     }
+
+    private val opened = AtomicLong(0)
+    private val random = SecureRandom()
+    /** Pares que já responderam ao número aleatório: deles não se aceita mais a entrada sem resposta (GluView antigo). */
+    private val provenPairs: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private val sessions = ConcurrentHashMap<Session, Unit>()
     /** Conexões que ainda não provaram quem são, por endereço (a porta pode estar aberta na internet). */
@@ -91,6 +104,7 @@ class MirrorServer(
                     synchronized(s) {
                         // Marca no futuro: o relógio deste celular voltou depois do último envio.
                         if (reading.epochMs > s.lastSentEpoch || s.lastSentEpoch > clock() + FollowerState.FUTURE_TOLERANCE_MS) sendReadings(s, listOf(reading))
+                        catchUp(s)
                     }
                 }
             }
@@ -98,12 +112,27 @@ class MirrorServer(
     }
 
     /** Em partes de 200, marcando até onde este seguidor já recebeu. */
-    private fun sendReadings(s: Session, items: List<MirrorReading>): Boolean {
+    private fun sendReadings(s: Session, items: List<MirrorReading>, late: Boolean = false): Boolean {
         for (chunk in items.chunked(200)) {
             if (!send(s, mapOf("t" to "readings", "items" to chunk.map { it.toMap() }, "now" to clock()))) return false
-            s.lastSentEpoch = chunk.last().epochMs
+            synchronized(s) { chunk.forEach { s.sent += it.epochMs } }
+            if (!late) s.lastSentEpoch = chunk.last().epochMs
         }
         return true
+    }
+
+    /**
+     * Leituras mais velhas que a última mandada (o sensor voltou ao alcance e entregou o que guardou): sem isto
+     * o buraco ficava no gráfico do seguidor para sempre, porque ele só pede o que é mais novo que a última.
+     */
+    private fun catchUp(s: Session) {
+        val now = clock()
+        if (now - s.lastCatchUp in 0 until catchUpMs) return
+        s.lastCatchUp = now
+        s.sent.removeIf { it < now - 2 * CATCH_UP_WINDOW_MS }
+        val missing = runCatching { after(now - CATCH_UP_WINDOW_MS) }.getOrDefault(emptyList())
+            .filter { it.epochMs < s.lastSentEpoch && it.epochMs !in s.sent }
+        if (missing.isNotEmpty()) sendReadings(s, missing, late = true)
     }
 
     /** Revogou o seguidor: avisa e derruba na hora. Os outros pares não são afetados. */
@@ -154,29 +183,46 @@ class MirrorServer(
             val key = keyFor(first.pairId) ?: run { sock.close(); return } // par desconhecido/revogado: sem resposta
             val hello = MirrorProtocol.open(first, key)
             if (first.seq != 1L || hello.str("t") != "hello") throw IOException("início inválido")
-            deadline?.cancel(false); leave(from); stranger = false
             val challenge = hello.str("c") ?: throw IOException("sem desafio")
             val since = (hello.long("since") ?: 0L).let { val now = clock(); if (it > now + FollowerState.FUTURE_TOLERANCE_MS) 0L else it }
                 .coerceAtLeast(clock() - 24 * 3_600_000L)
 
-            val s = Session(first.pairId, key, sock, out)
+            val s = Session(first.pairId, key, sock, out, opened.incrementAndGet())
             session = s
+            // O hello pode ser uma gravação repetida: só quem tem a chave devolve este número. GluView antigo não o conhece.
+            val nonce = MirrorCrypto.b64(ByteArray(16).also(random::nextBytes))
+            val answers = (hello.long("v") ?: 1L) >= 2L
+            if (!answers && s.pairHex in provenPairs) throw IOException("seguidor sem resposta ao número")
             val m = meta()
             val addrs = runCatching { MirrorCandidate.ordered(candidates()).map { it.encode() } }.getOrDefault(emptyList())
-            if (!send(s, mapOf("t" to "welcome", "c" to challenge, "name" to m.patientName,
+            if (!send(s, mapOf("t" to "welcome", "c" to challenge, "n" to nonce, "name" to m.patientName,
                     "th" to m.thresholds.toMap(), "unit" to m.unit, "addrs" to addrs, "now" to clock()))) return
+            var lastSeq = first.seq
+            if (answers) {
+                val raw = MirrorProtocol.readRaw(input)
+                if (!raw.pairId.contentEquals(s.pairId) || raw.seq <= lastSeq) throw IOException("quadro fora de ordem")
+                lastSeq = raw.seq
+                val proof = MirrorProtocol.open(raw, key)
+                if (proof.str("t") != "ok" || proof.str("n") != nonce) throw IOException("número não confere")
+                s.proven = true; provenPairs += s.pairHex
+            }
+            deadline?.cancel(false); leave(from); stranger = false
             s.lastSentEpoch = since
             if (!sendReadings(s, after(since))) return
             // A leitura que chegou enquanto o histórico ia não passou por [publish] para este seguidor: vai
             // agora, antes de qualquer outra.
             synchronized(s) {
                 sessions[s] = Unit
+                s.lastCatchUp = clock()
                 if (!sendReadings(s, after(s.lastSentEpoch))) return
             }
+            // Trocas de rede deixam conexões mortas até vencer o prazo: sai a mais velha, e nunca a de quem respondeu
+            // ao número por causa de quem não respondeu.
+            sessions.keys.filter { it.pairHex == s.pairHex && it.proven == s.proven }.sortedByDescending { it.order }
+                .drop(MAX_SESSIONS_PER_PAIR).forEach { close(it, "conexão repetida") }
             listener.onFollowerConnected(s.pairHex, sock.remoteSocketAddress?.toString().orEmpty())
 
             sock.soTimeout = (pingIntervalMs * 3).toInt()
-            var lastSeq = first.seq
             while (!sock.isClosed) {
                 val raw = MirrorProtocol.readRaw(input)
                 if (!raw.pairId.contentEquals(s.pairId) || raw.seq <= lastSeq) throw IOException("quadro fora de ordem")
@@ -218,5 +264,7 @@ class MirrorServer(
     companion object {
         const val MAX_STRANGERS = 16
         const val MAX_STRANGERS_PER_ADDRESS = 4
+        const val MAX_SESSIONS_PER_PAIR = 3
+        private const val CATCH_UP_WINDOW_MS = 6 * 3_600_000L
     }
 }

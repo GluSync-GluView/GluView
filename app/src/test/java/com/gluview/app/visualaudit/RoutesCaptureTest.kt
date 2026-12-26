@@ -227,7 +227,7 @@ class RoutesCaptureTest {
         shootTall("espelho-vazio") { MirrorContent(MirrorSettings(), emptyList(), MirrorServerStatus(), false, now, null, emptyList(), none, {}) }
         shootTall("espelho-completo") { MirrorContent(settings, followed, status, false, now, "192.168.0.12", requests, none, {}) }
         shootTall("espelho-seguidor") {
-            MirrorContent(MirrorSettings(), followed, MirrorServerStatus(error = "Porta 17580 em uso"), true, now, null, emptyList(), none, {})
+            MirrorContent(MirrorSettings(), followed, MirrorServerStatus(httpError = "Porta 17580 em uso"), true, now, null, emptyList(), none, {})
         }
     }
 
