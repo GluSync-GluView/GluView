@@ -150,4 +150,19 @@ class SibionicsRecorderTest {
         assertTrue(!r.isWaiting && !store.repo.storageFailing.value)
         assertEquals(52.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
     }
+
+    @Test fun `mudanca no meio do pacote de volta do sinal vira a leitura atual`() = runBlocking {
+        assertEquals("modo padrão", "CONFIRMED_ONLY", store.prefs.glucoseDisplayMode.first())
+        val r = recorder()
+        r.record(listOf(reading(500, 0, 90)), now - 10 * min, mac)
+        // Dez minutos fora de alcance: o 65 aparece no quarto minuto do pacote e os dois últimos o repetem.
+        val values = listOf(82, 74, 68, 65, 65, 65)
+        r.record(values.mapIndexed { i, v -> reading(505 + i, 5 - i, v).copy(confirmed = i < 4) }, now, mac)
+        assertEquals(65.0 to now, store.repo.currentReading.value!!.let { it.sgvMgDl to it.epochMs })
+        // Repetir o mesmo número ao vivo segue sem trocar a leitura atual (modo "Precisas a cada 5min").
+        r.record(listOf(reading(511, 0, 65).copy(confirmed = false)), now + min, mac)
+        assertEquals(now, store.repo.currentReading.value!!.epochMs)
+        r.record(listOf(reading(512, 0, 62)), now + 2 * min, mac)
+        assertEquals(62.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
+    }
 }

@@ -26,6 +26,9 @@ class SibionicsRecorder(
     private var lastIndex = -1
     private var lastMgdl = 0
 
+    /** Valor da última leitura que virou a atual (0 = nenhuma ainda neste processo). */
+    private var shownMgdl = 0
+
     /** Há leitura esperando a hora certa ou recusada pelo banco: o estado do algoritmo ainda não pode ser salvo como "gravado". */
     val isWaiting: Boolean get() = waiting.isNotEmpty()
 
@@ -88,6 +91,8 @@ class SibionicsRecorder(
         // Modo de exibição (Ajustes > Sensor): no modo CONFIRMED_ONLY, só leituras confirmadas
         // (a .so mudou de valor) viram a leitura atual/disparam alerta — ver GlucoseDisplayMode.
         // Nada deixa de ser GRAVADO (o Room recebe as mesmas leituras em qualquer modo).
+        // Numa volta de sinal o número pode ter mudado no meio do pacote e o minuto mais novo só o repete: sem
+        // comparar com o que está valendo, a baixa ficava gravada e nenhum alarme a via até o número mudar de novo.
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
 
         // O sensor pode mandar de novo um minuto já guardado (reinstalação do contexto, GS3 depois de reiniciar).
@@ -112,12 +117,15 @@ class SibionicsRecorder(
             // mais restritivo: não exibe valor nenhum antes do índice 60.
             val settled = r.index >= STABILIZATION_MIN_INDEX
             val live = r.index == newest.index && atMs - dateMs <= LIVE_MAX_AGE_MS
+            val current = live && settled &&
+                (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || r.confirmed || mgdl != shownMgdl)
+            if (current) shownMgdl = mgdl
             repository.storeExternalReading(
                 dateMs       = dateMs,
                 sgvMgDl      = mgdl.toDouble(),
                 arrow        = r.arrow ?: trendToArrow(r.trend),
                 delta        = if (lastIndex >= 0 && r.index - lastIndex in 1..DELTA_MAX_GAP_MIN) mgdl - lastMgdl else 0,
-                makeCurrent  = live && settled && (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || r.confirmed),
+                makeCurrent  = current,
                 rawMmol      = r.mmol,
                 calibFactor  = anchor,
                 fineTune     = anchor,
