@@ -1,5 +1,6 @@
 package com.gluview.app.watchface
 
+import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.ui.screen.watchface.WatchFaceRuntimeData
 import com.gluview.app.util.TimeFormat
@@ -223,8 +224,9 @@ object HipoAlertKind : TextComponentKind {
     override val label = "Alerta de hipoglicemia"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
-        val sgv = runtime.reading?.sgvMgDl ?: return ""
-        return if (sgv < runtime.hipo) runtime.words.low else ""
+        val r = runtime.reading?.takeUnless { it.isStale } ?: return ""
+        // A faixa da leitura, a mesma da cor e do alarme: no limite exato já é baixa.
+        return if (r.zone == GlucoseZone.LOW || r.zone == GlucoseZone.URGENT_LOW || r.sgvMgDl <= runtime.hipo) runtime.words.low else ""
     }
 }
 
@@ -233,8 +235,8 @@ object HiperAlertKind : TextComponentKind {
     override val label = "Alerta de hiperglicemia"
     override fun baseSize(variation: Int) = SizeF(130f + variation * 3f, 34f)
     override fun textFor(component: WatchFaceComponent, runtime: WatchFaceRuntimeData): String {
-        val sgv = runtime.reading?.sgvMgDl ?: return ""
-        return if (sgv > runtime.hiper) runtime.words.high else ""
+        val r = runtime.reading?.takeUnless { it.isStale } ?: return ""
+        return if (r.sgvMgDl >= runtime.hiper) runtime.words.high else ""
     }
 }
 

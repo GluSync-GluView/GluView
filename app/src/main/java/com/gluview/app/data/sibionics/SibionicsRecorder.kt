@@ -65,7 +65,7 @@ class SibionicsRecorder(
 
     private suspend fun moveStart(mac: String, oldStartMs: Long, startMs: Long, index: Int) {
         // Sem espaço no celular nem isto grava, e a leitura não pode parar aqui.
-        attempt("início do sensor") { preferences.saveSibionicsSensorStart(startMs) }
+        attempt("inicio do sensor") { preferences.saveSibionicsSensorStart(startMs) }
         statusHolder.moveAnchor(startMs)
         val jumped = oldStartMs > 0L && abs(startMs - oldStartMs) > SAME_MINUTE_MS
         if (oldStartMs > 0L && !jumped) return
@@ -103,7 +103,7 @@ class SibionicsRecorder(
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
 
         // O sensor pode mandar de novo um minuto já guardado (reinstalação do contexto, GS3 depois de reiniciar).
-        val stored = attempt("leituras já guardadas") { repository.storedSensorMinutes(mac,
+        val stored = attempt("leituras guardadas") { repository.storedSensorMinutes(mac,
             startMs + batch.first().index * 60_000L - SAME_MINUTE_MS, startMs + batch.last().index * 60_000L + SAME_MINUTE_MS) }.orEmpty()
 
         val refused = ArrayList<SibionicsProtocol.Reading>()

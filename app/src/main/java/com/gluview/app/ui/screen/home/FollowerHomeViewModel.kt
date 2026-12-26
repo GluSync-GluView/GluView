@@ -34,7 +34,8 @@ data class FollowerHomeUiState(
     val following: List<CaregiverItem> = emptyList(),
     val showPicker: Boolean          = false,
     /** Limites do paciente acompanhado (L1). */
-    val thresholds: GlucoseThresholds = GlucoseThresholds.DEFAULT
+    val thresholds: GlucoseThresholds = GlucoseThresholds.DEFAULT,
+    val noSignalMin: Int = 20
 )
 
 private data class PickerState(
@@ -64,7 +65,7 @@ class FollowerHomeViewModel @Inject constructor(
             patientId = p.patientId, patientName = p.patientName,
             sgv = f.sgv, arrow = f.arrow, delta = f.delta, lastUpdatedMs = f.measuredAtMs,
             readings = f.readings, following = p.following, showPicker = p.showPicker,
-            thresholds = f.thresholds
+            thresholds = f.thresholds, noSignalMin = f.noSignalMin
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, FollowerHomeUiState())
 

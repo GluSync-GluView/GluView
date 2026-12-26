@@ -1,5 +1,6 @@
 package com.gluview.app.ui.screen.home
 
+import com.gluview.app.util.isNoSignal
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -163,13 +164,15 @@ internal fun FollowerHomeContent(
                             else            -> stringResource(R.string.home_age_minutes_ago, minutesAgo)
                         }
                         val deltaText = if (ui.delta != 0) with(appearance.unit) { 0.0.deltaToDisplay(ui.delta) } else null
+                        val noSignal = ui.lastUpdatedMs > 0 && isNoSignal(ui.lastUpdatedMs, ui.noSignalMin, nowMs)
                         GlucoseHeroCard(
                             valueText = ui.sgv?.let { with(appearance.unit) { it.toDouble().toDisplay() } } ?: "--",
                             arrow = ui.arrow,
                             unitLabel = appearance.unit.label,
                             // Zona pelos limites do PACIENTE (L1).
                             zone = ui.sgv?.let { glucoseZoneFor(it.toDouble(), ui.thresholds, ui.arrow) } ?: GlucoseZone.STALE,
-                            subtitle = listOfNotNull(deltaText, ageText).joinToString(" · ").ifBlank { null }
+                            subtitle = listOfNotNull(deltaText.takeUnless { noSignal }, ageText).joinToString(" · ").ifBlank { null },
+                            noSignal = noSignal
                         )
                         // weight(1f): o painel ocupa o espaço vertical restante, igual à Home do paciente.
                         GlucoseChartPanel(

@@ -66,10 +66,10 @@ class ClockChangeTest {
         source.onReadings(listOf(MedLevReading(1001, 62, 0, live = true)), state)
         waitUntil("gravar a primeira") { rows().size == 1 }
         assertEquals("ainda não dá para saber que é de agora", null, current)
-        // As leituras chegam uma por minuto; aqui a hora do teste não anda, então o início recua junto.
-        source.onReadings(listOf(MedLevReading(1002, 60, 0, live = true)), state.copy(startSec = state.startSec - 60))
+        // As leituras chegam uma por minuto; aqui a hora do teste não anda, então o início recua junto (quase: duas não têm a mesma hora).
+        source.onReadings(listOf(MedLevReading(1002, 60, 0, live = true)), state.copy(startSec = state.startSec - 55))
         waitUntil("gravar a segunda") { rows().size == 2 }
-        source.onReadings(listOf(MedLevReading(1003, 58, 0, live = true)), state.copy(startSec = state.startSec - 120))
+        source.onReadings(listOf(MedLevReading(1003, 58, 0, live = true)), state.copy(startSec = state.startSec - 110))
         waitUntil("a de agora vira a atual") { current?.sgvMgDl == 58.0 }
         assertTrue(kotlin.math.abs(current!!.epochMs - now) < 2 * min)
         assertTrue("diferença guardada", runBlocking { store.prefs.medLevensohnClockOffsetSec.first() } in 3700..3740)

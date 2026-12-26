@@ -17,7 +17,7 @@ using Toybox.WatchUi;
 //
 // Dados = /watch.json do servidor local do GluView: `pts` = [idadeMin, mg/dL, ...] do mais velho ao
 // mais novo, idades pela hora do CELULAR; aqui só somamos o tempo passado desde a chegada (rxSec),
-// então hora errada no relógio não engana. Leitura com 20 min ou mais, ou falha na busca: o valor
+// então hora errada no relógio não engana. Leitura mais velha que o prazo do celular (`st`, 20 min sem ele), ou falha na busca: o valor
 // some e aparece "Sem sinal" (o histórico continua no gráfico, cada ponto na sua hora). Os textos
 // ("Sem sinal", "Sem dados") vêm dos recursos de cada projeto, no idioma do relógio (auditoria 28).
 
@@ -76,9 +76,15 @@ module GluDraw {
         return a + sinceRx(rxSec);
     }
 
+    // Prazo de "Sem sinal" escolhido no celular (`st`); STALE_MIN com GluView antigo.
+    function staleMin(json) {
+        var v = json == null ? null : num(json["st"]);
+        return v == null || v < 1 ? STALE_MIN : v;
+    }
+
     function fresh(json, rxSec, linkOk) {
         var a = ageMin(json, rxSec);
-        return linkOk && a != null && a < STALE_MIN && json["txt"] != null;
+        return linkOk && a != null && a < staleMin(json) && json["txt"] != null;
     }
 
     function zoneColor(sgv, json) {

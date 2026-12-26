@@ -330,6 +330,8 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="settings_no_signal_section">No signal</string>
+    <string name="settings_no_signal_desc">After this long without a new reading, the last value is no longer shown as current on the screen, notification, widgets, car and watches.</string>
     <string name="settings_no_signal_after">No signal after</string>
     <string name="settings_minutes_value">%1$d min</string>
     <string name="settings_glucose_display_mode">Reading mode</string>

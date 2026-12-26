@@ -1,5 +1,9 @@
 package com.gluview.app.service
 
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
+import com.gluview.app.util.shownThresholds
 import android.content.Intent
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
@@ -232,13 +236,15 @@ private class GluAutoGraphScreen(
     private var graphIcon: CarIcon? = null
     private var unit = GlucoseUnit.MG_DL
     private var timeFormat = TimeFormat.H24
+    private var noSignalMin = 20
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) { scope.cancel() }
         })
         scope.launch {
-            repository.currentReading.collect {
+            // A cada leitura e a cada minuto: sem leitura nova, o eixo anda e o valor vira "sem sinal".
+            merge(repository.currentReading.map { }, flow { while (true) { delay(60_000L); emit(Unit) } }).collect {
                 runCatching { render() }
                 loading = false
                 invalidate()
@@ -249,6 +255,8 @@ private class GluAutoGraphScreen(
     private suspend fun render() {
         unit = GlucoseUnit.fromString(preferences.glucoseUnit.first())
         timeFormat = TimeFormat.fromString(preferences.timeFormat.first())
+        noSignalMin = preferences.sensorNoSignalMin.first()
+        val limits = preferences.shownThresholds()
         val nowMs = System.currentTimeMillis()
         // L11: o modo de exibição do Sibionics ("só confirmadas"), como na Home e na notificação.
         val mode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
@@ -262,9 +270,9 @@ private class GluAutoGraphScreen(
             }
             val bitmap = GlucoseGraphRenderer.render(readings, surfaceSpec(
                 AUTO_GRAPH_W, AUTO_GRAPH_H, hoursBack, nowMs, dark,
-                hipo = preferences.lowThreshold.first(), hiper = preferences.highThreshold.first(),
+                hipo = limits.low, hiper = limits.high,
                 unit = unit, timeFormat = timeFormat, labelSizePx = AUTO_LABEL_PX, transparentBackground = false,
-                urgentLow = preferences.urgentLowThreshold.first(), urgentHigh = preferences.urgentHighThreshold.first()
+                urgentLow = limits.urgentLow, urgentHigh = limits.urgentHigh
             ))
             CarIcon.Builder(IconCompat.createWithBitmap(bitmap)).build()
         }
@@ -282,7 +290,7 @@ private class GluAutoGraphScreen(
             carContext.getString(R.string.autoapp_graph_no_data)
         ).setTitle(title).setHeaderAction(Action.BACK).build()
 
-        val reading = repository.currentReading.value
+        val reading = repository.currentReading.value?.agedFor(noSignalMin)
         if (carContext.carAppApiLevel >= 4 && reading != null) {
             // Imagem grande ao lado da leitura (Pane.setImage exige Car API 4).
             val pane = Pane.Builder()

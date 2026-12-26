@@ -15,7 +15,8 @@ import androidx.wear.watchface.complications.data.SmallImage
 import androidx.wear.watchface.complications.data.SmallImageComplicationData
 import androidx.wear.watchface.complications.data.SmallImageType
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
-import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
+import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
+import androidx.wear.watchface.complications.datasource.SuspendingTimelineComplicationDataSourceService
 import com.gluview.wear.MainActivity
 import com.gluview.wear.R
 import com.gluview.wear.contract.SnapshotSource
@@ -31,17 +32,19 @@ import com.gluview.wear.ui.Display
  * urgente alto) e imagem pequena (minigráfico desenhado no celular).
  *
  * Regra de saúde: leitura velha (contrato :wear-contract) vira "--", sem seta, delta, arco ou gráfico.
- * O sistema chama a cada 5 min (UPDATE_PERIOD_SECONDS) mesmo sem leitura nova, e o valor envelhece sozinho.
+ * Cada valor vai com prazo de validade ([whileFresh]): vencido, o relógio troca por "--" sozinho.
  */
-class GlucoseComplicationService : SuspendingComplicationDataSourceService() {
+class GlucoseComplicationService : SuspendingTimelineComplicationDataSourceService() {
 
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
         build(this, type, PREVIEW, PREVIEW.measuredAtMs + 60_000, graph = null)
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline? {
         val snapshot = SnapshotStore.load(this)
+        val now = System.currentTimeMillis()
         val graph = if (request.complicationType == ComplicationType.SMALL_IMAGE) SnapshotStore.graphBitmap(this) else null
-        return build(this, request.complicationType, snapshot, System.currentTimeMillis(), graph)
+        val stale = build(this, request.complicationType, snapshot, Long.MAX_VALUE, graph = null) ?: return null
+        return whileFresh(snapshot, now, stale) { build(this, request.complicationType, snapshot, now, graph) ?: NoDataComplicationData() }
     }
 
     companion object {

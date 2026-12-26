@@ -9,9 +9,12 @@ data class MirrorReading(
     val sgvMgDl: Double,
     /** Direção no padrão Nightscout (Flat, FortyFiveUp, SingleUp, DoubleUp, ...). */
     val direction: String,
-    val deltaMgDl: Int? = null
+    val deltaMgDl: Int? = null,
+    /** "LO"/"HI": o sensor não mediu um número; [sgvMgDl] é só o valor de apoio (39/401). */
+    val mark: String? = null
 ) {
-    fun toMap(): Map<String, Any?> = mapOf("t" to epochMs, "v" to sgvMgDl, "d" to direction, "dl" to deltaMgDl)
+    fun toMap(): Map<String, Any?> = mapOf("t" to epochMs, "v" to sgvMgDl, "d" to direction, "dl" to deltaMgDl) +
+        (mark?.let { mapOf("m" to it) } ?: emptyMap())
 
     companion object {
         /** Lê; devolve null para item inválido (sem hora, valor fora de 20–600 mg/dL). */
@@ -19,7 +22,7 @@ data class MirrorReading(
             val t = m.long("t") ?: return null
             val v = m.dbl("v") ?: return null
             if (t <= 0L || v < 20.0 || v > 600.0) return null
-            return MirrorReading(t, v, m.str("d") ?: "NONE", m.long("dl")?.toInt())
+            return MirrorReading(t, v, m.str("d") ?: "NONE", m.long("dl")?.toInt(), m.str("m")?.takeIf { it == "LO" || it == "HI" })
         }
     }
 }

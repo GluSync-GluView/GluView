@@ -39,6 +39,13 @@ test("display: 20 min ou mais vira Sem sinal (na palavra do celular), com a idad
   assert.equal(d.dir, null);
 });
 
+test("display: o prazo de Sem sinal é o escolhido no celular", () => {
+  const with35 = { ok: true, json: { ...okEs.json, st: 35 } };
+  assert.equal(display(with35, 0, 30 * 60_000).value, "132");
+  assert.equal(display(with35, 0, 33 * 60_000).value, "Sin señal");
+  assert.equal(display({ ok: true, json: { ...okEs.json, st: 0 } }, 0, 30 * 60_000).value, "Sin señal");
+});
+
 test("display: falha na busca some com o valor; sem palavras ou sem nada = traços, nunca português fixo", () => {
   assert.equal(display({ ok: false, json: okEs.json }, 0, 0).value, "Sin señal");
   assert.equal(display({ ok: false, json }, 0, 0).value, NO_WORD);   // GluView antigo, sem `w`

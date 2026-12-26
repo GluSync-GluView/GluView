@@ -131,6 +131,20 @@ class LocalHttpServerTest {
         assertEquals(200, s.route("GET", "/api/v1/entries.json?token=segredo123", emptyMap()).status)
     }
 
+    @Test fun watchJsonLevaOPrazoDeSemSinalEAMarcaLoHi() {
+        val d = object : LocalHttpServer.DataSource {
+            override fun readings(count: Int, sinceMs: Long?) = listOf(MirrorReading(now, 39.0, "Flat", null, "LO"))
+            override fun thresholds() = MirrorThresholds()
+            override fun unit() = "MMOL_L"
+            override fun noSignalMin() = 35
+        }
+        val m = Json.parse(LocalHttpServer(0, localOnly = true, secret = null, data = d) { now }.route("GET", "/watch.json", emptyMap()).body) as Map<*, *>
+        assertEquals(35L, m["st"])
+        assertEquals("LO e não 2.2", "LO", m["txt"])
+        assertEquals("LO", MirrorReading.fromMap(MirrorReading(now, 39.0, "Flat", null, "LO").toMap())!!.mark)
+        assertEquals(null, MirrorReading.fromMap(mapOf("t" to now, "v" to 100.0))!!.mark)
+    }
+
     @Test fun watchJsonParaMostradores() {
         val s = LocalHttpServer(0, localOnly = true, secret = null, data = data) { now + 2 * 60_000L }
         val m = Json.parse(s.route("GET", "/watch.json?minutes=60&step=10", emptyMap()).body) as Map<*, *>

@@ -336,6 +336,8 @@
         <item quantity="one">%1$d día</item>
         <item quantity="other">%1$d días</item>
     </plurals>
+    <string name="settings_no_signal_section">Sin señal</string>
+    <string name="settings_no_signal_desc">Pasado este tiempo sin una lectura nueva, el último valor deja de mostrarse como actual en la pantalla, la notificación, los widgets, el coche y los relojes.</string>
     <string name="settings_no_signal_after">Sin señal después de</string>
     <string name="settings_minutes_value">%1$d min</string>
     <string name="settings_glucose_display_mode">Modo de lectura</string>

@@ -50,6 +50,8 @@ class LocalHttpServer(
         fun unit(): String
         fun name(): String = "GluView"
         fun version(): String = ""
+        /** Minutos sem leitura nova até o relógio trocar o valor por "Sem sinal" (Ajustes › Sensor). */
+        fun noSignalMin(): Int = 20
         /**
          * Plano 21, F7.1 — alerta pendente para o app de relógio [app] ("garmin", "zepp"): mapa com id, tipo,
          * título, texto e a vibração escolhida (`v` = liga, pausa, … ms), ou null. O relógio vibra quando vê
@@ -285,7 +287,8 @@ class LocalHttpServer(
             "th" to linkedMapOf("ul" to Math.round(t.urgentLow).toInt(), "l" to Math.round(t.low).toInt(),
                 "h" to Math.round(t.high).toInt(), "uh" to Math.round(t.urgentHigh).toInt()),
             "sgv" to latest?.let { Math.round(it.sgvMgDl).toInt() },
-            "txt" to latest?.let { if (mmol) String.format(java.util.Locale.US, "%.1f", it.sgvMgDl / 18.0) else Math.round(it.sgvMgDl).toString() },
+            "st" to data.noSignalMin(),
+            "txt" to latest?.let { if (it.mark != null) it.mark else if (mmol) String.format(java.util.Locale.US, "%.1f", it.sgvMgDl / 18.0) else Math.round(it.sgvMgDl).toString() },
             "age" to latest?.let { ((now - it.epochMs).coerceAtLeast(0L) / 60_000L).toInt() },
             "dir" to (latest?.direction ?: "NONE"),
             "dtxt" to delta?.let { d ->

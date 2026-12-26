@@ -145,6 +145,8 @@ class ComponentRegistryTest {
         assertEquals("⚠ Baixo", HipoAlertKind.textFor(component(HipoAlertKind), runtime))
         assertEquals("", HipoAlertKind.textFor(component(HipoAlertKind), runtimeWith(hipo = 70f, reading = reading(75.0))))
         assertEquals("", HipoAlertKind.textFor(component(HipoAlertKind), runtimeWith(reading = null)))
+        assertEquals("no limite exato", "⚠ Baixo", HipoAlertKind.textFor(component(HipoAlertKind), runtimeWith(hipo = 70f, reading = reading(70.0))))
+        assertEquals("sem sinal", "", HipoAlertKind.textFor(component(HipoAlertKind), runtimeWith(hipo = 70f, reading = reading(65.0).copy(isStale = true))))
     }
 
     @Test

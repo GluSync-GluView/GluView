@@ -775,6 +775,9 @@ class AlertManager internal constructor(
 
     // ── S17 — SMS ─────────────────────────────────────────────────────────────
 
+    /** Como dividir o SMS longo (o simulador dos testes não sabe). */
+    internal var smsParts: (SmsManager, String) -> List<String> = { sms, text -> sms.divideMessage(text) }
+
     /**
      * Um a cada [AlertRules.SMS_MIN_GAP_MIN] minutos, com a hora do último em disco: nem a glicemia que oscila nem o
      * app que reinicia no meio da baixa enchem o familiar de mensagens. Leva a hora da medição.
@@ -811,9 +814,11 @@ class AlertManager internal constructor(
             }
             requireNotNull(sms)
             // Com seta ou acento cabem 70 caracteres por mensagem: a longa vai em partes, senão o Android a recusa.
-            val parts = sms.divideMessage(message)
+            // Se o Android não souber dividir, tenta inteira: a falha dela aparece no resultado do envio.
+            val parts = runCatching { smsParts(sms, message) }
+                .onFailure { appLogger.error("ALERT", "SMS não dividido em partes", mapOf("erro" to it.javaClass.simpleName)) }.getOrDefault(listOf(message))
             val result = AlertSmsSentReceiver.intent(context)
-            if (parts.size > 1) sms.sendMultipartTextMessage(contact, null, parts, ArrayList(parts.map { result }), null)
+            if (parts.size > 1) sms.sendMultipartTextMessage(contact, null, ArrayList(parts), ArrayList(parts.map { result }), null)
             else sms.sendTextMessage(contact, null, message, result, null)
             localState.edit().putLong(KEY_LAST_SMS_AT, now).apply { if (urgent) putLong(KEY_LAST_URGENT_SMS_AT, now) }.commit()
             appLogger.usage("ALERT", "SMS de alerta entregue ao Android", mapOf("partes" to parts.size))

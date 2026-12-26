@@ -1,5 +1,6 @@
 package com.gluview.app.ui.screen.bedside
 
+import com.gluview.app.util.followedLimits
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -196,9 +197,14 @@ class BedsideViewModel @Inject constructor(
         }
         viewModelScope.launch {
             preferences.activeFollowedPatient.collectLatest { patient ->
-                followerThresholds = null
-                if (patient != null) followerThresholds = runCatching { caregiverRepository.patientThresholds(patient.id) }.getOrNull()
+                // Os últimos conhecidos já valem; sem resposta, tenta de novo: a noite toda pelos limites padrão, não.
+                followerThresholds = preferences.followedLimits(patient?.id)
                 recompute()
+                while (patient != null) {
+                    val t = runCatching { caregiverRepository.patientThresholds(patient.id) }.getOrNull()
+                    if (t != null) { followerThresholds = t; recompute(); break }
+                    delay(LIMITS_RETRY_MS)
+                }
             }
         }
         // Relógio da tela, "há N min", noite e alarmes que dependem só do tempo (sem leitura, carregador).
@@ -315,6 +321,7 @@ class BedsideViewModel @Inject constructor(
             val m = mirror.latest
             value = m?.sgvMgDl; arrow = m?.let { directionToArrow(it.direction) }.orEmpty()
             delta = m?.deltaMgDl; atMs = m?.epochMs ?: 0L
+            mark = com.gluview.app.domain.model.SensorRangeMark.entries.firstOrNull { it.label == m?.mark }
             zone = m?.let { thresholds.classify(it.sgvMgDl, arrow) }
         } else {
             val r = reading
@@ -382,6 +389,7 @@ class BedsideViewModel @Inject constructor(
     companion object {
         const val TICK_MS = 15_000L
         const val HISTORY_HOURS = 3
+        const val LIMITS_RETRY_MS = 2 * 60_000L
         /** Queda de rede/espelho só vira "sem conexão" depois disto (troca de Wi-Fi, reconexão). */
         const val LINK_GRACE_MS = 2 * 60_000L
         private val GLUCOSE_ZONES = setOf(GlucoseZone.URGENT_LOW, GlucoseZone.LOW, GlucoseZone.QUICK_DROP,

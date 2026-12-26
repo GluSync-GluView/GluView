@@ -272,6 +272,19 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
             }
         }
 
+        // Vale para qualquer origem: é o prazo da tela, da notificação, dos widgets, do carro e dos relógios.
+        GluSection(stringResource(R.string.settings_no_signal_section), description = stringResource(R.string.settings_no_signal_desc)) {
+            GluCard {
+                val minutesText = stringResource(R.string.settings_minutes_value, ui.noSignalMin)
+                SliderRow(
+                    title = stringResource(R.string.settings_no_signal_after),
+                    value = ui.noSignalMin.toFloat(), valueRange = 5f..60f, step = 1f,
+                    valueText = { minutesText },
+                    onValueChange = { actions.onNoSignalMin(it.toInt()) }
+                )
+            }
+        }
+
         if (currentSource.isSibionics) {
             GluSection(stringResource(R.string.settings_sensor_health_warning)) {
                 GluCard {
@@ -280,18 +293,11 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
                     if (ui.warnEnabled) {
                         // O texto do valor acompanha o estado (o slider é controlado: value = estado).
                         val daysText = pluralStringResource(R.plurals.settings_days_value, ui.agingDays, ui.agingDays)
-                        val minutesText = stringResource(R.string.settings_minutes_value, ui.noSignalMin)
                         SliderRow(
                             title = stringResource(R.string.settings_sensor_aging_after),
                             value = ui.agingDays.toFloat(), valueRange = 7f..60f, step = 1f,
                             valueText = { daysText },
                             onValueChange = { actions.onAgingDays(it.toInt()) }
-                        )
-                        SliderRow(
-                            title = stringResource(R.string.settings_no_signal_after),
-                            value = ui.noSignalMin.toFloat(), valueRange = 5f..60f, step = 1f,
-                            valueText = { minutesText },
-                            onValueChange = { actions.onNoSignalMin(it.toInt()) }
                         )
                     }
                 }

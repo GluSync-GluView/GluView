@@ -111,7 +111,7 @@ class AlertManagerTest {
 
     private fun newManager() = AlertManager(helper, prefs, repo, db.alertLogDao(), IftttWebhookClient(context, prefs), wrist,
         AppLogger(context, db.appLogDao()), SignalLossReader(context, prefs, SibionicsStatusHolder()), wakeUp, context, scope) { now }
-        .also { scheduler.runCurrent() }
+        .also { it.smsParts = { _, text -> text.chunked(70) }; scheduler.runCurrent() }
 
     // ── Ferramentas ──────────────────────────────────────────────────────────
 

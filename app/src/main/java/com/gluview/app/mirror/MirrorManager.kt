@@ -213,7 +213,7 @@ class MirrorManager @Inject constructor(
         if (lastPublished - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastPublished = 0L // o relógio do celular voltou
         if (reading.epochMs <= 0L || reading.isStale || reading.epochMs <= lastPublished) return
         lastPublished = reading.epochMs
-        server.publish(MirrorReading(reading.epochMs, reading.sgvMgDl, arrowToDirection(reading.arrow, reading.direction), reading.delta))
+        server.publish(MirrorReading(reading.epochMs, reading.sgvMgDl, arrowToDirection(reading.arrow, reading.direction), reading.delta, reading.rangeMark?.label))
     }
 
     /** Paciente: novo seguidor. Devolve o código (QR) para o outro celular ler. */
@@ -469,7 +469,8 @@ class MirrorManager @Inject constructor(
 
     private suspend fun history(sinceMs: Long, withUnproven: Boolean = true): List<MirrorReading> =
         repository.getRecentReadings(sinceMs).filter { !it.isStale && (withUnproven || !EcoGlucoseEngine.isEcoSensor(it.sensorMac)) }.map {
-            MirrorReading(it.dateMs, it.sgvMgDl, arrowToDirection(it.arrow, it.direction), it.delta)
+            MirrorReading(it.dateMs, it.sgvMgDl, arrowToDirection(it.arrow, it.direction), it.delta,
+                com.gluview.app.domain.model.SensorRangeMark.of(it.rangeMark)?.label)
         }
 
     private suspend fun meta(): MirrorMeta {
@@ -491,6 +492,7 @@ class MirrorManager @Inject constructor(
         override fun thresholds(): MirrorThresholds = runBlocking { meta().thresholds }
         override fun unit(): String = runBlocking { preferences.glucoseUnit.first() }
         override fun version(): String = BuildConfig.VERSION_NAME
+        override fun noSignalMin(): Int = runBlocking { preferences.sensorNoSignalMin.first() }
         override fun watchAlert(app: String): Map<String, Any?>? = watchAlerts.forApp(app)
         // Auditoria 28: o relógio Zepp desenha estas palavras no idioma do GluView.
         override fun watchWords(): Map<String, Any?> = mapOf(

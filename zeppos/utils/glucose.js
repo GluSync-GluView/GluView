@@ -8,7 +8,8 @@
 //
 // Dados = /watch.json do servidor local do GluView: `pts` = [idadeMin, mg/dL, ...] do mais velho ao
 // mais novo, idades pela hora do CELULAR. No relógio só entra a diferença desde a chegada (rxMs), então
-// a hora absoluta do relógio não importa. Leitura com 20 min ou mais, ou falha na busca → "Sem sinal".
+// a hora absoluta do relógio não importa. Leitura mais velha que o prazo do celular
+// (`st`, 20 min sem ele), ou falha na busca → "Sem sinal".
 //
 // Auditoria 28: as palavras desenhadas vêm do celular, no idioma do GluView, em `w` no /watch.json
 // (`ns` = "Sem sinal", `days` = dias da semana abreviados, domingo primeiro). Sem elas (nada recebido
@@ -60,6 +61,11 @@ function sinceRxMin(rxMs, nowMs) {
   return Math.max(0, Math.floor((nowMs - rxMs) / 60000));
 }
 
+// Prazo de "Sem sinal" escolhido no celular (`st`); STALE_MIN com GluView antigo.
+export function staleMin(json) {
+  return json && typeof json.st === "number" && json.st >= 1 ? json.st : STALE_MIN;
+}
+
 // No RELÓGIO: o que mostrar como texto. data = resposta do serviço lateral ({ok, json}) ou null.
 export function display(data, rxMs, nowMs) {
   const json = data && data.ok ? data.json : null;
@@ -67,7 +73,7 @@ export function display(data, rxMs, nowMs) {
   const last = data && data.json ? data.json : null;     // histórico continua mesmo com falha
   const ageMin = last && typeof last.age === "number" ? last.age + sinceRxMin(rxMs, nowMs) : null;
   const age = ageMin === null ? "" : ageMin + " min";
-  const fresh = linkOk && json && json.txt != null && ageMin !== null && ageMin < STALE_MIN;
+  const fresh = linkOk && json && json.txt != null && ageMin !== null && ageMin < staleMin(json);
   if (!fresh) {
     const ns = wordsOf(data).ns;
     return { fresh: false, value: last && typeof ns === "string" && ns ? ns : NO_WORD, deltaAge: age, dir: null, color: C.WHITE };

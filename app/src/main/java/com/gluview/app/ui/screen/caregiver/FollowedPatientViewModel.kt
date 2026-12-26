@@ -28,7 +28,8 @@ data class FollowedPatientUiState(
     val delta: Int = 0,
     val measuredAtMs: Long = 0L,
     val thresholds: GlucoseThresholds = GlucoseThresholds.DEFAULT,
-    val stats: FollowedStats? = null
+    val stats: FollowedStats? = null,
+    val noSignalMin: Int = 20
 )
 
 /**
@@ -50,7 +51,7 @@ class FollowedPatientViewModel @Inject constructor(
             loading = f.loading,
             error = if (patientId.isBlank()) UiText.Res(com.gluview.app.R.string.followed_error_invalid_patient) else f.error,
             sgv = f.sgv, arrow = f.arrow, readings = f.readings,
-            delta = f.delta, measuredAtMs = f.measuredAtMs, thresholds = f.thresholds,
+            delta = f.delta, measuredAtMs = f.measuredAtMs, thresholds = f.thresholds, noSignalMin = f.noSignalMin,
             stats = f.readings.takeIf { it.isNotEmpty() }?.let { r ->
                 FollowedStats(r.minOf { it.sgvMgDl }.toDouble(), r.map { it.sgvMgDl }.average(), r.maxOf { it.sgvMgDl }.toDouble())
             }

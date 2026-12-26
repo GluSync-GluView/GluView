@@ -12,6 +12,10 @@ import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
 import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
+import androidx.wear.watchface.complications.datasource.ComplicationDataTimeline
+import androidx.wear.watchface.complications.datasource.SuspendingTimelineComplicationDataSourceService
+import androidx.wear.watchface.complications.datasource.TimeInterval
+import androidx.wear.watchface.complications.datasource.TimelineEntry
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import com.gluview.wear.MainActivity
 import com.gluview.wear.R
@@ -27,8 +31,8 @@ import java.time.Instant
  * visor que não existiam no Wear OS — idade da leitura, alerta de baixa e de alta, sensor (dias e ON/OFF)
  * e bateria do celular. Cada uma é um provedor próprio, então também funcionam em qualquer mostrador.
  *
- * Mesmas regras do visor da Mi Band (ComponentKind no :app): "⚠ Baixo" abaixo do limite baixo, "⚠ Alto"
- * acima do alto (no idioma do relógio, auditoria 28); "Sensor 5d" e "Sensor ON/OFF"; bateria em %. Sem dado
+ * Mesmas regras do visor da Mi Band (ComponentKind no :app): "⚠ Baixo" até o limite baixo, "⚠ Alto"
+ * do alto para cima (no idioma do relógio, auditoria 28); "Sensor 5d" e "Sensor ON/OFF"; bateria em %. Sem dado
  * (ou leitura velha, nos alertas) → sem conteúdo: um alerta nunca fica na tela por causa de um valor antigo.
  */
 object InfoTexts {
@@ -36,7 +40,9 @@ object InfoTexts {
     fun alertActive(snapshot: WatchFaceSnapshot?, nowMs: Long, low: Boolean): Boolean {
         val s = snapshot ?: return false
         if (s.isStale(nowMs)) return false
-        return if (low) s.sgvMgdl < s.lowMgdl else s.sgvMgdl > s.highMgdl
+        // Limites inclusivos, como a cor e o alarme; a faixa do celular conta a baixa que a calibração escondia.
+        return if (low) s.sgvMgdl <= s.lowMgdl || s.zone == SnapshotZone.LOW || s.zone == SnapshotZone.URGENT_LOW
+            else s.sgvMgdl >= s.highMgdl
     }
 
     /** Dias do sensor ("5d") ou "--" quando o início não veio do celular. */
@@ -56,6 +62,16 @@ object InfoTexts {
         unit = SnapshotUnit.MG_DL, use24h = true, source = SnapshotSource.PHONE,
         sensorStartMs = 1_794_150_000_000L - 5 * 86_400_000L, sensorConnected = true, phoneBatteryPct = 82,
     )
+}
+
+/**
+ * [fresh] enquanto a leitura vale; depois o próprio relógio passa a mostrar [stale], sem esperar o celular nem o
+ * sistema pedir de novo (antes o número velho ficava na tela até a próxima atualização).
+ */
+internal fun whileFresh(s: WatchFaceSnapshot?, nowMs: Long, stale: ComplicationData, fresh: () -> ComplicationData): ComplicationDataTimeline {
+    if (s == null || s.isStale(nowMs)) return ComplicationDataTimeline(stale, emptyList())
+    val until = s.measuredAtMs + s.staleAfterMin * 60_000L + 1
+    return ComplicationDataTimeline(stale, listOf(TimelineEntry(TimeInterval(Instant.ofEpochMilli(minOf(nowMs, s.measuredAtMs)), Instant.ofEpochMilli(until)), fresh())))
 }
 
 private fun plain(s: String): ComplicationText = PlainComplicationText.Builder(s).build()
@@ -83,33 +99,42 @@ class ReadingAgeComplicationService : SuspendingComplicationDataSourceService() 
 }
 
 /** Alerta de baixa: "⚠ Baixo" só enquanto a leitura atual estiver abaixo do limite baixo do usuário. */
-class LowAlertComplicationService : SuspendingComplicationDataSourceService() {
+class LowAlertComplicationService : SuspendingTimelineComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
         shortText(this, getString(R.string.info_low_text), getString(R.string.info_low_alert))
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        if (InfoTexts.alertActive(SnapshotStore.load(this), System.currentTimeMillis(), low = true))
-            shortText(this, getString(R.string.info_low_text), getString(R.string.info_low_alert))
-        else NoDataComplicationData()
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline {
+        val s = SnapshotStore.load(this); val now = System.currentTimeMillis()
+        return whileFresh(s, now, stale = NoDataComplicationData()) {
+            if (InfoTexts.alertActive(s, now, low = true)) shortText(this, getString(R.string.info_low_text), getString(R.string.info_low_alert))
+            else NoDataComplicationData()
+        }
+    }
 }
 
 /** Alerta de alta: "⚠ Alto" só enquanto a leitura atual estiver acima do limite alto do usuário. */
-class HighAlertComplicationService : SuspendingComplicationDataSourceService() {
+class HighAlertComplicationService : SuspendingTimelineComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? =
         shortText(this, getString(R.string.info_high_text), getString(R.string.info_high_alert))
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        if (InfoTexts.alertActive(SnapshotStore.load(this), System.currentTimeMillis(), low = false))
-            shortText(this, getString(R.string.info_high_text), getString(R.string.info_high_alert))
-        else NoDataComplicationData()
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline {
+        val s = SnapshotStore.load(this); val now = System.currentTimeMillis()
+        return whileFresh(s, now, stale = NoDataComplicationData()) {
+            if (InfoTexts.alertActive(s, now, low = false)) shortText(this, getString(R.string.info_high_text), getString(R.string.info_high_alert))
+            else NoDataComplicationData()
+        }
+    }
 }
 
 /** Sensor: texto = dias de uso ("5d"), título = "ON"/"OFF" (conexão do celular com o sensor). */
-class SensorComplicationService : SuspendingComplicationDataSourceService() {
+class SensorComplicationService : SuspendingTimelineComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? = build(this, InfoTexts.PREVIEW, InfoTexts.PREVIEW.measuredAtMs)
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        build(this, SnapshotStore.load(this), System.currentTimeMillis())
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline {
+        val s = SnapshotStore.load(this); val now = System.currentTimeMillis()
+        // Os dias são contados pela data de início e seguem valendo; a conexão, só enquanto o celular manda.
+        return whileFresh(s, now, stale = build(this, s?.copy(sensorConnected = null), now)) { build(this, s, now) }
+    }
 
     private fun build(context: Context, s: WatchFaceSnapshot?, nowMs: Long): ComplicationData {
         if (s == null || (s.sensorStartMs == null && s.sensorConnected == null)) return NoDataComplicationData()
@@ -118,11 +143,13 @@ class SensorComplicationService : SuspendingComplicationDataSourceService() {
 }
 
 /** Bateria do celular, em % (texto curto ou arco). */
-class PhoneBatteryComplicationService : SuspendingComplicationDataSourceService() {
+class PhoneBatteryComplicationService : SuspendingTimelineComplicationDataSourceService() {
     override fun getPreviewData(type: ComplicationType): ComplicationData? = build(this, type, InfoTexts.PREVIEW)
 
-    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? =
-        build(this, request.complicationType, SnapshotStore.load(this))
+    override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline {
+        val s = SnapshotStore.load(this)
+        return whileFresh(s, System.currentTimeMillis(), stale = NoDataComplicationData()) { build(this, request.complicationType, s) }
+    }
 
     private fun build(context: Context, type: ComplicationType, s: WatchFaceSnapshot?): ComplicationData {
         val pct = s?.phoneBatteryPct ?: return NoDataComplicationData()

@@ -55,6 +55,8 @@ object WatchAlarms {
     fun onPhoneAlerted(context: Context, kind: String) {
         val now = System.currentTimeMillis()
         AlarmStore.update(context) { WearAlarmRules.afterPhoneAlert(kind, it, now) }
+        // O "sem sinal" do celular chega aqui: o mostrador, o tile e as complicações são refeitos na hora.
+        SnapshotStore.refreshSurfaces(context)
         scheduleNext(context, now, phoneNear = true)
     }
 

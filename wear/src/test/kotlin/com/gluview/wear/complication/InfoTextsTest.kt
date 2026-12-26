@@ -19,15 +19,18 @@ class InfoTextsTest {
         unit = SnapshotUnit.MG_DL, use24h = true, source = SnapshotSource.PHONE,
     )
 
-    @Test fun alertaDeBaixa_soAbaixoDoLimite() {
+    @Test fun alertaDeBaixa_ateOLimite() {
         assertTrue(InfoTexts.alertActive(snap(69), now, low = true))
-        assertFalse(InfoTexts.alertActive(snap(70), now, low = true))
+        assertTrue("no limite exato a cor já é de baixa", InfoTexts.alertActive(snap(70), now, low = true))
+        assertFalse(InfoTexts.alertActive(snap(71), now, low = true))
+        assertTrue("a baixa que a calibração escondia", InfoTexts.alertActive(snap(82).copy(zone = SnapshotZone.LOW), now, low = true))
         assertFalse(InfoTexts.alertActive(snap(69), now, low = false))
     }
 
-    @Test fun alertaDeAlta_soAcimaDoLimite() {
+    @Test fun alertaDeAlta_doLimiteParaCima() {
         assertTrue(InfoTexts.alertActive(snap(181), now, low = false))
-        assertFalse(InfoTexts.alertActive(snap(180), now, low = false))
+        assertTrue(InfoTexts.alertActive(snap(180), now, low = false))
+        assertFalse(InfoTexts.alertActive(snap(179), now, low = false))
     }
 
     @Test fun leituraVelha_nuncaMostraAlerta() {

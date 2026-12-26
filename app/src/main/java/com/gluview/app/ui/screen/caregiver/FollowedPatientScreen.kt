@@ -1,5 +1,6 @@
 package com.gluview.app.ui.screen.caregiver
 
+import com.gluview.app.util.isNoSignal
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -95,12 +96,14 @@ internal fun FollowedPatientContent(
                 // L10: delta e "há X min" pela hora da medição, como na Home do seguidor.
                 val ageText = if (ui.measuredAtMs > 0) formatElapsed(ui.measuredAtMs, nowMs) else null
                 val deltaText = if (ui.delta != 0) with(appearance.unit) { 0.0.deltaToDisplay(ui.delta) } else null
+                val noSignal = ui.measuredAtMs > 0 && isNoSignal(ui.measuredAtMs, ui.noSignalMin, nowMs)
                 GlucoseHeroCard(
                     valueText = ui.sgv?.let { with(appearance.unit) { it.toDouble().toDisplay() } } ?: "--",
                     arrow = ui.arrow,
                     unitLabel = appearance.unit.label,
                     zone = ui.sgv?.let { glucoseZoneFor(it.toDouble(), ui.thresholds, ui.arrow) } ?: GlucoseZone.STALE,
-                    subtitle = listOfNotNull(deltaText, ageText).joinToString(" · ").ifBlank { null }
+                    subtitle = listOfNotNull(deltaText.takeUnless { noSignal }, ageText).joinToString(" · ").ifBlank { null },
+                    noSignal = noSignal
                 )
                 ui.stats?.let { s ->
                     with(appearance.unit) {

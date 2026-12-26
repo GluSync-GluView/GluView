@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import com.gluview.app.util.followedLimits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,7 +37,9 @@ data class FollowedFeedState(
     val measuredAtMs: Long = 0L,
     val readings: List<GraphReading> = emptyList(),
     /** Limites de alerta do PACIENTE (L1, decisão do mantenedor); padrão até o GluSync responder. */
-    val thresholds: GlucoseThresholds = GlucoseThresholds.DEFAULT
+    val thresholds: GlucoseThresholds = GlucoseThresholds.DEFAULT,
+    /** Minutos sem leitura nova até o valor deixar de ser mostrado como atual (Ajustes › Sensor). */
+    val noSignalMin: Int = 20
 )
 
 /**
@@ -57,6 +60,8 @@ class FollowedPatientFeed(
     private var hub: HubConnection? = null
     private var patientId: String = ""
 
+    private companion object { const val LIMITS_RETRY_MS = 2 * 60_000L }
+
     /** Passa a acompanhar [id] (vazio = ninguém). */
     fun watch(id: String) {
         if (id == patientId && job != null) return
@@ -68,7 +73,16 @@ class FollowedPatientFeed(
         }
         _state.value = FollowedFeedState(loading = true)
         job = scope.launch {
-            launch { repo.patientThresholds(id)?.let { t -> _state.update { it.copy(thresholds = t) } } }
+            launch { preferences.sensorNoSignalMin.collect { min -> _state.update { it.copy(noSignalMin = min) } } }
+            launch {
+                // Os últimos conhecidos já valem; a busca que falha é repetida, senão a cor ficaria pelos limites padrão.
+                preferences.followedLimits(id)?.let { t -> _state.update { it.copy(thresholds = t) } }
+                while (true) {
+                    val t = runCatching { repo.patientThresholds(id) }.getOrNull()
+                    if (t != null) { _state.update { it.copy(thresholds = t) }; break }
+                    delay(LIMITS_RETRY_MS)
+                }
+            }
             connectRealtime(id)
             while (true) {
                 load(id)

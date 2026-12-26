@@ -3,6 +3,7 @@ package com.gluview.app.service
 import kotlinx.coroutines.isActive
 import android.os.SystemClock
 import com.gluview.app.util.accountIdOf
+import com.gluview.app.util.shownThresholds
 import com.microsoft.signalr.HubConnectionState
 import androidx.annotation.RequiresApi
 import com.gluview.app.util.smoothed
@@ -674,7 +675,7 @@ class GluSyncService : LifecycleService() {
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
         val graphReadings = recentReadings.map { it.toGraphReading(calFactor) }.applyDisplayMode(displayMode)
             .smoothed(preferences.smoothingMethod.first())
-        val limits = preferences.glucoseThresholds.first()
+        val limits = preferences.shownThresholds()
         val content = buildPersistentNotificationContent(
             withAppLanguage(preferences.appLanguage.first()), reading, graphReadings, unit, timeFormat,
             hipo = limits.low, hiper = limits.high, hours = notifHours,
@@ -925,7 +926,7 @@ class GluSyncService : LifecycleService() {
     // ── SignalR ───────────────────────────────────────────────────────────────
 
     /** Fecha a conexão e impede que uma ainda em preparo apareça depois. */
-    private fun stopSignalR() = synchronized(signalRLock) {
+    private fun stopSignalR(): Unit = synchronized(signalRLock) {
         signalRJob?.cancel()
         signalRJob = null
         val old = hubConnection
@@ -934,7 +935,7 @@ class GluSyncService : LifecycleService() {
         serviceMonitor.recordSignalR(false)
     }
 
-    private fun startSignalR() = synchronized(signalRLock) {
+    private fun startSignalR(): Unit = synchronized(signalRLock) {
         stopSignalR()
         // Build demo: não há servidor de tempo real (o DemoBackend só responde HTTP); o polling basta.
         if (com.gluview.app.demo.DemoMode.active) return@synchronized

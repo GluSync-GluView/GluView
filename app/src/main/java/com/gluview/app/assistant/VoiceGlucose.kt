@@ -1,5 +1,6 @@
 package com.gluview.app.assistant
 
+import com.gluview.app.util.followedLimits
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -101,8 +102,7 @@ class VoiceGlucoseSpeaker @Inject constructor(
         if (com.gluview.app.demo.DemoMode.isRuntime) { speak(com.gluview.app.demo.DemoMode.blockedMessage(res), lang); return }
         val reading = repository.latest()
         // Modo seguidor: faixa do paciente, não a de quem pergunta.
-        val th = preferences.followedLastReading.first()?.takeIf { it.patientId == reading?.patientId }?.limits
-            ?: preferences.glucoseThresholds.first()
+        val th = preferences.followedLimits(reading?.patientId) ?: preferences.glucoseThresholds.first()
         val text = VoiceGlucoseText.speak(res, reading, preferences.glucoseUnit.first() == "MMOL_L",
             th.low, th.high, System.currentTimeMillis())
         appLogger.usage("ASSISTANT", "Glicemia falada pelo atalho do Assistente")
