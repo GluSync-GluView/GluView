@@ -6,7 +6,7 @@ import com.gluview.app.demo.DemoMode
 /**
  * Plano 25, L1.10 — o GluView como cliente pareado do AndroidAPS existe neste build?
  *
- * Desligado no release até o fluxo ser testado contra um AAPS de verdade (ele grava carbo e
+ * Ligado para todos desde a 1.8.0, depois do teste contra um AAPS de verdade (ele grava carbo e
  * insulina no AAPS: um erro aqui pode contar a dose duas vezes). Nunca na demonstração (P5).
  */
 object AapsClientControl {

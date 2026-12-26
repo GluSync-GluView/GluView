@@ -203,14 +203,13 @@ class MiBandWatchFacePusher internal constructor(
 
     /** Dados ao vivo do visor desenhado: os mesmos que a prévia do editor mostra (WatchFaceViewModelSupport). */
     private suspend fun runtime(reading: GlucoseReading?, now: Long): WatchFaceRuntimeData {
-        val calFactor = prefs.sibionicsCalFactor.first()
         // L11: modo de exibição do Sibionics também no visor.
         val mode = GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first())
         return WatchFaceRuntimeData(
             nowMs = now,
             reading = reading,
             graphReadings = repository.getRecentReadingsForNotification(now - MIBAND_GRAPH_HOURS * 3_600_000L)
-                .map { it.toGraphReading(calFactor) }.applyDisplayMode(mode),
+                .map { it.toGraphReading() }.applyDisplayMode(mode),
             sensorStatus = statusHolder.status.value,
             hipo = prefs.lowThreshold.first(),
             hiper = prefs.highThreshold.first(),
@@ -253,7 +252,6 @@ class MiBandWatchFacePusher internal constructor(
                 val generator = MiBandWatchFaceGenerator(context, profile)
                 // 3 h fixas, a mesma janela do editor de visor (L14; antes as horas do widget).
                 val graphHours = MIBAND_GRAPH_HOURS
-                val calFactor = prefs.sibionicsCalFactor.first()
                 val hipo = prefs.lowThreshold.first()
                 val hiper = prefs.highThreshold.first()
                 val urgentLow = prefs.urgentLowThreshold.first()
@@ -261,7 +259,7 @@ class MiBandWatchFacePusher internal constructor(
                 val fromMs = now - graphHours * 3_600_000L
                 // L11: modo de exibição do Sibionics também no visor.
                 val mode = GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first())
-                val graphReadings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading(calFactor) }
+                val graphReadings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading() }
                     .applyDisplayMode(mode)
                 val graphBitmap = if (graphReadings.isNotEmpty() && generator.graphWidth > 0)
                     GlucoseGraphRenderer.renderWatchface(graphReadings, generator.graphWidth, generator.graphHeight, graphHours,

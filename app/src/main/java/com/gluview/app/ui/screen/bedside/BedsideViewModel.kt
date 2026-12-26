@@ -292,7 +292,7 @@ class BedsideViewModel @Inject constructor(
         history = withContext(Dispatchers.IO) {
             runCatching {
                 if (mirror != null) mirrorManager.history(mirror.pairIdHex, from).map { GraphReading(it.epochMs, it.sgvMgDl.toFloat()) }
-                else repository.getRecentReadingsForNotification(from).map { it.toGraphReading(1.0) }.applyDisplayMode(displayMode)
+                else repository.getRecentReadingsForNotification(from).map { it.toGraphReading() }.applyDisplayMode(displayMode)
             }.getOrDefault(emptyList())
         }
     }

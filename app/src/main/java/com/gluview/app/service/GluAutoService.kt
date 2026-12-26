@@ -261,7 +261,7 @@ private class GluAutoGraphScreen(
         // L11: o modo de exibição do Sibionics ("só confirmadas"), como na Home e na notificação.
         val mode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
         val readings = repository.getRecentReadingsForNotification(nowMs - hoursBack * 3_600_000L)
-            .map { it.toGraphReading(1.0) }.applyDisplayMode(mode)
+            .map { it.toGraphReading() }.applyDisplayMode(mode)
         graphIcon = if (readings.isEmpty()) null else {
             val dark = when (graphTheme) {
                 GraphTheme.DARK  -> true

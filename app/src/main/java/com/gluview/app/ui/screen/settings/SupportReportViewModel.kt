@@ -72,10 +72,19 @@ class SupportReportViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(sending = false, sent = false, error = null)
     }
 
+    private companion object {
+        /** Um sensor de minuto grava umas 5 entradas por leitura: 500 cobriam menos de duas horas. */
+        const val LOG_ENTRIES = 3_000
+        /** O GluSync guarda só este tanto, do fim para trás. */
+        const val LOG_CHARS = 200_000
+    }
+
     private suspend fun buildLogText(): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-        return appLogDao.observeRecent(limit = 500).first().reversed().joinToString("\n") { entry ->
-            "${fmt.format(Date(entry.ts))} [${entry.level}] ${entry.tag} ${entry.origin} — ${entry.msg}"
-        }
+        return appLogDao.observeRecent(limit = LOG_ENTRIES).first().reversed().joinToString("\n") { entry ->
+            // Os dados dizem qual foi o erro; a mensagem sozinha só diz que houve um.
+            "${fmt.format(Date(entry.ts))} [${entry.level}] ${entry.tag} ${entry.origin} — ${entry.msg}" +
+                entry.data.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty()
+        }.takeLast(LOG_CHARS)
     }
 }

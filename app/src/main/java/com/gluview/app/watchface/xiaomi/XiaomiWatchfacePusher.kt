@@ -134,7 +134,7 @@ class XiaomiWatchfacePusher @Inject constructor(
             )
             val graph = withContext(Dispatchers.Default) {
                 val fromMs = System.currentTimeMillis() - MIBAND_GRAPH_HOURS * 3_600_000L
-                val readings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading(prefs.sibionicsCalFactor.first()) }
+                val readings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading() }
                     .applyDisplayMode(GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first()))
                 val f = model.family
                 if (readings.isEmpty()) null else GlucoseGraphRenderer.renderWatchface(readings, f.width - 8, graphHeight(f), MIBAND_GRAPH_HOURS,

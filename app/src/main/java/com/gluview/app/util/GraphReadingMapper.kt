@@ -12,12 +12,8 @@ import com.gluview.app.domain.model.SensorRangeMark
  * partir de `rawValue × fator`, porque o fator de calibração global pode ter mudado
  * depois da gravação (ou o BLE pode ter ficado offline), o que reescalava todo o
  * histórico e fazia o gráfico divergir do valor exibido (ex.: cabeçalho 76, linha ~270).
- *
- * O parâmetro [currentCalFactor] é mantido por compatibilidade com os call sites; a
- * calibração já está embutida em [sgvMgDl] no momento da ingestão ([GlucoseRepository]).
  */
-@Suppress("UNUSED_PARAMETER")
-fun GlucoseEntity.toGraphReading(currentCalFactor: Double): GraphReading =
+fun GlucoseEntity.toGraphReading(): GraphReading =
     GraphReading(dateMs, sgvMgDl.toFloat(), confirmed, SensorRangeMark.of(rangeMark))
 
 /**

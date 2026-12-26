@@ -24,7 +24,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -59,11 +58,8 @@ fun watchFaceRuntimeFlow(
     return combine(
         clock,
         glucoseRepository.currentReading,
-        preferences.sibionicsCalFactor.flatMapLatest { calFactor ->
-            val fromMs = System.currentTimeMillis() - 3 * 3_600_000L
-            glucoseRepository.observeRecentReadings(fromMs)
-                .map { rows -> rows.map { it.toGraphReading(calFactor) } }
-        },
+        glucoseRepository.observeRecentReadings(System.currentTimeMillis() - 3 * 3_600_000L)
+            .map { rows -> rows.map { it.toGraphReading() } },
         statusHolder.status,
         combine(
             preferences.glucoseThresholds, preferences.timeFormat, preferences.glucoseUnit,

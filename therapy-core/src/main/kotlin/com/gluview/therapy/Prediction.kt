@@ -59,9 +59,5 @@ object Prediction {
         return PredictionResult(iobL, cobL, uamL, low, high)
     }
 
-    /** Minutos até a curva mais baixa cruzar [thresholdMgDl], ou null (alerta preditivo opcional). */
-    fun minutesUntilBelow(result: PredictionResult, nowMs: Long, thresholdMgDl: Double): Int? =
-        result.low.firstOrNull { it.mgDl < thresholdMgDl }?.let { ((it.atMs - nowMs) / 60_000L).toInt() }
-
     private fun clamp(v: Double) = v.coerceIn(39.0, 400.0)
 }

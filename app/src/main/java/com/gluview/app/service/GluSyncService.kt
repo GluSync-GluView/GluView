@@ -484,6 +484,8 @@ class GluSyncService : LifecycleService() {
             while (true) {
                 delay(TimeUnit.MINUTES.toMillis(1))
                 runCatching { checkWallClock() }
+                // Também no modo seguidor, que não grava leitura própria: o log e as exportações não podem crescer para sempre.
+                runCatching { maybeCleanup() }
                 // Em paralelo: a consulta da nuvem pode demorar, e o "Sem sinal" abaixo não espera por ela.
                 launch { heartbeat.beat() }
                 // Auditoria 28 (S0): sem leitura nova há N min → alerta "Sem sinal" de Ajustes › Alertas,
@@ -568,7 +570,7 @@ class GluSyncService : LifecycleService() {
         localReadingJob = lifecycleScope.launchReadingRoutes(
             repository.currentReading.filterNotNull(),
             alarm = { alertManager.evaluate(it) },
-            show = { heartbeat.alive(); updateNotificationForReading(it); maybeCleanup() },
+            show = { heartbeat.alive(); updateNotificationForReading(it) },
             // Fonte BLE: o GluView é a ORIGEM dos dados → publica no GluSync via WebSocket.
             upload = { uploadReadingToCloud(it) },
             onError = { route, e -> appLogger.error("SERVICE", "Falha ao tratar a leitura",
@@ -673,7 +675,6 @@ class GluSyncService : LifecycleService() {
             if (e is kotlinx.coroutines.CancellationException) throw e
             appLogger.error("SERVICE", "Falha ao mostrar a leitura", mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))
         }
-        maybeCleanup()
     }
 
     /**
@@ -694,11 +695,10 @@ class GluSyncService : LifecycleService() {
         // tema do gráfico do app (antes saía caixa escura em cartão claro).
         val dark = systemIsDark(resources)
         val notifHours = preferences.notifGraphHours.first()
-        val calFactor = preferences.sibionicsCalFactor.first()
         val fromMs = System.currentTimeMillis() - notifHours * 3_600_000L
         val recentReadings = repository.getRecentReadingsForNotification(fromMs)
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-        val graphReadings = recentReadings.map { it.toGraphReading(calFactor) }.applyDisplayMode(displayMode)
+        val graphReadings = recentReadings.map { it.toGraphReading() }.applyDisplayMode(displayMode)
             .smoothed(preferences.smoothingMethod.first())
         val limits = preferences.shownThresholds()
         val content = buildPersistentNotificationContent(

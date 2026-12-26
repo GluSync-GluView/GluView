@@ -167,7 +167,7 @@ class GluViewDreamService : DreamService() {
             // L11: modo de exibição do Sibionics, como na Home.
             val mode = GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first())
             val readings = repository.getRecentReadingsForNotification(fromMs)
-                .map { it.toGraphReading(1.0) }.applyDisplayMode(mode)
+                .map { it.toGraphReading() }.applyDisplayMode(mode)
             GlucoseGraphRenderer.render(readings, surfaceSpec(
                 w, h, hours, nowMs, dark = true, hipo = hipo, hiper = hiper, unit = unit, timeFormat = format,
                 labelSizePx = surfaceLabelPx(resources, 14f), urgentLow = urgentLow, urgentHigh = urgentHigh

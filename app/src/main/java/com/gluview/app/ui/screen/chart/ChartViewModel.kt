@@ -203,7 +203,7 @@ class ChartViewModel @Inject constructor(
             if ((local.isNotEmpty() && local.first().dateMs <= startMs + LOCAL_COVERAGE_SLACK_MS) ||
                 repository.ownDataIsLocal()) {
                 val mode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-                return local.map { it.toGraphReading(1.0) }.applyDisplayMode(mode).smoothed(preferences.smoothingMethod.first())
+                return local.map { it.toGraphReading() }.applyDisplayMode(mode).smoothed(preferences.smoothingMethod.first())
             }
         }
         return repository.getChartData(startMs, endMs, patientId).map { GraphReading(it.timestampMs, it.sgvMgDl.toFloat()) }

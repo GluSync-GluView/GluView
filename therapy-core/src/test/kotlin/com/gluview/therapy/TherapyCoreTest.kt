@@ -265,10 +265,8 @@ class PredictionTest {
         assertEquals(4.5, r.suggestedUnits, 0.0)
     }
 
-    @Test fun limitesEAlertaPreditivo() {
+    @Test fun previsaoNaoPassaDoLimiteDoSensor() {
         val r = Prediction.predict(now, 80.0, -6.0, p, 600, listOf(Dose(now, 5.0)), emptyList())
         assertTrue(r.low.all { it.mgDl >= 39.0 })
-        val m = Prediction.minutesUntilBelow(r, now, 70.0)
-        assertTrue(m != null && m <= 30)
     }
 }

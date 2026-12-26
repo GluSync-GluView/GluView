@@ -121,14 +121,13 @@ class WidgetUpdater @Inject constructor(
 
         // Chart widget + xDrip widget compartilham os mesmos dados de leitura recente
         val widgetHours = preferences.widgetGraphHours.first()
-        val calFactor = preferences.sibionicsCalFactor.first()
         val limits = preferences.glucoseThresholds.first()
         val hipo = limits.low
         val hiper = limits.high
         val fromMs = System.currentTimeMillis() - widgetHours * 3_600_000L
         val recentReadings = repository.getRecentReadingsForNotification(fromMs) // seguidor: o buffer do paciente (L9)
         val displayMode = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first())
-        val graphReadings = recentReadings.map { it.toGraphReading(calFactor) }.applyDisplayMode(displayMode)
+        val graphReadings = recentReadings.map { it.toGraphReading() }.applyDisplayMode(displayMode)
             .smoothed(preferences.smoothingMethod.first())
 
         val chartIds = manager.getGlanceIds(GluViewChartWidget::class.java)

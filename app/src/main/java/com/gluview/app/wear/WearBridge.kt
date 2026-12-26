@@ -328,10 +328,9 @@ class WearBridge @Inject constructor(
     /** Minigráfico das últimas 3 h, 400×160, fundo preto (variante WATCH). Falha → sem gráfico. */
     private suspend fun renderGraph(limits: GlucoseThresholds, unit: GlucoseUnit): ByteArray? = runCatching {
         val fromMs = System.currentTimeMillis() - GRAPH_HOURS * 3_600_000L
-        val calFactor = prefs.sibionicsCalFactor.first()
         val mode = GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first())
         val points = repository.getRecentReadingsForNotification(fromMs)
-            .map { it.toGraphReading(calFactor) }.applyDisplayMode(mode)
+            .map { it.toGraphReading() }.applyDisplayMode(mode)
         if (points.isEmpty()) return@runCatching null
         val bmp = GlucoseGraphRenderer.renderWatchface(
             points, GRAPH_W, GRAPH_H, GRAPH_HOURS,

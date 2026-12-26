@@ -85,8 +85,8 @@ class AppPreferences @Inject constructor(
     val themeMode: Flow<String>       = dataStore.data.safeMap("SYSTEM") { it[KEY_THEME_MODE] ?: "SYSTEM" }
     val graphThemeMode: Flow<String>  = dataStore.data.safeMap(GraphTheme.FOLLOW_APP) { it[KEY_GRAPH_THEME] ?: GraphTheme.FOLLOW_APP }
     // Padrão CONFIRMED_ONLY: o valor mostrado/alertado segue a leitura CONSOLIDADA (a que a
-    // calibração confirmou, ~5 min), não cada pacote de minuto. Nada deixa de ser gravado — o
-    // histórico, o gráfico e a sincronização continuam recebendo todas as leituras.
+    // calibração confirmou, ~5 min), não cada pacote de minuto. Nada deixa de ser gravado no
+    // aparelho; a nuvem só recebe as provisórias quando o modo não é este (ver CloudUploadQueue).
     // Sem risco de atrasar alarme: um alerta só dispara quando a glicemia MUDA de zona, e mudar
     // de valor é exatamente o que marca uma leitura como confirmada (ver Reading.confirmed).
     val glucoseDisplayMode: Flow<String> = dataStore.data.safeMap("CONFIRMED_ONLY") { it[KEY_GLUCOSE_DISPLAY_MODE] ?: "CONFIRMED_ONLY" }

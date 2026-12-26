@@ -60,7 +60,7 @@ class LoHiReadingsTest {
         assertTrue("mostrou: ${shown()}", shown()!!.startsWith("LO"))
         assertEquals(SensorRangeMark.LO.code, saved().last().rangeMark)
         assertEquals("depois de reiniciar continua LO", SensorRangeMark.LO, runBlocking { store.repo.getLatestOnce() }!!.rangeMark)
-        assertEquals(SensorRangeMark.LO, saved().last().toGraphReading(1.0).mark)
+        assertEquals(SensorRangeMark.LO, saved().last().toGraphReading().mark)
     }
 
     // ── Dexcom G7 ────────────────────────────────────────────────────────────

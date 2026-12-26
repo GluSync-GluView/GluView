@@ -43,7 +43,8 @@ class LogViewModel @Inject constructor(
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    private val zoneId = ZoneId.of("America/Sao_Paulo")
+    /** O mesmo fuso dos arquivos do [AppLogger]: o do aparelho. */
+    private val zoneId get() = ZoneId.systemDefault()
 
     fun today(): LocalDate = LocalDate.now(zoneId)
 

@@ -433,11 +433,10 @@ class HomeViewModel @Inject constructor(
             val fromMs = System.currentTimeMillis() - HOME_SCROLL_HOURS * 3_600_000L
             combine(
                 repository.observeRecentReadings(fromMs),
-                preferences.sibionicsCalFactor,
                 preferences.glucoseDisplayMode,
                 preferences.smoothingMethod
-            ) { entities, calFactor, modeId, smoothing ->
-                entities.map { it.toGraphReading(calFactor) }
+            ) { entities, modeId, smoothing ->
+                entities.map { it.toGraphReading() }
                     .applyDisplayMode(GlucoseDisplayMode.fromId(modeId))
                     .smoothed(smoothing)
             }
