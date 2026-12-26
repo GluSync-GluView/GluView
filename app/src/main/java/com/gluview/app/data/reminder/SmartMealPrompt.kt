@@ -2,6 +2,7 @@ package com.gluview.app.data.reminder
 
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.diary.DiaryRepository
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.notification.ReminderNotifier
 import kotlinx.coroutines.flow.first
@@ -51,7 +52,8 @@ class SmartMealPrompt @Inject constructor(
 
     suspend fun onNewReading(now: Long = System.currentTimeMillis()) = mutex.withLock {
         if (!preferences.smartMealPrompt.first()) return@withLock
-        val points = glucose.getReadingsBetween(now - SmartMealRule.WINDOW_MS, now + 60_000L).map { it.dateMs to it.sgvMgDl }
+        val points = glucose.getReadingsBetween(now - SmartMealRule.WINDOW_MS, now + 60_000L)
+            .filter { !it.unreliable }.map { it.dateMs to it.sgvMgDl }
         val rise = SmartMealRule.isRapidRise(points, now)
         if (!rise) return@withLock
         val meal = diary.hasMealBetween(now - SmartMealRule.MEAL_LOOKBACK_MS, now + 60_000L)

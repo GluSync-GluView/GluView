@@ -1,5 +1,7 @@
 package com.gluview.app.data.sibionics
 
+import com.gluview.app.data.local.entity.unreliable
+import com.gluview.app.domain.model.ReadingQuality
 import android.app.Application
 import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.sibionics.SibionicsProtocol.Reading
@@ -199,5 +201,69 @@ class SibionicsRecorderTest {
         assertEquals(now, store.repo.currentReading.value!!.epochMs)
         r.record(listOf(reading(512, 0, 62)), now + 2 * min, mac)
         assertEquals(62.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
+    }
+
+    @Test fun `leitura com aviso do algoritmo fica no grafico e nao vira a atual`() = runBlocking {
+        val r = recorder()
+        r.record(listOf(reading(500, 0, 150)), now - 40 * min, mac)
+        promoted.clear()
+        // Corrente zero: o algoritmo repete 150 mg/dL enquanto o sensor não mede nada.
+        for (i in 501..530) r.record(listOf(reading(i, 0, 150).copy(unreliable = true, confirmed = false, trend = 1)), now - (540 - i) * min, mac)
+        assertEquals("a atual envelhece, e daí vem o aviso de sem sinal", now - 40 * min, store.repo.currentReading.value!!.epochMs)
+        assertTrue("$promoted", promoted.isEmpty())
+        val marked = rows().drop(1)
+        assertEquals((501..530).toList(), marked.map { it.sensorAgeMin })
+        assertTrue(marked.all { it.unreliable && it.arrow == "" && it.delta == 0 && it.sgvMgDl == 150.0 })
+        val status = holder.status.value
+        assertEquals("última leitura que vale", now - 40 * min, status.lastReadingMs)
+        assertEquals(530 to now - 10 * min, status.lastIndex to status.lastWarnedMs)
+        assertEquals(SensorWarning.UNRELIABLE, status.evaluateWarning(noSignalMin = 20, agingDays = 14, nowMs = now - 10 * min))
+        // Voltou a medir: a primeira sem aviso vale na hora, mesmo repetindo o número, e a variação não usa as de aviso.
+        r.record(listOf(reading(531, 0, 150).copy(confirmed = false)), now - 9 * min, mac)
+        assertEquals(now - 9 * min, store.repo.currentReading.value!!.epochMs)
+        assertEquals(true to 0, rows().last().let { it.confirmed to it.delta }); assertEquals(0L, holder.status.value.lastWarnedMs)
+    }
+
+    @Test fun `baixa medida com o sensor frio ou quente demais continua valendo para o alarme, e nao para dose`() = runBlocking {
+        recorder().record(listOf(reading(500, 0, 62).copy(shifted = true)), now, mac)
+        assertEquals(62.0 to now, store.repo.currentReading.value!!.let { it.sgvMgDl to it.epochMs })
+        val quality = ReadingQuality.of(rows().single().quality)
+        assertEquals(ReadingQuality.DISPLAY_ONLY, quality); assertTrue(!quality.validForDose)
+        assertEquals(now, holder.status.value.lastReadingMs)
+    }
+
+    @Test fun `pacote com aviso no ultimo minuto mostra o ultimo que vale`() = runBlocking {
+        recorder().record(listOf(reading(500, 2, 90), reading(501, 1, 60), reading(502, 0, 60).copy(unreliable = true)), now, mac)
+        assertEquals("a baixa medida um minuto antes não some", 60.0 to now - min, store.repo.currentReading.value!!.let { it.sgvMgDl to it.epochMs })
+        assertEquals(60 / 18.0182, holder.status.value.lastRawMmol, 0.001)
+    }
+
+    @Test fun `historico que chega atrasado nao passa a frente da leitura de agora`() = runBlocking {
+        val r = recorder()
+        val start = now - 300 * min
+        r.record(listOf(reading(300, 0, 70)), now, mac, knownStartMs = start)
+        r.record(listOf(reading(297, 3, 120), reading(298, 2, 110)), now + 5_000, mac, knownStartMs = start)
+        assertEquals(70.0, store.repo.currentReading.value!!.sgvMgDl, 0.0)
+        assertEquals(listOf(297, 298, 300), rows().map { it.sensorAgeMin })
+    }
+
+    /** SIB#7: transmissor reaproveitado, sensor novo. As leituras do sensor de antes são de outro período. */
+    @Test fun `sensor novo no mesmo transmissor nao muda a hora das leituras do anterior`() = runBlocking {
+        val dao = store.db.sensorHistoryDao()
+        fun period(startedAt: Long) = SensorHistoryEntity(mac = mac, serial = "S", customerId = null, source = "X", startedAt = startedAt)
+        dao.startPeriod(period(now - 1000 * min))
+        recorder().dump(1..900, now - 60 * min, tells = true)
+        val before = rows().map { it.dateMs }
+        dao.startPeriod(period(now - 50 * min))
+        store.prefs.saveSibionicsSetup(mac, "", "NOVO1234", null, "SIBIONICS_CHINES", newSensor = true)
+        // Pior caso: o início do sensor anterior ainda na memória. Mesmo assim ele não pode arrastar as linhas dele.
+        val r = recorder()
+        for (i in 20..30) r.record(listOf(reading(i, 0)), now - (30 - i) * min, mac)
+        assertEquals("nenhuma das antigas saiu do lugar", before, rows().take(900).map { it.dateMs })
+        assertEquals((20..30).toList(), rows().drop(900).map { it.sensorAgeMin })
+        assertTrue(rows().all { it.dateMs <= now })
+        // Sem período registrado para este endereço, linha de período conhecido também não muda.
+        dao.endOpenEntries(now)
+        assertEquals(0, store.repo.realignSensorReadings(mac, now - 5 * min, min, before.first() - min))
     }
 }

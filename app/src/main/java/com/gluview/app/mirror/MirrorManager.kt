@@ -10,6 +10,7 @@ import com.gluview.app.R
 import com.gluview.app.alert.AlertWakeUp
 import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
@@ -516,7 +517,7 @@ class MirrorManager @Inject constructor(
     }
 
     private suspend fun history(sinceMs: Long, withUnproven: Boolean = true): List<MirrorReading> =
-        repository.getRecentReadings(sinceMs).filter { !it.isStale && (withUnproven || !EcoGlucoseEngine.isEcoSensor(it.sensorMac)) }.map {
+        repository.getRecentReadings(sinceMs).filter { !it.isStale && !it.unreliable && (withUnproven || !EcoGlucoseEngine.isEcoSensor(it.sensorMac)) }.map {
             MirrorReading(it.dateMs, it.sgvMgDl, arrowToDirection(it.arrow, it.direction), it.delta,
                 com.gluview.app.domain.model.SensorRangeMark.of(it.rangeMark)?.label)
         }

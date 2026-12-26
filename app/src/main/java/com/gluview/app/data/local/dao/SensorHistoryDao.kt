@@ -3,6 +3,7 @@ package com.gluview.app.data.local.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import com.gluview.app.data.local.entity.SensorHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -15,6 +16,13 @@ interface SensorHistoryDao {
     /** Fecha qualquer período em aberto (novo sensor substitui o anterior, ou "esquecer"). */
     @Query("UPDATE sensor_history SET endedAt = :endedAt WHERE endedAt IS NULL")
     suspend fun endOpenEntries(endedAt: Long)
+
+    /** Troca de sensor: o que estava em uso termina na hora em que [entry] começa. */
+    @Transaction
+    suspend fun startPeriod(entry: SensorHistoryEntity): Long {
+        endOpenEntries(entry.startedAt)
+        return insert(entry)
+    }
 
     @Query("SELECT * FROM sensor_history WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     fun observeActive(): Flow<SensorHistoryEntity?>

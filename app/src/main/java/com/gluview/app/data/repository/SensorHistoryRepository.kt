@@ -47,12 +47,7 @@ class SensorHistoryRepository @Inject constructor(
 
     /** Fecha o sensor ativo (se houver) e registra um novo — chamado ao salvar um sensor DIFERENTE. */
     suspend fun startNew(mac: String, serial: String?, customerId: String?, source: String) {
-        val now = System.currentTimeMillis()
-        val owner = owner()
-        dao.endOpenEntries(now)
-        val id = dao.insert(
-            SensorHistoryEntity(mac = mac, serial = serial, customerId = customerId, source = source, startedAt = now, ownerEmail = owner)
-        )
+        val (id, now) = startLocal(mac, serial, customerId, source)
         // isSuccessful é OBRIGATÓRIO aqui: o Retrofit só lança quando o retorno NÃO é Response<T>,
         // então um 401/400/500 chegava como "sucesso" do runCatching e o registro era marcado como
         // sincronizado sem nunca ter chegado ao servidor — e, como o flushPending só reenvia o que
@@ -60,6 +55,17 @@ class SensorHistoryRepository @Inject constructor(
         // A data vai junto: sem ela o servidor grava a hora em que recebeu, e a conferência (que compara o
         // início) não reconhecia o período e o mandava de novo.
         if (postSensorStart(mac, serial, customerId, source, startedAtMs = now)) dao.markSynced(id)
+    }
+
+    /**
+     * O mesmo que [startNew], só neste celular: na troca de sensor a leitura fica parada até aqui, e a internet não pode
+     * segurá-la. Quem chama manda depois com [flushPending]. Devolve o período e a hora em que ele começou.
+     */
+    suspend fun startLocal(mac: String, serial: String?, customerId: String?, source: String): Pair<Long, Long> {
+        val now = System.currentTimeMillis()
+        return dao.startPeriod(
+            SensorHistoryEntity(mac = mac, serial = serial, customerId = customerId, source = source, startedAt = now, ownerEmail = owner())
+        ) to now
     }
 
     /**

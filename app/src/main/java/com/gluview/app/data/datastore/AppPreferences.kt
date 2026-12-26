@@ -955,6 +955,29 @@ class AppPreferences @Inject constructor(
     }
 
     /**
+     * Configuração do Sibionics, tudo ou nada: endereço, códigos e fonte mudam juntos. Com [newSensor] saem junto o
+     * estado do algoritmo e o início do anterior, e o ajuste fino passa a ser [calFactor]. Gravado aos pedaços, o app
+     * fechado no meio lia um sensor com o estado do outro. [bleName] null = nome do rádio desconhecido.
+     */
+    suspend fun saveSibionicsSetup(
+        mac: String, serial: String, customerId: String, bleName: String?, sourceId: String, newSensor: Boolean, calFactor: Double = 1.0
+    ) = dataStore.edit {
+        val sameRadio = it[KEY_SIBIONICS_MAC].equals(mac, ignoreCase = true)
+        it[KEY_SIBIONICS_MAC]         = mac
+        it[KEY_SIBIONICS_SERIAL]      = serial
+        it[KEY_SIBIONICS_CUSTOMER_ID] = customerId
+        it[KEY_DATA_SOURCE]           = sourceId
+        if (!bleName.isNullOrBlank()) it[KEY_SIBIONICS_BLE_NAME] = bleName else if (!sameRadio) it.remove(KEY_SIBIONICS_BLE_NAME)
+        if (newSensor) {
+            it.remove(KEY_SIBIONICS_ALGO_CODE)
+            it.remove(KEY_SIBIONICS_ALGO_CTX)
+            it.remove(KEY_SIBIONICS_ALGO_IDX)
+            it.remove(KEY_SIBIONICS_SENSOR_START)
+            it[KEY_SIBIONICS_CAL_FACTOR] = calFactor
+        }
+    }
+
+    /**
      * Salva o estado do algoritmo JNI (JSON + último índice + código do sensor) após cada índice,
      * para manter o filtro quente entre reinícios do processo. O código permite restaurar só
      * quando for o MESMO sensor.
@@ -1019,18 +1042,8 @@ class AppPreferences @Inject constructor(
         it[KEY_SIBIONICS_ALGO_IDX]  = index
     }
 
-    /** Descarta o estado do algoritmo (força aquecimento limpo na próxima conexão). */
-    suspend fun clearAlgoContext() = dataStore.edit {
-        it.remove(KEY_SIBIONICS_ALGO_CODE)
-        it.remove(KEY_SIBIONICS_ALGO_CTX)
-        it.remove(KEY_SIBIONICS_ALGO_IDX)
-    }
-
     /** Persiste a âncora de início do sensor assim que ela é calculada pela 1ª vez na sessão. */
     suspend fun saveSibionicsSensorStart(startMs: Long) = dataStore.edit { it[KEY_SIBIONICS_SENSOR_START] = startMs }
-
-    /** Zera a âncora de início persistida — só quando o sensor físico realmente mudou. */
-    suspend fun clearSibionicsSensorStart() = dataStore.edit { it.remove(KEY_SIBIONICS_SENSOR_START) }
 
     /** Memoriza o nome anunciado do sensor (identidade verificável do rádio). */
     suspend fun saveSibionicsBleName(name: String) = dataStore.edit { it[KEY_SIBIONICS_BLE_NAME] = name }

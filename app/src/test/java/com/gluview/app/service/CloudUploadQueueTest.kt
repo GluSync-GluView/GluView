@@ -1,5 +1,6 @@
 package com.gluview.app.service
 
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.data.local.entity.GlucoseEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -111,5 +112,12 @@ class CloudUploadQueueTest {
         row(now - 25 * 60 * min); row(now - 60 * min); row(now)
         queue.flush()
         assertEquals(listOf(now - 60 * min, now), sent); assertEquals(now, cursor)
+    }
+
+    @Test fun `a que o algoritmo do sensor nao garante nao sobe, e o cursor passa por ela`() = runBlocking {
+        row(now); live(now); val first = now
+        now += min; db += row(now).copy(quality = ReadingQuality.ALGORITHM_WARNING.code).also { db.removeAt(db.lastIndex) }
+        now += min; row(now); live(now)
+        assertEquals(listOf(first, now), sent.sorted()); assertEquals(now, cursor)
     }
 }

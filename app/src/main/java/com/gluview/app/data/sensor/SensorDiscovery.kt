@@ -58,24 +58,26 @@ class SensorDiscovery @Inject constructor(
         // Candidatos acumulados na janela. Só entram os que JÁ passaram pela identidade, então
         // "melhor candidato" nunca é um dispositivo alheio — no pior caso são dois rádios com o
         // mesmo código (não observado em campo), e aí o sinal mais forte é o que está no corpo.
+        // A busca escreve pela thread do Bluetooth: ler sem a trava podia quebrar no meio e virar "não encontrado".
         val candidates = LinkedHashMap<String, Found>()
+        fun seen() = synchronized(candidates) { candidates.values.toList() }
 
         val result = try {
             withTimeoutOrNull(windowMs) {
                 val started = ble.startScan(owner = candidates, onlyIfFree = onlyIfFree) { name, mac, rssi ->
                     if (matcher.matches(name, code)) {
-                        candidates[mac] = Found(name = name.orEmpty(), mac = mac, rssi = rssi)
+                        synchronized(candidates) { candidates[mac] = Found(name = name.orEmpty(), mac = mac, rssi = rssi) }
                     }
                 }
                 if (!started) return@withTimeoutOrNull null
                 // Espera curta após o primeiro casamento: dá chance de um segundo anúncio chegar
                 // (RSSI mais estável) sem custar a janela inteira.
                 var settleMs = 0L
-                while (candidates.isEmpty() || settleMs < SETTLE_MS) {
+                while (settleMs < SETTLE_MS) {
                     delay(POLL_MS)
-                    if (candidates.isNotEmpty()) settleMs += POLL_MS
+                    if (seen().isNotEmpty()) settleMs += POLL_MS
                 }
-                candidates.values.maxByOrNull { it.rssi }
+                seen().maxByOrNull { it.rssi }
             }
         } catch (e: TimeoutCancellationException) {
             null
@@ -85,11 +87,11 @@ class SensorDiscovery @Inject constructor(
 
         if (result == null) {
             appLogger.error(LOG, "Sensor da embalagem não encontrado na janela de busca",
-                mapOf("candidatos" to candidates.size))
+                mapOf("candidatos" to seen().size))
         } else {
             appLogger.usage(LOG, "Sensor da embalagem encontrado",
                 mapOf("mac" to result.mac, "rssi" to result.rssi,
-                      "candidatos" to candidates.size))
+                      "candidatos" to seen().size))
         }
         result
     }

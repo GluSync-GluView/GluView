@@ -5,6 +5,7 @@ import com.gluview.app.data.diary.DiaryRepository
 import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.diary.InsulinKind
 import com.gluview.app.data.local.entity.EventLogEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sensor.SensorWarmupState
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
@@ -67,7 +68,7 @@ class TherapyRepository @Inject constructor(
         val doses = events.toDoses()
         val carbs = events.filter { it.type == DiaryType.MEAL.key && it.value > 0.0 && it.occurredAt <= nowMs + 5 * 60_000L }
             .map { Carbs(it.occurredAt, it.value) }
-        val all = glucose.getRecentReadings(nowMs - GLUCOSE_WINDOW_MS).filter { !it.isStale && it.dateMs <= nowMs + 60_000L }
+        val all = glucose.getRecentReadings(nowMs - GLUCOSE_WINDOW_MS).filter { !it.isStale && !it.unreliable && it.dateMs <= nowMs + 60_000L }
             .sortedBy { it.dateMs }
         val last = all.lastOrNull()
         val unproven = EcoGlucoseEngine.isEcoSensor(last?.sensorMac)

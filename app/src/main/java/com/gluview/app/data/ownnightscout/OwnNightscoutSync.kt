@@ -7,6 +7,7 @@ import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.dao.OwnNsTreatmentDao
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.OwnNsTreatmentEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
@@ -337,7 +338,7 @@ class AppOwnNsSource @Inject constructor(
 ) : OwnNsSource {
     // O AndroidAPS pode ler deste Nightscout: a glicemia do GS1 Eco, em teste, não sai por aqui.
     override suspend fun readings(fromMs: Long) = glucose.getRecentReadings(fromMs)
-        .filterNot { EcoGlucoseEngine.isEcoSensor(it.sensorMac) }
+        .filterNot { EcoGlucoseEngine.isEcoSensor(it.sensorMac) || it.unreliable }
         .map { OwnNsReadingQueue.Row(it.dateMs, it.sgvMgDl, ArrowMapper.toAssetName(it.arrow),
             savedAtMs = if (it.sensorMac != null) it.fetchedAt else 0L) }
 

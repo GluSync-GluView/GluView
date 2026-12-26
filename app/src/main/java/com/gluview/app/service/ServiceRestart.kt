@@ -25,12 +25,17 @@ private var startedAtMs = 0L
  * Android recusar o serviço, o vigia tenta de novo e a pessoa é avisada (sem som), como no próprio vigia.
  *
  * Um por vez: parar o serviço que o outro acabou de pedir, antes de ele aparecer, faz o Android derrubar o app.
+ *
+ * [whileStopped] grava a configuração nova com a leitura parada: assim o sensor antigo não escreve por cima dela, nem
+ * lê metade da de um e metade da do outro. Se a gravação falhar, o serviço volta como estava e o erro é devolvido.
  */
-suspend fun restartReadingService(context: Context): Result<Unit> = withContext(NonCancellable) { restarting.withLock {
+suspend fun restartReadingService(context: Context, whileStopped: suspend () -> Unit = {}): Result<Unit> =
+    withContext(NonCancellable) { restarting.withLock {
     delay(startedAtMs + SETTLE_MS - SystemClock.elapsedRealtime())
     ServiceWatchdogWorker.cancel(context)
     context.stopService(Intent(context, GluSyncService::class.java))
     delay(SETTLE_MS)
+    val saved = runCatching { whileStopped() }
     val started = runCatching {
         context.startForegroundService(Intent(context, GluSyncService::class.java))
         Unit
@@ -40,5 +45,5 @@ suspend fun restartReadingService(context: Context): Result<Unit> = withContext(
     }
     startedAtMs = SystemClock.elapsedRealtime()
     ServiceWatchdogWorker.schedule(context)
-    started
+    if (saved.isFailure) saved else started
 } }

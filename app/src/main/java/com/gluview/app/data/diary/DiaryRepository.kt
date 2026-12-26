@@ -8,6 +8,7 @@ import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.FingerstickLogEntity
 import com.gluview.app.data.local.entity.InsulinEntity
 import com.gluview.app.data.local.entity.MedicationEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -142,7 +143,7 @@ class DiaryRepository @Inject constructor(
     /** Leitura do sensor mais próxima do horário (até 10 min de distância); 0 se não houver. */
     private suspend fun sensorAt(at: Long): Double {
         val window = 10 * 60_000L
-        val near = glucose.getReadingsBetween(at - window, at + window)
+        val near = glucose.getReadingsBetween(at - window, at + window).filter { !it.unreliable }
         return near.minByOrNull { abs(it.dateMs - at) }?.sgvMgDl ?: 0.0
     }
 

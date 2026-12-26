@@ -27,7 +27,8 @@ class SibionicsGS3Protocol(
     private val accountIdBytes: ByteArray = DEFAULT_ACCOUNT_ID,
     private val initialSavedIndex: Int = -1,
     private val initialSavedTimeSecs: Long = 0L,
-    private val logger: AppLogger? = null
+    private val logger: AppLogger? = null,
+    private val clock: () -> Long = System::currentTimeMillis
 ) : SibionicsProtocol {
 
     companion object {
@@ -53,6 +54,18 @@ class SibionicsGS3Protocol(
         val RC4_KEY = TRANSPORT_KEY
 
         val DEFAULT_ACCOUNT_ID = ByteArray(12)
+
+        /** Quanto esperar cada resposta antes de repetir o pedido. A do histórico conta do último pacote dele. */
+        private const val REPLY_WAIT_MS = 30_000L
+        private const val HISTORY_WAIT_MS = 60_000L
+
+        /** Pedidos sem resposta antes de seguir sem ela. */
+        private const val MAX_ASKS = 2
+
+        /** Recusas seguidas da conta, uma por conexão, antes de avisar a pessoa e parar. */
+        private const val MAX_REJECTIONS = 2
+
+        private val V2_BOOTSTRAP = byteArrayOf(0x04, 0x00, 0x00, 0x00, 0xFC.toByte())
 
         // Sequência de consultas V3: v3session.hpp:36
         val QUERIES = byteArrayOf(0x0f, 0x0e, 0x0f, 0x03, 0x11, 0x01)
@@ -252,17 +265,35 @@ class SibionicsGS3Protocol(
     // Estado da sessão (v3session.hpp:18-35)
     var isV3: Boolean = false
         private set
-    private var attempted: Boolean = false
     private var authenticated: Boolean = false
+    /** O sensor disse que mandou o histórico todo. */
     private var historyDone: Boolean = false
+    /** O histórico não veio: as leituras ao vivo seguem sem ele. */
+    private var historySkipped: Boolean = false
     private var queryPosition: Int = 0
     private var anchorSecs: Long = 0L
     private var liveTimeSecs: Long = 0L
     private var liveIndex: Int = 0
-    private var historyRequestedAtSecs: Long = 0L
+    /** Último minuto recebido em pacote de histórico nesta conexão. */
+    private var historyUpTo: Int = 0
+    /** Até aqui está tudo entregue, e é daqui que o histórico é pedido. */
     private var savedIndex: Int = if (initialSavedIndex >= 0) initialSavedIndex else 0
+    /** Entregues depois de [savedIndex] com o histórico ainda faltando. */
+    private val delivered = HashSet<Int>()
     private var cachedIndex: Int = 0
     private var deviceTime: DeviceTime? = null
+
+    /** O que o app está esperando do sensor, desde quando e quantas vezes já pediu. */
+    private enum class Waiting { NOTHING, AUTH, QUERY, HISTORY }
+    private var waiting = Waiting.NOTHING
+    private var waitingSinceMs = 0L
+    private var asks = 0
+    private var rejections = 0
+
+    @Volatile override var refusal: SibionicsProtocol.Refusal? = null
+        private set
+    @Volatile override var needsReconnect = false
+        private set
 
     // Registros pendentes ordenados por índice
     private val pendingRecords = TreeMap<Int, Gs3Record>()
@@ -283,20 +314,62 @@ class SibionicsGS3Protocol(
     override fun onReady(sendCommand: (ByteArray) -> Unit) {
         // Conexão nova = sessão nova (v3session.hpp: uma Session por conexão). O que ainda não foi
         // entregue volta no histórico, pedido a partir do último índice guardado.
+        isV3 = false
         authenticated = false
         historyDone = false
+        historySkipped = false
+        historyUpTo = 0
+        needsReconnect = false
         queryPosition = 0
         cachedIndex = 0
         liveTimeSecs = 0L
         liveIndex = 0
         pendingRecords.clear()
         logger?.usage(LOG, "GS3 onReady — iniciando autenticação/handshake", mapOf("mac" to mac))
-        // Envia pacote inicial de autenticação V3
-        attempted = true
-        isV3 = true
-        val authPlain = buildAuthPlain(addressBytes, accountIdBytes)
-        val authWire = ofbCrypt(TRANSPORT_KEY, iv, authPlain)
-        sendCommand(authWire)
+        // Começa pela autenticação V3; se o sensor é V3 ou V2, quem diz é a resposta dele (ver [onPacket]).
+        wait(Waiting.AUTH)
+        sendAuth(sendCommand)
+    }
+
+    private fun sendAuth(sendCommand: (ByteArray) -> Unit) =
+        sendCommand(ofbCrypt(TRANSPORT_KEY, iv, buildAuthPlain(addressBytes, accountIdBytes)))
+
+    private fun wait(what: Waiting) {
+        waiting = what
+        waitingSinceMs = clock()
+        asks = 1
+    }
+
+    /**
+     * O sensor não respondeu a tempo: repete o pedido uma vez e depois segue sem a resposta. As consultas são só
+     * informação, e o histórico que faltar não pode segurar a glicemia de agora. Sem autenticação não há o que
+     * seguir: abre outra conexão.
+     */
+    override fun onTick(sendCommand: (ByteArray) -> Unit): List<SibionicsProtocol.Reading> {
+        if (waiting == Waiting.NOTHING) return emptyList()
+        val limit = if (waiting == Waiting.HISTORY) HISTORY_WAIT_MS else REPLY_WAIT_MS
+        val waited = clock() - waitingSinceMs
+        if (waited in 0 until limit) return emptyList()
+        val again = asks < MAX_ASKS
+        logger?.error(LOG, "GS3 sem resposta do sensor", mapOf("esperando" to waiting.name, "esperaMs" to waited,
+            "pedidos" to asks, "consulta" to queryPosition, "deOnde" to savedIndex, "historicoAte" to historyUpTo,
+            "faz" to if (again) "repete o pedido" else "segue sem a resposta"))
+        if (again) {
+            asks++
+            waitingSinceMs = clock()
+            when (waiting) {
+                Waiting.AUTH -> sendAuth(sendCommand)
+                Waiting.QUERY -> sendQuery(sendCommand)
+                else -> sendHistoryRequest(sendCommand)
+            }
+            return emptyList()
+        }
+        when (waiting) {
+            Waiting.AUTH -> { waiting = Waiting.NOTHING; needsReconnect = true }
+            Waiting.QUERY -> { queryPosition = QUERIES.size; sendNextQuery(sendCommand) }
+            else -> { waiting = Waiting.NOTHING; historySkipped = true; return flushPendingReadings() }
+        }
+        return emptyList()
     }
 
     override fun onPacket(raw: ByteArray, sendCommand: (ByteArray) -> Unit): List<SibionicsProtocol.Reading> {
@@ -305,40 +378,33 @@ class SibionicsGS3Protocol(
             return emptyList()
         }
 
-        val nowSecs = System.currentTimeMillis() / 1000L
+        val nowSecs = clock() / 1000L
+        val plain = ofbCrypt(TRANSPORT_KEY, iv, raw)
+        val validV3 = isValidFrame(plain)
 
-        // Lógica de seleção V2 x V3 (interpretgs3.cpp:771-785)
-        if (!isV3) {
+        // O primeiro pacote que fecha numa das duas cifras diz a versão (interpretgs3.cpp:771-785)
+        if (!isV3 && !validV3) {
             val legacy = rc4Crypt(RC4_KEY, raw)
-            val isBootstrap = (raw.size == 5 && raw[0] == 4.toByte() && raw[1] == 0.toByte() &&
-                    raw[2] == 0.toByte() && raw[3] == 0.toByte() && raw[4] == 0xFC.toByte())
-            if (isValidFrame(legacy) || isBootstrap) {
-                // Confirmado V2
-                logger?.usage(LOG, "GS3 pacote V2 detectado")
-                return processV2Packet(if (isBootstrap) raw else legacy, sendCommand, nowSecs)
-            }
-
-            // Teste de fallback: descriptografia V3
-            val plain = ofbCrypt(TRANSPORT_KEY, iv, raw)
-            if (isValidFrame(plain) && plain.size == 5 && plain[4] == 0xFC.toByte()) {
-                isV3 = true
-                attempted = true
-                logger?.usage(LOG, "GS3 V3 detectado via bootstrap; autenticando")
-                val authPlain = buildAuthPlain(addressBytes, accountIdBytes)
-                sendCommand(ofbCrypt(TRANSPORT_KEY, iv, authPlain))
-                return emptyList()
-            }
-            logger?.error(LOG, "GS3 pacote não reconhecido nem em V2 nem em V3")
+            val isBootstrap = raw.contentEquals(V2_BOOTSTRAP)
+            if (isBootstrap || isValidFrame(legacy)) onV2Packet(if (isBootstrap) raw else legacy)
+            else logger?.error(LOG, "GS3 pacote não reconhecido nem em V2 nem em V3", mapOf("hex" to raw.toHex()))
             return emptyList()
         }
-
-        // Caminho V3 (v3session.hpp)
-        val plain = ofbCrypt(TRANSPORT_KEY, iv, raw)
-        if (!isValidFrame(plain)) {
+        if (!validV3) {
             logger?.error(LOG, "GS3 V3 falha de checksum/comprimento", mapOf("rawSize" to raw.size))
             return emptyList()
         }
+        if (!isV3) {
+            isV3 = true
+            logger?.usage(LOG, "GS3 V3 detectado")
+            // V3 pedindo para começar: o que foi mandado ao abrir a conexão chegou cedo demais.
+            if (plain.contentEquals(V2_BOOTSTRAP)) {
+                sendAuth(sendCommand)
+                return emptyList()
+            }
+        }
 
+        // Caminho V3 (v3session.hpp)
         return processV3Plain(plain, sendCommand, nowSecs)
     }
 
@@ -350,14 +416,20 @@ class SibionicsGS3Protocol(
             val status = plain[2].toInt() and 0xFF
             val error = plain[3].toInt() and 0xFF
             if (status != 1 || error != 0) {
-                logger?.error(LOG, "GS3 V3 autenticação falhou", mapOf("status" to status, "error" to error))
+                if (authenticated) return emptyList()
+                rejections++
+                logger?.error(LOG, "GS3 V3 autenticação falhou",
+                    mapOf("status" to status, "error" to error, "recusas" to rejections))
+                waiting = Waiting.NOTHING
+                if (rejections >= MAX_REJECTIONS) refusal = SibionicsProtocol.Refusal.ACCOUNT else needsReconnect = true
                 return emptyList()
             }
             if (!authenticated) {
                 authenticated = true
+                rejections = 0
                 logger?.usage(LOG, "GS3 V3 autenticado com sucesso")
                 queryPosition = 0
-                sendNextQuery(sendCommand, nowSecs)
+                sendNextQuery(sendCommand)
             }
             return emptyList()
         }
@@ -377,13 +449,14 @@ class SibionicsGS3Protocol(
                     logger?.usage(LOG, "GS3 V3 DeviceTime", mapOf("activation" to (dt?.activationTime ?: 0)))
                 }
                 queryPosition++
-                sendNextQuery(sendCommand, nowSecs)
+                sendNextQuery(sendCommand)
             }
             return emptyList()
         }
 
         // Pacotes de dados de glicemia: 0x32, 0x36, 0x39
         if (cmd == 0x32 || cmd == 0x36 || cmd == 0x39) {
+            if (cmd == 0x39 && waiting == Waiting.HISTORY) wait(Waiting.HISTORY) // está vindo: o prazo recomeça
             if (plain.size == 5) {
                 val status = plain[2].toInt() and 0xFF
                 val error = plain[3].toInt() and 0xFF
@@ -395,7 +468,7 @@ class SibionicsGS3Protocol(
 
             // Fim do histórico (0x39 com 0 registros)
             if (cmd == 0x39 && plain.size == 8 && plain[2] == 0.toByte()) {
-                historyDone = true
+                onHistoryDone()
                 logger?.usage(LOG, "GS3 V3 histórico finalizado (sinal 0x39)")
                 return flushPendingReadings()
             }
@@ -415,13 +488,14 @@ class SibionicsGS3Protocol(
                 if (cmd == 0x36) {
                     cachedIndex = maxOf(cachedIndex, r.index)
                 }
-                if (r.index > savedIndex && isDisplayPresent(r)) {
+                if (cmd == 0x39) historyUpTo = maxOf(historyUpTo, r.index)
+                if (r.index > savedIndex && r.index !in delivered && isDisplayPresent(r)) {
                     pendingRecords[r.index] = r
                 }
             }
 
             if (cmd == 0x39 && records.last().remaining == 0) {
-                historyDone = true
+                onHistoryDone()
                 logger?.usage(LOG, "GS3 V3 histórico concluído pelos registros")
             }
 
@@ -431,21 +505,35 @@ class SibionicsGS3Protocol(
         return emptyList()
     }
 
-    private fun sendNextQuery(sendCommand: (ByteArray) -> Unit, nowSecs: Long) {
+    private fun onHistoryDone() {
+        historyDone = true
+        if (waiting == Waiting.HISTORY) waiting = Waiting.NOTHING
+    }
+
+    private fun sendNextQuery(sendCommand: (ByteArray) -> Unit) {
         if (queryPosition < QUERIES.size) {
-            val q = QUERIES[queryPosition]
-            val queryPlain = buildQueryPlain(q)
-            sendCommand(ofbCrypt(TRANSPORT_KEY, iv, queryPlain))
-            logger?.usage(LOG, "GS3 V3 consulta enviada", mapOf("query" to (q.toInt() and 0xFF)))
+            wait(Waiting.QUERY)
+            sendQuery(sendCommand)
         } else if (cachedIndex > 0 && savedIndex >= cachedIndex) {
+            waiting = Waiting.NOTHING
             historyDone = true
             logger?.usage(LOG, "GS3 V3 conectado (histórico dispensado)")
         } else {
-            historyRequestedAtSecs = nowSecs
-            val histPlain = buildHistoryPlain(savedIndex + 1)
-            sendCommand(ofbCrypt(TRANSPORT_KEY, iv, histPlain))
-            logger?.usage(LOG, "GS3 V3 solicitando histórico", mapOf("fromIndex" to (savedIndex + 1)))
+            wait(Waiting.HISTORY)
+            sendHistoryRequest(sendCommand)
         }
+    }
+
+    private fun sendQuery(sendCommand: (ByteArray) -> Unit) {
+        val q = QUERIES[queryPosition]
+        sendCommand(ofbCrypt(TRANSPORT_KEY, iv, buildQueryPlain(q)))
+        logger?.usage(LOG, "GS3 V3 consulta enviada", mapOf("query" to (q.toInt() and 0xFF)))
+    }
+
+    private fun sendHistoryRequest(sendCommand: (ByteArray) -> Unit) {
+        val from = maxOf(savedIndex, historyUpTo) + 1
+        sendCommand(ofbCrypt(TRANSPORT_KEY, iv, buildHistoryPlain(from)))
+        logger?.usage(LOG, "GS3 V3 solicitando histórico", mapOf("fromIndex" to from))
     }
 
     private fun observeLive(index: Int, nowSecs: Long) {
@@ -478,14 +566,15 @@ class SibionicsGS3Protocol(
     }
 
     private fun flushPendingReadings(): List<SibionicsProtocol.Reading> {
-        // Regra de segurança v3session.hpp:77-83: só emite leituras com relógio âncora E histórico concluídos
-        if (anchorSecs == 0L || !historyDone) {
+        // Regra de segurança v3session.hpp:77-83: só emite leituras com relógio âncora E histórico concluídos.
+        // Se o sensor não mandou o histórico mesmo depois de pedido de novo ([onTick]), as ao vivo não esperam mais.
+        if (anchorSecs == 0L || !(historyDone || historySkipped)) {
             return emptyList()
         }
 
         val emitted = mutableListOf<SibionicsProtocol.Reading>()
         for ((index, rec) in pendingRecords) {
-            if (index > savedIndex) {
+            if (index > savedIndex && delivered.add(index)) {
                 // O campo é mmol/L × 10 (interpretgs3.cpp:826): 55 = 5,5 mmol/L = 99 mg/dL.
                 val mmol = rec.displayGlucose / 10.0
                 val mgdl = Math.round(mmol * MMOL_TO_MGDL).toInt()
@@ -495,18 +584,24 @@ class SibionicsGS3Protocol(
                     mmol = mmol,
                     trend = rec.trend,
                     rawCurrent = rec.currentWire,
-                    batteryMv = rec.ceVoltageWire,
                     confirmed = true,
                     remaining = rec.remaining,
                     arrow = arrowOf(rec.trend)
                 )
                 emitted.add(reading)
-                savedIndex = maxOf(savedIndex, index)
             }
         }
+        // As tensões do pacote são dos eletrodos, não da bateria, que o GS3 não informa: só vão para o log.
+        val last = pendingRecords.values.lastOrNull { it.index in delivered }
         pendingRecords.clear()
+        // Com o histórico faltando, o piso não anda: a próxima conexão pede de novo o que ficou para trás.
+        if (historyDone) {
+            savedIndex = maxOf(savedIndex, delivered.maxOrNull() ?: 0)
+            delivered.clear()
+        }
         if (emitted.isNotEmpty()) {
-            logger?.usage(LOG, "GS3 leituras emitidas", mapOf("count" to emitted.size, "lastIndex" to savedIndex))
+            logger?.usage(LOG, "GS3 leituras emitidas", mapOf("count" to emitted.size, "lastIndex" to emitted.last().index,
+                "completoAte" to savedIndex, "ceMv" to (last?.ceVoltageWire ?: 0), "reMv" to (last?.reVoltageWire ?: 0)))
         }
         return emitted
     }
@@ -573,21 +668,17 @@ class SibionicsGS3Protocol(
         return list
     }
 
-    private fun processV2Packet(buf: ByteArray, sendCommand: (ByteArray) -> Unit, nowSecs: Long): List<SibionicsProtocol.Reading> {
-        val lenByte = buf[0].toInt() and 0xFF
-        val cmd = buf[1].toInt() and 0xFF
-
-        // Se for pacote de resposta V2, processa conforme formato legacy
-        if (lenByte == 4 && cmd == 0x00) {
-            logger?.usage(LOG, "GS3 V2 ACK recebido")
-            return emptyList()
-        }
-
-        // O formato V2 da glicemia (comando 0x14, interpretgs3.cpp:475-560) não está portado. O que havia
-        // aqui lia outras posições do pacote; melhor não mostrar nada do que um número inventado.
-        logger?.error(LOG, "GS3 V2 sem suporte: pacote ignorado", mapOf("cmd" to cmd))
-        return emptyList()
+    /**
+     * O formato V2 da glicemia (comando 0x14, interpretgs3.cpp:475-560) não está portado. O que havia aqui lia outras
+     * posições do pacote; melhor dizer que não lê este sensor do que mostrar um número inventado ou esperar calado.
+     */
+    private fun onV2Packet(plain: ByteArray) {
+        logger?.error(LOG, "GS3 V2 sem suporte: conexão encerrada", mapOf("hex" to plain.toHex()))
+        waiting = Waiting.NOTHING
+        refusal = SibionicsProtocol.Refusal.VERSION
     }
+
+    private fun ByteArray.toHex(): String = joinToString(" ") { "%02X".format(it) }
 
     override fun release() {
         pendingRecords.clear()

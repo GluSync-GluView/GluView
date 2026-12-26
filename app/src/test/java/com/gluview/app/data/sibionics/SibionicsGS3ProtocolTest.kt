@@ -232,7 +232,7 @@ class SibionicsGS3ProtocolTest {
         var next: ByteArray? = null
         protocol.onPacket(authReplyWire) { next = it }
         assertArrayEquals("volta à primeira consulta", sentQuery, next)
-        assertEquals(3000, readingsAfterHistDone[0].batteryMv)
+        assertEquals("os 3000 mV são do eletrodo, não da bateria", 0, readingsAfterHistDone[0].batteryMv)
         assertEquals(1500, readingsAfterHistDone[0].rawCurrent)
     }
 

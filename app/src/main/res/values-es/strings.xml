@@ -634,6 +634,10 @@
 
     <!-- Sensor Scanner -->
     <string name="sensorscan_saved_msg">¡Sensor guardado! Servicio reiniciado.</string>
+    <string name="sensorscan_saved_not_restarted_msg">Sensor guardado, pero la lectura no se reinició. Toca Reconectar sensor.</string>
+    <string name="sensorscan_wrong_box">Este sensor no coincide con el código escrito. Escanea el código de su caja y vuelve a tocarlo.</string>
+    <string name="sensorscan_model_unknown">Elige antes el modelo del sensor en Ajustes &gt; Sensor &gt; Cambiar de sensor.</string>
+    <string name="sensorscan_save_failed">El sensor no se guardó. Revisa si hay espacio libre en el teléfono e inténtalo de nuevo.</string>
     <string name="sensorscan_calibration_updated_msg">¡Calibración actualizada!</string>
     <string name="sensorscan_reconnecting_msg">Reconectando al sensor…</string>
     <string name="sensorscan_config_erased_msg">Configuración borrada. Escanea el empaque y el sensor de nuevo.</string>
@@ -860,6 +864,7 @@
     <string name="settings_change_sensor">Cambiar de sensor</string>
     <string name="settings_sensor_advanced">Ajustes avanzados del sensor</string>
     <string name="home_sensor_expired_label">Sensor vencido</string>
+    <string name="home_sensor_unreliable_label">Medida no fiable</string>
 
     <!-- Redesign visual, Fase 1 — textos comuns do kit (ui/components/kit) -->
     <string name="common_retry">Intentar de nuevo</string>
@@ -1692,6 +1697,14 @@
     <string name="sensor_warn_check_body">Sensor sin datos desde hace %1$d min. Puede estar vencido, despegado o sin Bluetooth.</string>
     <string name="sensor_warn_code_title">Código del sensor no aceptado</string>
     <string name="sensor_warn_code_body">Sin el código correcto la glucosa saldría mal, por eso la app no lee este sensor. Revisa los 8 caracteres del código en Ajustes &gt; Sensor.</string>
+    <string name="sensor_warn_unreliable_title">El sensor no está midiendo bien</string>
+    <string name="sensor_warn_unreliable_body">Hace %1$d min que el propio sensor avisa de que la medida no es fiable. Queda solo en el gráfico. Revisa que el sensor esté bien pegado a la piel y, si dudas, mide en la punta del dedo.</string>
+    <string name="sensor_warn_gs3_account_title">El sensor GS3 rechazó la cuenta</string>
+    <string name="sensor_warn_gs3_account_body">La app dejó de intentarlo para no gastar batería. Revisa el identificador de cuenta GS3 en Ajustes &gt; Sensor.</string>
+    <string name="sensor_warn_gs3_version_title">Este GS3 todavía no funciona en la app</string>
+    <string name="sensor_warn_gs3_version_body">Usa una versión que GluView todavía no sabe leer, por eso aquí no habrá glucosa de este sensor.</string>
+    <string name="sensor_warn_identity_title">Puede que no sea tu sensor</string>
+    <string name="sensor_warn_identity_body">El sensor conectado (%1$s) no coincide con el código %2$s de la caja. Si cambiaste de sensor, escanea la caja nueva en Ajustes &gt; Sensor.</string>
     <string name="notif_storage_failure_title">Las lecturas no se están guardando</string>
     <string name="notif_storage_failure_text">El teléfono rechazó la grabación, normalmente por falta de espacio. La glucosa actual y las alarmas siguen, pero el historial y el gráfico quedan con huecos. Libera espacio en el teléfono.</string>
     <string name="sensor_maturity_works">Funciona</string>

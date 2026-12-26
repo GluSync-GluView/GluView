@@ -361,7 +361,7 @@ fun AppNavigation(
                         }
                     }
                 },
-                onAdvanced = { nav.navigate(Screen.SensorScanner.route) },
+                onAdvanced = { type -> nav.navigate(Screen.SensorScanner.createRoute(type?.id)) },
                 // L19: Libre 2 Plus no assistente vai para a ativação por NFC.
                 onLibre2Activation = {
                     nav.navigate(Screen.Libre2Activation.route) {
@@ -375,10 +375,13 @@ fun AppNavigation(
                 }
             )
         }
-        composable(Screen.SensorScanner.route) {
+        composable(
+            Screen.SensorScanner.PATTERN,
+            arguments = listOf(navArgument("type") { type = NavType.StringType; nullable = true; defaultValue = null })
+        ) { entry ->
             // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.
             if (DemoMode.active) { DemoBlockedScreen(onBack = { nav.popBackStack() }); return@composable }
-            SensorScannerScreen(onBack = { nav.popBackStack() })
+            SensorScannerScreen(onBack = { nav.popBackStack() }, typeId = entry.arguments?.getString("type"))
         }
         composable(Screen.Libre2Activation.route) {
             // Plano 24, P5: função que envia ou extrai dados — travada na demonstração.

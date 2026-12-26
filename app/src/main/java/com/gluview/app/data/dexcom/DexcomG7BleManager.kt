@@ -366,7 +366,7 @@ class DexcomG7BleManager @Inject constructor(
                     if (stream.isNotEmpty()) listener?.onBackfill(stream)
                 }
                 DexcomG7Data.OPCODE_LIFETIME -> G7Lifetime.parse(value).let {
-                    appLogger.usage(LOG, "Duração informada pelo G7", mapOf("expiraMin" to it?.expiryMin, "aquecimentoMin" to it?.warmupMin))
+                    appLogger.usage(LOG, "Duração informada pelo G7", mapOf("expiraMin" to (it?.expiryMin ?: "?"), "aquecimentoMin" to (it?.warmupMin ?: "?")))
                     if (it != null) listener?.onLifetime(it)
                 }
                 else -> appLogger.usage(LOG, "Mensagem da Control não tratada", mapOf("opcode" to (value.firstOrNull() ?: 0)))

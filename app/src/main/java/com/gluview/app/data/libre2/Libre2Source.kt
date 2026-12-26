@@ -303,7 +303,8 @@ class Libre2Source @Inject constructor(
             calibFactor  = 1.0,          // calibração feita pelo algoritmo da Abbott (processTooth)
             sensorMac    = currentMac ?: "",
             sensorAgeMin = ageMin,
-            confirmed    = null
+            confirmed    = null,
+            deriveFastDrop = false       // a seta já vem da taxa da Abbott
         )
         statusHolder.onReading(ageMin, startMs, atMs)
         appLogger.usage(LOG, "Glicemia salva",

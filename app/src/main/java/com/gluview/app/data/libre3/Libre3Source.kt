@@ -217,7 +217,7 @@ class Libre3Source @Inject constructor(
             val at = if (receivedAtMs - expected > 15_000L) expected else receivedAtMs
             val mgdl = minute.currentMgDl
             if (mgdl != null) {
-                persist(mgdl, at, minute.lifeCount, arrowFor(minute), makeCurrent = true, mark = minute.currentMark)
+                persist(mgdl, at, minute.lifeCount, Libre3Protocol.arrowFor(minute), makeCurrent = true, mark = minute.currentMark)
             } else {
                 appLogger.usage(LOG, "Minuto sem glicemia válida (aquecimento ou erro do sensor)",
                     mapOf("lifeCount" to minute.lifeCount, "valor" to minute.uncappedCurrentMgDl))
@@ -365,18 +365,6 @@ class Libre3Source @Inject constructor(
             onNotStored = { synchronized(storedLives) { storedLives.clear(lifeCount) } }
         )
         if (makeCurrent) statusHolder.onReading(ageMin, startMs, atMs)
-    }
-
-    /** Seta do próprio sensor (1..5, a mesma escala de `trend2rate` do Juggluco); sem ela, pela taxa. */
-    private fun arrowFor(m: Libre3Protocol.OneMinute): String = when (m.trend) {
-        1 -> "↓"
-        2 -> "↘"
-        3 -> "→"
-        4 -> "↗"
-        5 -> "↑"
-        else -> m.rateMgDlPerMin?.let { r ->
-            when { r <= -2 -> "↓"; r <= -1 -> "↘"; r < 1 -> "→"; r < 2 -> "↗"; else -> "↑" }
-        } ?: ""
     }
 
     private fun hexToBytes(hex: String): ByteArray =

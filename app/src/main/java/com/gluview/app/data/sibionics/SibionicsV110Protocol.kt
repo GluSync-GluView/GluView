@@ -31,7 +31,7 @@ class SibionicsV110Protocol private constructor(
 
     override fun onPacket(raw: ByteArray, sendCommand: (ByteArray) -> Unit): List<SibionicsProtocol.Reading> {
         val decoded = decoder.decode(raw).map { r ->
-            SibionicsProtocol.Reading(r.index, r.mgdl, r.mmol, r.trend)
+            SibionicsProtocol.Reading(r.index, r.mgdl, r.mmol, r.trend, unreliable = r.unreliable, shifted = r.shifted)
         }
         // Detalhe de decodificação já foi logado dentro do SibionicsDecoder.
         // Aqui logamos apenas o resumo final para o SibionicsBleSource.
@@ -49,6 +49,10 @@ class SibionicsV110Protocol private constructor(
         return decoded
     }
 
+    override fun getContextJson(): String? = decoder.stateJson()
+
+    override val lastProcessedIndex: Int get() = decoder.lastIndex
+
     override fun release() {
         decoder.release()
     }
@@ -57,7 +61,13 @@ class SibionicsV110Protocol private constructor(
         private const val LOG = "SIBIONICS_V110"
 
         /** [code] = código de conexão de 8 caracteres. Null se a biblioteca não o aceitar. */
-        fun create(code: String, logger: AppLogger? = null, oracle: SibionicsOracle? = null): SibionicsV110Protocol? =
-            SibionicsDecoder.create(code, logger)?.let { SibionicsV110Protocol(it, logger, code, oracle) }
+        fun create(
+            code: String,
+            logger: AppLogger? = null,
+            oracle: SibionicsOracle? = null,
+            restoreContextJson: String? = null,
+            restoreLastIndex: Int = -1
+        ): SibionicsV110Protocol? = SibionicsDecoder.create(code, logger, restoreContextJson, restoreLastIndex)
+            ?.let { SibionicsV110Protocol(it, logger, code, oracle) }
     }
 }

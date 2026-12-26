@@ -23,6 +23,7 @@ import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.dao.HealthRecordDao
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.HealthRecordEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.withAppLanguage
@@ -133,7 +134,7 @@ class HealthConnectSync @Inject constructor(
     /** Leituras do sensor desde o último envio (na 1ª vez, os dias escolhidos para trás). */
     private suspend fun writeSensorGlucose(now: Long, backfillMs: Long): Int {
         val since = maxOf(preferences.hcGlucoseWrittenUntil.first(), now - backfillMs)
-        val readings = glucose.getReadingsBetween(since + 1, now + 60_000).filter { it.sgvMgDl > 0 }
+        val readings = glucose.getReadingsBetween(since + 1, now + 60_000).filter { it.sgvMgDl > 0 && !it.unreliable }
         if (readings.isEmpty()) return 0
         val device = gateway.device
         val recs = readings.mapNotNull { HealthConnectMapper.sensorGlucose(it.dateMs, it.sgvMgDl, device) }

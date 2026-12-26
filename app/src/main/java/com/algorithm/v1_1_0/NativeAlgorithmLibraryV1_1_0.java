@@ -55,6 +55,10 @@ public class NativeAlgorithmLibraryV1_1_0 {
 
     public static native int releaseAlgorithmContext(AlgorithmContext ctx);
 
+    /** Estado acumulado do algoritmo. A biblioteca exporta os dois, com a mesma assinatura da v1.1.2. */
+    public static native String getJsonAlgorithmContext(AlgorithmContext ctx);
+    public static native int setJsonAlgorithmContext(AlgorithmContext ctx, String json);
+
     public static native CGMReplyPacketContext getCGMReplyPacket();
     public static native ArrayList<CGMReplyPacketContext> getCGMReplyPacketList();
 }

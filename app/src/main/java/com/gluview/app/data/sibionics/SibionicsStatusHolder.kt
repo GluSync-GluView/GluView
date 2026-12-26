@@ -37,7 +37,22 @@ class SibionicsStatusHolder @Inject constructor() {
             connected     = live || it.connected,
             lastReadingMs = if (live) nowMs else maxOf(it.lastReadingMs, nowMs),
             lastIndex     = index,
+            lastWarnedMs  = 0L,
             // Mantém o início já conhecido; só adota o reconstruído se ainda não temos um
+            sensorStartMs = if (it.sensorStartMs > 0L) it.sensorStartMs else sensorStartMs,
+            batteryMv     = if (batteryMv > 0) batteryMv else it.batteryMv
+        )
+    }
+
+    /**
+     * O sensor mandou uma medição que o próprio algoritmo diz não ser confiável: ele está ligado e o relógio dele vale,
+     * mas não conta como leitura nova. Os parâmetros são os de [onReading].
+     */
+    fun onUnreliable(index: Int, sensorStartMs: Long, nowMs: Long, batteryMv: Int = 0, live: Boolean = true) = _status.update {
+        it.copy(
+            connected     = live || it.connected,
+            lastWarnedMs  = maxOf(it.lastWarnedMs, nowMs),
+            lastIndex     = index,
             sensorStartMs = if (it.sensorStartMs > 0L) it.sensorStartMs else sensorStartMs,
             batteryMv     = if (batteryMv > 0) batteryMv else it.batteryMv
         )
@@ -79,7 +94,7 @@ class SibionicsStatusHolder @Inject constructor() {
      * a reconexões do MESMO sensor) — sem isto, trocar de sensor físico herda o início antigo e
      * data as leituras novas com a idade do sensor anterior.
      */
-    fun resetForNewSensor(serial: String) { _status.value = SibionicsSensorStatus(serial = serial) }
+    fun resetForNewSensor(serial: String, code: String? = null) { _status.value = SibionicsSensorStatus(serial = serial, code = code) }
 
     /**
      * Restaura [serial] + a âncora de início PERSISTIDA (ver `AppPreferences.sibionicsSensorStartMs`)
@@ -89,8 +104,8 @@ class SibionicsStatusHolder @Inject constructor() {
      * persistida do mesmo sensor evita reancorar o início com o índice do primeiro pacote de
      * backfill (sempre atrasado em relação ao "ao vivo"), que empurrava as leituras para o futuro.
      */
-    fun restoreAnchor(serial: String, sensorStartMs: Long) {
-        _status.value = SibionicsSensorStatus(serial = serial, sensorStartMs = sensorStartMs)
+    fun restoreAnchor(serial: String, sensorStartMs: Long, code: String? = null) {
+        _status.value = SibionicsSensorStatus(serial = serial, sensorStartMs = sensorStartMs, code = code)
     }
 
     /**

@@ -72,4 +72,17 @@ class SensorExpiryTest {
             novo.evaluateWarning(noSignalMin = 15, agingDays = 14, nowMs = agora, warmingUp = true)
         )
     }
+
+    @Test
+    fun `medida com aviso so vira notificacao depois de alguns minutos, e nao se passa por falta de sinal`() {
+        fun warned(minutosSemLeitura: Long, avisoHa: Long) =
+            status(index = 10_000, minutosSemLeitura = minutosSemLeitura).copy(lastWarnedMs = agora - avisoHa * 60_000L)
+                .evaluateWarning(noSignalMin = 20, agingDays = 60, nowMs = agora)
+        assertEquals("um minuto é comum: deitou em cima", SensorWarning.NONE, warned(1, 0))
+        assertEquals(SensorWarning.UNRELIABLE, warned(5, 0))
+        assertEquals("o sensor fala: não é o Bluetooth", SensorWarning.UNRELIABLE, warned(90, 0))
+        assertEquals("parou até de avisar", SensorWarning.NO_SIGNAL, warned(45, 25))
+        assertEquals("expirado continua na frente", SensorWarning.EXPIRED,
+            status(index = 34_600, minutosSemLeitura = 30).copy(lastWarnedMs = agora).evaluateWarning(20, 60, nowMs = agora))
+    }
 }

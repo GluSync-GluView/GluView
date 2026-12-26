@@ -1,7 +1,6 @@
 package com.gluview.app.data.sibionics
 
 import android.util.Log
-import com.algorithm.v1_1_2.AlgorithmContext as Ctx112
 import com.algorithm.v1_1_2.NativeAlgorithmLibraryV1_1_2 as Alg112
 import com.gluview.app.data.sibionics.oracle.SibionicsOracle
 import com.gluview.app.util.AppLogger
@@ -45,10 +44,10 @@ import com.gluview.app.util.AppLogger
  *     +6,+7  = temperatura ÷10 (°C)
  *     +8,+9  = bateria (mV)
  *     +10,+11= corrente/ISIG ÷10
- *     +12,+13= estado
+ *     +12,+13= estado (significado desconhecido: vai para o log, e nada é decidido por ele)
  *     +14,+15= numOfUnreceived
  */
-class SibionicsV112Protocol private constructor(
+class SibionicsV112Protocol internal constructor(
     private val mac: String,                 // MAC do sensor — entra no comando de início (invertido)
     private val sensorId: String,            // 连接码 de 8 chars (ex.: "1A2B3C4D") → initAlgorithmContext
     private val serial: String,              // serial GS1 completo (diagnóstico)
@@ -58,13 +57,15 @@ class SibionicsV112Protocol private constructor(
     // Instrumentação de validação (não invasiva) — espelha o payload p/ o decoder experimental.
     // null = desligada. NUNCA altera o resultado retornado ao app. Ver [SibionicsOracle].
     private val oracle: SibionicsOracle? = null,
-    private val reuseTransmitter: Boolean = false
+    private val reuseTransmitter: Boolean = false,
+    private val newAlgorithm: () -> SibionicsAlgorithm = ::NativeSibionicsAlgorithm,
+    private val clock: () -> Long = System::currentTimeMillis
 ) : SibionicsProtocol {
 
-    private var ctx: Ctx112? = null
+    private var algorithm: SibionicsAlgorithm? = null
 
     /** A biblioteca recusou o código do sensor (só se sabe quando o Bluetooth fica pronto). */
-    @Volatile var codeRefused = false
+    @Volatile override var refusal: SibionicsProtocol.Refusal? = null
         private set
 
     // Equivalente ao mCurrentInsertIndex do SugarJoy+ (l). -1 = ainda não semeado.
@@ -84,36 +85,51 @@ class SibionicsV112Protocol private constructor(
     private var gapRetries = 0
     private var gapAnchor = -1
 
+    /** Quando o reset do GS2 foi mandado nesta conexão e a transmissão ainda não foi reaberta. 0 = nada pendente. */
+    private var resetAtMs = 0L
+    private var resetDone = false
+
     override fun onReady(sendCommand: (ByteArray) -> Unit) {
         // O contexto JNI vive em memória e permanece QUENTE entre reconexões BLE no mesmo
         // processo. Só inicializamos uma vez; em reconexões apenas reenviamos o comando de
         // início, preservando o estado acumulado da sessão.
-        if (ctx == null) {
-            ctx = runCatching {
-                val c = Alg112.getAlgorithmContextFromNative()
-                // initAlgorithmContext faz strcpy do 连接码 num buffer de 9 bytes (8 chars + null).
+        resetAtMs = 0L
+        resetDone = false
+        if (algorithm == null) {
+            algorithm = runCatching {
+                var c = newAlgorithm()
                 // O SugarJoy+ EXIGE retorno == 1; caso contrário é "código de conexão inválido" — e a
                 // calibração de fábrica não entrou: seguir daria uma glicemia errada.
-                val rc = Alg112.initAlgorithmContext(c, 0, sensorId)
+                val rc = c.init(sensorId)
                 if (rc != 1) {
                     logger?.error(LOG, "Código de conexão recusado pela biblioteca — sem leituras",
                         mapOf("sensorId" to sensorId, "rc" to rc))
-                    codeRefused = true
+                    refusal = SibionicsProtocol.Refusal.CODE
+                    runCatching { c.release() }
                     return
                 }
 
                 // Restaura o estado acumulado APENAS se for do mesmo sensor (validado pela origem).
                 // Mantém o filtro quente entre reinícios do processo (app morto/reaberto).
                 if (!restoreContextJson.isNullOrBlank() && restoreLastIndex >= 0) {
-                    val sc = Alg112.setJsonAlgorithmContext(c, restoreContextJson)
-                    lastIndex = restoreLastIndex
-                    logger?.usage(LOG, "Contexto restaurado",
-                        mapOf("sensorId" to sensorId, "lastIndex" to restoreLastIndex,
-                              "setRc" to sc, "ctxLen" to restoreContextJson.length))
+                    if (c.restoreState(restoreContextJson)) {
+                        lastIndex = restoreLastIndex
+                        logger?.usage(LOG, "Contexto restaurado",
+                            mapOf("sensorId" to sensorId, "lastIndex" to restoreLastIndex, "ctxLen" to restoreContextJson.length))
+                    } else {
+                        // Seguir do minuto guardado com o algoritmo zerado daria outro número. O sensor guarda o
+                        // histórico: pedindo do minuto 1, o estado é refeito inteiro.
+                        logger?.error(LOG, "Estado guardado recusado pela biblioteca — refazendo desde o minuto 1",
+                            mapOf("sensorId" to sensorId, "lastIndex" to restoreLastIndex, "ctxLen" to restoreContextJson.length,
+                                  "ctxInicio" to restoreContextJson.take(200)))
+                        runCatching { c.release() }
+                        c = newAlgorithm()
+                        check(c.init(sensorId) == 1) { "a biblioteca não reiniciou" }
+                    }
                 } else {
                     logger?.usage(LOG, "Contexto NOVO (sem estado anterior — haverá aquecimento)",
                         mapOf("sensorId" to sensorId, "initRc" to rc,
-                              "algVer" to runCatching { Alg112.getAlgorithmVersion() }.getOrNull().orEmpty()))
+                              "algVer" to runCatching { c.version() }.getOrNull().orEmpty()))
                 }
                 c
             }.onFailure {
@@ -141,15 +157,16 @@ class SibionicsV112Protocol private constructor(
     }
 
     override fun onPacket(raw: ByteArray, sendCommand: (ByteArray) -> Unit): List<SibionicsProtocol.Reading> {
-        // Reset do GS2 condicionado a opção de transmissor reaproveitado (SiGattCallback.java:266-307)
-        if (reuseTransmitter && raw.size >= 4) {
-            val isResetSignal = (raw.size == 5 && raw[0] == 4.toByte() && raw[4] == 0xFC.toByte()) ||
-                    (raw.size >= 5 && raw[2] == 0x0A.toByte())
-            if (isResetSignal) {
-                logger?.usage(LOG, "Parser solicitou reset GS2; enviando 24 E7 6F 34")
-                sendCommand(GS2_RESET_BYTES)
-                return emptyList()
-            }
+        // Reset do GS2, só com a opção de transmissor reaproveitado: quem pede é o transmissor sem sessão, com 04 00 00 00
+        // FC (o 10 do Juggluco, SiGattCallback.java:304, é código de retorno, não um byte do pacote). Uma vez por
+        // conexão, e a transmissão é reaberta logo depois ([onTick]).
+        if (reuseTransmitter && raw.contentEquals(GS2_NO_SESSION)) {
+            if (resetDone) return emptyList()
+            logger?.usage(LOG, "Transmissor sem sessão; enviando reset GS2 24 E7 6F 34", mapOf("pacote" to raw.toHex()))
+            resetDone = true
+            resetAtMs = clock()
+            sendCommand(GS2_RESET_BYTES)
+            return emptyList()
         }
 
         // Só processamos pacotes de dados AA 55 09; o ACK do comando (AA 55 07) é ignorado.
@@ -160,7 +177,7 @@ class SibionicsV112Protocol private constructor(
             return emptyList()
         }
 
-        val c = ctx ?: run {
+        val c = algorithm ?: run {
             logger?.error(LOG, "Pacote AA5509 sem contexto inicializado — ignorado")
             return emptyList()
         }
@@ -173,42 +190,37 @@ class SibionicsV112Protocol private constructor(
         //    alimenta o algoritmo com CADA índice exatamente uma vez, em ordem crescente.
         records.sortBy { it.index }
         val readings = ArrayList<SibionicsProtocol.Reading>(records.size)
-        var gapTarget = -1   // T21 — primeiro índice ALÉM de uma lacuna detectada
         // Instrumentação (não invasiva): acumula as chamadas reais da .so p/ o oráculo comparar.
         val oracleReadings = if (oracle != null) ArrayList<SibionicsOracle.SoReadingV112>(records.size) else null
 
         for (rec in records) {
-            // Duplicado / já processado → NUNCA re-alimenta o filtro (regra de ouro do estado).
-            if (rec.index <= lastIndex) continue
-
-            // Primeiro registro de uma sessão sem histórico: semeia para que este seja o "l+1".
-            if (lastIndex < 0) lastIndex = rec.index - 1
-
-            // T21 — Lacuna (index > lastIndex+1): NÃO processa fora de ordem. Para aqui e
-            // re-solicita o trecho faltante (igual ao V() do SugarJoy+), preservando o horário
-            // correto quando os índices perdidos chegarem.
-            if (rec.index > lastIndex + 1) {
-                gapTarget = rec.index
-                break
+            when (SibionicsOrder.stepFor(rec.index, lastIndex)) {
+                // Duplicado / já processado → NUNCA re-alimenta o filtro (regra de ouro do estado).
+                SibionicsOrder.Step.SKIP -> continue
+                // T21 — Lacuna (index > lastIndex+1): NÃO processa fora de ordem. Para aqui e re-solicita o trecho
+                // faltante (igual ao V() do SugarJoy+), preservando o horário correto quando os índices perdidos
+                // chegarem. Se eles não existem mais, segue deste registro em diante, no mesmo pacote: descartá-lo
+                // abria outra lacuna, e cada uma custava mais uns minutos sem leitura.
+                SibionicsOrder.Step.GAP -> if (!giveUpOnGap(rec.index, sendCommand)) break
+                SibionicsOrder.Step.PROCESS -> Unit
             }
 
             // Glicemia = VALOR DE RETORNO de processAlgorithmContext (mmol/L).
-            // Ordem confirmada (N→rf0.i): index, corrente, temperatura, 0.0, alvoBaixo, alvoAlto.
             val soT0 = System.nanoTime()
-            val mmol = runCatching {
-                Alg112.processAlgorithmContext(c, rec.index, rec.current, rec.temperature,
-                    0.0, TARGET_LOW, TARGET_HIGH)
+            val out = runCatching {
+                c.process(rec.index, rec.current, rec.temperature, TARGET_LOW, TARGET_HIGH)
             }.onFailure {
                 logger?.error(LOG, "processAlgorithmContext falhou",
                     mapOf("index" to rec.index, "error" to (it.message ?: it::class.simpleName.orEmpty())))
-            }.getOrDefault(0.0)
+            }.getOrDefault(AlgorithmOutput(0.0))
+            val mmol = out.mmol
             val soProcNanos = System.nanoTime() - soT0
 
             // Avança o índice MESMO em aquecimento (mmol<=0), igual ao SugarJoy+: o filtro
             // precisa "ver" todo índice para construir estado, ainda que a saída seja 0.
             lastIndex = rec.index
 
-            val trend = c.ig_trend
+            val trend = out.trend
             // Espelha a entrada/saída REAL da .so p/ o oráculo (sem alterar nada acima).
             oracleReadings?.add(SibionicsOracle.SoReadingV112(
                 index = rec.index, current = rec.current, temp = rec.temperature,
@@ -219,7 +231,9 @@ class SibionicsV112Protocol private constructor(
                 mapOf("index" to rec.index, "corrente" to "%.1f".format(rec.current),
                       "temp" to "%.1f".format(rec.temperature), "bateriaMv" to rec.batteryMv,
                       "mmol" to "%.2f".format(mmol),
-                      "mgdl" to Math.round(mmol * MMOL_TO_MGDL).toInt(), "trend" to trend))
+                      "mgdl" to Math.round(mmol * MMOL_TO_MGDL).toInt(), "trend" to trend,
+                      "avisoGlicemia" to out.glucoseWarning, "avisoCorrente" to out.currentWarning,
+                      "avisoTemperatura" to out.temperatureWarning, "estado" to rec.state))
 
             // Saída <= 0 é aquecimento/invalidez (clampada). Não vira leitura exibível, mas o
             // índice já foi consumido pelo filtro acima.
@@ -239,19 +253,18 @@ class SibionicsV112Protocol private constructor(
                     rawCurrent = rec.rawCurrent,
                     batteryMv  = rec.batteryMv,
                     confirmed  = confirmed,
-                    remaining  = rec.remaining
+                    remaining  = rec.remaining,
+                    unreliable = out.unreliable,
+                    shifted    = out.shifted
                 ))
             }
         }
-
-        // T21 — se houve lacuna, tenta recuperá-la; senão zera o contador de tentativas.
-        if (gapTarget >= 0) recoverGap(gapTarget, sendCommand) else gapRetries = 0
 
         // Instrumentação (não invasiva): captura o estado nativo JÁ serializado (mesma thread,
         // read-only) e despacha o pacote+resultados p/ o oráculo. Guardado — nunca afeta o retorno.
         val o = oracle
         if (o != null && !oracleReadings.isNullOrEmpty()) {
-            val ctxJson = runCatching { Alg112.getJsonAlgorithmContext(c) }.getOrNull()
+            val ctxJson = runCatching { c.stateJson() }.getOrNull()
             runCatching { o.recordV112(raw, oracleReadings, TARGET_LOW, TARGET_HIGH, ctxJson) }
         }
         return readings
@@ -260,9 +273,9 @@ class SibionicsV112Protocol private constructor(
     /**
      * T21 — Recuperação de lacuna: re-solicita o histórico a partir de lastIndex+1 (throttle).
      * Após [MAX_GAP_RETRIES] tentativas sem preencher, ressincroniza (aceita a lacuna) para não
-     * travar — dali em diante grava com o horário correto.
+     * travar — dali em diante grava com o horário correto. True = desistiu, e [gapTarget] é o próximo da fila.
      */
-    private fun recoverGap(gapTarget: Int, sendCommand: (ByteArray) -> Unit) {
+    private fun giveUpOnGap(gapTarget: Int, sendCommand: (ByteArray) -> Unit): Boolean {
         if (gapAnchor != lastIndex) { gapAnchor = lastIndex; gapRetries = 0 }  // lacuna nova
 
         if (gapRetries >= MAX_GAP_RETRIES) {
@@ -271,28 +284,39 @@ class SibionicsV112Protocol private constructor(
             lastIndex = gapTarget - 1
             gapRetries = 0
             gapAnchor = -1
-            return
+            return true
         }
-        val now = System.currentTimeMillis()
-        if (now - lastGapRequestMs < GAP_THROTTLE_MS) return
+        val now = clock()
+        if (now - lastGapRequestMs in 0 until GAP_THROTTLE_MS) return false
         lastGapRequestMs = now
         gapRetries++
         val from = (lastIndex + 1).coerceAtLeast(FIRST_SENSOR_INDEX)
         logger?.usage(LOG, "Re-solicitando histórico (lacuna)",
             mapOf("de" to from, "para" to gapTarget, "tentativa" to gapRetries))
         sendCommand(buildOpenCommand(mac, from))
+        return false
+    }
+
+    /** Depois do reset o transmissor fica calado até a transmissão ser aberta de novo. */
+    override fun onTick(sendCommand: (ByteArray) -> Unit): List<SibionicsProtocol.Reading> {
+        if (resetAtMs == 0L || clock() - resetAtMs in 0 until REOPEN_AFTER_RESET_MS) return emptyList()
+        resetAtMs = 0L
+        val from = (lastIndex + 1).coerceAtLeast(FIRST_SENSOR_INDEX)
+        logger?.usage(LOG, "Reabrindo a transmissão depois do reset GS2", mapOf("deIndice" to from))
+        sendCommand(buildOpenCommand(mac, from))
+        return emptyList()
     }
 
     override fun getContextJson(): String? = runCatching {
-        ctx?.let { Alg112.getJsonAlgorithmContext(it) }
+        algorithm?.stateJson()
     }.onFailure {
         logger?.error(LOG, "getJsonAlgorithmContext falhou",
             mapOf("error" to (it.message ?: it::class.simpleName.orEmpty())))
     }.getOrNull()
 
     override fun release() {
-        runCatching { ctx?.let { Alg112.releaseAlgorithmContext(it) } }
-        ctx = null
+        runCatching { algorithm?.release() }
+        algorithm = null
         logger?.usage(LOG, "Contexto v1.1.2 liberado")
     }
 
@@ -304,7 +328,8 @@ class SibionicsV112Protocol private constructor(
         val current: Double,
         val rawCurrent: Int,
         /** Minutos que o sensor ainda tem para mandar depois deste: 0 = ao vivo. */
-        val remaining: Int
+        val remaining: Int,
+        val state: Int = 0
     )
 
     companion object {
@@ -316,6 +341,8 @@ class SibionicsV112Protocol private constructor(
         // T21 — recuperação de lacunas: nº máx. de re-solicitações e intervalo entre elas.
         private const val MAX_GAP_RETRIES = 3
         private const val GAP_THROTTLE_MS = 15_000L
+        /** Tempo para o transmissor assentar entre o reset e a reabertura. */
+        private const val REOPEN_AFTER_RESET_MS = 5_000L
         /** Primeiro índice que existe no sensor — a contagem começa em 1, não em 0. */
         private const val FIRST_SENSOR_INDEX = 1
 
@@ -335,7 +362,8 @@ class SibionicsV112Protocol private constructor(
                     batteryMv   = be16(at + 4),
                     current     = be16(at + 6) / 10.0,
                     rawCurrent  = be16(at + 6),
-                    remaining   = be16(at + 10)
+                    remaining   = be16(at + 10),
+                    state       = be16(at + 8)
                 ))
             }
             return records
@@ -366,6 +394,9 @@ class SibionicsV112Protocol private constructor(
          * 24 E7 6F 34
          */
         val GS2_RESET_BYTES = byteArrayOf(0x24.toByte(), 0xE7.toByte(), 0x6F.toByte(), 0x34.toByte())
+
+        /** O transmissor avisa que não tem sessão aberta. */
+        private val GS2_NO_SESSION = byteArrayOf(0x04, 0x00, 0x00, 0x00, 0xFC.toByte())
 
         fun create(
             mac: String,

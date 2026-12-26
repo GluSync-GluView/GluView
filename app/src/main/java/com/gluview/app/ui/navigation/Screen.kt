@@ -76,7 +76,11 @@ sealed class Screen(val route: String) {
     data object SensorSetup   : Screen("sensor_setup")
     // Fase 3 — BLE Sibionics (Frente B). Caminho avançado: lista de dispositivos, código/serial
     // manuais e calibração. Fica acessível a partir de Ajustes > Sensor e do próprio fluxo guiado.
-    data object SensorScanner : Screen("sensor_scanner")
+    data object SensorScanner : Screen("sensor_scanner") {
+        /** Vinda do assistente, leva o modelo escolhido nele. */
+        const val PATTERN = "sensor_scanner?type={type}"
+        fun createRoute(type: String?) = if (type == null) "sensor_scanner" else "sensor_scanner?type=$type"
+    }
     // Libre 2 Plus — ativação por NFC + calibração
     data object Libre2Activation : Screen("libre2_activation")
     data object Libre3Activation : Screen("libre3_activation")

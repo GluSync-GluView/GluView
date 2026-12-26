@@ -29,18 +29,19 @@ class AppNavigationViewModel @Inject constructor(
      *
      * Só vale para quem usa sensor próprio e escolheu uma fonte lida por Bluetooth — conta
      * seguidora e fonte de nuvem não têm sensor para configurar. Assim que existir um sensor
-     * salvo, deixa de valer e o login segue direto para a Home.
+     * salvo, de qualquer marca, deixa de valer e o login segue direto para a Home.
      */
     val needsSensorSetup: StateFlow<Boolean> = combine(
         preferences.isFollowerOnly,
         preferences.dataSource,
-        preferences.sibionicsMac,
-        preferences.libre2Mac
-    ) { followerOnly, sourceId, sibionicsMac, libre2Mac ->
+        with(preferences) {
+            combine(listOf(sibionicsMac, ecoMac, libre2Mac, libre3Serial, accuChekSerial, medLevensohnMac,
+                dexcomG6TransmitterId, dexcomG7Code, libreBridgeMac)) { saved -> saved.any(String::isNotBlank) }
+        }
+    ) { followerOnly, sourceId, hasSensor ->
         val source = DataSourceType.fromId(sourceId)
         // Fontes pelo app (plano 27) não têm MAC: o assistente já termina com elas configuradas.
-        !followerOnly && source.usesBluetooth && source.isUsableOnThisDevice &&
-            sibionicsMac.isBlank() && libre2Mac.isBlank()
+        !followerOnly && source.usesBluetooth && source.isUsableOnThisDevice && !hasSensor
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /** Plano 24, P1 — passo "Seu perfil" no primeiro uso: só quem nunca viu o perfil nem pulou o passo. */

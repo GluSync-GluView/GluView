@@ -30,8 +30,12 @@ class SibionicsRecorder(
     /** Minuto da última confirmada (-1 = nenhuma ainda neste processo). */
     private var confirmedIndex = -1
 
-    /** Valor da última leitura que virou a atual (0 = nenhuma ainda neste processo). */
+    /** Valor e minuto da última leitura que virou a atual (0 e -1 = nenhuma ainda neste processo). */
     private var shownMgdl = 0
+    private var shownIndex = -1
+
+    /** A anterior veio com aviso do algoritmo: a primeira sem aviso já conta como confirmada. */
+    private var afterWarning = false
 
     /** Há leitura esperando a hora certa ou recusada pelo banco: o estado do algoritmo ainda não pode ser salvo como "gravado". */
     val isWaiting: Boolean get() = waiting.isNotEmpty()
@@ -58,9 +62,13 @@ class SibionicsRecorder(
 
         val liveIndex = newest.index + (newest.remaining ?: 0)
         // Pacote do histórico, ou que esperava na fila quando a conexão caiu: não é sinal de agora.
-        val measuredMs = startMs + newest.index * 60_000L
-        val live = atMs - measuredMs <= LIVE_MAX_AGE_MS
-        statusHolder.onReading(liveIndex, startMs, if (live) atMs else measuredMs, newest.batteryMv, live)
+        fun measuredMs(r: SibionicsProtocol.Reading) = startMs + r.index * 60_000L
+        fun live(r: SibionicsProtocol.Reading) = atMs - measuredMs(r) <= LIVE_MAX_AGE_MS
+        fun seenMs(r: SibionicsProtocol.Reading) = if (r === newest && live(r)) atMs else measuredMs(r)
+        // "Última leitura" é a última que vale: a com aviso diz só que o sensor está ligado.
+        readings.filter { !it.unreliable }.maxByOrNull { it.index }
+            ?.let { statusHolder.onReading(liveIndex, startMs, seenMs(it), it.batteryMv, live(it)) }
+        if (newest.unreliable) statusHolder.onUnreliable(liveIndex, startMs, seenMs(newest), newest.batteryMv, live(newest))
     }
 
     private suspend fun moveStart(mac: String, oldStartMs: Long, startMs: Long, index: Int) {
@@ -93,7 +101,9 @@ class SibionicsRecorder(
         // de ponto único (ponta de dedo): fator = ref / bruto. Num sensor NOVO rastreado desde o
         // índice 1 o fator fica 1.0 (precisão nativa, sem âncora).
         val anchor = preferences.sibionicsCalFactor.first().takeIf { it > 0.0 } ?: 1.0
-        statusHolder.onRawMmol(newest.mmol)
+        // A mais nova sem aviso do algoritmo: é a que pode ser a atual, e a base do ajuste fino.
+        val reliable = batch.lastOrNull { !it.unreliable }
+        reliable?.let { statusHolder.onRawMmol(it.mmol) }
 
         // Modo de exibição (Ajustes > Sensor): no modo CONFIRMED_ONLY, só leituras confirmadas
         // (a .so mudou de valor) viram a leitura atual/disparam alerta — ver GlucoseDisplayMode.
@@ -123,21 +133,24 @@ class SibionicsRecorder(
             // mas não vira a leitura atual nem dispara alerta antes do piso. O app oficial é ainda
             // mais restritivo: não exibe valor nenhum antes do índice 60.
             val settled = r.index >= STABILIZATION_MIN_INDEX
-            val live = r.index == newest.index && atMs - dateMs <= LIVE_MAX_AGE_MS
+            val live = r.index == reliable?.index && atMs - dateMs <= LIVE_MAX_AGE_MS
             // O algoritmo calcula um valor novo a cada 5 minutos e o repete entre um e outro. Quando o novo é igual ao
             // anterior, contar só a mudança deixava a glicemia estável sem confirmada nenhuma: a leitura atual parava
             // no tempo e, com o sensor funcionando, vinha o "Sem sinal".
             if (confirmedIndex !in 0..r.index) confirmedIndex = r.index
-            val confirmed = r.confirmed || r.index - confirmedIndex >= CONFIRM_EVERY_MIN
+            val confirmed = r.confirmed || r.index - confirmedIndex >= CONFIRM_EVERY_MIN || afterWarning && !r.unreliable
             if (confirmed) confirmedIndex = r.index
-            val current = live && settled &&
+            afterWarning = r.unreliable
+            // Com aviso de corrente (sensor solto), o número é o último repetido: fica no gráfico, mas não é a glicemia de
+            // agora. Com aviso de temperatura ele mediu, e esconder a leitura calaria um alarme de baixa. O histórico que chega atrasado também não passa à frente.
+            val current = live && settled && !r.unreliable && r.index >= shownIndex &&
                 (displayMode != GlucoseDisplayMode.CONFIRMED_ONLY || confirmed || mgdl != shownMgdl)
-            if (current) shownMgdl = mgdl
+            if (current) { shownMgdl = mgdl; shownIndex = r.index }
             repository.storeExternalReading(
                 dateMs       = dateMs,
                 sgvMgDl      = mgdl.toDouble(),
-                arrow        = r.arrow ?: trendToArrow(r.trend),
-                delta        = if (lastIndex >= 0 && r.index - lastIndex in 1..DELTA_MAX_GAP_MIN) mgdl - lastMgdl else 0,
+                arrow        = if (r.unreliable) "" else r.arrow ?: trendToArrow(r.trend),
+                delta        = if (!r.unreliable && lastIndex >= 0 && r.index - lastIndex in 1..DELTA_MAX_GAP_MIN) mgdl - lastMgdl else 0,
                 makeCurrent  = current,
                 rawMmol      = r.mmol,
                 calibFactor  = anchor,
@@ -145,11 +158,15 @@ class SibionicsRecorder(
                 sensorMac    = mac,
                 sensorAgeMin = r.index,
                 confirmed    = confirmed,
-                quality      = if (settled) ReadingQuality.NORMAL else ReadingQuality.UNSETTLED,
+                quality      = when {
+                    r.unreliable -> ReadingQuality.ALGORITHM_WARNING
+                    !settled     -> ReadingQuality.UNSETTLED
+                    r.shifted    -> ReadingQuality.DISPLAY_ONLY
+                    else         -> ReadingQuality.NORMAL
+                },
                 onNotStored  = { refused += r }
             )
-            lastIndex = r.index
-            lastMgdl = mgdl
+            if (!r.unreliable) { lastIndex = r.index; lastMgdl = mgdl }
             saved++
         }
         saved -= refused.size
@@ -161,6 +178,8 @@ class SibionicsRecorder(
                     "ancora"     to "%.4f".format(anchor),
                     "index"      to newest.index,
                     "faltam"     to (newest.remaining ?: "n/d"),
+                    "comAviso"   to batch.count { it.unreliable },
+                    "foraDaTemperatura" to batch.count { it.shifted },
                     "sensorDias" to "%.1f".format((atMs - startMs) / 86_400_000.0),
                     "bateriaMv"  to newest.batteryMv
                 ))

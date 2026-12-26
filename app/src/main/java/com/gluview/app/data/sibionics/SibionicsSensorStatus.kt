@@ -19,6 +19,12 @@ enum class SensorWarning {
      */
     EXPIRED,
 
+    /**
+     * O sensor fala, mas o algoritmo dele avisa que a medida não é confiável (solto da pele, corrente zero).
+     * Vem antes dos dois de silêncio: "sem sinal" mandaria procurar um problema de Bluetooth que não existe.
+     */
+    UNRELIABLE,
+
     /** Sem dados há muito tempo — possível perda de sinal/conexão (prioridade média). */
     NO_SIGNAL,
 
@@ -51,6 +57,8 @@ data class SibionicsSensorStatus(
     val rssi: Int? = null,
     /** Serial / nome BLE do sensor, se conhecido. */
     val serial: String? = null,
+    /** Código de conexão da caixa (Sibionics): é ele que diz se o sensor é outro. */
+    val code: String? = null,
     /** Última glicemia BRUTA do algoritmo (mmol/L, sem calibração do usuário). 0 = nenhuma. */
     val lastRawMmol: Double = 0.0,
     /** Última tensão de bateria do sensor em mV (protocolo v1.1.2). 0 = n/d. */
@@ -73,7 +81,9 @@ data class SibionicsSensorStatus(
      */
     val calibrationAllowed: Boolean = true,
     /** Hora da última calibração aceita pelo sensor nesta execução (para o 2º passo da rotina inicial). */
-    val lastCalibrationAcceptedMs: Long = 0L
+    val lastCalibrationAcceptedMs: Long = 0L,
+    /** Última medição que veio com aviso do algoritmo, sem nenhuma boa depois dela. 0 = nenhuma. */
+    val lastWarnedMs: Long = 0L
 ) {
     /** Idade do sensor em dias inteiros, ou null se o início é desconhecido. */
     fun ageDays(nowMs: Long = System.currentTimeMillis()): Int? =
@@ -155,6 +165,9 @@ data class SibionicsSensorStatus(
         // manda o usuário trocar em vez de caçar um defeito inexistente.
         if (isExpired()) return SensorWarning.EXPIRED
         val mins = minutesSinceReading(nowMs)
+        // Um aviso de um ou dois minutos é comum (a pessoa deitou em cima do sensor) e não vale notificação.
+        val warnedAgo = if (lastWarnedMs > 0L) (nowMs - lastWarnedMs) / 60_000L else null
+        if (warnedAgo != null && warnedAgo in 0L until noSignalMin && (mins == null || mins >= UNRELIABLE_AFTER_MIN)) return SensorWarning.UNRELIABLE
         if (mins != null && mins >= checkSensorMin) return SensorWarning.CHECK_SENSOR
         if (mins != null && mins >= noSignalMin) return SensorWarning.NO_SIGNAL
         val age = ageDays(nowMs)
@@ -170,6 +183,9 @@ data class SibionicsSensorStatus(
          * `BsMonitoringViewModel.l(i)` (tela "faltam 60 − i min").
          */
         const val WARMUP_MINUTES = 60
+
+        /** Minutos sem nenhuma medida confiável antes de dizer que o problema é ela, e não o sinal. */
+        const val UNRELIABLE_AFTER_MIN = 5
 
         /**
          * Vida útil do firmware do Sibionics: 34.560 minutos = 24 dias.

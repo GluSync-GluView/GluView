@@ -24,6 +24,9 @@ internal class SetupRig(folder: File) {
     val radio = FakeRadio(store.context)
     private val ecoDb = Room.inMemoryDatabaseBuilder(store.context, EcoRecordDatabase::class.java).allowMainThreadQueries().build()
     val setup: SensorSetupCoordinator
+    val status = SibionicsStatusHolder()
+    val ble: SibionicsBleManager
+    val history: SensorHistoryRepository
 
     /** O assistente religa o serviço, e o vigia dele usa o WorkManager. */
     private val ownWorkManager = !WorkManager.isInitialized()
@@ -31,10 +34,10 @@ internal class SetupRig(folder: File) {
     init {
         if (ownWorkManager) WorkManager.initialize(store.context, Configuration.Builder().build())
         val (app, log) = store.context to store.logger
-        val history = SensorHistoryRepository(store.db.sensorHistoryDao(), store.api, store.prefs)
-        val status = SibionicsStatusHolder()
+        history = SensorHistoryRepository(store.db.sensorHistoryDao(), store.api, store.prefs)
+        ble = SibionicsBleManager(app, log)
         val eco = EcoBleManager(app, log)
-        setup = SensorSetupCoordinator(store.prefs, SensorDiscovery(SibionicsBleManager(app, log), log), history,
+        setup = SensorSetupCoordinator(store.prefs, SensorDiscovery(ble, log), history,
             AccuChekBleManager(app, log), MedLevensohnBleManager(app, log), DexcomG6BleManager(app, log), DexcomG7BleManager(app, log), eco,
             SibionicsEcoSource(app, eco, RoomEcoRecordStore(ecoDb.dao()), store.prefs, status, store.repo, history, log), status, log, app)
         setup.startSensorChange()

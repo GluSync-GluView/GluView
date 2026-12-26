@@ -93,6 +93,14 @@ object Libre3Native {
     fun exportSavedAuthorization(context: Long): ByteArray? =
         if (available && context != 0L) nativeExportSavedAuthorization(context)?.takeIf { it.size == LEN_SAVED_AUTHORIZATION } else null
 
+    /** Lado do SENSOR no desafio (só para o simulador/testes): decifra a resposta do app (40 → 36). */
+    fun emulatorDecryptReply(context: Long, nonce: ByteArray, crypt: ByteArray): ByteArray? =
+        if (available && context != 0L) nativeEmulatorDecryptReply(context, nonce, crypt) else null
+
+    /** Lado do SENSOR no desafio (só para o simulador/testes): cifra a resposta do sensor (56 → 60). */
+    fun emulatorEncryptResponse(context: Long, nonce: ByteArray, plain: ByteArray): ByteArray? =
+        if (available && context != 0L) nativeEmulatorEncryptResponse(context, nonce, plain) else null
+
     @JvmStatic private external fun nativeBeginSecurityHandshake(context: Long): Long
     @JvmStatic private external fun nativeFreeSecurityContext(context: Long)
     @JvmStatic private external fun nativeSelectAppKeyAndSavedAuthorization(context: Long, securityVersion: Int, saved: ByteArray?): Int
@@ -103,4 +111,6 @@ object Libre3Native {
     @JvmStatic private external fun nativeDecryptChallengeResponse(context: Long, nonce: ByteArray, crypt: ByteArray): ByteArray?
     @JvmStatic private external fun nativeExportChallengeContext(context: Long): ByteArray?
     @JvmStatic private external fun nativeExportSavedAuthorization(context: Long): ByteArray?
+    @JvmStatic private external fun nativeEmulatorDecryptReply(context: Long, nonce: ByteArray, crypt: ByteArray): ByteArray?
+    @JvmStatic private external fun nativeEmulatorEncryptResponse(context: Long, nonce: ByteArray, plain: ByteArray): ByteArray?
 }

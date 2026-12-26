@@ -2,6 +2,7 @@ package com.gluview.app.data.local.entity
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.gluview.app.domain.model.ReadingQuality
 
 @Entity(tableName = "glucose_readings")
 data class GlucoseEntity(
@@ -41,3 +42,6 @@ data class GlucoseEntity(
     // passa de um sensor para o outro. Null = de antes desta coluna, ou de fonte que não registra o início.
     val sensorSession: Long? = null
 )
+
+/** O algoritmo do sensor avisou que este valor não é confiável: só para o gráfico, não sai do celular nem entra em conta. */
+val GlucoseEntity.unreliable: Boolean get() = ReadingQuality.of(quality) == ReadingQuality.ALGORITHM_WARNING

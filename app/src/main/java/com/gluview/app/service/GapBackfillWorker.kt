@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.repository.StatsRepository
@@ -124,8 +125,8 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 return Result.success()
             }
 
-            // Leitura marcada como velha não é medição nova: nunca sobe.
-            val local = glucoseRepo.getRecentReadings(windowStart).filter { !it.isStale && it.sgvMgDl > 0 }
+            // Leitura marcada como velha não é medição nova, e a que o sensor não garante não sai daqui: nunca sobem.
+            val local = glucoseRepo.getRecentReadings(windowStart).filter { !it.isStale && it.sgvMgDl > 0 && !it.unreliable }
             var gapsBackfilled = 0
             var gapsSemDadoLocal = 0
             for ((gapStart, gapEnd) in gaps) {

@@ -1241,4 +1241,18 @@ class AlertManagerTest {
         arrive(50.0); passWithoutSignal(30); dismissAll(); passWithoutSignal(30)
         assertEquals(0, posted.size())
     }
+
+    /** SIB-P8, L3D#9 e BRG-P8: o sensor só diz "caindo", e a queda de 3 por minuto passava calada. */
+    @Test fun `queda rapida medida nas leituras toca, e o buraco de 2 horas nao`() {
+        fun sensor(mgDl: Double) {
+            val r = run { repo.storeExternalReading(now, mgDl, "↓", 0, sensorMac = "AA:BB") }
+            alerts.evaluate(r); scheduler.runCurrent()
+        }
+        turnOff(GlucoseZone.STALE)
+        sensor(175.0); pass(120); sensor(90.0)
+        assertSilent("de 175 para 90 em 2 horas")
+        pass(120)
+        for (v in listOf(170.0, 155.0, 140.0)) { sensor(v); pass(5) }
+        assertEquals(str(R.string.alert_title_quick_drop), title(alarm))
+    }
 }

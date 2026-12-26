@@ -420,6 +420,27 @@ fromjava(libre3ExportSavedAuthorization)(JNIEnv *env, jclass, jlong context) {
 extern bool libre3initialized;
 bool libre3initialized = true;
 
+extern "C" JNIEXPORT jbyteArray JNICALL
+fromjava(libre3EmulatorDecryptReply)(JNIEnv *env, jclass, jlong context,
+                                    jbyteArray nonce, jbyteArray ciphertext) {
+    auto *security = security_context_from_handle(context);
+    ByteArrayView n{env, nonce, 7}, c{env, ciphertext, 40};
+    if (!security || !n.valid() || !c.valid()) return nullptr;
+    return make_fixed_byte_array<36>(env, [&](std::uint8_t *out) {
+        return l3_app_core_emulator_decrypt_reply(&security->core, n.data(), c.data(), out);
+    });
+}
+extern "C" JNIEXPORT jbyteArray JNICALL
+fromjava(libre3EmulatorEncryptResponse)(JNIEnv *env, jclass, jlong context,
+                                       jbyteArray nonce, jbyteArray plaintext) {
+    auto *security = security_context_from_handle(context);
+    ByteArrayView n{env, nonce, 7}, p{env, plaintext, 56};
+    if (!security || !n.valid() || !p.valid()) return nullptr;
+    return make_fixed_byte_array<60>(env, [&](std::uint8_t *out) {
+        return l3_app_core_emulator_encrypt_response(&security->core, n.data(), p.data(), out);
+    });
+}
+
 /* GluView (auditoria 21/11/2026): o código veio do Juggluco, onde `fromjava(x)` gera nomes
  * Java_tk_glucodata_Natives_x. No GluView a classe é com.gluview.app.data.libre3.Libre3Native e os
  * métodos se chamam native*, então NENHUM external ligava (UnsatisfiedLinkError na 1ª chamada).
@@ -450,6 +471,10 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
          reinterpret_cast<void *>(fromjava(libre3ExportChallengeContext))},
         {const_cast<char *>("nativeExportSavedAuthorization"), const_cast<char *>("(J)[B"),
          reinterpret_cast<void *>(fromjava(libre3ExportSavedAuthorization))},
+        {const_cast<char *>("nativeEmulatorDecryptReply"), const_cast<char *>("(J[B[B)[B"),
+         reinterpret_cast<void *>(fromjava(libre3EmulatorDecryptReply))},
+        {const_cast<char *>("nativeEmulatorEncryptResponse"), const_cast<char *>("(J[B[B)[B"),
+         reinterpret_cast<void *>(fromjava(libre3EmulatorEncryptResponse))},
     };
     if (env->RegisterNatives(cls, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) {
         env->ExceptionClear();

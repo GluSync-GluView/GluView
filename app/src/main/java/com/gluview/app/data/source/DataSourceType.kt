@@ -85,9 +85,10 @@ enum class DataSourceType(
 
     /**
      * A glicemia desta fonte pode entrar em conta de insulina (AndroidAPS e calculadora de dose)? A do GS1 Eco sai de
-     * um cálculo nunca comparado com ponta de dedo, e os leitores do Libre nunca rodaram num aparelho real.
+     * um cálculo nunca comparado com ponta de dedo; a do Sibionics do Brasil e a dos leitores do Libre ainda não foram
+     * conferidas num sensor real.
      */
-    val isTrustedForDosing: Boolean get() = !isSibionicsEco && !isLibreBridge
+    val isTrustedForDosing: Boolean get() = !isSibionicsEco && !isLibreBridge && this != SIBIONICS_NACIONAL
 
     /** Dexcom G6/G7: configurado por código digitado (sem caixa para ler). */
     val isDexcom: Boolean get() = this == DEXCOM_G6 || this == DEXCOM_G7

@@ -188,7 +188,8 @@ class BolusWarmupTest {
         assertTrue(broadcaster.lastSentAtMs > 0)
         sent(DataSourceType.SIBIONICS_GS1_ECO, fromEco)
         assertEquals("nada recebido do GluView: a aba do AndroidAPS não diz que está em dia", 0L, broadcaster.lastSentAtMs)
-        assertEquals("só o Eco e os leitores do Libre ficam de fora", listOf(DataSourceType.SIBIONICS_GS1_ECO),
+        assertEquals("os dois Sibionics em teste e os leitores do Libre ficam de fora",
+            listOf(DataSourceType.SIBIONICS_NACIONAL, DataSourceType.SIBIONICS_GS1_ECO),
             DataSourceType.entries.filter { !it.isTrustedForDosing && !it.isLibreBridge })
     }
 

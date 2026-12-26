@@ -71,11 +71,11 @@ interface GlucoseDao {
     // Sibionics: a hora de cada leitura é "início do sensor + minuto do sensor". As deste período ([session]) com outro
     // início foram datadas errado, para qualquer lado. Nas de antes da coluna do período só dá para afirmar isso das que
     // começariam DEPOIS do início verdadeiro (um sensor anterior no mesmo endereço sempre começou antes) e das gravadas
-    // com o início anterior ([exactStartMs]).
-    @Query("SELECT * FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR ((sensorSession IS NULL OR :session IS NULL) AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
+    // com o início anterior ([exactStartMs]). As de outro período conhecido são de outro sensor e nunca mudam de hora.
+    @Query("SELECT * FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR (sensorSession IS NULL AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
     suspend fun misdatedSensorReadings(mac: String, session: Long?, startMs: Long, toleranceMs: Long, exactStartMs: Long): List<GlucoseEntity>
 
-    @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR ((sensorSession IS NULL OR :session IS NULL) AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
+    @Query("DELETE FROM glucose_readings WHERE sensorMac = :mac AND sensorAgeMin IS NOT NULL AND ((sensorSession = :session AND ABS(dateMs - sensorAgeMin * 60000 - :startMs) > :toleranceMs) OR (sensorSession IS NULL AND (dateMs - sensorAgeMin * 60000 > :startMs + :toleranceMs OR dateMs - sensorAgeMin * 60000 = :exactStartMs)))")
     suspend fun deleteMisdatedSensorReadings(mac: String, session: Long?, startMs: Long, toleranceMs: Long, exactStartMs: Long): Int
 
     /** Leva as leituras mal datadas de [mac] para a hora certa; a que já existir na hora certa vence. */

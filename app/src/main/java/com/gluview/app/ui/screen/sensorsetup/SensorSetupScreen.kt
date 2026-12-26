@@ -76,6 +76,7 @@ import com.gluview.app.data.sensor.NearbySensor
 import com.gluview.app.data.sensor.ScanNotice
 import com.gluview.app.data.sensor.SetupState
 import com.gluview.app.data.sensor.isEco
+import com.gluview.app.data.sensor.isRunning
 import com.gluview.app.data.sibionics.EcoSensorCode
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.SensorMaturity
@@ -109,7 +110,7 @@ import com.gluview.app.ui.theme.Spacing
 @Composable
 fun SensorSetupScreen(
     onDone: () -> Unit,
-    onAdvanced: () -> Unit,
+    onAdvanced: (DataSourceType?) -> Unit,
     onLibre2Activation: () -> Unit = {},
     onLibre3Activation: () -> Unit = {},
     viewModel: SensorSetupViewModel = hiltViewModel()
@@ -177,8 +178,9 @@ fun SensorSetupScreen(
 
     LaunchedEffect(Unit) { viewModel.start() }
 
-    // GS1 Eco: sair pelo "voltar" do Android no meio do início desfaz o pedido, como a seta da tela.
-    BackHandler(enabled = state.isEco) { viewModel.cancel(); onDone() }
+    // Sair pelo "voltar" do Android para a busca e, no GS1 Eco, desfaz o pedido de início, como a seta da tela: a busca
+    // que continuava trocava o sensor depois de a pessoa ter desistido.
+    BackHandler(enabled = state.isEco || state.isRunning) { viewModel.cancel(); onDone() }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -211,7 +213,7 @@ fun SensorSetupScreen(
         onLocationSettings = {
             runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
         },
-        onAdvanced = onAdvanced,
+        onAdvanced = { onAdvanced((state as? SetupState.Failed)?.type) },
         onEnterSerial = viewModel::enterSerialManually,
         onSerialEntered = viewModel::onSerialEntered,
         // O PIN dispara a busca por Bluetooth: pede a permissão antes, se faltar.
@@ -309,8 +311,8 @@ internal fun SensorSetupContent(
                         onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
                 else BroadcastStep(ownPackage, onFinish = { onFinishAppSource(state.type) }, onCancel = onCancel)
             is SetupState.Failed -> FailedStep(state.reason, onRetry,
-                // O ajuste manual procura e grava um GS1: não serve para o Eco.
-                onAdvanced.takeUnless { state.type?.isSibionicsEco == true }, onBluetoothSettings, onLocationSettings)
+                // O ajuste manual procura e grava um GS1 ou GS3: não serve para o Eco nem para as outras marcas.
+                onAdvanced.takeIf { state.type?.isSibionics != false }, onBluetoothSettings, onLocationSettings)
         }
     }
 }

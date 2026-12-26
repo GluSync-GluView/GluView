@@ -86,7 +86,7 @@ internal class SensorScanActions(
     val onReconnect: () -> Unit = {},
     val onForget: () -> Unit = {},
     val onToggleSearch: () -> Unit = {},
-    val onSelectDevice: (String) -> Unit = {},
+    val onSelectDevice: (FoundDevice) -> Unit = {},
     val onCalibrate: (Int) -> Unit = {},
     val onResetCalibration: () -> Unit = {},
     val onDisplayMode: (String) -> Unit = {},
@@ -97,8 +97,10 @@ internal class SensorScanActions(
 @Composable
 fun SensorScannerScreen(
     onBack: () -> Unit,
+    typeId: String? = null,
     viewModel: SensorScanViewModel = hiltViewModel()
 ) {
+    LaunchedEffect(typeId) { viewModel.onTypeChosen(typeId) }
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -117,13 +119,14 @@ fun SensorScannerScreen(
     }
 
     val sensorSavedMsg = stringResource(R.string.sensorscan_saved_msg)
+    val savedNotRestartedMsg = stringResource(R.string.sensorscan_saved_not_restarted_msg)
     val calibrationUpdatedMsg = stringResource(R.string.sensorscan_calibration_updated_msg)
     val reconnectingMsg = stringResource(R.string.sensorscan_reconnecting_msg)
     val configErasedMsg = stringResource(R.string.sensorscan_config_erased_msg)
 
     LaunchedEffect(state.saved) {
         if (state.saved) {
-            snackbarHostState.showSnackbar(sensorSavedMsg)
+            snackbarHostState.showSnackbar(if (state.restarted) sensorSavedMsg else savedNotRestartedMsg)
             viewModel.clearSaved()
         }
     }
@@ -259,7 +262,7 @@ internal fun SensorScannerContent(
                     Text(stringResource(R.string.sensorscan_scan_package_code))
                 }
                 // O chinês (e o brasileiro) só aceita 8 letras ou números; o GS3 não usa este código.
-                val wrongCode = state.dataSource != DataSourceType.SIBIONICS_GS3.id && state.customerId.isNotBlank() &&
+                val wrongCode = (state.type?.id ?: state.dataSource) != DataSourceType.SIBIONICS_GS3.id && state.customerId.isNotBlank() &&
                     !SibionicsQrParser.isConnectionCode(state.customerId.trim())
                 OutlinedTextField(
                     value = state.customerId,
@@ -310,7 +313,7 @@ internal fun SensorScannerContent(
                 Text(stringResource(R.string.sensorscan_devices_found, state.devices.size), style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = Spacing.xs).semantics { heading() })
                 state.devices.forEach { device ->
-                    DeviceRow(device, isCurrent = device.mac == state.savedMac) { actions.onSelectDevice(device.mac) }
+                    DeviceRow(device, isCurrent = device.mac == state.savedMac) { actions.onSelectDevice(device) }
                 }
             }
         }

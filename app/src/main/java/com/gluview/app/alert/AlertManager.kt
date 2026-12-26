@@ -15,6 +15,7 @@ import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.AlertLogDao
 import com.gluview.app.data.local.entity.AlertLogEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.remote.IftttWebhookClient
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.domain.model.GlucoseReading
@@ -744,7 +745,7 @@ class AlertManager internal constructor(
         val thresholdMin = preferences.predictiveMinutes.first()
         val now = clock()
 
-        val recent = glucoseRepository.getRecentReadings(now - TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_WINDOW_MIN))
+        val recent = glucoseRepository.getRecentReadings(now - TimeUnit.MINUTES.toMillis(AlertRules.PREDICTIVE_WINDOW_MIN)).filter { !it.unreliable }
         val ratePerMin = AlertRules.slopePerMin(com.gluview.therapy.Calibration.trendSeries(recent.map { it.trendPoint() }))
         // Até o limite "Urgente baixo" do usuário (L2; antes 55 fixo).
         val urgentLow = preferences.glucoseThresholds.first().urgentLow

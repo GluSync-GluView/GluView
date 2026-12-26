@@ -1,6 +1,7 @@
 package com.gluview.app.service
 
 import com.gluview.app.data.local.entity.GlucoseEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.util.ArrowMapper
 import kotlinx.coroutines.sync.Mutex
@@ -17,7 +18,8 @@ import java.util.concurrent.TimeUnit
  *
  * No modo "Precisas a cada 5min" ([onlyConfirmed]) a provisória do Sibionics, que só repete o valor anterior,
  * não sobe e o cursor passa por ela: na nuvem, um minuto antes da precisa, ela fazia uma variação comum de
- * 5 minutos parecer queda ou subida rápida para quem acompanha.
+ * 5 minutos parecer queda ou subida rápida para quem acompanha. A que o algoritmo do sensor avisou não ser confiável
+ * também não sobe, em nenhum modo.
  *
  * Janela de 24 h e [MAX_PER_RUN] por vez; para na 1ª falha. Mandar de novo não duplica: o servidor junta pela data.
  */
@@ -56,7 +58,8 @@ internal class CloudUploadQueue(
         sent.removeAll { it < from }
         val rows = readings(from).filter { it.dateMs in from..until }.sortedBy { it.dateMs }
         // A provisória fica fora de [sent]: se a mesma data vier confirmada depois, ela sobe como atrasada.
-        val wanted = if (onlyConfirmed()) rows.filter { it.confirmed != false } else rows
+        val confirmedOnly = onlyConfirmed()
+        val wanted = rows.filter { !it.unreliable && (!confirmedOnly || it.confirmed != false) }
         val pending = wanted.filter { it.dateMs > cursor && it.dateMs !in sent }
         val late = wanted.filter { it.dateMs <= cursor && !EcoGlucoseEngine.cameFromCloud(it.sensorMac) && it.fetchedAt >= startedAtMs && it.dateMs !in sent }
         val batch = (pending + late).take(MAX_PER_RUN)

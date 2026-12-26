@@ -171,4 +171,13 @@ class Libre3ProtocolTest {
         assertTrue(!c.isRepeat(0, packet)); assertNotNull(c.decrypt(0, packet))
         assertTrue(c.isRepeat(0, packet)); assertTrue(!c.isRepeat(1, packet))
     }
+
+    /** L3D#9: a seta do sensor para em "caindo", e a queda rápida nunca aparecia. */
+    @Test fun `a seta sai da taxa com os cortes do G7, e a do sensor so entra sem taxa`() {
+        fun arrow(rate: Int, trend: Int) = Libre3Protocol.arrowFor(Libre3Protocol.OneMinute(100, 120, rate, 0, 0, 0, 0, trend, 120, 0, 0))
+        assertEquals(listOf("↓↓", "↓↓", "↓", "↘", "→", "↗", "↑", "↑↑"),
+            listOf(-450, -300, -210, -110, 0, 110, 210, 320).map { arrow(it, trend = 1) })
+        val none = -32768
+        assertEquals(listOf("", "↓", "↘", "→", "↗", "↑", ""), (0..6).map { arrow(none, it) })
+    }
 }

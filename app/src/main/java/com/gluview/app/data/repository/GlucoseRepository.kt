@@ -1,10 +1,12 @@
 package com.gluview.app.data.repository
 
 import com.gluview.app.BuildConfig
+import com.gluview.app.alert.FastDrop
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.GlucoseDao
 import com.gluview.app.data.local.entity.DayStats
 import com.gluview.app.data.local.entity.GlucoseEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
@@ -274,6 +276,8 @@ class GlucoseRepository @Inject constructor(
         // se tiver sido feita com ele.
         fineTune: Double = 1.0,
         quality: ReadingQuality = ReadingQuality.NORMAL,
+        // Queda rápida pelas leituras gravadas (ver FastDrop). Desligada só no Libre 2 brasileiro, que segue a seta.
+        deriveFastDrop: Boolean = true,
         onNotStored: () -> Unit = {}
     ): GlucoseReading {
         // Calibração do usuário (desligada por padrão; só o sensor em que os pares foram feitos).
@@ -287,29 +291,32 @@ class GlucoseRepository @Inject constructor(
         val thresholds = preferences.glucoseThresholds.first()
         val status = thresholds.status(sgvMgDl)
         val sensorValue = uncalibrated.takeIf { model != null || uncalibratedMgDl != null }
+        val measured = GlucoseEntity(
+            dateMs       = dateMs,
+            sgvMgDl      = sgvMgDl,
+            direction    = arrow,
+            arrow        = arrow,
+            status       = status,
+            delta        = delta,
+            isStale      = false,
+            minutesAgo   = 0,
+            rawValue     = rawMmol,
+            calibFactor  = calibFactor,
+            sensorMac    = sensorMac,
+            sensorAgeMin = sensorAgeMin,
+            confirmed    = confirmed,
+            ownerEmail   = preferences.userEmail.first(),
+            uncalibratedMgDl = sensorValue,
+            rangeMark    = rangeMark?.code,
+            quality      = quality.code,
+            sensorSession = runCatching { calibration.sensorStart(sensorMac) }.getOrNull()
+        )
+        // Nem todo sensor manda a seta dupla (o Sibionics e o SmartGuide param antes): a queda sai das leituras.
+        @Suppress("NAME_SHADOWING")
+        val arrow = if (deriveFastDrop && makeCurrent && isFastDrop(measured)) GlucoseThresholds.FAST_DROP_ARROW else arrow
         val zone   = thresholds.classify(sgvMgDl, arrow, uncalibratedMgDl = sensorValue)
-        val stored = runCatching { dao.insertIfNotExists(
-            GlucoseEntity(
-                dateMs       = dateMs,
-                sgvMgDl      = sgvMgDl,
-                direction    = arrow,
-                arrow        = arrow,
-                status       = status,
-                delta        = delta,
-                isStale      = false,
-                minutesAgo   = 0,
-                rawValue     = rawMmol,
-                calibFactor  = calibFactor,
-                sensorMac    = sensorMac,
-                sensorAgeMin = sensorAgeMin,
-                confirmed    = confirmed,
-                ownerEmail   = preferences.userEmail.first(),
-                uncalibratedMgDl = sensorValue,
-                rangeMark    = rangeMark?.code,
-                quality      = quality.code,
-                sensorSession = runCatching { calibration.sensorStart(sensorMac) }.getOrNull()
-            )
-        ) }.onFailure { if (it is CancellationException) throw it }.isSuccess
+        val stored = runCatching { dao.insertIfNotExists(measured.copy(direction = arrow, arrow = arrow)) }
+            .onFailure { if (it is CancellationException) throw it }.isSuccess
         _storageFailing.value = !stored
         if (!stored) onNotStored()
         val reading = GlucoseReading(
@@ -330,6 +337,11 @@ class GlucoseRepository @Inject constructor(
         if (makeCurrent) _currentReading.value = reading
         return reading
     }
+
+    /** Banco que não responde não pode parar a leitura: fica a seta do sensor. */
+    private suspend fun isFastDrop(newest: GlucoseEntity): Boolean = runCatching {
+        FastDrop.isFast(dao.getBetween(newest.ownerEmail, newest.dateMs - FastDrop.LOOKBACK_MS, newest.dateMs), newest)
+    }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
 
     // Retenção local: parametrizável (ver AppPreferences.dataRetentionDays). Hard delete por
     // data da medição. Consultas além disso (relatórios, padrão, TIR) vêm da API quando há
@@ -456,10 +468,11 @@ class GlucoseRepository @Inject constructor(
     // GapBackfillWorker (validador noturno) — reenvia leituras locais que faltam no GluSync,
     // preservando o horário real de cada uma (o servidor grava o Date informado, não "agora").
     suspend fun sendReadingsToCloud(readings: List<GlucoseEntity>): Boolean {
-        if (readings.isEmpty()) return true
+        val reliable = readings.filterNot { it.unreliable }
+        if (reliable.isEmpty()) return true
         // ADR-0030 — sem a nuvem liberada, nada sai do aparelho (o lote fica para depois).
         if (!preferences.cloudUploadAllowed.first()) return false
-        val entries = readings.map {
+        val entries = reliable.map {
             GlucoseEntryDto(date = it.dateMs, sgv = it.sgvMgDl, direction = it.direction,
                 device = if (EcoGlucoseEngine.isEcoSensor(it.sensorMac)) EcoGlucoseEngine.DEVICE else "GluView-Backfill")
         }

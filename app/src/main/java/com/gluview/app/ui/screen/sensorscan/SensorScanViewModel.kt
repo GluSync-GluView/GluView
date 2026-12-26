@@ -8,6 +8,8 @@ import com.gluview.app.R
 import com.gluview.app.alert.AlertManager
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.SensorHistoryRepository
+import com.gluview.app.data.sensor.SensorCode
+import com.gluview.app.data.sensor.SibionicsIdentityMatcher
 import com.gluview.app.data.sibionics.SibionicsBleManager
 import com.gluview.app.data.sibionics.SibionicsQrParser
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -18,6 +20,7 @@ import com.gluview.app.service.restartReadingService
 import com.gluview.app.util.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class FoundDevice(val name: String?, val mac: String, val rssi: Int)
@@ -38,6 +42,7 @@ data class SensorScanUiState(
     val savedSerial: String        = "",
     val savedCustomerId: String    = "",
     val saved: Boolean             = false,
+    val restarted: Boolean         = false, // a leitura voltou depois de salvar
     val forgotten: Boolean         = false,
     val reconnected: Boolean       = false,
     val scanError: UiText?         = null,
@@ -49,6 +54,8 @@ data class SensorScanUiState(
     // Vieram da aba Sensor na 1.8.9 (o histórico de sensores fez o caminho contrário): só
     // aparecem com o Sibionics chinês (v1.1.2), o único que tem leitura confirmada e o GS2.
     val dataSource: String         = "",
+    /** Modelo escolhido no assistente, ainda não salvo. null = o da fonte atual. */
+    val type: DataSourceType?      = null,
     val displayMode: String        = "",
     val reuseTransmitter: Boolean  = false
 )
@@ -161,7 +168,16 @@ class SensorScanViewModel @Inject constructor(
     /** A câmera/leitor do Google nem abriu (antes caía em "código não reconhecido"). */
     fun onScannerUnavailable() { _state.update { it.copy(scanError = UiText.Res(R.string.sensorscan_camera_failed)) } }
 
-    fun saveSensor(mac: String) {
+    /** Modelo escolhido no assistente, quando a tela veio dele. */
+    fun onTypeChosen(id: String?) {
+        _state.update { it.copy(type = DataSourceType.fromId(id).takeIf(DataSourceType::isSibionics)) }
+    }
+
+    /** A pessoa tocou neste sensor na lista da busca. */
+    fun saveSensor(device: FoundDevice) = save(device.mac, device.name)
+
+    /** [radioName]: nome anunciado pelo sensor tocado na lista; null = o endereço já estava salvo. */
+    private fun save(mac: String, radioName: String?) {
         viewModelScope.launch {
             val serial     = _state.value.serial.trim()
             val customerId = _state.value.customerId.trim()
@@ -170,45 +186,57 @@ class SensorScanViewModel @Inject constructor(
             // Detecta sensor DIFERENTE (código mudou) ANTES de sobrescrever.
             val oldSerial = preferences.sibionicsSerial.first()
             val oldCid    = preferences.sibionicsCustomerId.first()
-            val oldCode   = oldCid.ifBlank { SibionicsQrParser.connectionCodeFrom(oldSerial) }
+            val oldCode   = oldCid.ifBlank { SibionicsQrParser.connectionCodeFrom(oldSerial) }.trim()
+
+            val type = _state.value.type ?: DataSourceType.fromId(preferences.dataSource.first()).takeIf { it.isSibionics }
+            if (type == null) {
+                _state.update { it.copy(scanError = UiText.Res(R.string.sensorscan_model_unknown)) }
+                return@launch
+            }
+            // Os campos vêm preenchidos com o código do sensor anterior: tocar num sensor novo sem ler a caixa dele fazia o
+            // app medir com a calibração do outro. A regra do nome só é certa no chinês; nos outros vale contra o código antigo.
+            val sameBox = radioName.isNullOrBlank() || SibionicsIdentityMatcher().matches(radioName, SensorCode(newCode, serial))
+            val leftover = newCode == oldCode && !mac.equals(preferences.sibionicsMac.first(), ignoreCase = true)
+            if (!sameBox && (type == DataSourceType.SIBIONICS_CHINES || leftover)) {
+                android.util.Log.w("SIBIONICS_SCAN", "saveSensor: '$radioName' não combina com o código $newCode (antigo=$oldCode)")
+                _state.update { it.copy(scanError = UiText.Res(R.string.sensorscan_wrong_box)) }
+                return@launch
+            }
 
             android.util.Log.d("SIBIONICS_SCAN",
-                "saveSensor: mac=$mac serial='$serial' customerId='$customerId' code=$newCode (antigo=$oldCode)")
-            preferences.saveSibionicsSensor(mac = mac, serial = serial, customerId = customerId)
+                "saveSensor: mac=$mac nome='$radioName' fonte=${type.id} serial='$serial' customerId='$customerId' code=$newCode (antigo=$oldCode)")
+            val isNew = newCode.isNotBlank() && newCode != oldCode
+            // oldCode vazio pode ser sensor novo de verdade OU dado local perdido (limpeza de
+            // dados/reinstalação) — nesse caso o GluSync ainda tem o sensor "aberto" com o
+            // fator de calibração. Reconciliamos antes de decidir se é reset ou reconexão.
+            val resumed = (if (isNew && oldCode.isBlank()) sensorHistory.fetchActiveFromServer() else null)?.takeIf { remote ->
+                (remote.customerId?.ifBlank { null } ?: remote.serial?.let { SibionicsQrParser.connectionCodeFrom(it) }) == newCode
+            }
 
-            if (newCode.isNotBlank() && newCode != oldCode) {
-                // oldCode vazio pode ser sensor novo de verdade OU dado local perdido (limpeza de
-                // dados/reinstalação) — nesse caso o GluSync ainda tem o sensor "aberto" com o
-                // fator de calibração. Reconciliamos antes de decidir se é reset ou reconexão.
-                val remoteActive = if (oldCode.isBlank()) sensorHistory.fetchActiveFromServer() else null
-                val remoteCode = remoteActive?.customerId?.ifBlank { null }
-                    ?: remoteActive?.serial?.let { SibionicsQrParser.connectionCodeFrom(it) }
-
-                if (remoteActive != null && remoteCode == newCode) {
+            // Com a leitura parada e numa gravação só: o app fechado no meio não deixa metade de cada sensor.
+            var saved = false
+            val restarted = restartReadingService(context) {
+                when {
+                    !isNew          -> Unit
                     // MESMO sensor do servidor — restaura o fator de calibração em vez de zerar.
-                    val restoredFactor = remoteActive.calibrationFactor ?: 1.0
-                    preferences.saveSibionicsCalFactor(restoredFactor)
-                    sensorHistory.adoptFromServer(remoteActive)
-                    android.util.Log.d("SIBIONICS_SCAN",
-                        "saveSensor: reconciliado com GluSync (code=$newCode) → fator restaurado=$restoredFactor")
-                } else {
-                    // Sensor NOVO de verdade → zera o estado do algoritmo e a âncora, para rastrear
-                    // a deriva desde a ativação (índice ~1) e bater no Sugar Joy nativamente.
-                    preferences.clearAlgoContext()
-                    preferences.clearSibionicsSensorStart()
-                    preferences.saveSibionicsCalFactor(1.0)
-                    android.util.Log.d("SIBIONICS_SCAN",
-                        "saveSensor: sensor novo ($newCode≠$oldCode) → contexto e âncora zerados (rastreio do zero)")
-                    sensorHistory.startNew(mac, serial, customerId, preferences.dataSource.first())
+                    resumed != null -> sensorHistory.adoptFromServer(resumed)
+                    // Sensor NOVO de verdade → o período dele entra antes da configuração (ver SensorSetupCoordinator).
+                    else            -> sensorHistory.startLocal(mac, serial, customerId, type.id)
                 }
-            }
+                // Sensor novo zera o estado do algoritmo e a âncora, para rastrear a deriva desde a
+                // ativação (índice ~1) e bater no Sugar Joy nativamente.
+                preferences.saveSibionicsSetup(mac, serial, customerId, radioName, type.id, newSensor = isNew,
+                    calFactor = resumed?.calibrationFactor ?: 1.0)
+                saved = true
+                android.util.Log.d("SIBIONICS_SCAN", "saveSensor: gravado (novo=$isNew, fatorDoServidor=${resumed?.calibrationFactor})")
+            }.isSuccess
 
-            _state.update { it.copy(saved = true) }
-            // Reinicia o serviço para aplicar a nova configuração do sensor imediatamente
-            val dataSource = preferences.dataSource.first()
-            if (DataSourceType.fromId(dataSource).isLocalSensor) {
-                restartReadingService(context)
+            _state.update {
+                if (saved) it.copy(saved = true, restarted = restarted)
+                else it.copy(scanError = UiText.Res(R.string.sensorscan_save_failed))
             }
+            // Só com a leitura já religada; vai até o fim mesmo que a pessoa saia da tela.
+            if (saved && isNew) withContext(NonCancellable) { runCatching { sensorHistory.flushPending() } }
         }
     }
 
@@ -225,7 +253,7 @@ class SensorScanViewModel @Inject constructor(
             _state.update { it.copy(scanError = UiText.Res(R.string.sensorscan_no_saved_sensor)) }
             return
         }
-        saveSensor(mac)
+        save(mac, radioName = null)
     }
 
     /** Reconecta ao sensor reiniciando o serviço (sem apagar a configuração). */

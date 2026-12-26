@@ -636,6 +636,10 @@
 
     <!-- Sensor Scanner -->
     <string name="sensorscan_saved_msg">Sensor salvo! Serviço reiniciado.</string>
+    <string name="sensorscan_saved_not_restarted_msg">Sensor salvo, mas a leitura não reiniciou. Toque em Reconectar sensor.</string>
+    <string name="sensorscan_wrong_box">Este sensor não combina com o código digitado. Leia o código da caixa dele e toque nele de novo.</string>
+    <string name="sensorscan_model_unknown">Escolha antes o modelo do sensor, em Ajustes &gt; Sensor &gt; Trocar de sensor.</string>
+    <string name="sensorscan_save_failed">O sensor não foi salvo. Veja se há espaço livre no celular e tente de novo.</string>
     <string name="sensorscan_calibration_updated_msg">Calibração atualizada!</string>
     <string name="sensorscan_reconnecting_msg">Reconectando ao sensor…</string>
     <string name="sensorscan_config_erased_msg">Configuração apagada. Escaneie a embalagem e o sensor novamente.</string>
@@ -862,6 +866,7 @@
     <string name="settings_change_sensor">Trocar de sensor</string>
     <string name="settings_sensor_advanced">Ajustes avançados do sensor</string>
     <string name="home_sensor_expired_label">Sensor expirado</string>
+    <string name="home_sensor_unreliable_label">Medida não confiável</string>
 
     <!-- Redesign visual, Fase 1 — textos comuns do kit (ui/components/kit) -->
     <string name="common_retry">Tentar novamente</string>
@@ -1694,6 +1699,14 @@
     <string name="sensor_warn_check_body">Sensor sem dados há %1$d min. Pode estar expirado, descolado ou sem Bluetooth.</string>
     <string name="sensor_warn_code_title">Código do sensor não aceito</string>
     <string name="sensor_warn_code_body">Sem o código certo a glicemia sairia errada, por isso o app não lê este sensor. Confira os 8 caracteres do código em Ajustes &gt; Sensor.</string>
+    <string name="sensor_warn_unreliable_title">O sensor não está medindo direito</string>
+    <string name="sensor_warn_unreliable_body">Há %1$d min o próprio sensor avisa que a medida não é confiável. Ela fica só no gráfico. Veja se o sensor está bem preso à pele e, na dúvida, meça na ponta do dedo.</string>
+    <string name="sensor_warn_gs3_account_title">O sensor GS3 recusou a conta</string>
+    <string name="sensor_warn_gs3_account_body">O app parou de tentar para não gastar bateria. Confira o identificador de conta GS3 em Ajustes &gt; Sensor.</string>
+    <string name="sensor_warn_gs3_version_title">Este GS3 ainda não funciona no app</string>
+    <string name="sensor_warn_gs3_version_body">Ele usa uma versão que o GluView ainda não sabe ler, por isso não haverá glicemia dele aqui.</string>
+    <string name="sensor_warn_identity_title">Pode não ser o seu sensor</string>
+    <string name="sensor_warn_identity_body">O sensor conectado (%1$s) não combina com o código %2$s da caixa. Se você trocou de sensor, escaneie a caixa nova em Ajustes &gt; Sensor.</string>
     <string name="notif_storage_failure_title">Leituras não estão sendo guardadas</string>
     <string name="notif_storage_failure_text">O celular recusou a gravação, em geral por falta de espaço. A glicemia atual e os alarmes continuam, mas o histórico e o gráfico ficam com buracos. Libere espaço no celular.</string>
     <string name="sensor_maturity_works">Funciona</string>

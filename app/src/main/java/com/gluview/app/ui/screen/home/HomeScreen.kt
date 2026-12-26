@@ -763,6 +763,11 @@ private fun GlucoseCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
+                    sensorWarning == SensorWarning.UNRELIABLE -> Text(
+                        text  = stringResource(R.string.home_sensor_unreliable_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                     // Ação de verdade: botão de texto (alvo de 48dp), não um texto pequeno clicável.
                     sensorWarning == SensorWarning.CHECK_SENSOR -> TextButton(
                         onClick = onCheckSensorClick,

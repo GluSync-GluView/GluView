@@ -2,6 +2,7 @@ package com.gluview.app.data.libre3
 
 import java.util.UUID
 import kotlin.math.roundToInt
+import com.gluview.app.data.dexcom.DexcomG7Data
 import com.gluview.app.domain.model.SensorRangeMark
 
 /**
@@ -112,6 +113,13 @@ object Libre3Protocol {
                 if (trend == 0) null else (trend - 3.0) * 1.3
             } else rateOfChange / 100.0
     }
+
+    /**
+     * Seta pela taxa, com os cortes do G7 (−3 e +3 = seta dupla): a do sensor só tem cinco posições e chamava de
+     * "caindo" uma queda de 4 mg/dL por minuto. A dele fica para quando a taxa falta.
+     */
+    fun arrowFor(m: OneMinute): String =
+        if (m.rateOfChange != -32768 || m.trend in 1..5) DexcomG7Data.arrow(m.rateMgDlPerMin) else ""
 
     fun parseOneMinute(b: ByteArray): OneMinute? {
         if (b.size != MINUTE_PLAIN_LEN) return null

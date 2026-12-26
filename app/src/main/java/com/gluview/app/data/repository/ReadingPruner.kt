@@ -3,6 +3,7 @@ package com.gluview.app.data.repository
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.GlucoseDao
 import com.gluview.app.data.local.entity.GlucoseEntity
+import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.ServerClock
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
@@ -65,8 +66,8 @@ internal class ReadingPruner(
         val near = cloud.subMap(row.dateMs - NEAR_MS, true, row.dateMs + NEAR_MS, true)
         return when {
             near.isEmpty() -> false
-            // Repetição da leitura anterior (Sibionics) e aviso de leitura velha não são medições, e não sobem.
-            row.confirmed == false || row.isStale || row.sgvMgDl <= 0 -> true
+            // Repetição da leitura anterior (Sibionics), aviso de leitura velha e valor não confiável não sobem.
+            row.confirmed == false || row.isStale || row.sgvMgDl <= 0 || row.unreliable -> true
             // Cópia do que veio de lá, gravada com a hora aproximada da consulta.
             EcoGlucoseEngine.cameFromCloud(row.sensorMac) -> near.values.any { abs(it - row.sgvMgDl) < 0.5 }
             else -> false
@@ -75,7 +76,7 @@ internal class ReadingPruner(
 
     /** Medida por um sensor neste celular; o resto pode ser cópia da nuvem, e reenviar cópia inventaria medição. */
     private fun isOwnMeasurement(row: GlucoseEntity): Boolean =
-        !EcoGlucoseEngine.cameFromCloud(row.sensorMac) && row.confirmed != false && !row.isStale && row.sgvMgDl > 0
+        !EcoGlucoseEngine.cameFromCloud(row.sensorMac) && row.confirmed != false && !row.isStale && row.sgvMgDl > 0 && !row.unreliable
 
     private sealed interface Answer {
         class Copy(val copy: CloudCopy) : Answer

@@ -233,7 +233,8 @@ class Libre2ActivationViewModel @Inject constructor(
                         calibFactor = 1.0,
                         sensorMac = mac,
                         sensorAgeMin = ageMin,
-                        confirmed = null
+                        confirmed = null,
+                        deriveFastDrop = false
                     )
                     statusHolder.onReading(ageMin, startMs, nowMs)
                 }

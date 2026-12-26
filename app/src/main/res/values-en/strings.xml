@@ -627,6 +627,10 @@
 
     <!-- Sensor Scanner -->
     <string name="sensorscan_saved_msg">Sensor saved! Service restarted.</string>
+    <string name="sensorscan_saved_not_restarted_msg">Sensor saved, but reading did not restart. Tap Reconnect sensor.</string>
+    <string name="sensorscan_wrong_box">This sensor does not match the code you entered. Scan the code on its box and tap the sensor again.</string>
+    <string name="sensorscan_model_unknown">First choose the sensor model in Settings &gt; Sensor &gt; Change sensor.</string>
+    <string name="sensorscan_save_failed">The sensor was not saved. Check that your phone has free space and try again.</string>
     <string name="sensorscan_calibration_updated_msg">Calibration updated!</string>
     <string name="sensorscan_reconnecting_msg">Reconnecting to sensor…</string>
     <string name="sensorscan_config_erased_msg">Configuration erased. Scan the package and the sensor again.</string>
@@ -853,6 +857,7 @@
     <string name="settings_change_sensor">Change sensor</string>
     <string name="settings_sensor_advanced">Advanced sensor settings</string>
     <string name="home_sensor_expired_label">Sensor expired</string>
+    <string name="home_sensor_unreliable_label">Unreliable reading</string>
 
     <!-- Visual redesign, Phase 1 — shared kit texts (ui/components/kit) -->
     <string name="common_retry">Try again</string>
@@ -1685,6 +1690,14 @@
     <string name="sensor_warn_check_body">No sensor data for %1$d min. It may be expired, detached or out of Bluetooth range.</string>
     <string name="sensor_warn_code_title">Sensor code not accepted</string>
     <string name="sensor_warn_code_body">Without the right code the glucose would be wrong, so the app does not read this sensor. Check the 8-character code in Settings &gt; Sensor.</string>
+    <string name="sensor_warn_unreliable_title">The sensor is not measuring properly</string>
+    <string name="sensor_warn_unreliable_body">For %1$d min the sensor itself has warned that its reading is not reliable. It stays on the chart only. Check that the sensor is firmly on the skin and, if in doubt, do a fingerstick.</string>
+    <string name="sensor_warn_gs3_account_title">The GS3 sensor refused the account</string>
+    <string name="sensor_warn_gs3_account_body">The app stopped trying, to save battery. Check the GS3 account identifier in Settings &gt; Sensor.</string>
+    <string name="sensor_warn_gs3_version_title">This GS3 does not work in the app yet</string>
+    <string name="sensor_warn_gs3_version_body">It uses a version GluView cannot read yet, so there will be no glucose from it here.</string>
+    <string name="sensor_warn_identity_title">This may not be your sensor</string>
+    <string name="sensor_warn_identity_body">The connected sensor (%1$s) does not match code %2$s on the box. If you changed sensors, scan the new box in Settings &gt; Sensor.</string>
     <string name="notif_storage_failure_title">Readings are not being saved</string>
     <string name="notif_storage_failure_text">The phone refused to store them, usually because it is out of space. Current glucose and alarms keep working, but history and the chart will have gaps. Free up space on the phone.</string>
     <string name="sensor_maturity_works">Works</string>

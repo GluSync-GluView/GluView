@@ -35,6 +35,7 @@ class ServiceRestartTest {
     @Test fun `o reinicio vai ate o fim, e um de cada vez`() = runBlocking<Unit> {
         cancelledHalfway()
         twoInARow()
+        failedSave()
     }
 
     /** A pessoa saiu da tela entre desligar e religar. */
@@ -63,5 +64,19 @@ class ServiceRestartTest {
         both.joinAll()
         assertTrue("esperou só $waitedMs ms", waitedMs >= 600)
         assertEquals("e religa", GluSyncService::class.java.name, app.nextStartedService?.component?.className)
+    }
+
+    /** Configuração nova que não pôde ser gravada: a leitura volta com a antiga, e quem chamou fica sabendo. */
+    private suspend fun failedSave() {
+        val app = shadowOf(context)
+        while (app.nextStartedService != null || app.nextStoppedService != null) Unit
+        var stoppedFirst = false
+        val result = restartReadingService(context) {
+            stoppedFirst = app.nextStoppedService != null && app.peekNextStartedService() == null
+            error("sem espaço")
+        }
+        assertTrue("grava com a leitura parada", stoppedFirst)
+        assertEquals("sem espaço", result.exceptionOrNull()?.message)
+        assertEquals(GluSyncService::class.java.name, app.nextStartedService?.component?.className)
     }
 }
