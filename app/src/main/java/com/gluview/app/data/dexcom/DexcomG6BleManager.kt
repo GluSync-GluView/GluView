@@ -21,6 +21,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import com.gluview.app.data.sensor.openGatt
@@ -70,6 +71,8 @@ class DexcomG6BleManager @Inject constructor(
         fun backfillWindow(): Pair<Int, Int>?
         fun onBackfill(records: List<DexcomBackfillRecord>)
         fun onWrongTransmitterId() {}
+        /** O pareamento do Android não vale para o transmissor: sem ele não há glicemia. */
+        fun onBondLost() {}
         fun onRssi(rssi: Int) {}
         fun onBluetoothTurnedOn() {}
     }
@@ -89,6 +92,10 @@ class DexcomG6BleManager @Inject constructor(
         private const val BOND_WAIT_MS = 10_000L
         /** Sem nada útil nesse tempo depois de conectar, a conexão é encerrada (o transmissor volta em 5 min). */
         private const val CYCLE_TIMEOUT_MS = 60_000L
+        /** Passou até disto: o pedido de encerrar também ficou sem resposta. */
+        private const val STUCK_MS = 90_000L
+        /** Sem autorização, sem criptografia ou chave que não confere (GATT 5, 8 e 15). */
+        private val BOND_LOST = setOf(5, 8, 15)
         /** Silêncio na characteristic Backfill que conta como "acabou o backfill". */
         private const val BACKFILL_QUIET_MS = 1_500L
         private const val BACKFILL_MAX_MS = 15_000L
@@ -113,6 +120,8 @@ class DexcomG6BleManager @Inject constructor(
     @Volatile var isAuthenticated = false
         private set
     private var bondAttempted = false
+    /** Desde quando o transmissor está conectado (0 = não está), no relógio que anda com o celular dormindo. */
+    @Volatile private var linkSinceMs = 0L
     private var backfill: DexcomBackfillStream? = null
     private var backfillAccepted = false
 
@@ -165,14 +174,14 @@ class DexcomG6BleManager @Inject constructor(
 
     /**
      * False, ou [onFailed] um pouco depois = o Android recusou a busca (sem permissão, Bluetooth desligado):
-     * vale tentar de novo mais tarde.
+     * vale tentar de novo mais tarde. [relaxed] gasta menos bateria, para a busca que se alonga.
      */
     @SuppressLint("MissingPermission")
-    fun startScan(onFailed: () -> Unit = {}, onFound: (name: String?, mac: String, rssi: Int) -> Unit): Boolean {
+    fun startScan(relaxed: Boolean = false, onFailed: () -> Unit = {}, onFound: (name: String?, mac: String, rssi: Int) -> Unit): Boolean {
         val scanner = adapter?.bluetoothLeScanner ?: run { appLogger.error(LOG, "bluetoothLeScanner indisponível"); return false }
         stopScan()
         val wanted = advertisedName(transmitterId)
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val settings = ScanSettings.Builder().setScanMode(if (relaxed) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         val filters = listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(DexcomGatt.ADVERTISEMENT_SERVICE)).build())
         val cb = object : ScanCallback() {
             @SuppressLint("MissingPermission")
@@ -217,6 +226,16 @@ class DexcomG6BleManager @Inject constructor(
         return gatt != null
     }
 
+    /** A conexão que passou do prazo sem o Android avisar a queda (os temporizadores daqui param com o celular dormindo). */
+    fun checkLink() {
+        handler.post {
+            if (linkSinceMs == 0L || SystemClock.elapsedRealtime() - linkSinceMs < STUCK_MS) return@post
+            appLogger.error(LOG, "Conexão aberta além do ciclo — fechando")
+            closeGatt()
+            listener?.onConnectionChanged(false)
+        }
+    }
+
     /** Encerra tudo (parar a fonte). */
     fun disconnect() {
         appLogger.usage(LOG, "Desconectando (pedido interno)")
@@ -235,6 +254,7 @@ class DexcomG6BleManager @Inject constructor(
     }
 
     private fun resetCycle() {
+        linkSinceMs = 0L
         chars = emptyMap()
         queue.clear(); busy = false
         isAuthenticated = false
@@ -306,6 +326,7 @@ class DexcomG6BleManager @Inject constructor(
                 appLogger.usage(LOG, "Estado GATT mudou", mapOf("novoEstado" to newState, "status" to status))
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     resetCycle()
+                    linkSinceMs = SystemClock.elapsedRealtime()
                     handler.postDelayed({ if (g === gatt) endCycle("tempo do ciclo esgotado") }, CYCLE_TIMEOUT_MS)
                     if (!g.discoverServices()) { appLogger.error(LOG, "discoverServices() falhou"); g.disconnect() }
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
@@ -341,15 +362,13 @@ class DexcomG6BleManager @Inject constructor(
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) appLogger.error(LOG, "Assinatura falhou", mapOf("uuid" to descriptor.characteristic.uuid.toString(), "status" to status))
-            opDone()
+            if (status in BOND_LOST) bondLost(g) else opDone()
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) {
+            if (status != BluetoothGatt.GATT_SUCCESS)
                 appLogger.error(LOG, "Escrita falhou", mapOf("uuid" to characteristic.uuid.toString(), "status" to status))
-                // 8/5/15 = sem autorização/criptografia: o pareamento não está valendo (xDrip: authResult(false)).
-            }
-            opDone()
+            if (status in BOND_LOST) bondLost(g) else opDone()
         }
 
         override fun onCharacteristicRead(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
@@ -421,19 +440,30 @@ class DexcomG6BleManager @Inject constructor(
                     _events.tryEmit(LinkEvent.WrongTransmitterId)
                     gatt?.disconnect(); return
                 }
-                if (st.bonded) { startData(); return }
+                // O transmissor lembra do pareamento, mas o celular pode tê-lo perdido (a pessoa o apagou da lista).
+                val here = runCatching { gatt?.device?.bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)
+                if (st.bonded && (here || bondAttempted)) { startData(); return }
                 if (bondAttempted) {
                     appLogger.error(LOG, "Continua sem pareamento — tenta no próximo ciclo")
+                    listener?.onBondLost()
                     gatt?.disconnect(); return
                 }
                 bondAttempted = true
-                appLogger.usage(LOG, "Autenticado sem pareamento — KeepAlive + BondRequest + createBond")
+                appLogger.usage(LOG, "Autenticado sem pareamento — KeepAlive + BondRequest + createBond", mapOf("transmissorLembra" to st.bonded))
                 enqueue(Op.Write(auth, DexcomG6Tx.keepAlive(60)))
                 runCatching { gatt?.device?.createBond() }
                 enqueue(Op.Write(auth, DexcomG6Tx.bondRequest()))
                 handler.postDelayed(bondWait, BOND_WAIT_MS)
             }
         }
+    }
+
+    /** O transmissor recusou por falta de pareamento válido (xDrip: authResult(false)): o próximo ciclo o refaz. */
+    private fun bondLost(g: BluetoothGatt) = handler.post {
+        if (g !== gatt) return@post
+        appLogger.error(LOG, "O pareamento do Android não vale mais para o transmissor")
+        listener?.onBondLost()
+        g.disconnect()
     }
 
     /** Depois do pedido de pareamento (concluído ou não em 10 s): relê o status no transmissor, uma vez. */

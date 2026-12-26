@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.data.sensor.watchBluetoothRadio
+import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
@@ -48,7 +49,10 @@ class DexcomG7BleManager @Inject constructor(
     private val appLogger: AppLogger
 ) {
     interface Listener {
+        /** true = autenticado, com a glicemia pedida. */
         fun onConnectionChanged(connected: Boolean)
+        /** A conexão foi fechada por defeito e ninguém mais espera o sensor: é preciso conectar de novo. */
+        fun onLinkFailed() {}
         fun onAuthenticated(sharedKey: ByteArray?)
         fun onReading(packet: ByteArray)
         fun onBackfill(stream: ByteArray)
@@ -63,6 +67,8 @@ class DexcomG7BleManager @Inject constructor(
     private companion object {
         const val LOG = "DEXCOM_G7_BLE"
         const val OP_TIMEOUT_MS = 5_000L
+        /** O sensor desconecta sozinho segundos depois da leitura: aberta e muda por mais que isto, a conexão morreu. */
+        const val SILENCE_MS = 3 * 60_000L
     }
 
     private val adapter: BluetoothAdapter? by lazy {
@@ -77,6 +83,7 @@ class DexcomG7BleManager @Inject constructor(
     @Volatile private var savedKey: ByteArray? = null
     @Volatile private var authenticated = false
     private val backfillBuffer = ByteArrayOutputStream()
+    private val silence = LinkWatch(SILENCE_MS)
 
     fun setListener(l: Listener?) { listener = l }
 
@@ -120,6 +127,15 @@ class DexcomG7BleManager @Inject constructor(
         return gatt != null
     }
 
+    /** Conferência da fonte, também com o celular dormindo. */
+    fun checkLink() { if (silence.expired()) fail("conexão aberta e muda") }
+
+    private fun fail(reason: String) {
+        appLogger.error(LOG, "Conexão com o G7 desfeita", mapOf("motivo" to reason))
+        disconnect()
+        listener?.onLinkFailed()
+    }
+
     @SuppressLint("MissingPermission")
     fun disconnect() {
         close()
@@ -132,6 +148,7 @@ class DexcomG7BleManager @Inject constructor(
         synchronized(queue) { queue.clear(); busy = false }
         gatt?.let { runCatching { it.disconnect(); it.close() } }
         gatt = null
+        silence.closed()
         auth = null
         authenticated = false
         backfillBuffer.reset()
@@ -228,6 +245,7 @@ class DexcomG7BleManager @Inject constructor(
                     if (op.sharedKey != null) savedKey = op.sharedKey
                     appLogger.usage(LOG, "G7 autenticado")
                     listener?.onAuthenticated(op.sharedKey)
+                    listener?.onConnectionChanged(true)
                     enqueue(
                         Op.Enable(DexcomGatt.CONTROL, indication = false),
                         Op.Enable(DexcomGatt.BACKFILL, indication = false),
@@ -260,14 +278,16 @@ class DexcomG7BleManager @Inject constructor(
 
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (g !== gatt) return // de uma conexão já trocada
             appLogger.usage(LOG, "Estado GATT mudou", mapOf("newState" to newState, "gattStatus" to status))
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                listener?.onConnectionChanged(true)
-                if (!g.discoverServices()) appLogger.error(LOG, "discoverServices() falhou")
+                silence.opened()
+                if (!g.discoverServices()) fail("discoverServices() recusado")
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 // Não fecha o gatt: com autoConnect, o Android reconecta no próximo anúncio do G7.
                 handler.removeCallbacksAndMessages(null)
                 synchronized(queue) { queue.clear(); busy = false }
+                silence.closed()
                 authenticated = false
                 auth = null
                 listener?.onConnectionChanged(false)
@@ -275,8 +295,9 @@ class DexcomG7BleManager @Inject constructor(
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS || g.getService(DexcomGatt.CGM_SERVICE)?.getCharacteristic(DexcomGatt.EXTRA_DATA) == null) {
-                appLogger.error(LOG, "Serviço CGM do G7 ausente", mapOf("status" to status))
+                fail("serviço CGM ausente (status $status)")
                 return
             }
             if (!DexcomG7Auth.isValidPairingCode(pairingCode)) {
@@ -291,6 +312,7 @@ class DexcomG7BleManager @Inject constructor(
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (g !== gatt) return
             val uuid = descriptor.characteristic.uuid
             if (status != BluetoothGatt.GATT_SUCCESS) appLogger.error(LOG, "CCCD falhou", mapOf("uuid" to uuid, "status" to status))
             done()
@@ -301,17 +323,19 @@ class DexcomG7BleManager @Inject constructor(
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) appLogger.error(LOG, "Escrita falhou", mapOf("uuid" to c.uuid, "status" to status))
             done()
         }
 
-        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
-            dispatch(c.uuid, value)
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+            if (g === gatt) dispatch(c.uuid, value)
+        }
 
         @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) c.value?.let { dispatch(c.uuid, it) }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) c.value?.let { if (g === gatt) dispatch(c.uuid, it) }
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
@@ -320,6 +344,7 @@ class DexcomG7BleManager @Inject constructor(
     }
 
     private fun dispatch(uuid: UUID, value: ByteArray) {
+        silence.packet()
         when (uuid) {
             DexcomGatt.AUTHENTICATION -> auth?.let { apply(it.onAuthentication(value)) }
             DexcomGatt.EXTRA_DATA -> auth?.let { apply(it.onExtraData(value)) }

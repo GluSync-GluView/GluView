@@ -48,6 +48,7 @@ import javax.inject.Singleton
  *  - Escritas em f002 sem resposta, com pelo menos 20 ms entre elas (`writeChar(…, 20)`).
  *  - Vigia (plano 27, B5): sem f003 por 330 s com a conexão aberta há mais de 60 s, derruba e refaz
  *    ([MedLevWatchdog]; Juggluco `GlucoseAlarms.handlealarm` → `SuperGattCallback.reconnect`).
+ *  - Operação recusada é repetida algumas vezes; sem jeito, ou sem sessão em 60 s, fecha e a fonte reconecta.
  *
  * Pareamento (plano 27, B4): o app nunca chama `createBond()` — nem o Juggluco nem o T1DMDROID chamam.
  * Quem pede o pareamento é o sensor; o app só segue o caminho sem pareamento (f001) até ele existir.
@@ -74,6 +75,10 @@ class MedLevensohnBleManager @Inject constructor(
         const val LOG = "MEDLEV_BLE"
         const val MIN_WRITE_GAP_MS = 20L
         const val SCAN_TIMEOUT_MS = 30_000L
+        const val OP_TRIES = 4
+        const val OP_RETRY_MS = 300L
+        /** Atendeu e não abriu a sessão neste prazo: a conversa travou. Pareando, espera mais. */
+        const val TALK_LIMIT_MS = 60_000L
     }
 
     private val adapter: BluetoothAdapter? by lazy {
@@ -101,6 +106,8 @@ class MedLevensohnBleManager @Inject constructor(
     @Volatile private var unbondedWrite = false
     @Volatile private var unbondedChange = false
     @Volatile private var sessionOpen = false
+    /** Inscrições que o sensor recusou nesta conexão. */
+    private var refusedSubscriptions = 0
     @Volatile private var lastWriteAt = 0L
     // Vigia (relógio de [SystemClock.elapsedRealtime]).
     @Volatile private var connectedAt = 0L
@@ -206,9 +213,12 @@ class MedLevensohnBleManager @Inject constructor(
     // ── Conexão ──────────────────────────────────────────────────────────────────────────────────
     @SuppressLint("MissingPermission")
     fun connect(mac: String) {
-        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter indisponível"); return }
         closeGatt(notify = false)
-        val device = runCatching { a.getRemoteDevice(mac) }.getOrNull() ?: run { appLogger.error(LOG, "Endereço inválido"); return }
+        val device = runCatching { adapter?.getRemoteDevice(mac) }.getOrNull() ?: run {
+            appLogger.error(LOG, "Bluetooth indisponível ou endereço inválido", mapOf("mac" to mac))
+            listener?.onConnectionChanged(false)
+            return
+        }
         targetMac = mac
         appLogger.usage(LOG, "Conectando", mapOf("mac" to mac, "chaveMestraSalva" to (masterKey != null)))
         gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
@@ -246,6 +256,7 @@ class MedLevensohnBleManager @Inject constructor(
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 keyWhenConnecting = masterKey != null && bond == BluetoothDevice.BOND_BONDED
                 unbondedWrite = false; unbondedChange = false
+                refusedSubscriptions = 0
                 connectedAt = SystemClock.elapsedRealtime(); lastLiveAt = 0L
                 armWatchdog()
                 if (!g.discoverServices()) { appLogger.error(LOG, "discoverServices() recusado"); closeGatt(true) }
@@ -274,9 +285,10 @@ class MedLevensohnBleManager @Inject constructor(
             if (g !== gatt) return
             val uuid = descriptor.characteristic.uuid
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                // Juggluco: tenta de novo a mesma característica.
+                // Juggluco: tenta de novo a mesma característica. Com o pareamento em andamento a recusa é esperada.
                 appLogger.error(LOG, "Falha ao ligar avisos — tentando de novo", mapOf("char" to uuid.short(), "status" to status))
-                enableNotification(g, descriptor.characteristic)
+                if (!bonding(g) && ++refusedSubscriptions >= OP_TRIES) { closeGatt(true); return }
+                handler.postDelayed({ if (g === gatt) enableNotification(g, descriptor.characteristic) }, OP_RETRY_MS)
                 return
             }
             when (uuid) {
@@ -288,7 +300,9 @@ class MedLevensohnBleManager @Inject constructor(
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
             if (g !== gatt) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                appLogger.error(LOG, "Escrita recusada", mapOf("char" to c.uuid.short(), "status" to status)); return
+                appLogger.error(LOG, "Escrita recusada", mapOf("char" to c.uuid.short(), "status" to status))
+                if (!sessionOpen) closeGatt(true) // era o pedido da chave: sem ela não há sessão
+                return
             }
             if (c.uuid == MedLevensohnGatt.CHAR_PRIVATE_UNBONDED) {
                 if (unbondedChange) readMain(g) else unbondedWrite = true
@@ -323,19 +337,28 @@ class MedLevensohnBleManager @Inject constructor(
         val c = charPrivateUnbonded ?: return
         unbondedWrite = false; unbondedChange = false
         appLogger.usage(LOG, "Pedindo a chave-mestra (f001)")
-        writeNow(g, c, MedLevensohnCrypto.deriveAskKeyPayload(serial), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        attempt(g, "pedir a chave") { writeNow(g, c, MedLevensohnCrypto.deriveAskKeyPayload(serial), BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) }
     }
+
+    /** O Android recusa a operação enquanto outra não terminou: repete; sem jeito, fecha e a fonte reconecta. */
+    private fun attempt(g: BluetoothGatt, what: String, tries: Int = OP_TRIES, run: () -> Boolean) {
+        if (g !== gatt || run()) return
+        if (tries <= 1) { appLogger.error(LOG, "O Android recusou a operação — refazendo a conexão", mapOf("op" to what)); closeGatt(true); return }
+        handler.postDelayed({ attempt(g, what, tries - 1, run) }, OP_RETRY_MS)
+    }
+
+    private fun bonding(g: BluetoothGatt) = runCatching { g.device.bondState }.getOrNull() == BluetoothDevice.BOND_BONDING
 
     @SuppressLint("MissingPermission")
     private fun readMain(g: BluetoothGatt) {
         val c = charMain ?: return
-        if (!g.readCharacteristic(c)) appLogger.error(LOG, "Leitura de f002 recusada")
+        attempt(g, "ler f002") { g.readCharacteristic(c) }
     }
 
     /** Lido f002: deriva a chave de sessão com a mestra e manda o comando de início (`aidexXstartCommand`). */
     private fun handleRead(g: BluetoothGatt, uuid: UUID, value: ByteArray, status: Int) {
         if (g !== gatt || uuid != MedLevensohnGatt.CHAR_MAIN) return
-        if (status != BluetoothGatt.GATT_SUCCESS) { appLogger.error(LOG, "Leitura de f002 falhou", mapOf("status" to status)); return }
+        if (status != BluetoothGatt.GATT_SUCCESS) { appLogger.error(LOG, "Leitura de f002 falhou", mapOf("status" to status)); closeGatt(true); return }
         val master = masterKey
         val key = master?.let { MedLevensohnCrypto.deriveSessionKey(value, it, iv) }
         if (key == null) {
@@ -350,6 +373,7 @@ class MedLevensohnBleManager @Inject constructor(
         val (next, cmd) = MedLevensohnSession.startCommand(state, keyWhenConnecting)
         state = next
         sessionOpen = true
+        armWatchdog()
         appLogger.usage(LOG, "Sessão aberta", mapOf("comChave" to keyWhenConnecting, "horaConhecida" to state.hasTime, "cmd" to cmd.toHex()))
         writeMain(g, cmd)
         listener?.onConnectionChanged(true)
@@ -418,13 +442,19 @@ class MedLevensohnBleManager @Inject constructor(
 
     private fun armWatchdog() {
         handler.removeCallbacks(watchdog)
-        handler.postDelayed(watchdog, MedLevWatchdog.NO_LIVE_MS)
+        handler.postDelayed(watchdog, if (sessionOpen) MedLevWatchdog.NO_LIVE_MS else TALK_LIMIT_MS)
     }
 
+    /** Conferência da fonte, também com o celular dormindo (quando o [watchdog] para). */
+    fun checkLink() { handler.post { if (connectedAt > 0L) checkWatchdog() } }
+
     private fun checkWatchdog() {
-        if (gatt == null) return
+        val g = gatt ?: return
         val now = SystemClock.elapsedRealtime()
-        if (MedLevWatchdog.shouldReconnect(now, connectedAt, lastLiveAt)) {
+        if (!sessionOpen && connectedAt > 0L && now - connectedAt >= TALK_LIMIT_MS && !bonding(g)) {
+            appLogger.error(LOG, "A sessão não abriu em 60 s — refazendo a conexão")
+            closeGatt(true)
+        } else if (MedLevWatchdog.shouldReconnect(now, connectedAt, lastLiveAt)) {
             appLogger.error(LOG, "Sem leitura ao vivo há 330 s — refazendo a conexão", mapOf(
                 "conectadoHaS" to (now - connectedAt) / 1000, "sessaoAberta" to sessionOpen))
             closeGatt(true)
@@ -441,8 +471,8 @@ class MedLevensohnBleManager @Inject constructor(
         val key = sessionKey ?: return
         val bytes = MedLevensohnCrypto.aesCfb128Encrypt(plainCmd, key, iv)
         val wait = MIN_WRITE_GAP_MS - (SystemClock.elapsedRealtime() - lastWriteAt)
-        if (wait > 0) handler.postDelayed({ if (gatt === g) writeNow(g, c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) }, wait)
-        else writeNow(g, c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+        val write = { attempt(g, "comando") { writeNow(g, c, bytes, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) } }
+        if (wait > 0) handler.postDelayed(write, wait) else write()
     }
 
     @SuppressLint("MissingPermission")
@@ -460,11 +490,14 @@ class MedLevensohnBleManager @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun enableNotification(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
         g.setCharacteristicNotification(c, true)
-        val cccd = c.getDescriptor(MedLevensohnGatt.CCCD) ?: run { appLogger.error(LOG, "CCCD ausente", mapOf("char" to c.uuid.short())); return }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-        } else {
-            @Suppress("DEPRECATION") run { cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(cccd) }
+        val cccd = c.getDescriptor(MedLevensohnGatt.CCCD) ?: run { appLogger.error(LOG, "CCCD ausente", mapOf("char" to c.uuid.short())); closeGatt(true); return }
+        attempt(g, "ligar avisos de ${c.uuid.short()}") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+            } else @Suppress("DEPRECATION") {
+                cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                g.writeDescriptor(cccd)
+            }
         }
     }
 }

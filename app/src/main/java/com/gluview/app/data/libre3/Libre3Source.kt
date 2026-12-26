@@ -1,8 +1,10 @@
 package com.gluview.app.data.libre3
 
+import android.os.SystemClock
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sensor.SteadyOffset
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
@@ -16,9 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -50,10 +50,20 @@ class Libre3Source @Inject constructor(
         /** Folga entre a hora de chegada e a esperada para o mesmo minuto. */
         const val SAME_MINUTE_MS = 60_000L
         const val LOG = "LIBRE3_SRC"
-        /** 5, 10, 20 s e depois a cada 60 s (Juggluco: recuo 5→10→20 s; sensor manda 1 leitura/min). */
-        val RETRY_MS = longArrayOf(5_000L, 10_000L, 20_000L)
+        /**
+         * Na hora, com o celular ainda acordado pelo aviso da queda: a conexão fica esperando o sensor. Depois 5, 10, 20 s
+         * e a cada 60 s (Juggluco: recuo 5→10→20 s; sensor manda 1 leitura/min).
+         */
+        val RETRY_MS = listOf(0L, 5_000L, 10_000L, 20_000L)
         const val RETRY_STEADY_MS = 60_000L
+        /** O sensor atende e não aceita este celular: a autorização nova é tentada logo; depois disso só um NFC resolve. */
+        val REFUSED_MS = listOf(5_000L, 60_000L, 5 * 60_000L, 15 * 60_000L)
+        /** Também o ritmo com o sensor encerrado. */
+        const val SLOWEST_MS = 30 * 60_000L
+        const val WARN_REFUSALS = 3
         const val WARN_AFTER_MS = 30 * 60_000L
+        /** Estados em que o sensor não mede mais: inserção falhou, venceu, encerrado, encerrado por erro. */
+        val OVER = setOf(3, 5, 6, 8)
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -65,8 +75,16 @@ class Libre3Source @Inject constructor(
     @Volatile private var startMs = 0L
     private val changes = ReadingDelta()
     private val steadyOffset = SteadyOffset()
-    @Volatile private var lastConnectedMs = 0L
+    private val pause = LongWait()
+    /** No relógio que anda com o celular dormindo. */
+    @Volatile private var lastPacketMs = 0L
+    @Volatile private var noLinkWarned = false
+    /** O sensor informou que acabou. */
+    @Volatile private var over = false
     private val failures = AtomicInteger(0)
+    private val refusals = AtomicInteger(0)
+    /** Os testes trocam: a biblioteca nativa não roda fora do celular. */
+    internal var loadNative: () -> Boolean = { Libre3Native.init(appLogger) }
     private val lastLife = AtomicInteger(0)
     private val lastHistoric = AtomicInteger(0)
     private val lastEvent = AtomicInteger(0)
@@ -74,10 +92,13 @@ class Libre3Source @Inject constructor(
     override fun start(type: DataSourceType) {
         if (scope != null) return
         stopped = false
+        failures.set(0); refusals.set(0)
+        over = false; noLinkWarned = false
+        lastPacketMs = SystemClock.elapsedRealtime()
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         s.launch {
-            if (!Libre3Native.init(appLogger)) {
+            if (!loadNative()) {
                 appLogger.error(LOG, "Libre 3 indisponível: biblioteca nativa não carregou neste aparelho")
                 return@launch
             }
@@ -93,6 +114,7 @@ class Libre3Source @Inject constructor(
                 return@launch
             }
             statusHolder.adoptSensor(serial, startMs)
+            if (stopped) return@launch
             ble.setListener(this@Libre3Source, this@Libre3Source)
             connectNow()
         }
@@ -114,21 +136,29 @@ class Libre3Source @Inject constructor(
     private suspend fun connectNow() {
         val kAuthHex = preferences.libre3SavedAuth.first()
         val kAuth = kAuthHex.takeIf { it.length == Libre3Native.LEN_SAVED_AUTHORIZATION * 2 }?.let(::hexToBytes)
-        ble.connect(mac, pin, kAuth)
+        if (!stopped) ble.connect(mac, pin, kAuth)
     }
 
-    private fun scheduleReconnect() {
+    private fun scheduleReconnect(refused: Boolean = false) {
         if (stopped) return
+        val wait = when {
+            over -> SLOWEST_MS
+            refused -> REFUSED_MS.getOrElse(refusals.getAndIncrement()) { SLOWEST_MS }
+            else -> RETRY_MS.getOrElse(failures.getAndIncrement()) { RETRY_STEADY_MS }
+        }
+        if (refused && refusals.get() == WARN_REFUSALS)
+            notificationHelper.showSensorWarning(R.string.libre3_warn_refused_title, R.string.libre3_warn_refused_body)
         reconnectJob?.cancel()
-        reconnectJob = scope?.launch {
-            val n = failures.getAndIncrement()
-            val wait = if (n < RETRY_MS.size) RETRY_MS[n] else RETRY_STEADY_MS
-            delay(wait)
-            if (!isActive || stopped) return@launch
-            if (lastConnectedMs > 0 && System.currentTimeMillis() - lastConnectedMs > WARN_AFTER_MS) {
-                notificationHelper.showSensorWarning(R.string.libre3_warn_no_link_title, R.string.libre3_warn_no_link_body)
-            }
-            connectNow()
+        reconnectJob = scope?.launch { pause.wait(wait); connectNow() }
+    }
+
+    override suspend fun checkLink() {
+        if (stopped || mac.isBlank()) return
+        pause.wakeIfDue()
+        ble.checkLink()
+        if (!noLinkWarned && !over && refusals.get() < WARN_REFUSALS && SystemClock.elapsedRealtime() - lastPacketMs >= WARN_AFTER_MS) {
+            noLinkWarned = true
+            notificationHelper.showSensorWarning(R.string.libre3_warn_no_link_title, R.string.libre3_warn_no_link_body)
         }
     }
 
@@ -136,8 +166,8 @@ class Libre3Source @Inject constructor(
     override fun onConnectionChanged(connected: Boolean) {
         statusHolder.onConnectionChanged(connected)
         if (connected) {
-            failures.set(0)
-            lastConnectedMs = System.currentTimeMillis()
+            refusals.set(0)
+            noLinkWarned = false
             reconnectJob?.cancel(); reconnectJob = null
             notificationHelper.cancelSensorWarning()
         } else scheduleReconnect()
@@ -150,9 +180,9 @@ class Libre3Source @Inject constructor(
         reconnectJob = scope?.launch { connectNow() }
     }
 
-    override fun onFailure(reason: String) {
-        appLogger.error(LOG, "Libre 3: $reason")
-        scheduleReconnect()
+    override fun onFailure(reason: String, refused: Boolean) {
+        appLogger.error(LOG, "Libre 3: $reason", mapOf("recusado" to refused))
+        scheduleReconnect(refused)
     }
 
     override fun onRssi(rssi: Int) = statusHolder.onRssi(rssi)
@@ -170,6 +200,8 @@ class Libre3Source @Inject constructor(
     }
 
     override fun onMinute(minute: Libre3Protocol.OneMinute, receivedAtMs: Long) {
+        failures.set(0)
+        lastPacketMs = SystemClock.elapsedRealtime()
         scope?.launch {
             steadyOffset.observe(minute.lifeCount, receivedAtMs - timeOf(minute.lifeCount))?.let { moveStart(startMs + it) }
             val expected = timeOf(minute.lifeCount)
@@ -211,6 +243,11 @@ class Libre3Source @Inject constructor(
     override fun onPatchStatus(status: Libre3Protocol.PatchStatus) {
         appLogger.usage(LOG, "Status do sensor", mapOf(
             "estado" to status.patchState, "lifeCount" to status.currentLifeCount, "eventos" to status.index + 1))
+        val isOver = status.patchState in OVER
+        statusHolder.onSensorLifetime(sessionEnded = isOver)
+        if (isOver == over) return
+        over = isOver
+        if (isOver) notificationHelper.showSensorWarning(R.string.libre3_warn_over_title, R.string.libre3_warn_over_body)
     }
 
     override fun onEvents(lastIndex: Int) {

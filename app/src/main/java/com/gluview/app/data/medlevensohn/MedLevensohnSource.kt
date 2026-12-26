@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sensor.SteadyOffset
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.SmartGuideRules
@@ -59,6 +60,8 @@ class MedLevensohnSource @Inject constructor(
     private companion object {
         const val LOG = "MEDLEV_SRC"
         private const val RELEASE_SETTLE_MS = 500L
+        /** A ativação desconecta de propósito algumas vezes; depois disto, cair sem trazer leitura é recusa. */
+        const val QUICK_DROPS = 3
         private const val SERVICE_RESTART_DELAY_MS = 800L
         const val MMOL_TO_MGDL = 18.0182
         val LIVE_MAX_AGE_MS = TimeUnit.MINUTES.toMillis(6)
@@ -86,6 +89,11 @@ class MedLevensohnSource @Inject constructor(
     /** Hora deste celular − hora do sensor (ver [MedLevState.clockOffsetSec]). */
     @Volatile private var clockOffsetSec = 0L
     private val steadyOffset = SteadyOffset()
+    private val pause = LongWait()
+    /** O sensor informou o fim: não é mais procurado, até outro sensor ou a fonte ser ligada de novo. */
+    @Volatile private var ended = false
+    @Volatile private var warned = false
+    @Volatile private var dropsWithoutReading = 0
     /** O sensor confirmou o desparear/limpar: o aviso "liberado" fica na tela mesmo com a fonte parando. */
     @Volatile private var released = false
     private val mutex = Mutex()
@@ -94,6 +102,8 @@ class MedLevensohnSource @Inject constructor(
         if (scope != null) return
         stopped = false
         released = false
+        ended = false; warned = false
+        dropsWithoutReading = 0
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         s.launch {
@@ -160,11 +170,21 @@ class MedLevensohnSource @Inject constructor(
         statusHolder.onConnectionChanged(connected)
         if (connected) {
             reconnectJob?.cancel(); reconnectJob = null
-            if (!statusHolder.status.value.sessionEnded) notificationHelper.cancelSensorWarning()
             scope?.launch { registerSensorPeriodIfNeeded() }
-        } else if (!stopped && reconnectJob?.isActive != true) {
-            startReconnect()
+        } else if (!stopped && !ended && reconnectJob?.isActive != true) {
+            startReconnect(skip = (++dropsWithoutReading - QUICK_DROPS).coerceIn(0, RECONNECT_SCHEDULE_MS.size))
         }
+    }
+
+    override suspend fun checkLink() {
+        if (stopped) return
+        pause.wakeIfDue()
+        ble.checkLink()
+    }
+
+    private fun warn(titleRes: Int, bodyRes: Int) {
+        warned = true
+        notificationHelper.showSensorWarning(titleRes, bodyRes)
     }
 
     override fun onMasterKey(masterKeyHex: String) {
@@ -186,16 +206,18 @@ class MedLevensohnSource @Inject constructor(
     override fun onNotice(notice: MedLevNotice) {
         when (notice) {
             MedLevNotice.SENSOR_ENDED -> {
+                ended = true
+                reconnectJob?.cancel(); reconnectJob = null
                 statusHolder.onSensorLifetime(sessionEnded = true)
-                notificationHelper.showSensorWarning(R.string.medlev_warn_ended_title, R.string.medlev_warn_ended_body)
+                warn(R.string.medlev_warn_ended_title, R.string.medlev_warn_ended_body)
             }
             MedLevNotice.UNPAIRED, MedLevNotice.CLEARED -> {
                 notificationHelper.showSensorWarning(R.string.medlev_warn_unpaired_title, R.string.medlev_warn_unpaired_body)
                 releaseSensor()
             }
-            MedLevNotice.UNPAIR_FAILED, MedLevNotice.CLEAR_FAILED -> notificationHelper.showSensorWarning(
+            MedLevNotice.UNPAIR_FAILED, MedLevNotice.CLEAR_FAILED -> warn(
                 R.string.medlev_warn_unpair_failed_title, R.string.medlev_warn_unpair_failed_body)
-            MedLevNotice.ACTIVATION_REFUSED -> notificationHelper.showSensorWarning(
+            MedLevNotice.ACTIVATION_REFUSED -> warn(
                 R.string.medlev_warn_activation_refused_title, R.string.medlev_warn_activation_refused_body)
             MedLevNotice.START_TIME_CHANGED -> Unit
         }
@@ -204,13 +226,16 @@ class MedLevensohnSource @Inject constructor(
     override fun onRssi(rssi: Int) { statusHolder.onRssi(rssi) }
 
     override fun onBluetoothTurnedOn() {
-        if (stopped || mac.isBlank()) return
+        if (stopped || ended || mac.isBlank()) return
         reconnectJob?.cancel(); reconnectJob = null
         ble.connect(mac)
     }
 
     override fun onReadings(readings: List<MedLevReading>, state: MedLevState) {
         val s = scope ?: return
+        dropsWithoutReading = 0
+        // Só uma leitura prova que o sensor voltou: apagado ao conectar, o aviso de recusa piscava a cada tentativa.
+        if (warned && !ended) { warned = false; notificationHelper.cancelSensorWarning() }
         s.launch { mutex.withLock { persist(readings, state) } }
     }
 
@@ -284,18 +309,18 @@ class MedLevensohnSource @Inject constructor(
 
     // ── Reconexão ────────────────────────────────────────────────────────────────────────────────
 
-    private fun startReconnect() {
+    /** [skip]: os primeiros intervalos da grade que já não valem, quando o sensor atende e desiste repetidas vezes. */
+    private fun startReconnect(skip: Int = 0) {
         reconnectJob?.cancel()
         reconnectJob = scope?.launch {
-            retryUntilConnected(RECONNECT_SCHEDULE_MS, RECONNECT_STEADY_MS, onScheduleOver = {
-                appLogger.error(LOG, "Sensor não reconectou após 60 min — seguindo tentando")
-                if (preferences.sensorWarnEnabled.first()) notificationHelper.showSensorWarning(
-                    R.string.medlev_warn_disconnected_title, R.string.medlev_warn_disconnected_body)
-            }) { n ->
+            retryUntilConnected(RECONNECT_SCHEDULE_MS.drop(skip), RECONNECT_STEADY_MS, onScheduleOver = {
+                appLogger.error(LOG, "Sensor não reconectou — seguindo tentando")
+                if (preferences.sensorWarnEnabled.first()) warn(R.string.medlev_warn_disconnected_title, R.string.medlev_warn_disconnected_body)
+            }, pause = pause) { n ->
                 if (ble.isConnected) return@retryUntilConnected true
                 appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to n))
                 if (mac.isNotBlank()) ble.connect(mac)
-                delay(GATT_HANDSHAKE_MS)
+                pause.wait(GATT_HANDSHAKE_MS)
                 ble.isConnected
             }
         }

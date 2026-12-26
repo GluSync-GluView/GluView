@@ -9,12 +9,15 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
+import android.bluetooth.le.ScanFilter
 import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import com.gluview.app.data.sensor.openGatt
 import com.gluview.app.data.sensor.watchBluetoothRadio
+import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.SecureRandom
@@ -28,7 +31,7 @@ import javax.inject.Singleton
  * `Common/src/libre3/java/tk/glucodata/Libre3GattCallback.java`, sem o banco de sensores dele.
  *
  * Ordem (igual ao Juggluco):
- *  1. conecta (TRANSPORT_LE, sem autoConnect) → prioridade alta → descobre serviços;
+ *  1. conecta (TRANSPORT_LE; direto na primeira vez, depois à espera do sensor) → prioridade alta → descobre serviços;
  *  2. notificações: COMMAND_RESPONSE → CERT_DATA → CHALLENGE_DATA;
  *  3. segurança: sem kAuth salva → comandos 1, 2, certificado do app, recebe certificado do sensor
  *     (140), 0x0D, chave efêmera do app, recebe a do sensor (65), deriva a raiz, 17; com kAuth salva
@@ -48,6 +51,7 @@ class Libre3BleManager @Inject constructor(
     private val appLogger: AppLogger
 ) {
     interface Listener {
+        /** A glicemia ligou (true), ou caiu a conexão que a trazia (false). */
         fun onConnectionChanged(connected: Boolean)
         fun onRssi(rssi: Int)
         fun onBluetoothTurnedOn() {}
@@ -60,7 +64,8 @@ class Libre3BleManager @Inject constructor(
         fun onClinical(fast: Libre3Protocol.FastData)
         fun onPatchStatus(status: Libre3Protocol.PatchStatus)
         fun onEvents(lastIndex: Int)
-        fun onFailure(reason: String)
+        /** A conexão acabou antes de a glicemia ligar. [refused] = o sensor atendeu e não aceitou este celular. */
+        fun onFailure(reason: String, refused: Boolean = false)
     }
 
     /** Estado que o backfill precisa (Juggluco: getlast*LifeCountReceived / lastEventReceived). */
@@ -74,6 +79,12 @@ class Libre3BleManager @Inject constructor(
         const val LOG = "LIBRE3_BLE"
         const val SETUP_TIMEOUT_MS = 90_000L
         const val SCAN_TIMEOUT_MS = 20_000L
+        /** A conexão à espera do sensor é refeita com busca nova: o Android pode ter esquecido o tipo do endereço. */
+        const val RENEW_WAIT_MS = 15 * 60_000L
+        /** Um pacote de glicemia por minuto; o primeiro depois de ligar pode demorar mais. */
+        const val SILENCE_MS = 5 * 60_000L
+        const val FIRST_PACKET_MS = 10 * 60_000L
+        const val STATUS_PEER_ENDED = 19
         const val CMD_GET_CERT_CHAIN = 1
         const val CMD_READY_FOR_APP_CERT = 2
         const val CMD_APP_CERT_SENT = 3
@@ -113,9 +124,21 @@ class Libre3BleManager @Inject constructor(
     private var isPreAuthorized = false
     private var savedAuthChallengeSent = false
     private var commandPhase = 1
+    /** O sensor atendeu esta conexão. */
     private var connected = false
+    /** A conversa de segurança começou. */
+    private var talking = false
+    /** A glicemia está ligada. */
     private var subscriptionsReady = false
+    // Horas no relógio que anda com o celular dormindo.
     private var lastDataMs = 0L
+    private var scanDueMs = 0L
+    private var linkSinceMs = 0L
+    private val silence = LinkWatch(SILENCE_MS, FIRST_PACKET_MS)
+    /** O sensor, como a busca o viu: dali em diante a conexão fica esperando por ele, sem buscar. */
+    private var seen: BluetoothDevice? = null
+    /** Os testes trocam: a biblioteca nativa não roda fora do celular. */
+    internal var openSecurity: (ByteArray?) -> Boolean = ::initSecurityKeys
 
     private var pendingDescriptor: UUID? = null
     private var pendingWrite: UUID? = null
@@ -147,22 +170,24 @@ class Libre3BleManager @Inject constructor(
     fun setListener(l: Listener?, c: Counters?) { listener = l; counters = c }
 
     init {
-        watchBluetoothRadio(context, appLogger, LOG, onOff = { disconnect() }, onOn = { listener?.onBluetoothTurnedOn() })
+        watchBluetoothRadio(context, appLogger, LOG, onOff = { synchronized(lock) { seen = null }; disconnect() }, onOn = { listener?.onBluetoothTurnedOn() })
     }
 
     // ------------------------------------------------------------------ conexão
     @SuppressLint("MissingPermission")
     fun connect(address: String, pin: ByteArray, savedKAuth: ByteArray?) {
         synchronized(lock) {
-            disconnectLocked()
+            closeLocked()
+            if (mac != address) seen = null
             this.mac = address
             this.pin = pin.copyOf(4)
             this.savedKAuth = savedKAuth?.takeIf { it.size == Libre3Native.LEN_SAVED_AUTHORIZATION }
-            resetSession()
             val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
             if (adapter == null || !adapter.isEnabled) { listener?.onFailure("Bluetooth desligado"); return }
+            seen?.let { connectGattLocked(it, "sensor já visto", waitForIt = true); return }
             // Como o Juggluco (SensorBluetooth): procura o anúncio antes, para o Android saber o tipo de
-            // endereço; sem achar em 20 s, conecta direto pelo endereço (o sensor real usa endereço público).
+            // endereço; sem achar em 20 s, espera pelo endereço (o sensor real usa endereço público). Busca com
+            // filtro: sem ele o Android não entrega nada com a tela apagada.
             val scanner = adapter.bluetoothLeScanner
             val cb = object : android.bluetooth.le.ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: android.bluetooth.le.ScanResult) {
@@ -170,14 +195,16 @@ class Libre3BleManager @Inject constructor(
                     synchronized(lock) {
                         if (scanCallback !== this) return
                         stopScanLocked()
-                        connectGattLocked(result.device, "anúncio encontrado")
+                        seen = result.device
+                        connectGattLocked(result.device, "anúncio encontrado", waitForIt = false)
                     }
                 }
             }
             scanCallback = cb
-            val started = runCatching { scanner?.startScan(null,
+            val started = runCatching { scanner?.startScan(listOf(ScanFilter.Builder().setDeviceAddress(address).build()),
                 android.bluetooth.le.ScanSettings.Builder().setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb) }.isSuccess && scanner != null
             if (!started) { scanCallback = null; connectDirectLocked(adapter, address); return }
+            scanDueMs = SystemClock.elapsedRealtime() + SCAN_TIMEOUT_MS
             handler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
             appLogger.usage(LOG, "Procurando o sensor", mapOf("mac" to address, "autorizacaoSalva" to (this.savedKAuth != null)))
         }
@@ -205,32 +232,57 @@ class Libre3BleManager @Inject constructor(
     private fun connectDirectLocked(adapter: android.bluetooth.BluetoothAdapter, address: String) {
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull()
         if (device == null) { listener?.onFailure("endereço Bluetooth inválido: $address"); return }
-        connectGattLocked(device, "sem anúncio em ${SCAN_TIMEOUT_MS / 1000}s, direto pelo endereço")
+        connectGattLocked(device, "sem anúncio em ${SCAN_TIMEOUT_MS / 1000}s, à espera pelo endereço", waitForIt = true)
     }
 
     @SuppressLint("MissingPermission")
-    private fun connectGattLocked(device: BluetoothDevice, why: String) {
+    private fun connectGattLocked(device: BluetoothDevice, why: String, waitForIt: Boolean) {
         appLogger.usage(LOG, "Conectando", mapOf("mac" to device.address, "motivo" to why))
+        linkSinceMs = SystemClock.elapsedRealtime()
         gatt = openGatt(appLogger, LOG) {
-            device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
+            device.connectGatt(context, waitForIt, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
         }
         if (gatt == null) listener?.onFailure("connectGatt null") // a fonte agenda outra tentativa
     }
 
-    fun disconnect() { synchronized(lock) { disconnectLocked() } }
+    fun disconnect() {
+        synchronized(lock) {
+            val wasReady = subscriptionsReady
+            closeLocked()
+            if (wasReady) listener?.onConnectionChanged(false)
+        }
+    }
+
+    /**
+     * A conexão segue viva? Refaz a que ficou muda, parou no meio da conversa ou passou da hora com o celular dormindo,
+     * quando os temporizadores daqui param.
+     */
+    fun checkLink() {
+        synchronized(lock) {
+            val now = SystemClock.elapsedRealtime()
+            when {
+                scanCallback != null -> if (now >= scanDueMs) scanTimeout.run()
+                gatt == null -> Unit // quem marca a próxima tentativa é a fonte
+                !connected -> if (now - linkSinceMs >= RENEW_WAIT_MS) { seen = null; connect(mac ?: return, pin, savedKAuth) }
+                !subscriptionsReady -> if (now - linkSinceMs >= SETUP_TIMEOUT_MS) setupDeadline.run()
+                silence.expired() -> fail("conexão aberta sem glicemia")
+            }
+        }
+    }
 
     @SuppressLint("MissingPermission")
-    private fun disconnectLocked() {
+    private fun closeLocked() {
         stopScanLocked()
         handler.removeCallbacks(setupDeadline)
         gatt?.let { g -> runCatching { g.disconnect() }; runCatching { g.close() } }
         gatt = null
-        if (connected) { connected = false; listener?.onConnectionChanged(false) }
         resetSession()
     }
 
     private fun resetSession() {
         connected = false
+        talking = false
+        silence.closed()
         subscriptionsReady = false
         pendingDescriptor = null; pendingWrite = null
         minuteSize = 0
@@ -243,11 +295,17 @@ class Libre3BleManager @Inject constructor(
         crypto = null
     }
 
-    @SuppressLint("MissingPermission")
     private fun fail(reason: String) {
+        if (gatt == null) return // já acabou por outro motivo
         appLogger.error(LOG, "Falha no protocolo", mapOf("motivo" to reason))
-        listener?.onFailure(reason)
-        gatt?.let { runCatching { it.disconnect() } }
+        ended(reason, refused = talking && crypto == null)
+    }
+
+    /** A conexão acabou (caiu ou foi derrubada): fecha e avisa a fonte, uma vez só. */
+    private fun ended(reason: String, refused: Boolean) {
+        val wasReady = subscriptionsReady
+        closeLocked()
+        if (wasReady) listener?.onConnectionChanged(false) else listener?.onFailure(reason, refused)
     }
 
     // ------------------------------------------------------------------ escrita e notificações
@@ -321,8 +379,15 @@ class Libre3BleManager @Inject constructor(
     private fun onSecurityNotificationsEnabled() {
         savedAuthChallengeSent = false
         isPreAuthorized = false
-        val kAuth = savedKAuth
-        if (!initSecurityKeys(kAuth)) { fail("início da segurança falhou (biblioteca do Libre 3)"); return }
+        var kAuth = savedKAuth
+        if (kAuth != null && !openSecurity(kAuth)) {
+            // Guardada com defeito, ela falharia em toda conexão: faz autorização nova já nesta.
+            appLogger.error(LOG, "A autorização salva não abre — fazendo uma nova")
+            kAuth = null
+            forgetSavedAuthorization()
+        }
+        if (kAuth == null && !openSecurity(null)) { fail("início da segurança falhou (biblioteca do Libre 3)"); return }
+        talking = true
         if (kAuth == null) {
             commandPhase = 1
             sendSecurityCommand(CMD_GET_CERT_CHAIN)
@@ -331,6 +396,11 @@ class Libre3BleManager @Inject constructor(
             commandPhase = 5
             sendSecurityCommand(CMD_CHALLENGE)
         }
+    }
+
+    private fun forgetSavedAuthorization() {
+        savedKAuth = null
+        listener?.onSavedAuthorizationRejected()
     }
 
     /** Juggluco `getsecdata`: junta fragmentos (1 byte de sequência + dados); devolve quanto falta. */
@@ -405,14 +475,19 @@ class Libre3BleManager @Inject constructor(
                 val ivEnc = decr.copyOfRange(48, 56)
                 val exported = Libre3Native.exportSavedAuthorization(securityContext)
                     ?: run { fail("exportação da autorização falhou"); return }
-                crypto = Libre3Crypto(kEnc, ivEnc)
-                savedKAuth = exported
-                listener?.onAuthorized(exported)
-                appLogger.usage(LOG, "Autorizado", mapOf("salva" to isPreAuthorized))
-                enableNotification(cPatchControl)
+                authorized(kEnc, ivEnc, exported)
             }
             else -> fail("desafio com tamanho $rdtLength")
         }
+    }
+
+    /** O sensor aceitou este celular: liga a glicemia. */
+    internal fun authorized(kEnc: ByteArray, ivEnc: ByteArray, kAuth: ByteArray) {
+        crypto = Libre3Crypto(kEnc, ivEnc)
+        savedKAuth = kAuth
+        listener?.onAuthorized(kAuth)
+        appLogger.usage(LOG, "Autorizado", mapOf("salva" to isPreAuthorized))
+        enableNotification(cPatchControl)
     }
 
     private fun onCharWrite(uuid: UUID) {
@@ -452,6 +527,8 @@ class Libre3BleManager @Inject constructor(
                 subscriptionsReady = true
                 handler.removeCallbacks(setupDeadline)
                 appLogger.usage(LOG, "Assinaturas prontas")
+                silence.opened()
+                listener?.onConnectionChanged(true)
             }
         }
     }
@@ -470,7 +547,8 @@ class Libre3BleManager @Inject constructor(
         minuteSize = 0
         val plain = decrypt(Libre3Protocol.Kind.GLUCOSE, minuteRaw.copyOf()) ?: return
         val m = Libre3Protocol.parseOneMinute(plain) ?: run { fail("glicemia com ${plain.size} bytes"); return }
-        lastDataMs = nowMs
+        lastDataMs = SystemClock.elapsedRealtime()
+        silence.packet()
         listener?.onMinute(m, nowMs)
         if (pendingDescriptor == null && pendingWrite == null) {
             @SuppressLint("MissingPermission") val ok = runCatching { gatt?.readRemoteRssi() }.getOrNull()
@@ -530,7 +608,7 @@ class Libre3BleManager @Inject constructor(
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 if (connected) return@synchronized
                 connected = true
-                listener?.onConnectionChanged(true)
+                linkSinceMs = SystemClock.elapsedRealtime()
                 handler.removeCallbacks(setupDeadline)
                 handler.postDelayed(setupDeadline, SETUP_TIMEOUT_MS)
                 runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
@@ -538,17 +616,9 @@ class Libre3BleManager @Inject constructor(
             } else {
                 // Juggluco: autorização salva enviada, sem assinatura pronta, status 19 e >59 s sem
                 // dados = o sensor recusou a kAuth → próxima vez faz autorização nova.
-                val now = System.currentTimeMillis()
-                if (savedAuthChallengeSent && !subscriptionsReady && status == 19 && now - lastDataMs >= 59_000L) {
-                    savedKAuth = null
-                    listener?.onSavedAuthorizationRejected()
-                }
-                runCatching { g.close() }
-                gatt = null
-                val was = connected
-                resetSession()
-                handler.removeCallbacks(setupDeadline)
-                if (was) listener?.onConnectionChanged(false) else listener?.onFailure("conexão falhou (status $status)")
+                if (savedAuthChallengeSent && !subscriptionsReady && status == STATUS_PEER_ENDED &&
+                    SystemClock.elapsedRealtime() - lastDataMs >= 59_000L) forgetSavedAuthorization()
+                ended("conexão encerrada (status $status)", refused = talking && crypto == null && status == STATUS_PEER_ENDED)
             }
             Unit
         }

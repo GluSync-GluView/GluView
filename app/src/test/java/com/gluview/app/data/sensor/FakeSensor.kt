@@ -29,6 +29,8 @@ import java.util.UUID
 internal class FakeSensor(private val mac: String, private val services: List<BluetoothGattService>) {
     /** false = o Android aceita a operação e a resposta nunca vem: a conexão viva e muda. */
     var answers = true
+    /** true = o próprio Android recusa a operação na hora (ocupado). */
+    var refuses = false
     /** Status da resposta às escritas; outro valor = o sensor recusou. */
     var status = BluetoothGatt.GATT_SUCCESS
     val written = mutableListOf<Pair<UUID, ByteArray>>()
@@ -65,6 +67,9 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
         return true
     }
 
+    /** Espera as respostas pedidas fora daqui (o app agiu sozinho). */
+    fun settle() = idle()
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun answer(gatt: Gatt, what: () -> Unit) {
@@ -86,6 +91,7 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
 
         @Implementation protected fun writeDescriptor(descriptor: BluetoothGattDescriptor, value: ByteArray): Int {
             val s = sensor
+            if (s.refuses) return BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY
             s.answer(this) {
                 val on = !value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)
                 if (s.status == BluetoothGatt.GATT_SUCCESS) descriptor.characteristic.uuid.let { if (on) s.subscribed += it else s.subscribed -= it }
@@ -100,6 +106,7 @@ internal class FakeSensor(private val mac: String, private val services: List<Bl
         }
         @Implementation override fun writeCharacteristic(characteristic: BluetoothGattCharacteristic, value: ByteArray, writeType: Int): Int {
             val s = sensor
+            if (s.refuses) return BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY
             s.written += characteristic.uuid to value
             s.answer(this) { gattCallback.onCharacteristicWrite(real, characteristic, s.status) }
             return BluetoothStatusCodes.SUCCESS

@@ -20,6 +20,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.gluview.app.data.accuchek.cgm.CgmFeature
 import com.gluview.app.data.accuchek.cgm.CgmFeatureParser
@@ -41,6 +42,7 @@ import com.gluview.app.data.accuchek.cgm.Socp
 import com.gluview.app.data.accuchek.cgm.SmartGuideClock
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
@@ -123,6 +125,10 @@ class AccuChekBleManager @Inject constructor(
         const val SCAN_TIMEOUT_MS = 30_000L
         const val DISCOVER_DELAY_MS = 600L
         const val MAX_START_TRIES = 8
+        /** O sensor mede a cada 5 min: duas medições perdidas com a conexão aberta = ela morreu. */
+        const val SILENCE_MS = 11 * 60_000L
+        /** Atendeu e não terminou a configuração neste prazo: travou. Pareando, espera mais. */
+        const val SETUP_LIMIT_MS = 2 * 60_000L
         const val START_RETRY_MS = 100L
 
         // Falhas de segurança do GATT (sensor que não reconhece mais o pareamento deste celular).
@@ -229,6 +235,9 @@ class AccuChekBleManager @Inject constructor(
     @Volatile private var bondRequested = false
     @Volatile private var deviceInfoRead = false
     @Volatile private var connectAttempt = 0
+    /** Desde quando o sensor está conectado (0 = não está), no relógio que anda com o celular dormindo. */
+    @Volatile private var linkSinceMs = 0L
+    private val silence = LinkWatch(SILENCE_MS)
 
     private val chars = HashMap<UUID, BluetoothGattCharacteristic>()
 
@@ -430,10 +439,10 @@ class AccuChekBleManager @Inject constructor(
 
     @SuppressLint("MissingPermission")
     fun connect(address: String) {
-        val a = adapter ?: run { appLogger.error(LOG, "BluetoothAdapter indisponível"); return }
         closeGatt(notify = false)
-        val device = runCatching { a.getRemoteDevice(address) }.getOrNull() ?: run {
-            appLogger.error(LOG, "Endereço inválido", mapOf("endereco" to address))
+        val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull() ?: run {
+            appLogger.error(LOG, "Bluetooth indisponível ou endereço inválido", mapOf("endereco" to address))
+            listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
             return
         }
         targetAddress = device.address
@@ -442,6 +451,17 @@ class AccuChekBleManager @Inject constructor(
         appLogger.usage(LOG, "Conectando", mapOf("endereco" to device.address, "pareado" to (bonded ?: "?")))
         gatt = openGatt(appLogger, LOG) { device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE) }
         if (gatt == null) listener?.onConnectionChanged(false) // a fonte agenda outra tentativa
+    }
+
+    /** Conferência da fonte: derruba a conexão que ficou muda ou parou no meio, também com o celular dormindo. */
+    fun checkLink() {
+        handler.post {
+            val stuck = !ready && linkSinceMs > 0L && SystemClock.elapsedRealtime() - linkSinceMs >= SETUP_LIMIT_MS &&
+                runCatching { gatt?.device?.bondState }.getOrNull() != BluetoothDevice.BOND_BONDING
+            if (!stuck && !silence.expired()) return@post
+            appLogger.error(LOG, if (stuck) "A configuração não terminou — reconectando" else "Sem medição há 11 min — reconectando")
+            closeGatt(notify = true)
+        }
     }
 
     /** Desconecta a pedido (troca de fonte, app parando). Não mexe no pareamento. */
@@ -462,6 +482,8 @@ class AccuChekBleManager @Inject constructor(
         handler.removeCallbacks(opTimeout)
         handler.removeCallbacks(retryNext)
         chars.clear()
+        linkSinceMs = 0L
+        silence.closed()
         val wasReady = ready
         ready = false
         setupStarted = false
@@ -560,6 +582,11 @@ class AccuChekBleManager @Inject constructor(
                 handler.postDelayed(retryNext, START_RETRY_MS)
                 return
             }
+            if (op is GattOp.Notify && op.required) {
+                appLogger.error(LOG, "Inscrição obrigatória recusada pelo Android — reconectando", mapOf("op" to op.label))
+                closeGatt(notify = true)
+                return
+            }
             appLogger.usage(LOG, "Operação pulada", mapOf("op" to op.label, "motivo" to if (missing) "característica ausente" else "recusada ${op.startTries}x"))
             completeCurrent()
             return
@@ -638,6 +665,7 @@ class AccuChekBleManager @Inject constructor(
     private fun onSetupDone(g: BluetoothGatt) {
         if (gatt !== g) return
         ready = true
+        silence.opened()
         connectAttempt = 0
         val name = runCatching { g.device.name }.getOrNull()
         appLogger.usage(LOG, "Sensor pronto", mapOf("endereco" to g.device.address, "nome" to (name ?: "?"), "e2eCrc" to e2eCrc))
@@ -672,6 +700,7 @@ class AccuChekBleManager @Inject constructor(
             ))
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    linkSinceMs = SystemClock.elapsedRealtime()
                     // Pequena espera antes de descobrir serviços: alguns aparelhos ainda estão
                     // trocando parâmetros/criptografia logo após conectar (sensor já pareado).
                     handler.postDelayed({
@@ -682,8 +711,9 @@ class AccuChekBleManager @Inject constructor(
                     }, DISCOVER_DELAY_MS)
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
-                    if (handleOpError("conexão", status)) return
-                    closeGatt(notify = true)
+                    // Caiu por falta de pareamento: pede, mas sem ficar com a conexão morta na mão se ele não vier.
+                    handleOpError("conexão", status)
+                    if (gatt === g) closeGatt(notify = true)
                 }
             }
         }
@@ -817,6 +847,7 @@ class AccuChekBleManager @Inject constructor(
         val now = System.currentTimeMillis()
         when (uuid) {
             SmartGuideGatt.CGM_MEASUREMENT -> {
+                silence.packet()
                 appLogger.usage(LOG, "Medição recebida", mapOf("hex" to value.toHexLog()))
                 when (val r = CgmMeasurementParser.parse(value)) {
                     is CgmParse.Ok -> {

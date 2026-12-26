@@ -153,6 +153,10 @@ object Libre3Protocol {
         val errorData: Int,
         val eventData: Int,
         val index: Int,
+        /**
+         * 1 guardado, 2 esperando inserção, 3 inserção falhou, 4 em uso, 5 venceu, 6 encerrado, 7 erro, 8 encerrado por erro
+         * (DiaBLE, `Libre3.State`).
+         */
         val patchState: Int,
         val currentLifeCount: Int,
         val stackDisconnectReason: Int,

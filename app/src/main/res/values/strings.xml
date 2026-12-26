@@ -1646,6 +1646,10 @@
     <string name="dexcom_warn_ended_body">O transmissor informou que a sessão do sensor acabou. Troque o sensor para voltar a receber leituras.</string>
     <string name="dexcom_warn_failed_title">Sensor Dexcom G6 com falha</string>
     <string name="dexcom_warn_failed_body">O transmissor informou falha no sensor e parou de mandar leituras. Troque o sensor.</string>
+    <string name="dexcom_warn_not_found_title">Transmissor Dexcom não encontrado</string>
+    <string name="dexcom_warn_not_found_body">O transmissor do ID salvo não apareceu por perto. Deixe o celular junto do sensor e confira o ID no assistente de sensor.</string>
+    <string name="dexcom_warn_bond_title">Dexcom sem pareamento</string>
+    <string name="dexcom_warn_bond_body">O pareamento com o transmissor se perdeu. No Bluetooth do Android, esqueça o aparelho que começa com Dexcom e aceite o novo pedido de pareamento.</string>
     <!-- Avisos de sensor (notificação Saúde do sensor) do Dexcom G7, Libre 2, Libre 3 e Sibionics -->
     <string name="dexcom_g7_warn_wrong_code_title">Código do Dexcom G7 não confere</string>
     <string name="dexcom_g7_warn_wrong_code_body">Confira o código de pareamento de 4 dígitos do aplicador e configure o sensor de novo.</string>
@@ -1659,6 +1663,10 @@
     <string name="dexcom_g7_warn_failed_body">O sensor informou uma falha. Confira no app oficial e troque o sensor se for o caso.</string>
     <string name="libre3_warn_no_link_title">Libre 3 sem conexão</string>
     <string name="libre3_warn_no_link_body">O GluView não fala com o sensor há mais de 30 minutos. Deixe o celular perto do sensor e o Bluetooth ligado.</string>
+    <string name="libre3_warn_refused_title">Libre 3 não aceita este celular</string>
+    <string name="libre3_warn_refused_body">O sensor atende, mas recusa a autorização guardada. Encoste o celular no sensor para autorizar de novo.</string>
+    <string name="libre3_warn_over_title">Libre 3 encerrado</string>
+    <string name="libre3_warn_over_body">O sensor informou que parou de medir. Troque o sensor para voltar a receber leituras.</string>
     <string name="sensor_warn_disconnected_title">Sensor desconectado</string>
     <string name="libre2_warn_disconnected_body">Não foi possível reconectar ao Libre 2 após 60 minutos. Verifique se o sensor está próximo e o Bluetooth está ativo.</string>
     <string name="libre2_warn_scan_title">Encoste o celular no Libre 2</string>

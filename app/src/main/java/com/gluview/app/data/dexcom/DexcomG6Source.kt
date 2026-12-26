@@ -1,10 +1,13 @@
 package com.gluview.app.data.dexcom
 
 import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.SmartGuideRules
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
@@ -54,7 +57,7 @@ class DexcomG6Source @Inject constructor(
         const val TIME_QUERY_EVERY_MS = 2 * 60 * 60_000L
         const val WARMUP_MS = 2 * 60 * 60_000L
         /**
-         * Espera entre o fim de um ciclo e voltar a aguardar o anúncio. Rearmar na hora reconectava em
+         * Espera para voltar a aguardar o anúncio depois de um ciclo sem leitura nova. Rearmar na hora reconectava em
          * milissegundos no mesmo link e virava laço (achado no transmissor virtual com o ID errado); o
          * transmissor só volta a anunciar no próximo ciclo (~5 min).
          */
@@ -63,6 +66,9 @@ class DexcomG6Source @Inject constructor(
         const val REFUSED_RETRY_MS = 2 * 60_000L
         /** Sem ciclo nenhum nesse tempo (dois perdidos), a tela passa a "Desconectado". */
         const val OFFLINE_AFTER_MS = 11 * 60_000L
+        /** Três ciclos sem o transmissor aparecer: avisa, e a busca é refeita neste ritmo (o Android corta as longas). */
+        const val SEARCH_ROUND_MS = 15 * 60_000L
+        const val WARN_BOND_LOSSES = 2
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -77,8 +83,21 @@ class DexcomG6Source @Inject constructor(
     /** Leitura que chegou antes da hora do transmissor (1º ciclo): gravada quando a hora chega. */
     @Volatile private var pendingCurrent: DexcomGlucose? = null
     @Volatile private var lastSequence = -1
+    /** Também conta as sem glicemia (aquecimento): a mesma de novo = o transmissor ainda está no ciclo que já foi lido. */
+    @Volatile private var lastDeliveredSequence = -1
     @Volatile private var rearmJob: kotlinx.coroutines.Job? = null
-    @Volatile private var offlineJob: kotlinx.coroutines.Job? = null
+    private val pause = LongWait()
+    /** Segura o celular acordado na espera curta entre ciclos: dormindo, ela passaria do próximo anúncio. */
+    private val awake by lazy {
+        context.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GluView:g6")?.apply { setReferenceCounted(false) }
+    }
+    /** O ciclo que está terminando trouxe leitura nova. */
+    @Volatile private var delivered = false
+    // Horas no relógio que anda com o celular dormindo; 0 = não vale.
+    @Volatile private var lastCycleMs = 0L
+    @Volatile private var searchSinceMs = 0L
+    @Volatile private var searchWarned = false
+    @Volatile private var bondLosses = 0
     /** Os testes encurtam. */
     @Volatile internal var refusedRetryMs = REFUSED_RETRY_MS
 
@@ -99,11 +118,17 @@ class DexcomG6Source @Inject constructor(
             warnedWrongId = false
             pendingCurrent = null
             lastSequence = -1
+            delivered = false
+            lastCycleMs = 0L
+            searchSinceMs = 0L
+            searchWarned = false
+            bondLosses = 0
 
             if (!DexcomGatt.isValidTransmitterId(transmitterId)) {
                 appLogger.error(LOG, "Transmitter ID ausente ou inválido — configure o G6 no assistente")
                 return@launch
             }
+            if (stopped) return@launch
             ble.configure(transmitterId)
             ble.setListener(this@DexcomG6Source)
             statusHolder.restoreAnchor(transmitterId, 0L)
@@ -118,15 +143,16 @@ class DexcomG6Source @Inject constructor(
 
     /** Ainda sem endereço: procura; se o Android recusar a busca, insiste até ele aceitar. */
     private fun search(afterMs: Long = 0L) {
+        searchSinceMs = SystemClock.elapsedRealtime()
         rearmJob?.cancel()
         rearmJob = scope?.launch {
-            kotlinx.coroutines.delay(afterMs)
-            while (!stopped && !startSearch()) kotlinx.coroutines.delay(refusedRetryMs)
+            pause.wait(afterMs)
+            while (!stopped && !startSearch()) pause.wait(refusedRetryMs)
             if (stopped) ble.stopScan() // parou enquanto a busca abria
         }
     }
 
-    private fun startSearch(): Boolean = ble.startScan(onFailed = { if (!stopped && currentMac == null) search(refusedRetryMs) }) { _, mac, _ ->
+    private fun startSearch(): Boolean = ble.startScan(relaxed = searchWarned, onFailed = { if (!stopped && currentMac == null) search(refusedRetryMs) }) { _, mac, _ ->
         ble.stopScan()
         currentMac = mac
         scope?.launch { preferences.saveDexcomG6Mac(mac) }
@@ -137,8 +163,27 @@ class DexcomG6Source @Inject constructor(
     private fun waitForTransmitter(mac: String, afterMs: Long) {
         rearmJob?.cancel()
         rearmJob = scope?.launch {
-            kotlinx.coroutines.delay(afterMs)
-            while (!stopped && !ble.connect(mac, waitForAdvert = true)) kotlinx.coroutines.delay(refusedRetryMs)
+            if (afterMs > 0L) runCatching { awake?.acquire(afterMs + 5_000L) }
+            pause.wait(afterMs)
+            while (!stopped && !ble.connect(mac, waitForAdvert = true)) pause.wait(refusedRetryMs)
+        }
+    }
+
+    override suspend fun checkLink() {
+        if (stopped) return
+        pause.wakeIfDue()
+        ble.checkLink()
+        val now = SystemClock.elapsedRealtime()
+        if (lastCycleMs > 0L && now - lastCycleMs >= OFFLINE_AFTER_MS) {
+            lastCycleMs = 0L
+            appLogger.usage(LOG, "Sem ciclo do transmissor há 11 min")
+            statusHolder.onConnectionChanged(false)
+        }
+        if (currentMac == null && searchSinceMs > 0L && now - searchSinceMs >= SEARCH_ROUND_MS) {
+            appLogger.error(LOG, "O transmissor não apareceu na busca — procurando de novo")
+            if (!searchWarned) notificationHelper.showSensorWarning(R.string.dexcom_warn_not_found_title, R.string.dexcom_warn_not_found_body)
+            searchWarned = true
+            search()
         }
     }
 
@@ -148,7 +193,7 @@ class DexcomG6Source @Inject constructor(
         ble.setListener(null)
         ble.stopScan()
         rearmJob?.cancel(); rearmJob = null
-        offlineJob?.cancel(); offlineJob = null
+        runCatching { awake?.release() }
         ble.disconnect()
         statusHolder.onConnectionChanged(false)
         notificationHelper.cancelSensorWarning()
@@ -160,21 +205,22 @@ class DexcomG6Source @Inject constructor(
     // ── Listener ─────────────────────────────────────────────────────────────────────────────
 
     override fun onConnectionChanged(connected: Boolean) {
-        // O G6 desconecta a cada leitura: "conectado" na tela = os ciclos estão chegando (ver onAuthenticated).
+        // O G6 desconecta a cada leitura: "conectado" na tela = os ciclos estão chegando (ver onGlucose).
         if (connected || stopped) return
         val mac = currentMac ?: return
-        waitForTransmitter(mac, REARM_DELAY_MS)
+        // Ciclo normal: já deixa a próxima conexão esperando, antes que o celular volte a dormir.
+        val again = delivered
+        delivered = false
+        if (!again || !ble.connect(mac, waitForAdvert = true)) waitForTransmitter(mac, REARM_DELAY_MS)
+    }
+
+    override fun onBondLost() {
+        if (++bondLosses == WARN_BOND_LOSSES)
+            notificationHelper.showSensorWarning(R.string.dexcom_warn_bond_title, R.string.dexcom_warn_bond_body)
     }
 
     override fun onAuthenticated() {
         warnedWrongId = false
-        statusHolder.onConnectionChanged(true)
-        offlineJob?.cancel()
-        offlineJob = scope?.launch {
-            kotlinx.coroutines.delay(OFFLINE_AFTER_MS)
-            appLogger.usage(LOG, "Sem ciclo do transmissor há 11 min")
-            statusHolder.onConnectionChanged(false)
-        }
         appLogger.usage(LOG, "Autenticado — pedindo a glicemia")
     }
 
@@ -200,6 +246,13 @@ class DexcomG6Source @Inject constructor(
         val state = reading.calibrationState
         appLogger.usage(LOG, "Glicemia do transmissor", mapOf(
             "mgdl" to reading.mgdl, "estado" to state.name, "seq" to reading.sequence, "tendencia" to reading.trend))
+        lastCycleMs = SystemClock.elapsedRealtime()
+        statusHolder.onConnectionChanged(true)
+        if (searchWarned || bondLosses >= WARN_BOND_LOSSES) notificationHelper.cancelSensorWarning()
+        searchWarned = false
+        bondLosses = 0
+        delivered = reading.sequence != lastDeliveredSequence
+        lastDeliveredSequence = reading.sequence
         if (state != lastState) onStateChanged(state)
         lastState = state
         // Backfill só com o sensor medindo (`readyForBackfill` do xDrip); a mesma leitura entregue de novo

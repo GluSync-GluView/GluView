@@ -1,8 +1,10 @@
 package com.gluview.app.data.dexcom
 
+import android.os.SystemClock
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
@@ -50,6 +52,9 @@ class DexcomG7Source @Inject constructor(
         const val MAX_BACKFILL_MS = 24 * 3_600_000L
         /** O Android recusou (sem permissão) ou o G7 novo ainda não foi pareado: espera antes de olhar de novo. */
         const val LOOK_AGAIN_MS = 2 * 60_000L
+        const val RETRY_AFTER_FAILURE_MS = 30_000L
+        /** Dois ciclos perdidos. */
+        const val OFFLINE_AFTER_MS = 11 * 60_000L
     }
 
     @Volatile private var scope: CoroutineScope? = null
@@ -65,12 +70,16 @@ class DexcomG7Source @Inject constructor(
     @Volatile private var lastState: G7SensorState? = null
     /** Buraco pedido ao sensor: só entra no histórico o que cai dentro dele. */
     @Volatile private var backfillWindow: LongRange? = null
+    private val pause = LongWait()
+    /** Última conexão que autenticou, no relógio que anda com o celular dormindo; 0 = nenhuma recente. */
+    @Volatile private var lastCycleMs = 0L
     /** Os testes encurtam. */
     @Volatile internal var lookAgainMs = LOOK_AGAIN_MS
 
     override fun start(type: DataSourceType) {
         if (scope != null) return
         stopped = false
+        lastCycleMs = 0L
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = s
         connectJob = s.launch {
@@ -121,7 +130,7 @@ class DexcomG7Source @Inject constructor(
                     }
                 }
             }
-            kotlinx.coroutines.delay(lookAgainMs)
+            pause.wait(lookAgainMs)
         }
     }
 
@@ -151,6 +160,23 @@ class DexcomG7Source @Inject constructor(
         connectJob = scope?.launch { findAndConnect() }
     }
 
+    override fun onLinkFailed() {
+        if (stopped) return
+        connectJob?.cancel()
+        connectJob = scope?.launch { pause.wait(RETRY_AFTER_FAILURE_MS); findAndConnect() }
+    }
+
+    override suspend fun checkLink() {
+        if (stopped) return
+        pause.wakeIfDue()
+        ble.checkLink()
+        if (lastCycleMs > 0L && SystemClock.elapsedRealtime() - lastCycleMs >= OFFLINE_AFTER_MS) {
+            lastCycleMs = 0L
+            appLogger.usage(LOG, "Sem ciclo do G7 há 11 min")
+            statusHolder.onConnectionChanged(false)
+        }
+    }
+
     override fun stop() {
         appLogger.usage(LOG, "Parando Dexcom G7")
         stopped = true
@@ -164,7 +190,10 @@ class DexcomG7Source @Inject constructor(
         lastState = null
     }
 
+    /** O G7 desconecta a cada leitura: "conectado" na tela = os ciclos estão chegando ([checkLink] diz quando param). */
     override fun onConnectionChanged(connected: Boolean) {
+        if (!connected && ble.isRadioOn) return
+        lastCycleMs = if (connected) SystemClock.elapsedRealtime() else 0L
         statusHolder.onConnectionChanged(connected)
     }
 

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.accuchek.cgm.CgmFeature
@@ -36,7 +37,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -95,6 +95,7 @@ class AccuChekSource @Inject constructor(
 
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var reconnectJob: Job? = null
+    private val pause = LongWait()
     @Volatile private var stopped = false
     /** O sensor recusou este celular (pareado em outro aparelho) e ainda não voltou a parear aqui. */
     @Volatile private var pairingLost = false
@@ -180,6 +181,12 @@ class AccuChekSource @Inject constructor(
         synchronized(activeAlerts) { activeAlerts.clear() }
         malfunction.reset()
         repeatedLow.reset()
+    }
+
+    override suspend fun checkLink() {
+        if (stopped) return
+        pause.wakeIfDue()
+        ble.checkLink()
     }
 
     // ── Conexão e pareamento ─────────────────────────────────────────────────────────────────────
@@ -611,11 +618,11 @@ class AccuChekSource @Inject constructor(
                 appLogger.error(LOG, "Sensor não reconectou após 60 min — seguindo tentando")
                 if (preferences.sensorWarnEnabled.first())
                     warn(R.string.accuchek_warn_disconnected_title, R.string.accuchek_warn_disconnected_body)
-            }) { n ->
+            }, pause = pause) { n ->
                 if (ble.isReady || !hasSensorToConnect()) return@retryUntilConnected true
                 appLogger.usage(LOG, "Tentativa de reconexão", mapOf("tentativa" to n))
                 ble.connectToSensor(serial, address)
-                delay(GATT_HANDSHAKE_MS)
+                pause.wait(GATT_HANDSHAKE_MS)
                 ble.isReady
             }
         }
