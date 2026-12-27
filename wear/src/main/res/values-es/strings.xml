@@ -24,7 +24,14 @@
     <string name="log_confirm">¿Registrar?</string>
     <string name="log_save">Registrar</string>
     <string name="log_cancel">Volver</string>
-    <string name="log_sent">Registrado. El teléfono lo guarda en el diario.</string>
+    <string name="log_sent">Guardado en el diario del teléfono.</string>
+    <string name="log_queued">En cola. El teléfono lo guarda en el diario cuando lo reciba.</string>
+    <string name="log_not_sent">Aún no salió del reloj. Lo intenta de nuevo solo: no lo registres otra vez.</string>
+    <string name="log_refused_now">El teléfono no aceptó este registro. Regístralo en el teléfono.</string>
+    <string name="log_refused">Un registro del reloj no entró en el diario. Regístralo en el teléfono.</string>
+    <string name="log_refused_at">El registro de %1$s no entró en el diario. Regístralo en el teléfono.</string>
+    <string name="log_no_account">Inicia sesión en GluView en el teléfono para registrar.</string>
+    <string name="log_understood">Entendido</string>
     <string name="log_rotary_hint">Gira la corona o usa + y −</string>
     <string name="type_meal">Carbohidratos</string>
     <string name="type_insulin">Insulina</string>
@@ -41,6 +48,8 @@
     <string name="unit_minutes">min</string>
     <string name="today">Hoy</string>
     <string name="today_totals">Carb. %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="today_no_data">Sin datos de hoy del teléfono</string>
+    <string name="today_updated_at">Actualizado a las %1$s</string>
     <string name="next_reminder">Próximo recordatorio</string>
     <string name="next_reminder_at">Recordatorio %1$s · %2$s</string>
     <string name="no_reminder">Sin recordatorio programado</string>

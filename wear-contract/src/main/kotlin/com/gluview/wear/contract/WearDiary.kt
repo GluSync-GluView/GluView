@@ -16,11 +16,13 @@ data class WearDiaryEntry(
     val itemName: String = "",
     /** Favorita escolhida (uuid), quando o registro veio de uma favorita. */
     val favoriteUuid: String = "",
+    /** De quem era o relógio na hora do registro ([WearOwner]); null = relógio antigo. */
+    val owner: String? = null,
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         K_VERSION to VERSION, K_UUID to uuid, K_TYPE to type, K_VALUE to value.toString(),
         K_AT to occurredAtMs, K_SUBTYPE to subtype, K_ITEM to itemName, K_FAVORITE to favoriteUuid,
-    )
+    ) + listOfNotNull(owner?.let { WearOwner.KEY to it })
 
     companion object {
         const val VERSION = 1
@@ -46,8 +48,30 @@ data class WearDiaryEntry(
             if (!WearDiaryLimits.valid(type, value) || at <= 0) return null
             return WearDiaryEntry(
                 uuid, type, value, at, map[K_SUBTYPE] as? String ?: "",
-                map[K_ITEM] as? String ?: "", map[K_FAVORITE] as? String ?: ""
+                map[K_ITEM] as? String ?: "", map[K_FAVORITE] as? String ?: "", WearOwner.parse(map[WearOwner.KEY])
             )
+        }
+    }
+}
+
+/** O que o celular faz com um registro que o relógio deixou na fila. Puro: os dois lados conhecem a regra. */
+enum class WearDiaryFate {
+    SAVE,
+    /** É de outra conta, que pode voltar: fica na fila. */
+    WAIT,
+    /** Não vai entrar no diário: o relógio precisa avisar a pessoa. */
+    REFUSE;
+
+    companion object {
+        /** Quanto o registro de outra conta espera por ela. */
+        const val OTHER_ACCOUNT_WAIT_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** [entry] null = formato inválido. [owner] = de quem são os dados do celular agora. */
+        fun of(entry: WearDiaryEntry?, owner: String, nowMs: Long): WearDiaryFate = when {
+            entry == null -> REFUSE
+            WearOwner.accepts(owner, entry.owner) -> SAVE
+            nowMs - entry.occurredAtMs > OTHER_ACCOUNT_WAIT_MS -> REFUSE
+            else -> WAIT
         }
     }
 }
@@ -56,10 +80,11 @@ data class WearDiaryEntry(
 object WearDiaryLimits {
     data class Range(val min: Double, val max: Double, val step: Double, val start: Double)
 
-    fun range(type: String): Range = when (type) {
+    /** Na unidade do seletor: a ponta de dedo gira em mmol/L para quem usa mmol/L (o que vai na rede é [toStored]). */
+    fun range(type: String, unit: SnapshotUnit = SnapshotUnit.MG_DL): Range = when (type) {
         "meal" -> Range(1.0, 300.0, 1.0, 30.0)
         "insulin" -> Range(0.5, 100.0, 0.5, 4.0)
-        "fingerstick" -> Range(20.0, 600.0, 1.0, 120.0)
+        "fingerstick" -> if (unit == SnapshotUnit.MMOL_L) Range(1.2, 33.3, 0.1, 6.7) else Range(20.0, 600.0, 1.0, 120.0)
         "ketone" -> Range(0.0, 8.0, 0.1, 0.5)
         "exercise" -> Range(5.0, 300.0, 5.0, 30.0)
         else -> Range(0.0, 0.0, 1.0, 0.0)
@@ -67,9 +92,17 @@ object WearDiaryLimits {
 
     fun valid(type: String, value: Double): Boolean = range(type).let { value >= it.min && value <= it.max }
 
+    /** Valor do seletor → o que se guarda e se manda: glicemia sempre em mg/dL, com o fator 18 do celular. */
+    fun toStored(type: String, value: Double, unit: SnapshotUnit): Double =
+        if (type == "fingerstick" && unit == SnapshotUnit.MMOL_L) Math.round(value * WatchFaceSnapshot.MMOL_FACTOR * 10.0) / 10.0 else value
+
+    /** O caminho de volta, para mostrar na confirmação o mesmo número que a pessoa escolheu. */
+    fun toShown(type: String, stored: Double, unit: SnapshotUnit): Double =
+        if (type == "fingerstick" && unit == SnapshotUnit.MMOL_L) Math.round(stored / WatchFaceSnapshot.MMOL_FACTOR * 10.0) / 10.0 else stored
+
     /** [steps] cliques da coroa a partir de [value], presos à faixa e arredondados ao passo. */
-    fun turn(type: String, value: Double, steps: Int): Double {
-        val r = range(type)
+    fun turn(type: String, value: Double, steps: Int, unit: SnapshotUnit = SnapshotUnit.MG_DL): Double {
+        val r = range(type, unit)
         val next = value + steps * r.step
         val rounded = Math.round(next / r.step) * r.step
         return (Math.round(rounded * 10.0) / 10.0).coerceIn(r.min, r.max)
@@ -96,15 +129,21 @@ data class WearDayInfo(
     val updatedAtMs: Long,
     /** De quem é ([WearOwner]); null = celular antigo. */
     val owner: String? = null,
+    /** Unidade da glicemia escolhida no celular (seletor da ponta de dedo); null = celular antigo. */
+    val unit: SnapshotUnit? = null,
 ) {
     data class WearItem(val uuid: String, val name: String, val extra: String)
+
+    /** Favoritas que o diário aceita: uma fora da faixa seria recusada no celular depois de "registrada" no relógio. */
+    val usableFavorites: List<WearItem>
+        get() = favorites.filter { f -> f.extra.toDoubleOrNull()?.let { WearDiaryLimits.valid("meal", it) } == true }
 
     fun toMap(): Map<String, Any> = mapOf(
         K_VERSION to VERSION, K_CARBS to carbsG.toString(), K_RAPID to rapidU.toString(), K_BASAL to basalU.toString(),
         K_NEXT_TITLE to nextReminderTitle, K_NEXT_AT to nextReminderAtMs,
         K_NOTICES to notices.joinToString(SEP_LIST) { it.replace(SEP_LIST, " ") },
         K_INSULINS to encodeItems(insulins), K_FAVORITES to encodeItems(favorites), K_UPDATED to updatedAtMs,
-    ) + listOfNotNull(owner?.let { WearOwner.KEY to it })
+    ) + listOfNotNull(owner?.let { WearOwner.KEY to it }, unit?.let { K_UNIT to it.name })
 
     companion object {
         const val VERSION = 1
@@ -120,6 +159,9 @@ data class WearDayInfo(
         const val K_INSULINS = "insulins"
         const val K_FAVORITES = "favorites"
         const val K_UPDATED = "updated"
+        const val K_UNIT = "unit"
+        /** O mesmo resumo é mandado de novo de hora em hora, para a hora da atualização no relógio não parecer parada. */
+        const val REPEAT_MS = 60 * 60_000L
 
         private fun clean(s: String) = s.replace(SEP_FIELD, " ").replace(SEP_LIST, " ")
 
@@ -146,8 +188,14 @@ data class WearDayInfo(
                 favorites = decodeItems(map[K_FAVORITES] as? String),
                 updatedAtMs = (map[K_UPDATED] as? Number)?.toLong() ?: 0L,
                 owner = WearOwner.parse(map[WearOwner.KEY]),
+                unit = SnapshotUnit.entries.firstOrNull { it.name == map[K_UNIT] },
             )
         }
+
+        /** Vale mandar [next] depois de [sent]? Só com algo mudado, na virada do dia ou de hora em hora. */
+        fun worthSending(sent: WearDayInfo?, next: WearDayInfo, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean =
+            sent == null || sent.copy(updatedAtMs = next.updatedAtMs) != next ||
+                next.updatedAtMs - sent.updatedAtMs !in 0 until REPEAT_MS || !isFromToday(sent, next.updatedAtMs, zone)
 
         /** Resumo de outro dia não vale para hoje (o relógio zera os totais na virada). */
         fun isFromToday(info: WearDayInfo, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean =

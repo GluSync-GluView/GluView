@@ -49,12 +49,23 @@ object WatchAlarms {
         AlarmStore.update(context) { WearAlarmRules.afterReading(cfg, s, it, now).copy(cloudFailures = 0) }
         if (!s.isStale(now)) AlertNotifier.cancel(context, AlertNotifier.ID_NO_SIGNAL)
         AlertNotifier.cancel(context, AlertNotifier.ID_LOW_HIGH)
+        dropPhoneAlertIfOver(context, s, now)
         scheduleNext(context, now, phoneNear = true)
     }
 
-    fun onPhoneAlerted(context: Context, kind: String) {
+    /** O alerta que veio do celular também sai da tela quando a leitura nova mostra que já passou. */
+    internal fun dropPhoneAlertIfOver(context: Context, s: WatchFaceSnapshot, now: Long) {
+        if (!WearAlarmRules.phoneAlertOver(AlarmStore.state(context), s, now)) return
+        AlertNotifier.cancel(context, AlertNotifier.ID_PHONE)
+        AlarmStore.update(context) { it.copy(phoneAlertKind = null, phoneAlertAtMs = 0L) }
+    }
+
+    /** [shown] = a notificação do alerta está na tela deste relógio (e não só espelhada pelo sistema). */
+    fun onPhoneAlerted(context: Context, kind: String, shown: Boolean = false) {
         val now = System.currentTimeMillis()
-        AlarmStore.update(context) { WearAlarmRules.afterPhoneAlert(kind, it, now) }
+        AlarmStore.update(context) { state ->
+            WearAlarmRules.afterPhoneAlert(kind, state, now).let { if (shown) it.copy(phoneAlertKind = kind, phoneAlertAtMs = now) else it }
+        }
         // O "sem sinal" do celular chega aqui: o mostrador, o tile e as complicações são refeitos na hora.
         SnapshotStore.refreshSurfaces(context)
         scheduleNext(context, now, phoneNear = true)
@@ -73,7 +84,7 @@ object WatchAlarms {
     /** Os dados passaram a ser de outra conta ou pessoa: some o que se avisou sobre a anterior. */
     fun onOwnerChanged(context: Context) {
         AlarmStore.resetState(context)
-        for (id in listOf(AlertNotifier.ID_NO_SIGNAL, AlertNotifier.ID_LOW_HIGH, AlertNotifier.ID_ACCESS)) AlertNotifier.cancel(context, id)
+        for (id in listOf(AlertNotifier.ID_PHONE, AlertNotifier.ID_NO_SIGNAL, AlertNotifier.ID_LOW_HIGH, AlertNotifier.ID_ACCESS)) AlertNotifier.cancel(context, id)
         val now = System.currentTimeMillis()
         SnapshotStore.load(context)?.let { s -> AlarmStore.update(context) { WearAlarmRules.afterReading(AlarmStore.config(context), s, it, now) } }
         scheduleNext(context, now, phoneNear = true)
@@ -113,6 +124,7 @@ object WatchAlarms {
 
         val now = System.currentTimeMillis()
         val last = SnapshotStore.load(context)
+        if (last != null) dropPhoneAlertIfOver(context, last, now)
         lowHigh(context, cfg, last, now)
         if (WearAlarmRules.noSignal(cfg, last, AlarmStore.state(context), now).alarm && last != null) {
             AlarmStore.update(context) { it.copy(noSignalForMs = last.measuredAtMs) }

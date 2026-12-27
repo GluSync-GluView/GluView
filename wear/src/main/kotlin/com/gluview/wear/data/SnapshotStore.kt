@@ -48,12 +48,14 @@ object SnapshotStore {
     /**
      * Grava e avisa complication e tile. [graphPng] null apaga o gráfico anterior (leitura vinda da
      * nuvem não traz gráfico, e um gráfico velho ao lado de um valor novo enganaria).
+     * A do celular que chega atrasada não apaga uma mais nova da nuvem (ver [WatchFaceSnapshot.over]).
      * false = é de outra conta ou pessoa: não grava.
      */
     @Synchronized
-    fun save(context: Context, snapshot: WatchFaceSnapshot, graphPng: ByteArray?): Boolean {
+    fun save(context: Context, incoming: WatchFaceSnapshot, graphPng: ByteArray?): Boolean {
         val app = context.applicationContext
-        if (!WatchOwner.accepts(app, snapshot.owner)) return false
+        if (!WatchOwner.accepts(app, incoming.owner)) return false
+        val snapshot = incoming.over(load(app), System.currentTimeMillis())
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             clear()
             snapshot.toMap().forEach { (k, v) ->
@@ -66,7 +68,7 @@ object SnapshotStore {
             }
         }.commit()
         val f = File(app.filesDir, GRAPH_FILE)
-        if (graphPng != null) f.writeBytes(graphPng) else f.delete()
+        if (graphPng != null && snapshot.measuredAtMs == incoming.measuredAtMs) f.writeBytes(graphPng) else f.delete()
         _state.value = snapshot
         loaded = true
         refreshSurfaces(app)

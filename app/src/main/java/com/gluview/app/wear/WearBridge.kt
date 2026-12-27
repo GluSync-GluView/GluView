@@ -26,6 +26,7 @@ import com.gluview.wear.contract.WearAlarmConfig
 import com.gluview.wear.contract.WearOwner
 import com.gluview.wear.contract.WearPaths
 import com.gluview.wear.contract.WearToken
+import com.gluview.wear.contract.WearTokenRefusal
 import com.gluview.wearables.core.WearableAlertSettings
 import com.google.android.gms.wearable.Asset
 import com.google.android.gms.wearable.CapabilityClient
@@ -120,6 +121,25 @@ class WearBridge @Inject constructor(
     }
 
     /**
+     * Unidade, limites, formato de hora ou prazo do "sem sinal" mudou: o relógio recebe na hora, sem esperar a próxima
+     * leitura. A faixa da leitura atual é refeita com os limites novos (a de quem se acompanha já vem pronta).
+     */
+    suspend fun onDisplaySettingsChanged() {
+        if (com.gluview.app.demo.DemoMode.active) return
+        repository.currentReading.value?.let { r ->
+            lastSent = null
+            onNewReading(if (r.patientId != null) r else
+                r.copy(zone = prefs.glucoseThresholds.first().classify(r.sgvMgDl, r.arrow, uncalibratedMgDl = r.uncalibratedMgDl)))
+        }
+        daySync.request()
+    }
+
+    /** O servidor recusou a credencial que está no relógio: joga fora a guardada e manda outra. */
+    suspend fun onCredentialRefused(refusal: WearTokenRefusal) {
+        if (wearCredential.refused(refusal.fingerprint)) resendCurrent()
+    }
+
+    /**
      * Conta ao relógio de quem são os dados agora. Quando muda (outra conta, ninguém na conta, outra pessoa
      * acompanhada), ele apaga o que era de antes. Repetir a mesma marca não gera tráfego.
      */
@@ -185,14 +205,14 @@ class WearBridge @Inject constructor(
         val listener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { event ->
             if (event.path == WearPaths.WATCHFACE_ACK) FaceAck.decode(event.data)?.let { answer.complete(it) }
         }
-        messageClient.addListener(listener).await()
+        withTimeoutOrNull(SEND_LIMIT_MS) { messageClient.addListener(listener).await(); true } ?: return null
         try {
             val request = PutDataMapRequest.create(WearPaths.WATCHFACE).apply {
                 dataMap.putAsset(WearPaths.ASSET_FACE, Asset.createFromBytes(apk.readBytes()))
                 dataMap.putString(WearPaths.K_FACE_TOKEN, token)
                 dataMap.putLong(WearPaths.K_FACE_SENT_AT, System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()
-            dataClient.putDataItem(request).await()
+            withTimeoutOrNull(FACE_LIMIT_MS) { dataClient.putDataItem(request).await() } ?: return null
             return withTimeoutOrNull(timeoutMs) { answer.await() }
         } finally {
             messageClient.removeListener(listener)
@@ -303,13 +323,18 @@ class WearBridge @Inject constructor(
             }
             graphPng?.let { dataMap.putAsset(WearPaths.ASSET_GRAPH, Asset.createFromBytes(it)) }
         }.asPutDataRequest().setUrgent()
-        dataClient.putDataItem(request).await()
+        // Com limite: isto roda dentro do mutex, e o Play Services travado parava também as leituras seguintes.
+        withTimeoutOrNull(SEND_LIMIT_MS) { dataClient.putDataItem(request).await() } ?: error("sem resposta do Data Layer")
     }
 
     private suspend fun sendToken(nodes: List<Pair<String, String>>, source: WearSource) {
         val token = currentToken(source)
         val bytes = WearToken.encode(token)
-        nodes.forEach { (id, _) -> messageClient.sendMessage(id, WearPaths.TOKEN, bytes).await() }
+        // A leitura já foi: um relógio que não recebeu a credencial recebe na próxima.
+        nodes.forEach { (id, _) ->
+            runCatching { withTimeoutOrNull(5_000) { messageClient.sendMessage(id, WearPaths.TOKEN, bytes).await() } ?: error("sem resposta") }
+                .onFailure { Log.i(tag, "Credencial não entregue ao relógio: ${it.message}") }
+        }
     }
 
     private suspend fun currentToken(source: WearSource): WearToken {
@@ -345,6 +370,9 @@ class WearBridge @Inject constructor(
     }.getOrNull()
 
     companion object {
+        private const val SEND_LIMIT_MS = 10_000L
+        /** O visor leva o APK junto: pelo Bluetooth demora mais. */
+        private const val FACE_LIMIT_MS = 30_000L
         private const val GRAPH_HOURS = 3
         private const val GRAPH_W = 400
         private const val GRAPH_H = 160
@@ -410,16 +438,7 @@ class WearBridge @Inject constructor(
          * O app guarda a direção ora como nome Nightscout ("Flat", fontes BLE/entries), ora como a
          * seta ("→", "↓↓", caminho da nuvem). O contrato usa sempre o nome Nightscout.
          */
-        fun nightscoutDirection(raw: String): String = when (raw.trim().lowercase()) {
-            "doubleup", "↑↑", "⇈" -> "DoubleUp"
-            "singleup", "↑" -> "SingleUp"
-            "fortyfiveup", "↗" -> "FortyFiveUp"
-            "flat", "→" -> "Flat"
-            "fortyfivedown", "↘" -> "FortyFiveDown"
-            "singledown", "↓" -> "SingleDown"
-            "doubledown", "↓↓", "⇊" -> "DoubleDown"
-            else -> "NONE"
-        }
+        fun nightscoutDirection(raw: String): String = WatchFaceSnapshot.directionName(raw)
 
         // STALE não vai para o relógio: lá a idade é recalculada pelo relógio do próprio relógio.
         private fun zoneOf(reading: GlucoseReading, limits: GlucoseThresholds): SnapshotZone {

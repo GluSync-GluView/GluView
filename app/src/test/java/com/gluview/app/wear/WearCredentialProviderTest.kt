@@ -3,9 +3,12 @@ package com.gluview.app.wear
 import android.app.Application
 import android.content.Context
 import com.gluview.app.data.remote.GluSyncApi
+import com.gluview.wear.contract.WearTokenRefusal
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -66,5 +69,27 @@ class WearCredentialProviderTest {
         p.clear()
         assertEquals(emptyMap<String, Any?>(), saved.all)
         assertEquals("glsk_2", p.current("ana", now)!!.first)
+    }
+
+    @Test fun recusadaPeloServidor_saiEPedeOutraNaHora() = runBlocking {
+        val p = provider()
+        p.current("ana", now)
+        assertFalse("o aviso é de uma chave antiga", p.refused(WearTokenRefusal.fingerprint("glsk_velha"), now + 1))
+        assertEquals("glsk_1", p.current("ana", now + 1)!!.first)
+        assertTrue(p.refused(WearTokenRefusal.fingerprint("glsk_1"), now + 2))
+        assertEquals("glsk_2", p.current("ana", now + 3)!!.first)
+        assertFalse("aviso repetido não derruba a nova", p.refused(WearTokenRefusal.fingerprint("glsk_1"), now + 4))
+    }
+
+    @Test fun duasRecusadasSeguidas_esperaEmVezDeCriarChavesSemFim() = runBlocking {
+        val p = provider()
+        p.current("ana", now)
+        p.refused(WearTokenRefusal.fingerprint("glsk_1"), now)
+        p.current("ana", now + 1)
+        assertTrue(p.refused(WearTokenRefusal.fingerprint("glsk_2"), now + 60_000))
+        assertNull(p.current("ana", now + 120_000))
+        assertNull("também com o app reaberto", provider().current("ana", now + 3 * 3_600_000L))
+        assertEquals(2, requests)
+        assertEquals("glsk_3", p.current("ana", now + 60_000 + WearTokenRefusal.AGAIN_MS)!!.first)
     }
 }

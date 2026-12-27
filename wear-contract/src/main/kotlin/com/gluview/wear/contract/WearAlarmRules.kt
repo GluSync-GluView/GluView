@@ -13,6 +13,9 @@ data class WearAlarmState(
     val cloudFailures: Int = 0,
     /** Já avisou que o acesso à nuvem venceu. */
     val credentialWarned: Boolean = false,
+    /** Último alerta do celular mostrado aqui (tipo e hora), para a notificação sair quando ele deixar de valer. */
+    val phoneAlertKind: String? = null,
+    val phoneAlertAtMs: Long = 0L,
 )
 
 /**
@@ -28,6 +31,7 @@ object WearAlarmRules {
     private const val MIN = 60_000L
     private const val FUTURE_TOLERANCE_MS = 5 * MIN
     private val LOW_ZONES = setOf(SnapshotZone.URGENT_LOW, SnapshotZone.LOW)
+    private val HIGH_ZONES = setOf(SnapshotZone.HIGH, SnapshotZone.URGENT_HIGH)
 
     /** [alarm] = avisar agora; [checkAtMs] = quando conferir de novo (null = nada a esperar). */
     data class NoSignal(val alarm: Boolean, val checkAtMs: Long?)
@@ -77,6 +81,23 @@ object WearAlarmRules {
         kind == WearAlarmConfig.KIND_STALE -> state.copy(phoneStaleAtMs = nowMs)
         else -> SnapshotZone.entries.firstOrNull { it.name == kind && it != SnapshotZone.NORMAL }
             ?.let { state.copy(zone = it, zoneAtMs = nowMs) } ?: state
+    }
+
+    /**
+     * O alerta do celular na tela do relógio já não vale? Só uma leitura MEDIDA depois dele decide; "sem sinal" acaba
+     * com qualquer leitura recente. Previsão de baixa e avisos gerais ficam até a pessoa dispensar.
+     */
+    fun phoneAlertOver(state: WearAlarmState, s: WatchFaceSnapshot, nowMs: Long): Boolean {
+        val kind = state.phoneAlertKind ?: return false
+        if (s.isStale(nowMs)) return false
+        if (kind == WearAlarmConfig.KIND_STALE) return true
+        if (s.measuredAtMs <= state.phoneAlertAtMs) return false
+        return when (SnapshotZone.entries.firstOrNull { it.name == kind }) {
+            SnapshotZone.LOW, SnapshotZone.URGENT_LOW -> s.zone !in LOW_ZONES
+            SnapshotZone.QUICK_DROP -> s.zone !in LOW_ZONES && s.zone != SnapshotZone.QUICK_DROP
+            SnapshotZone.HIGH, SnapshotZone.URGENT_HIGH -> s.zone !in HIGH_ZONES
+            else -> false
+        }
     }
 
     /** Só busca na nuvem com o celular longe e calado. */

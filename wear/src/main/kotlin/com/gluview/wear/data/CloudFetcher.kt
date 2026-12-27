@@ -55,7 +55,11 @@ object CloudFetcher {
         try {
             when (val code = conn.responseCode) {
                 200 -> Unit
-                401, 403 -> { TokenStore.clear(context); return@withContext Result.NoToken }
+                401, 403 -> {
+                    // A curta (1 h) o celular renova sozinho; a própria do relógio vale 30 dias e só muda se ele souber.
+                    if (apiKey) TokenStore.refuse(context, token, nowMs) else TokenStore.clear(context)
+                    return@withContext Result.NoToken
+                }
                 else -> return@withContext Result.Failed("HTTP $code")
             }
             val raw = conn.inputStream.bufferedReader().use { it.readText() }
@@ -88,7 +92,7 @@ object CloudFetcher {
         val e0 = arr.getJSONObject(0)
         val sgv = e0.optDouble("sgv", Double.NaN).takeIf { !it.isNaN() }?.roundToInt() ?: return null
         val date = e0.optLong("date", 0L).takeIf { it > 0 } ?: return null
-        val direction = e0.optString("direction", "NONE")
+        val direction = WatchFaceSnapshot.directionName(e0.optString("direction"))
         val delta = if (arr.length() > 1) {
             val e1 = arr.getJSONObject(1)
             val d1 = e1.optLong("date", 0L)
@@ -110,6 +114,8 @@ object CloudFetcher {
             unit = previous?.unit ?: SnapshotUnit.MG_DL,
             use24h = previous?.use24h ?: true,
             source = SnapshotSource.CLOUD,
+            // A nuvem só guarda o número de apoio: sem isto o relógio mostrava 39 e 401 como se fossem medidos.
+            rangeMark = when (sgv) { WatchFaceSnapshot.LO_MGDL -> "LO"; WatchFaceSnapshot.HI_MGDL -> "HI"; else -> null },
             staleAfterMin = previous?.staleAfterMin ?: WatchFaceSnapshot.DEFAULT_STALE_AFTER_MIN,
         ).takeIf { WatchFaceSnapshot.fromMap(it.toMap()) != null } // mesma validação de faixa do contrato
     }

@@ -6,19 +6,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Cores por zona (ARGB) — as mesmas famílias do app do celular; cinza quando o dado é velho. */
+/** Cores por zona (ARGB) — as do app do celular no tema escuro (GlucoseZoneColors); cinza quando o dado é velho. */
 object Display {
     const val COLOR_STALE = 0xFF9E9E9E.toInt()
     const val COLOR_TEXT_DIM = 0xFFB0B0B0.toInt()
+    const val COLOR_WARNING = 0xFFFFB74D.toInt()
 
     fun zoneColor(snapshot: WatchFaceSnapshot?, nowMs: Long): Int {
         if (snapshot == null || snapshot.isStale(nowMs)) return COLOR_STALE
         return when (snapshot.zone) {
-            SnapshotZone.URGENT_LOW, SnapshotZone.QUICK_DROP -> 0xFFE53935.toInt()
-            SnapshotZone.LOW -> 0xFFFB8C00.toInt()
-            SnapshotZone.NORMAL -> 0xFF43A047.toInt()
-            SnapshotZone.HIGH -> 0xFFFDD835.toInt()
-            SnapshotZone.URGENT_HIGH -> 0xFFFF7043.toInt()
+            SnapshotZone.URGENT_LOW -> 0xFFFF6659.toInt()
+            SnapshotZone.LOW, SnapshotZone.QUICK_DROP -> 0xFFFFB74D.toInt()
+            SnapshotZone.NORMAL -> 0xFF66BB6A.toInt()
+            SnapshotZone.HIGH -> 0xFFFFA726.toInt()
+            SnapshotZone.URGENT_HIGH -> 0xFFFF5449.toInt()
         }
     }
 

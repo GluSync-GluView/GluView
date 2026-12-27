@@ -44,4 +44,17 @@ class CloudFetcherTest {
         assertNull(CloudFetcher.parse("""[{"sgv":5,"date":$t}]""", null))   // fora da faixa do contrato
         assertNull(CloudFetcher.parse("""[{"date":$t}]""", null))
     }
+
+    @Test fun direcaoComoSeta_dizSetaEQuedaRapida() {
+        val s = CloudFetcher.parse("[${entry(120, t, "↓↓")}]", phone)!!
+        assertEquals("DoubleDown", s.direction)
+        assertEquals(SnapshotZone.QUICK_DROP, s.zone)
+        assertEquals("⇊", s.arrow(t))
+    }
+
+    @Test fun valorDeApoioDoSensor_viraLoOuHi() {
+        assertEquals("LO", CloudFetcher.parse("[${entry(39, t)}]", phone)!!.displayValue(t))
+        assertEquals("HI", CloudFetcher.parse("[${entry(401, t)}]", phone)!!.displayValue(t))
+        assertNull(CloudFetcher.parse("[${entry(40, t)}]", phone)!!.rangeMark)
+    }
 }

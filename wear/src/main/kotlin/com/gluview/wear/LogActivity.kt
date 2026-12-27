@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,18 +46,21 @@ import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
+import com.gluview.wear.contract.SnapshotUnit
 import com.gluview.wear.contract.WearDayInfo
 import com.gluview.wear.contract.WearDiaryEntry
 import com.gluview.wear.contract.WearDiaryLimits
 import com.gluview.wear.data.DiaryStore
+import com.gluview.wear.data.SnapshotStore
 import com.gluview.wear.ui.Display
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.text.DecimalFormat
 import java.util.UUID
 
 /**
  * Registrar no diário pelo relógio (plano 17, F4.2): escolhe o tipo, (na insulina) qual insulina,
- * gira a coroa até o valor, confirma. Vai para a fila do Data Layer e o celular grava no diário.
+ * gira a coroa até o valor, confirma. Vai para a fila do Data Layer e o celular grava no diário; a última
+ * tela diz em que pé está (na fila, gravado ou ainda no relógio), em vez de dar por registrado.
  * [EXTRA_TYPE] abre direto num tipo (atalhos do bloco).
  */
 class LogActivity : ComponentActivity() {
@@ -80,21 +82,24 @@ private sealed interface Step {
     data object Insulin : Step
     data class Value(val type: String, val subtype: String = "", val itemName: String = "") : Step
     data class Confirm(val entry: WearDiaryEntry) : Step
-    data object Sent : Step
+    data class Sent(val entry: WearDiaryEntry) : Step
+    /** Ninguém na conta do celular: não há diário para receber. */
+    data object NoAccount : Step
 }
 
 @Composable
 private fun LogFlow(startType: String?, onDone: () -> Unit) {
     val context = LocalContext.current
     val day by DiaryStore.day(context).collectAsState()
+    // Do resumo do celular; com um celular antigo, a da última leitura.
+    val unit = day?.unit ?: SnapshotStore.load(context)?.unit ?: SnapshotUnit.MG_DL
     var step by remember {
-        mutableStateOf<Step>(when (startType) {
+        mutableStateOf<Step>(if (!DiaryStore.canLog(context)) Step.NoAccount else when (startType) {
             null -> Step.Type
             "insulin" -> Step.Insulin
             else -> Step.Value(startType)
         })
     }
-    val scope = rememberCoroutineScope()
 
     when (val s = step) {
         Step.Type -> TypeStep(day, onPick = { type -> step = if (type == "insulin") Step.Insulin else Step.Value(type) },
@@ -104,17 +109,13 @@ private fun LogFlow(startType: String?, onDone: () -> Unit) {
                     itemName = fav.name, favoriteUuid = fav.uuid))
             })
         Step.Insulin -> InsulinStep(day?.insulins.orEmpty()) { kind, name -> step = Step.Value("insulin", kind, name) }
-        is Step.Value -> ValueStep(s) { value ->
-            step = Step.Confirm(WearDiaryEntry(UUID.randomUUID().toString(), s.type, value, System.currentTimeMillis(),
-                subtype = s.subtype, itemName = s.itemName))
+        is Step.Value -> ValueStep(s, unit) { value ->
+            step = Step.Confirm(WearDiaryEntry(UUID.randomUUID().toString(), s.type, WearDiaryLimits.toStored(s.type, value, unit),
+                System.currentTimeMillis(), subtype = s.subtype, itemName = s.itemName))
         }
-        is Step.Confirm -> ConfirmStep(s.entry, onBack = { step = Step.Type }, onOk = {
-            scope.launch {
-                runCatching { DiaryStore.send(context, s.entry) }
-                step = Step.Sent
-            }
-        })
-        Step.Sent -> SentStep(onDone)
+        is Step.Confirm -> ConfirmStep(s.entry, unit, onBack = { step = Step.Type }, onOk = { step = Step.Sent(s.entry) })
+        is Step.Sent -> SentStep(s.entry, onDone)
+        Step.NoAccount -> NoticeStep(stringResource(R.string.log_no_account), onDone)
     }
 }
 
@@ -141,11 +142,11 @@ private fun TypeStep(day: WearDayInfo?, onPick: (String) -> Unit, onFavorite: (W
             Chip(onClick = { onPick(type) }, label = { Text(stringResource(label)) },
                 colors = ChipDefaults.secondaryChipColors(), modifier = Modifier.fillMaxWidth())
         }
-        val favorites = day?.favorites.orEmpty()
+        val favorites = day?.usableFavorites.orEmpty()
         if (favorites.isNotEmpty()) {
             Text(stringResource(R.string.log_favorites), fontSize = 12.sp, color = Color(Display.COLOR_TEXT_DIM))
             favorites.forEach { f ->
-                Chip(onClick = { onFavorite(f) }, label = { Text("${f.name} · ${f.extra} g") },
+                Chip(onClick = { onFavorite(f) }, label = { Text("${f.name} · ${fmt(f.extra.toDoubleOrNull() ?: 0.0)} g") },
                     colors = ChipDefaults.primaryChipColors(), modifier = Modifier.fillMaxWidth())
             }
         }
@@ -177,10 +178,10 @@ private fun kindLabel(kind: String): String = stringResource(when (kind) {
 })
 
 @Composable
-private fun unitLabel(type: String): String = stringResource(when (type) {
+private fun unitLabel(type: String, unit: SnapshotUnit): String = stringResource(when (type) {
     "meal" -> R.string.unit_carbs
     "insulin" -> R.string.unit_insulin
-    "fingerstick" -> R.string.unit_mgdl
+    "fingerstick" -> if (unit == SnapshotUnit.MMOL_L) R.string.unit_glucose_mmol else R.string.unit_mgdl
     "ketone" -> R.string.unit_mmol
     else -> R.string.unit_minutes
 })
@@ -189,18 +190,18 @@ private fun fmt(v: Double) = DecimalFormat("0.#").format(v)
 
 /** O seletor: a coroa (ou o bezel) anda um passo por "clique"; + e − para quem não tem coroa. */
 @Composable
-private fun ValueStep(s: Step.Value, onNext: (Double) -> Unit) {
-    val range = WearDiaryLimits.range(s.type)
-    var value by remember { mutableDoubleStateOf(range.start) }
+private fun ValueStep(s: Step.Value, glucoseUnit: SnapshotUnit, onNext: (Double) -> Unit) {
+    // A unidade mudou no celular com o seletor aberto: recomeça na faixa dela, em vez de ler 120 como mmol/L.
+    var value by remember(glucoseUnit) { mutableDoubleStateOf(WearDiaryLimits.range(s.type, glucoseUnit).start) }
     var acc by remember { mutableFloatStateOf(0f) }
     val haptic = LocalHapticFeedback.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     fun turn(steps: Int) {
-        val next = WearDiaryLimits.turn(s.type, value, steps)
+        val next = WearDiaryLimits.turn(s.type, value, steps, glucoseUnit)
         if (next != value) { value = next; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     }
-    val unit = unitLabel(s.type)
+    val unit = unitLabel(s.type, glucoseUnit)
     Column(
         Modifier.fillMaxSize()
             .onRotaryScrollEvent { e ->
@@ -240,14 +241,14 @@ private fun typeLabel(type: String): String = stringResource(when (type) {
 })
 
 @Composable
-private fun ConfirmStep(e: WearDiaryEntry, onBack: () -> Unit, onOk: () -> Unit) {
+private fun ConfirmStep(e: WearDiaryEntry, glucoseUnit: SnapshotUnit, onBack: () -> Unit, onOk: () -> Unit) {
     Screen {
         Text(stringResource(R.string.log_confirm), fontSize = 13.sp, color = Color(Display.COLOR_TEXT_DIM))
         Text(listOf(typeLabel(e.type), e.itemName).filter { it.isNotBlank() }.joinToString(" · "), textAlign = TextAlign.Center)
         // Valor grande e unidade embaixo, como no seletor: "30 g de carbohidratos" inteiro em 28 sp partia
         // "carbohidrat/os", as linhas se sobrepunham e os botões saíam do círculo (auditoria 28, A7).
-        Text(fmt(e.value), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(unitLabel(e.type), fontSize = 14.sp, textAlign = TextAlign.Center)
+        Text(fmt(WearDiaryLimits.toShown(e.type, e.value, glucoseUnit)), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(unitLabel(e.type, glucoseUnit), fontSize = 14.sp, textAlign = TextAlign.Center)
         Chip(onClick = onOk, label = { Text(stringResource(R.string.log_save)) }, colors = ChipDefaults.primaryChipColors(),
             modifier = Modifier.fillMaxWidth())
         Chip(onClick = onBack, label = { Text(stringResource(R.string.log_cancel)) }, colors = ChipDefaults.secondaryChipColors(),
@@ -255,12 +256,31 @@ private fun ConfirmStep(e: WearDiaryEntry, onBack: () -> Unit, onOk: () -> Unit)
     }
 }
 
+/** Manda e mostra o que aconteceu de verdade: só diz "gravado" quando o celular confirma. */
 @Composable
-private fun SentStep(onDone: () -> Unit) {
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1_500); onDone() }
+private fun SentStep(entry: WearDiaryEntry, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val pending by DiaryStore.pending(context).collectAsState()
+    var queued by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(entry.uuid) { queued = DiaryStore.send(context, entry) }
+    val mine = pending.firstOrNull { it.uuid == entry.uuid }
+    val saved = queued != null && mine == null
+    if (mine?.refused == true) return NoticeStep(stringResource(R.string.log_refused_now), onDone)
+    if (queued == false && mine != null) return NoticeStep(stringResource(R.string.log_not_sent), onDone)
+    // Celular longe: não segura a tela; a confirmação aparece depois em "Hoje".
+    LaunchedEffect(queued, saved) { if (queued != null) { delay(if (saved) 1_500 else 5_000); onDone() } }
     Screen {
-        Text("✓", fontSize = 36.sp, color = Color(0xFF66BB6A))
-        Text(stringResource(R.string.log_sent), textAlign = TextAlign.Center)
+        Text(if (saved) "✓" else "…", fontSize = 36.sp, color = Color(if (saved) 0xFF66BB6A else 0xFFFFB74D))
+        Text(stringResource(if (saved) R.string.log_sent else R.string.log_queued), textAlign = TextAlign.Center)
+    }
+}
+
+/** Recado que a pessoa precisa ler: não fecha sozinho. */
+@Composable
+private fun NoticeStep(text: String, onDone: () -> Unit) {
+    Screen {
+        Text(text, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 6.dp))
+        Chip(onClick = onDone, label = { Text(stringResource(R.string.log_understood)) }, colors = ChipDefaults.primaryChipColors())
     }
 }
 

@@ -51,7 +51,20 @@ class PhoneListenerService : WearableListenerService() {
             .forEach { event -> installFace(DataMapItem.fromDataItem(event.dataItem).dataMap, event.dataItem.uri.host) }
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == WearPaths.READING }
             .forEach { onReading(it.dataItem) }
-        if (changed) recoverOwned()
+        // Plano 17, F4.2 — o celular tirou o registro da fila (gravou) ou respondeu que não vai gravar.
+        events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path?.startsWith("${WearPaths.DIARY_REFUSED}/") == true }
+            .forEach { event ->
+                val map = DataMapItem.fromDataItem(event.dataItem).dataMap.toPlainMap()
+                DiaryStore.refused(this, event.dataItem.uri.lastPathSegment.orEmpty(), com.gluview.wear.contract.WearDiaryEntry.fromMap(map))
+            }
+        events.filter { it.type == DataEvent.TYPE_DELETED && it.dataItem.uri.path?.startsWith("${WearPaths.DIARY_ENTRY}/") == true }
+            .forEach { DiaryStore.acked(this, it.dataItem.uri.lastPathSegment.orEmpty()) }
+        // Também com o app do relógio recém-instalado: o resumo já está no Data Layer e o celular só repete o que muda.
+        if (changed || DiaryStore.loadDay(this) == null) recoverOwned()
+        // O celular está falando com o relógio: boa hora de pôr na fila o registro que não entrou nela.
+        if (DiaryStore.pending(this).value.any { !it.refused && !it.queued }) runCatching {
+            runBlocking { withTimeoutOrNull(15_000) { DiaryStore.reconcile(this@PhoneListenerService) } }
+        }
     }
 
     private fun onDay(item: DataItem) {
@@ -72,8 +85,10 @@ class PhoneListenerService : WearableListenerService() {
             Log.i(tag, "Leitura recusada: é de outra conta ou pessoa")
             return
         }
-        WatchAlarms.onPhoneReading(this, snapshot)
         Log.i(tag, "Leitura recebida: ${snapshot.sgvMgdl} medida em ${snapshot.measuredAtMs}")
+        // Chegou atrasada e a da nuvem, mais nova, ficou: os avisos sobre a mais nova continuam valendo.
+        if (SnapshotStore.load(this)?.measuredAtMs != snapshot.measuredAtMs) return
+        WatchAlarms.onPhoneReading(this, snapshot)
     }
 
     /**
@@ -81,13 +96,13 @@ class PhoneListenerService : WearableListenerService() {
      * que a conta mudou, e foram recusados. Eles continuam guardados lá; lê de novo os que são da conta de agora.
      */
     private fun recoverOwned() {
-        val owner = WatchOwner.current(this) ?: return
+        val owner = WatchOwner.current(this)
         fun mine(path: String, use: (DataItem) -> Unit) = runCatching {
             val uri = Uri.Builder().scheme(PutDataRequest.WEAR_URI_SCHEME).path(path).build()
             val items = runBlocking { withTimeoutOrNull(5_000) { Wearable.getDataClient(this@PhoneListenerService).getDataItems(uri).await() } }
                 ?: return@runCatching
             try {
-                items.filter { WearOwner.parse(DataMapItem.fromDataItem(it).dataMap.toPlainMap()[WearOwner.KEY]) == owner }.forEach(use)
+                items.filter { owner == null || WearOwner.parse(DataMapItem.fromDataItem(it).dataMap.toPlainMap()[WearOwner.KEY]) == owner }.forEach(use)
             } finally { items.release() }
         }.onFailure { Log.i(tag, "Não releu $path: ${it.message}") }
         if (SnapshotStore.load(this) == null) mine(WearPaths.READING, ::onReading)
@@ -99,7 +114,7 @@ class PhoneListenerService : WearableListenerService() {
         if (event.path == WearPaths.ALERT) {
             com.gluview.wear.contract.WearAlert.decode(event.data)?.let {
                 AlertNotifier.show(this, it)
-                WatchAlarms.onPhoneAlerted(this, it.kind)
+                WatchAlarms.onPhoneAlerted(this, it.kind, shown = true)
             }
                 ?: Log.w(tag, "Alerta recusado (formato inválido)")
             return
@@ -114,7 +129,11 @@ class PhoneListenerService : WearableListenerService() {
         }
         if (event.path != WearPaths.TOKEN) return
         val token = WearToken.decode(event.data) ?: return
-        if (token.accessToken.isBlank()) TokenStore.clear(this) else {
+        if (token.accessToken.isBlank()) TokenStore.clear(this) else if (TokenStore.wasRefused(this, token, System.currentTimeMillis())) {
+            // A mesma que o servidor já recusou: o celular ainda não trocou. Lembra ele em vez de tentar de novo.
+            runBlocking { TokenStore.tellRefused(this@PhoneListenerService, token, System.currentTimeMillis()) }
+            return
+        } else {
             TokenStore.save(this, token)
             AlarmStore.update(this) { it.copy(credentialWarned = false) }
             AlertNotifier.cancel(this, AlertNotifier.ID_ACCESS)

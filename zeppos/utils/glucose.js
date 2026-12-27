@@ -110,6 +110,11 @@ function dashed(ops, x1, x2, y, color, w, dash) {
   }
 }
 
+// Limite do gráfico na unidade escolhida no celular (`th` vem sempre em mg/dL).
+export function limitText(v, json) {
+  return json && json.unit === "MMOL_L" ? (v / 18).toFixed(1) : String(v);
+}
+
 // Comandos de desenho do gráfico no retângulo box {x, y, w, h}; k = escala da tela (480 px = 1).
 export function chartOps(data, rxMs, nowMs, box, k = 1, labels = true) {
   const ops = [];
@@ -126,8 +131,8 @@ export function chartOps(data, rxMs, nowMs, box, k = 1, labels = true) {
   dashed(ops, x, x + w, yOf(hi, y, h), C.HIPER, pen, dash);
   if (labels) {
     const size = Math.round(22 * k);
-    ops.push({ t: "text", x: Math.round(x + 3), y: Math.round(yOf(l, y, h) - size - 2), s: String(l), size, c: C.HIPO });
-    ops.push({ t: "text", x: Math.round(x + 3), y: Math.round(yOf(hi, y, h) - size - 2), s: String(hi), size, c: C.HIPER });
+    ops.push({ t: "text", x: Math.round(x + 3), y: Math.round(yOf(l, y, h) - size - 2), s: limitText(l, json), size, c: C.HIPO });
+    ops.push({ t: "text", x: Math.round(x + 3), y: Math.round(yOf(hi, y, h) - size - 2), s: limitText(hi, json), size, c: C.HIPER });
   }
   if (!json || !Array.isArray(json.pts)) return ops;
   const shift = sinceRxMin(rxMs, nowMs);

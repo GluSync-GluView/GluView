@@ -7,6 +7,7 @@ import androidx.annotation.VisibleForTesting
 import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.wear.contract.WearOwner
+import com.gluview.wear.contract.WearTokenRefusal
 import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
@@ -58,6 +59,7 @@ class WearCredentialProvider @Inject constructor(
             ?.let { (k, exp) -> k!! to exp }
         if (stillValid != null && stillValid.second - nowMs > RENEW_BEFORE_MS) return@withLock stillValid
         if (nowMs - lastFailureAtMs < RETRY_MS) return@withLock stillValid
+        if (nowMs < runCatching { prefs.getLong(K_HOLD_UNTIL, 0L) }.getOrDefault(0L)) return@withLock stillValid
 
         runCatching { api.createWearCredential() }
             .onSuccess { dto ->
@@ -72,6 +74,25 @@ class WearCredentialProvider @Inject constructor(
         stillValid
     }
 
+    /**
+     * O servidor recusou a chave de resumo [fingerprint] no relógio. Se é a guardada aqui, sai, e a próxima leitura
+     * pede outra. Duas recusadas em menos de [WearTokenRefusal.AGAIN_MS]: o problema não é a chave; espera esse prazo
+     * com o token curto, em vez de criar uma chave nova a cada leitura. true = a guardada saiu.
+     */
+    suspend fun refused(fingerprint: String, nowMs: Long = System.currentTimeMillis()): Boolean = mutex.withLock {
+        val key = runCatching { prefs.getString(K_KEY, null) }.getOrNull()
+        if (key.isNullOrBlank() || WearTokenRefusal.fingerprint(key) != fingerprint) return@withLock false
+        val before = runCatching { prefs.getLong(K_REFUSED_AT, 0L) }.getOrDefault(0L)
+        val again = nowMs - before in 0 until WearTokenRefusal.AGAIN_MS
+        runCatching {
+            prefs.edit().remove(K_KEY).remove(K_EXPIRES).putLong(K_REFUSED_AT, nowMs)
+                .putLong(K_HOLD_UNTIL, if (again) nowMs + WearTokenRefusal.AGAIN_MS else 0L).apply()
+        }
+        lastFailureAtMs = 0L
+        Log.w(TAG, "Credencial do relógio recusada pelo servidor: descartada" + if (again) " (de novo; espera antes de pedir outra)" else "")
+        true
+    }
+
     /** Esquece a credencial (logout, modo só-local). O relógio recebe "apague" pelo WearBridge. */
     fun clear() {
         runCatching { prefs.edit().clear().apply() }
@@ -81,6 +102,8 @@ class WearCredentialProvider @Inject constructor(
         private const val TAG = "WearCredential"
         private const val K_KEY = "key"
         private const val K_EXPIRES = "expiresAt"
+        private const val K_REFUSED_AT = "refusedAt"
+        private const val K_HOLD_UNTIL = "holdUntil"
         /** Renova quando faltam menos de 7 dias (a chave vale 30). */
         const val RENEW_BEFORE_MS = 7L * 24 * 60 * 60 * 1000
         /** Depois de uma falha, só tenta pedir de novo em 30 min. */

@@ -39,12 +39,14 @@ object FacePusher {
         val manager = WatchFacePushManagerFactory.createWatchFacePushManager(app)
         val list = manager.listWatchFaces()
         val ours = list.installedWatchFaceDetails.firstOrNull()
+        // Pergunta ANTES: logo depois de atualizar, o sistema ainda pode responder "inativo" para o visor em uso.
+        // Atualizar o visor em uso o mantém em uso; um recém-instalado nunca é o atual.
+        val active = ours != null && runCatching { manager.isWatchFaceActive(ours.packageName) }.getOrDefault(false)
         val details = ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             if (ours != null) manager.updateWatchFace(ours.slotId, fd, token)
             else if (list.remainingSlotCount > 0) manager.addWatchFace(fd, token)
             else return FaceAck.NoSlot
         }
-        val active = runCatching { manager.isWatchFaceActive(details.packageName) }.getOrDefault(false)
         Log.i(TAG, "Visor ${if (ours != null) "atualizado" else "instalado"} no slot ${details.slotId}, ativo=$active")
         FaceAck.Installed(updated = ours != null, active = active)
     }.getOrElse {

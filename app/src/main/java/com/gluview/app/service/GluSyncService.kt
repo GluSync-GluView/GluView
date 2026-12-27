@@ -71,6 +71,7 @@ import io.reactivex.rxjava3.core.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -399,6 +400,11 @@ class GluSyncService : LifecycleService() {
             launch {
                 combine(preferences.userEmail, preferences.isFollowerOnly, preferences.activeFollowedPatient) { a, b, c -> Triple(a, b, c?.id) }
                     .distinctUntilChanged().collect { wearBridge.syncOwner() }
+            }
+            // Unidade, limites, hora e prazo do "sem sinal" chegam ao relógio sem esperar a próxima leitura.
+            launch {
+                combine(preferences.glucoseUnit, preferences.glucoseThresholds, preferences.timeFormat, preferences.sensorNoSignalMin) { a, b, c, d -> listOf(a, b, c, d) }
+                    .distinctUntilChanged().drop(1).collectLatest { delay(2_000); wearBridge.onDisplaySettingsChanged() }
             }
             repository.currentReading.filterNotNull().collect { wearBridge.onNewReading(it) }
         }

@@ -33,7 +33,8 @@ internal object AlarmStore {
             noSignalForMs = p.getLong("noSignalFor", 0L), phoneStaleAtMs = p.getLong("phoneStaleAt", 0L),
             zone = SnapshotZone.entries.firstOrNull { it.name == p.getString("zone", null) },
             zoneAtMs = p.getLong("zoneAt", 0L), cloudFailures = p.getInt("cloudFailures", 0),
-            credentialWarned = p.getBoolean("credentialWarned", false))
+            credentialWarned = p.getBoolean("credentialWarned", false),
+            phoneAlertKind = p.getString("phoneAlert", null), phoneAlertAtMs = p.getLong("phoneAlertAt", 0L))
     }
 
     /** Outra pessoa: o que já foi avisado sobre a anterior não vale para ela. */
@@ -49,7 +50,8 @@ internal object AlarmStore {
         if (s != old) context.applicationContext.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
             .putLong("noSignalFor", s.noSignalForMs).putLong("phoneStaleAt", s.phoneStaleAtMs)
             .putString("zone", s.zone?.name).putLong("zoneAt", s.zoneAtMs)
-            .putInt("cloudFailures", s.cloudFailures).putBoolean("credentialWarned", s.credentialWarned).commit()
+            .putInt("cloudFailures", s.cloudFailures).putBoolean("credentialWarned", s.credentialWarned)
+            .putString("phoneAlert", s.phoneAlertKind).putLong("phoneAlertAt", s.phoneAlertAtMs).commit()
         return s
     }
 }

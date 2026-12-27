@@ -27,13 +27,13 @@ import com.gluview.wear.contract.WearAlert
 object AlertNotifier {
     private const val TAG = "GluViewWear"
     private const val CHANNEL = "gluview_alerts"
-    private const val NOTIF_ID = 7101
+    const val ID_PHONE = 7101
     // Avisos do próprio relógio: cada um no seu lugar, sem apagar o que veio do celular.
     const val ID_NO_SIGNAL = 7102
     const val ID_LOW_HIGH = 7103
     const val ID_ACCESS = 7104
 
-    fun show(context: Context, alert: WearAlert, id: Int = NOTIF_ID) {
+    fun show(context: Context, alert: WearAlert, id: Int = ID_PHONE) {
         vibrate(context, alert)
         notify(context, alert, id)
         Log.i(TAG, "Alerta recebido: ${alert.kind} '${alert.title}' vibração ${alert.segmentsMs}")

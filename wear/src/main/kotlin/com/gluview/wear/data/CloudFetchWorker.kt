@@ -33,6 +33,8 @@ class CloudFetchWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val lastIsOld = last == null || now - last.measuredAtMs > STALE_FOR_FETCH_MS
         if (!phoneConnected || lastIsOld) CloudFetcher.fetch(applicationContext, now)
         SnapshotStore.refreshSurfaces(applicationContext)
+        SnapshotStore.load(applicationContext)?.let { WatchAlarms.dropPhoneAlertIfOver(applicationContext, it, System.currentTimeMillis()) }
+        runCatching { DiaryStore.reconcile(applicationContext) }
         // Rede de segurança dos avisos próprios: se o alarme exato não tocou, esta conferência pega.
         runCatching { WatchAlarms.check(applicationContext, fetch = false) }
         return Result.success()

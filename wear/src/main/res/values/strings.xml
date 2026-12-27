@@ -25,7 +25,14 @@
     <string name="log_confirm">Registrar?</string>
     <string name="log_save">Registrar</string>
     <string name="log_cancel">Voltar</string>
-    <string name="log_sent">Registrado. O celular grava no diário.</string>
+    <string name="log_sent">Gravado no diário do celular.</string>
+    <string name="log_queued">Na fila. O celular grava no diário quando receber.</string>
+    <string name="log_not_sent">Ainda não saiu do relógio. Ele tenta de novo sozinho: não registre outra vez.</string>
+    <string name="log_refused_now">O celular não aceitou este registro. Registre no celular.</string>
+    <string name="log_refused">Um registro do relógio não entrou no diário. Registre no celular.</string>
+    <string name="log_refused_at">O registro de %1$s não entrou no diário. Registre no celular.</string>
+    <string name="log_no_account">Entre na conta do GluView no celular para registrar.</string>
+    <string name="log_understood">Entendi</string>
     <string name="log_rotary_hint">Gire a coroa ou use + e −</string>
     <string name="type_meal">Carboidrato</string>
     <string name="type_insulin">Insulina</string>
@@ -38,10 +45,13 @@
     <string name="unit_carbs">g de carboidrato</string>
     <string name="unit_insulin">U</string>
     <string name="unit_mgdl">mg/dL</string>
+    <string name="unit_glucose_mmol" translatable="false">mmol/L</string>
     <string name="unit_mmol">mmol/L (sangue)</string>
     <string name="unit_minutes">min</string>
     <string name="today">Hoje</string>
     <string name="today_totals">Carb %1$s g · Rápida %2$s U · Basal %3$s U</string>
+    <string name="today_no_data">Sem dados de hoje do celular</string>
+    <string name="today_updated_at">Atualizado às %1$s</string>
     <string name="next_reminder">Próximo lembrete</string>
     <string name="next_reminder_at">Lembrete %1$s · %2$s</string>
     <string name="no_reminder">Sem lembrete agendado</string>

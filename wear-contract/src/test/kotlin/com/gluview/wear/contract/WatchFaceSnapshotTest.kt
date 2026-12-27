@@ -141,4 +141,38 @@ class WatchFaceSnapshotTest {
         assertEquals("/gluview/reading", WearPaths.READING)
         assertEquals("gluview_wear", WearPaths.CAPABILITY)
     }
+
+    // ── Leitura atrasada do celular ──
+
+    private fun late(at: Long, sgv: Int, from: SnapshotSource, high: Int = 180, unit: SnapshotUnit = SnapshotUnit.MG_DL) = WatchFaceSnapshot(
+        sgvMgdl = sgv, deltaMgdl = null, direction = "Flat", measuredAtMs = at, zone = SnapshotZone.NORMAL, urgentLowMgdl = 54, lowMgdl = 70,
+        highMgdl = high, urgentHighMgdl = 250, unit = unit, use24h = true, source = from)
+
+    @Test fun `leitura atrasada do celular nao apaga a mais nova da nuvem, mas traz os ajustes`() {
+        val base = 1_794_150_000_000L
+        val cloud = late(base, 165, SnapshotSource.CLOUD)
+        val kept = late(base - 300_000, 120, SnapshotSource.PHONE, high = 160, unit = SnapshotUnit.MMOL_L).over(cloud, base + 1000)
+        assertEquals(165, kept.sgvMgdl)
+        assertEquals(base, kept.measuredAtMs)
+        assertEquals(SnapshotSource.CLOUD, kept.source)
+        assertEquals(SnapshotUnit.MMOL_L, kept.unit)
+        assertEquals("faixa refeita com o limite novo", SnapshotZone.HIGH, kept.zone)
+    }
+
+    @Test fun `nos outros casos vale a que chegou`() {
+        val base = 1_794_150_000_000L
+        val phone = late(base, 120, SnapshotSource.PHONE)
+        assertEquals(phone, phone.over(null, base))
+        assertEquals("mais nova", phone, phone.over(late(base - 1, 165, SnapshotSource.CLOUD), base))
+        assertEquals("a do celular corrige a do celular", phone, phone.over(late(base + 60_000, 165, SnapshotSource.PHONE), base))
+        assertEquals("da nuvem com hora do futuro", phone, phone.over(late(base + 3_600_000, 165, SnapshotSource.CLOUD), base))
+        assertEquals("de outra pessoa", phone, phone.over(late(base + 60_000, 165, SnapshotSource.CLOUD).copy(owner = "bia"), base + 60_000))
+    }
+
+    @Test fun `direcao vira sempre o nome`() {
+        assertEquals("DoubleDown", WatchFaceSnapshot.directionName("↓↓"))
+        assertEquals("FortyFiveUp", WatchFaceSnapshot.directionName("↗"))
+        assertEquals("SingleUp", WatchFaceSnapshot.directionName("SingleUp"))
+        assertEquals("NONE", WatchFaceSnapshot.directionName(""))
+    }
 }

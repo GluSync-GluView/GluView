@@ -73,3 +73,29 @@ data class WearToken(
         }
     }
 }
+
+/**
+ * O servidor não aceitou a credencial do relógio (revogada, conta mexida). Sem este aviso o celular seguia mandando
+ * a mesma até ela vencer, e o relógio ficava dias sem a nuvem. Vai só o resumo irreversível da chave, nunca ela.
+ */
+data class WearTokenRefusal(val fingerprint: String, val atMs: Long) {
+    fun toMap(): Map<String, Any> = mapOf(WearToken.K_VERSION to WearToken.VERSION, K_FINGERPRINT to fingerprint, K_AT to atMs)
+
+    companion object {
+        const val K_FINGERPRINT = "fingerprint"
+        const val K_AT = "at"
+        /** Uma credencial nova que também é recusada: só pede outra depois disto (senão criaria chaves sem fim). */
+        const val AGAIN_MS = 6L * 60 * 60 * 1000
+
+        fun of(accessToken: String, nowMs: Long) = WearTokenRefusal(fingerprint(accessToken), nowMs)
+
+        fun fromMap(map: Map<String, Any?>): WearTokenRefusal? {
+            val print = (map[K_FINGERPRINT] as? String)?.takeIf { it.length in 1..64 } ?: return null
+            return WearTokenRefusal(print, (map[K_AT] as? Number)?.toLong() ?: return null)
+        }
+
+        fun fingerprint(accessToken: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest("gluview-key\n$accessToken".toByteArray(Charsets.UTF_8))
+                .take(12).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+    }
+}

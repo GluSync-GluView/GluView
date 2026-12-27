@@ -23,7 +23,14 @@
     <string name="log_confirm">Log this?</string>
     <string name="log_save">Log</string>
     <string name="log_cancel">Back</string>
-    <string name="log_sent">Logged. The phone saves it to the diary.</string>
+    <string name="log_sent">Saved to the phone diary.</string>
+    <string name="log_queued">Queued. The phone saves it to the diary when it gets it.</string>
+    <string name="log_not_sent">Still on the watch. It will try again on its own: do not log it twice.</string>
+    <string name="log_refused_now">The phone did not accept this entry. Log it on the phone.</string>
+    <string name="log_refused">An entry from the watch did not get into the diary. Log it on the phone.</string>
+    <string name="log_refused_at">The entry from %1$s did not get into the diary. Log it on the phone.</string>
+    <string name="log_no_account">Sign in to GluView on the phone to log.</string>
+    <string name="log_understood">Got it</string>
     <string name="log_rotary_hint">Turn the crown or use + and −</string>
     <string name="type_meal">Carbs</string>
     <string name="type_insulin">Insulin</string>
@@ -40,6 +47,8 @@
     <string name="unit_minutes">min</string>
     <string name="today">Today</string>
     <string name="today_totals">Carbs %1$s g · Rapid %2$s U · Basal %3$s U</string>
+    <string name="today_no_data">No data from the phone today</string>
+    <string name="today_updated_at">Updated at %1$s</string>
     <string name="next_reminder">Next reminder</string>
     <string name="next_reminder_at">Reminder %1$s · %2$s</string>
     <string name="no_reminder">No reminder scheduled</string>

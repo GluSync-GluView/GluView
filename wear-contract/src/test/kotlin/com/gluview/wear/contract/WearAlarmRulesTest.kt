@@ -183,4 +183,26 @@ class WearAlarmRulesTest {
         assertNull("limites fora de ordem", WearAlarmConfig.fromMap(m + ("low" to 300)))
         assertNull(WearAlarmConfig.fromMap(emptyMap()))
     }
+
+    // ── O alerta do celular sai da tela quando passa ──
+    private fun alerted(kind: String) = none.copy(phoneAlertKind = kind, phoneAlertAtMs = t)
+    private fun after(zone: SnapshotZone, at: Long = t + 5 * min) = reading(at = at).copy(zone = zone)
+    private fun over(kind: String, s: WatchFaceSnapshot, now: Long = t + 6 * min) = WearAlarmRules.phoneAlertOver(alerted(kind), s, now)
+
+    @Test fun alertaDoCelular_saiQuandoALeituraSeguinteNormaliza() {
+        assertTrue(over("LOW", after(SnapshotZone.NORMAL)))
+        assertTrue(over("URGENT_HIGH", after(SnapshotZone.NORMAL)))
+        assertTrue(over("QUICK_DROP", after(SnapshotZone.HIGH)))
+        assertFalse("ainda baixa", over("URGENT_LOW", after(SnapshotZone.LOW)))
+        assertFalse("caiu rápido e agora está baixa", over("QUICK_DROP", after(SnapshotZone.LOW)))
+        assertFalse("ainda alta", over("HIGH", after(SnapshotZone.URGENT_HIGH)))
+        assertFalse("leitura de antes do alerta", over("LOW", after(SnapshotZone.NORMAL, at = t - min)))
+        assertFalse("nenhum alerta na tela", WearAlarmRules.phoneAlertOver(none, after(SnapshotZone.NORMAL), t + 6 * min))
+    }
+
+    @Test fun alertaDeSemSinal_saiComQualquerLeituraRecente_ePrevisaoFica() {
+        assertTrue(over("STALE", after(SnapshotZone.LOW)))
+        assertFalse("a leitura também está velha", over("STALE", after(SnapshotZone.NORMAL), now = t + 60 * min))
+        assertFalse(over("PREDICTIVE", after(SnapshotZone.NORMAL)))
+    }
 }

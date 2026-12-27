@@ -15,6 +15,9 @@ object WearPaths {
     /** celular → relógio: token de acesso ao GluSync para o relógio buscar sozinho (Fase 7). */
     const val TOKEN = "/gluview/token"
 
+    /** relógio → celular: [WearTokenRefusal], o servidor recusou a credencial (DataItem: chega quando o celular voltar). */
+    const val TOKEN_REFUSED = "/gluview/token/refused"
+
     /**
      * celular → relógio: [WearOwner], de quem são os dados (DataItem: chega na volta, mesmo que o relógio
      * estivesse desligado na troca de conta).
@@ -57,6 +60,13 @@ object WearPaths {
 
     /** celular → relógio: uuid do registro já gravado no diário do celular (mensagem). */
     const val DIARY_ACK = "/gluview/diary/ack"
+
+    /**
+     * celular → relógio: registro que o celular não vai gravar (formato inválido, ou de outra conta que não voltou).
+     * DataItem em `DIARY_REFUSED/<uuid>` com o próprio registro: espera o relógio aparecer, para a pessoa saber que
+     * precisa registrar de outro jeito. Quem apaga é o relógio, quando a pessoa confirma que viu.
+     */
+    const val DIARY_REFUSED = "/gluview/diary/refused"
 
     /** celular → relógio: [WearDayInfo] — resumo do dia, próximo lembrete, avisos e cadastros. */
     const val DAY_INFO = "/gluview/day"

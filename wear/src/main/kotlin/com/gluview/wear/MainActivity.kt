@@ -95,6 +95,9 @@ private fun GlucoseScreen() {
         }
     }
 
+    // Registro do diário que ficou para trás: confere ao abrir.
+    LaunchedEffect(Unit) { runCatching { com.gluview.wear.data.DiaryStore.reconcile(context) } }
+
     // Relógio da tela: reavalia a idade a cada 30 s (o valor vira "--" sem precisar de leitura nova).
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
 
@@ -196,22 +199,36 @@ private fun ChipLabel(text: String) {
 private fun TodaySection(now: Long) {
     val context = LocalContext.current
     val day by com.gluview.wear.data.DiaryStore.day(context).collectAsState()
-    val pending by com.gluview.wear.data.DiaryStore.pendingCount(context).collectAsState()
+    val logs by com.gluview.wear.data.DiaryStore.pending(context).collectAsState()
+    val scope = rememberCoroutineScope()
     val d = day?.takeIf { com.gluview.wear.contract.WearDayInfo.isFromToday(it, now) }
     val dim = Color(Display.COLOR_TEXT_DIM)
     Text(stringResource(R.string.today), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
     val fmt = java.text.DecimalFormat("0.#")
-    Text(
-        stringResource(R.string.today_totals, fmt.format(d?.carbsG ?: 0.0), fmt.format(d?.rapidU ?: 0.0), fmt.format(d?.basalU ?: 0.0)),
-        fontSize = 12.sp, textAlign = TextAlign.Center
-    )
-    val next = d?.takeIf { it.nextReminderAtMs > now }
-    Text(
-        if (next != null) stringResource(R.string.next_reminder_at,
-            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(next.nextReminderAtMs)), next.nextReminderTitle)
-        else stringResource(R.string.no_reminder),
-        fontSize = 11.sp, color = dim, textAlign = TextAlign.Center
-    )
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+    if (d == null) {
+        // Sem resumo de hoje não se sabe o total: "0 g · 0 U" diria que a pessoa não aplicou nada.
+        Text(stringResource(R.string.today_no_data), fontSize = 12.sp, textAlign = TextAlign.Center)
+    } else {
+        Text(
+            stringResource(R.string.today_totals, fmt.format(d.carbsG), fmt.format(d.rapidU), fmt.format(d.basalU)),
+            fontSize = 12.sp, textAlign = TextAlign.Center
+        )
+        Text(stringResource(R.string.today_updated_at, time.format(java.util.Date(d.updatedAtMs))), fontSize = 11.sp, color = dim, textAlign = TextAlign.Center)
+        Text(
+            if (d.nextReminderAtMs > now) stringResource(R.string.next_reminder_at, time.format(java.util.Date(d.nextReminderAtMs)), d.nextReminderTitle)
+            else stringResource(R.string.no_reminder),
+            fontSize = 11.sp, color = dim, textAlign = TextAlign.Center
+        )
+    }
+    logs.filter { it.refused }.forEach { log ->
+        val whenAt = log.entry?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it.occurredAtMs)) }
+        Text(if (whenAt == null) stringResource(R.string.log_refused) else stringResource(R.string.log_refused_at, whenAt),
+            fontSize = 11.sp, color = Color(Display.COLOR_WARNING), textAlign = TextAlign.Center)
+        Chip(onClick = { scope.launch { com.gluview.wear.data.DiaryStore.dismissRefused(context, log.uuid) } },
+            label = { ChipLabel(stringResource(R.string.log_understood)) }, colors = ChipDefaults.secondaryChipColors())
+    }
+    val pending = logs.count { !it.refused }
     if (pending > 0) Text(stringResource(R.string.pending_phone, pending), fontSize = 11.sp, color = Color(Display.COLOR_STALE), textAlign = TextAlign.Center)
     d?.notices?.take(3)?.forEach { Text(it, fontSize = 11.sp, color = dim, textAlign = TextAlign.Center) }
 }

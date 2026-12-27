@@ -69,6 +69,18 @@ data class WatchFaceSnapshot(
     /** Nome da pessoa acompanhada (modo seguidor), para o relógio dizer de quem é; null = de quem usa. */
     val subject: String? = null,
 ) {
+    /**
+     * O que o relógio guarda ao receber esta leitura tendo [current]. A do celular pode chegar atrasada, depois de a
+     * nuvem já ter trazido uma mais nova: aí fica a mais nova, com os limites e a unidade que o celular mandou agora.
+     */
+    fun over(current: WatchFaceSnapshot?, nowMs: Long): WatchFaceSnapshot {
+        if (current == null || current.source != SnapshotSource.CLOUD || source != SnapshotSource.PHONE) return this
+        if (current.measuredAtMs <= measuredAtMs || current.measuredAtMs > nowMs + FUTURE_TOLERANCE_MS || current.owner != owner) return this
+        return copy(sgvMgdl = current.sgvMgdl, deltaMgdl = current.deltaMgdl, direction = current.direction,
+            measuredAtMs = current.measuredAtMs, rangeMark = current.rangeMark, source = SnapshotSource.CLOUD,
+            zone = SnapshotZone.classify(current.sgvMgdl, urgentLowMgdl, lowMgdl, highMgdl, urgentHighMgdl, current.direction))
+    }
+
     /** Dias de uso do sensor, ou null se o início não veio. */
     fun sensorAgeDays(nowMs: Long): Int? =
         sensorStartMs?.takeIf { it in 1..nowMs }?.let { ((nowMs - it) / 86_400_000L).toInt() }
@@ -218,6 +230,25 @@ data class WatchFaceSnapshot(
             "DoubleDown" -> "⇊"
             else -> ""
         }
+
+        /**
+         * A direção chega ora como nome do Nightscout ("Flat"), ora como a seta ("→", "↓↓"). O contrato usa sempre o
+         * nome: sem isto a leitura da nuvem ficava sem seta e sem a faixa de queda rápida.
+         */
+        fun directionName(raw: String): String = when (raw.trim().lowercase(Locale.ROOT)) {
+            "doubleup", "↑↑", "⇈" -> "DoubleUp"
+            "singleup", "↑" -> "SingleUp"
+            "fortyfiveup", "↗" -> "FortyFiveUp"
+            "flat", "→" -> "Flat"
+            "fortyfivedown", "↘" -> "FortyFiveDown"
+            "singledown", "↓" -> "SingleDown"
+            "doubledown", "↓↓", "⇊" -> "DoubleDown"
+            else -> "NONE"
+        }
+
+        /** Valor de apoio com que os sensores dizem "abaixo" (39) e "acima" (401) do que medem. */
+        const val LO_MGDL = 39
+        const val HI_MGDL = 401
 
         private inline fun <reified E : Enum<E>> enumOrNull(value: Any?): E? =
             (value as? String)?.let { name -> enumValues<E>().firstOrNull { it.name == name } }

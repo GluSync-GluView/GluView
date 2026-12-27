@@ -34,4 +34,13 @@ class WearTokenTest {
     }
 
     @Test fun caminhoDoToken_naoMuda() = assertEquals("/gluview/token", WearPaths.TOKEN)
+
+    @Test fun `recusa vai e volta sem levar a chave`() {
+        val r = WearTokenRefusal.of("glsk_segredo", 1000L)
+        assertEquals(r, WearTokenRefusal.fromMap(r.toMap()))
+        assertEquals(WearTokenRefusal.fingerprint("glsk_segredo"), r.fingerprint)
+        assertTrue(r.fingerprint != WearTokenRefusal.fingerprint("glsk_outra"))
+        assertFalse(r.toMap().values.any { "segredo" in it.toString() })
+        assertNull(WearTokenRefusal.fromMap(mapOf(WearTokenRefusal.K_AT to 1L)))
+    }
 }

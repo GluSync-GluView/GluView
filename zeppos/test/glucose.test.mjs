@@ -78,6 +78,12 @@ test("gráfico: faixa de urgência, limiares, linha quebrada no buraco e último
   assert.equal(chartOps(dense, 0, 0, box).filter((o) => o.t === "line" && o.c === C.LINE).length, 3);
 });
 
+test("gráfico: limites em mmol/L para quem usa mmol/L", () => {
+  const mmol = { ok: true, json: { ...json, unit: "MMOL_L", txt: "7.3" } };
+  const labels = chartOps(mmol, 0, 0, { x: 0, y: 0, w: 180, h: 100 }).filter((o) => o.t === "text").map((o) => o.s);
+  assert.deepEqual(labels, ["3.9", "10.0"]);
+});
+
 test("gráfico: pontos saem pela esquerda depois de 3 h, contando o tempo desde a chegada", () => {
   const ops = chartOps(ok, 0, 5 * 60_000, { x: 0, y: 0, w: 180, h: 100 });
   assert.equal(ops.filter((o) => o.t === "circle").length, 4); // o de 178 min passou de 180

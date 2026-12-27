@@ -65,7 +65,7 @@ class WatchOwnerTest {
     @Before fun setUp() {
         TokenStore.open = { it.getSharedPreferences("token_teste", Context.MODE_PRIVATE) }
         // Os guardados são objetos do processo: começa cada teste sem nada.
-        listOf("gluview_owner", "gluview_alarm_state", "token_teste").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
+        listOf("gluview_owner", "gluview_alarm_state", "token_teste", "gluview_token_refused").forEach { context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }
         SnapshotStore.clearUnless(context, "vazio")
         DiaryStore.clearDayUnless(context, "vazio")
     }
@@ -152,7 +152,7 @@ class WatchOwnerTest {
 
     // ── Busca na nuvem ──
 
-    private fun cloud(onRequest: () -> Unit = {}): String {
+    private fun cloud(status: String = "200 OK", onRequest: () -> Unit = {}): String {
         val s = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).also { server = it }
         thread(isDaemon = true) {
             s.accept().use { c ->
@@ -160,7 +160,7 @@ class WatchOwnerTest {
                 while (request.readLine().orEmpty().isNotEmpty()) Unit
                 onRequest()
                 val body = """{"data":[{"date":${now - 30_000},"sgv":61,"direction":"Flat"}]}"""
-                c.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
+                c.getOutputStream().write("HTTP/1.1 $status\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
             }
         }
         return "http://127.0.0.1:${s.localPort}"
@@ -185,5 +185,45 @@ class WatchOwnerTest {
         TokenStore.save(context, token(null, cloud { TokenStore.clear(context) }))
         assertEquals(CloudFetcher.Result.NoToken, runBlocking { CloudFetcher.fetch(context, now) })
         assertNull(SnapshotStore.load(context))
+    }
+
+    @Test fun credencialRecusada_avisaOCelular_eNaoVoltaATentarComAMesma() {
+        val told = mutableListOf<com.gluview.wear.contract.WearTokenRefusal>()
+        val real = TokenStore.tell
+        TokenStore.tell = { _, r -> told += r }
+        try {
+            WatchOwner.set(context, ana)
+            val refused = token(ana, cloud(status = "401 Unauthorized"))
+            TokenStore.save(context, refused)
+            assertEquals(CloudFetcher.Result.NoToken, runBlocking { CloudFetcher.fetch(context, now) })
+            assertNull(TokenStore.load(context))
+            assertEquals(listOf(com.gluview.wear.contract.WearTokenRefusal.of(refused.accessToken, now)), told)
+            assertTrue("o celular manda a mesma de novo", TokenStore.wasRefused(context, refused, now + 60_000))
+            assertFalse("a nova entra", TokenStore.wasRefused(context, refused.copy(accessToken = "glsk_nova"), now + 60_000))
+            assertFalse("a recusa pode ter sido passageira", TokenStore.wasRefused(context, refused, now + com.gluview.wear.contract.WearTokenRefusal.AGAIN_MS))
+            runBlocking { TokenStore.tellRefused(context, refused, now + 60_000) }
+            assertEquals("lembra no máximo de hora em hora", 1, told.size)
+        } finally { TokenStore.tell = real }
+    }
+
+    @Test fun leituraAtrasadaDoCelular_naoApagaAMaisNovaDaNuvem() {
+        SnapshotStore.save(context, reading(null, sgv = 61, at = now - 30_000).copy(source = SnapshotSource.CLOUD), null)
+        assertTrue(SnapshotStore.save(context, reading(null, sgv = 112, at = now - 600_000), byteArrayOf(1)))
+        assertEquals(61, SnapshotStore.load(context)!!.sgvMgdl)
+        assertNull("o gráfico é o da leitura velha", SnapshotStore.graphPng(context))
+        SnapshotStore.save(context, reading(null, sgv = 70, at = now), byteArrayOf(1))
+        assertEquals(70, SnapshotStore.load(context)!!.sgvMgdl)
+    }
+
+    @Test fun alertaDoCelular_someQuandoAGlicemiaNormaliza() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        AlertNotifier.show(context, WearAlert(now, "LOW", "Baixa", "62", emptyList()))
+        WatchAlarms.onPhoneAlerted(context, "LOW", shown = true)
+        val shown = { shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.size }
+        val after = System.currentTimeMillis() + 60_000
+        WatchAlarms.onPhoneReading(context, reading(null, sgv = 64, at = after).copy(zone = SnapshotZone.LOW))
+        assertEquals("ainda baixa: fica", 1, shown())
+        WatchAlarms.onPhoneReading(context, reading(null, sgv = 112, at = after))
+        assertEquals(0, shown())
     }
 }

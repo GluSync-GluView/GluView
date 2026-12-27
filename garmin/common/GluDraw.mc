@@ -87,6 +87,12 @@ module GluDraw {
         return linkOk && a != null && a < staleMin(json) && json["txt"] != null;
     }
 
+    // Limite do gráfico na unidade escolhida no celular (`th` vem sempre em mg/dL).
+    function limitText(v, json) {
+        if (json != null && "MMOL_L".equals(json["unit"])) { return (v / 18.0).format("%.1f"); }
+        return v.toString();
+    }
+
     function zoneColor(sgv, json) {
         var ul = thr(json, "ul", 55);
         var l = thr(json, "l", 70);
@@ -138,9 +144,9 @@ module GluDraw {
         if (labels) {
             var fh = dc.getFontHeight(Gfx.FONT_XTINY);
             dc.setColor(C_HIPO, Gfx.COLOR_TRANSPARENT);
-            dc.drawText(x + 2, yOf(l, y, h) - fh, Gfx.FONT_XTINY, l.toString(), Gfx.TEXT_JUSTIFY_LEFT);
+            dc.drawText(x + 2, yOf(l, y, h) - fh, Gfx.FONT_XTINY, limitText(l, json), Gfx.TEXT_JUSTIFY_LEFT);
             dc.setColor(C_HIPER, Gfx.COLOR_TRANSPARENT);
-            dc.drawText(x + 2, yOf(hi, y, h) - fh, Gfx.FONT_XTINY, hi.toString(), Gfx.TEXT_JUSTIFY_LEFT);
+            dc.drawText(x + 2, yOf(hi, y, h) - fh, Gfx.FONT_XTINY, limitText(hi, json), Gfx.TEXT_JUSTIFY_LEFT);
         }
         if (json == null) { return; }
         var pts = json["pts"];

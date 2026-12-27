@@ -224,6 +224,7 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:host="*" android:pathPrefix="/gluview/diary/entry" android:scheme="wear" />
+                <data android:host="*" android:pathPrefix="/gluview/token/refused" android:scheme="wear" />
             </intent-filter>
         </service>
 
