@@ -24,6 +24,9 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   AndroidAPS glucose source with this sensor. While GluView is connected, the official app does not receive readings.
 
 **Fixed**
+- **Alarm with the phone on silent or vibrate:** on Samsung phones, the system showed the alarm and played no sound at all.
+  GluView now plays it, at the phone's alarm volume, until you open the app or dismiss the alert. This applies to the
+  ranges where you turned on **Alarm** or **Overrides Do Not Disturb**. In "Sound" mode nothing changes.
 - **Alarms with the phone storage full:** the low alarm, its repeats, the call and the SMS no longer depend on the reading
   being saved. The app used to stay silent or close. A silent notice says the history is not being saved (it follows **Warn
   about the sensor**).

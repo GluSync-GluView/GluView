@@ -141,6 +141,9 @@ class AlertManager internal constructor(
     }
 
     init {
+        notificationHelper.alarmSound.onTakeOver = { playing ->
+            appLogger.usage("ALERT", "Alarme sem som no Android (silencioso ou vibrar)", mapOf("app_tocando" to playing))
+        }
         // F7.1 — soneca pedida no pulso (recusou a "chamada" na pulseira): o celular também para de tocar.
         scope.launch {
             wearables.snoozeRequests.collect { minutes ->

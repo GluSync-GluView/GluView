@@ -26,7 +26,9 @@ object FakeAndroidKeyStore {
     internal val keys = Collections.synchronizedMap(HashMap<String, SecretKey>())
 
     fun install() {
-        if (Security.getProvider(NAME) != null) return
+        // O Robolectric recria o Android dos testes de tempos em tempos: o cofre registrado pelo anterior não entende as classes deste.
+        if (Security.getProvider(NAME)?.javaClass?.classLoader === FakeAndroidKeyStore::class.java.classLoader) return
+        Security.removeProvider(NAME)
         Security.addProvider(object : Provider(NAME, 1.0, "teste") {
             init {
                 put("KeyStore.$NAME", Store::class.java.name)

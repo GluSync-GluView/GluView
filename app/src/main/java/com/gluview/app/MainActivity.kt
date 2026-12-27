@@ -48,6 +48,7 @@ import javax.inject.Inject
 class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var preferences: AppPreferences
+    @Inject lateinit var alarmSound: com.gluview.app.notification.AlarmSound
     @Inject lateinit var nfcController: Libre2NfcController
     @Inject lateinit var updateChecker: com.gluview.app.data.update.UpdateChecker
     @Inject lateinit var termsRepository: com.gluview.app.data.repository.TermsRepository
@@ -224,6 +225,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        alarmSound.stop()
         lifecycleScope.launch {
             runCatching {
                 if (System.currentTimeMillis() - preferences.hcLastSyncMs.first() > 10 * 60_000L) healthSync.sync(foreground = true)

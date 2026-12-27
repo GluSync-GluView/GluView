@@ -28,7 +28,9 @@ import javax.inject.Singleton
 
 @Singleton
 class NotificationHelper @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    /** Toca o alarme quando o Android só o mostra (Samsung no silencioso). */
+    val alarmSound: AlarmSound = AlarmSound(context)
 ) {
     companion object {
         const val CHANNEL_PERSISTENT = "gluview_persistent_v2"
@@ -529,6 +531,7 @@ class NotificationHelper @Inject constructor(
             if (channel == CHANNEL_ALARM || channel == CHANNEL_DND) flags = flags or Notification.FLAG_INSISTENT
         }
         manager.notify(notifId, notification)
+        if (channel == CHANNEL_ALARM || channel == CHANNEL_DND) alarmSound.ensure(notifId, channel)
     }
 
     /**

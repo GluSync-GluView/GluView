@@ -24,6 +24,9 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   o GluView estiver conectado, o app oficial não recebe leituras.
 
 **Corrigido**
+- **Alarme com o celular no silencioso ou no vibrar:** em aparelhos Samsung, o sistema mostrava o alarme e não tocava som
+  nenhum. Agora o GluView toca, no volume de alarme do celular, até você abrir o app ou dispensar o aviso. Vale para as
+  faixas em que você ligou **Alarme** ou **Ignora o Não perturbe**. No modo "Som" nada muda.
 - **Alarmes com o celular sem espaço:** o alarme de baixa, as repetições, a ligação e o SMS não dependem mais de a leitura
   ser gravada. O app ficava calado ou fechava. Um aviso sem som diz que o histórico não está sendo guardado (segue
   **Avisar sobre o sensor**).
