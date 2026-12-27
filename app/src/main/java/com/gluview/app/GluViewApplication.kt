@@ -91,6 +91,8 @@ class GluViewApplication : Application() {
      */
     private fun guardSettings() {
         appScope.launch {
+            // Antes da cópia: ela levaria as chaves sem cifra para o segundo arquivo.
+            runCatching { preferences.moveSecretsToVault() }.onFailure { Log.w("PREFS", "As chaves seguem fora do cofre", it) }
             runCatching { preferences.keepCopy(settingsCopy) }.onFailure { Log.w("PREFS", "A cópia dos ajustes parou", it) }
         }
         appScope.launch {

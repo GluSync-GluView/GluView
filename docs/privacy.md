@@ -75,6 +75,21 @@ Addition for GluView 1.8 and later. **Off by default** (Settings › Integration
 - turning it off stops the sending immediately. What already went to your Nightscout stays there; delete it on the
   server itself if you want.
 
+## Other services and apps you can turn on
+
+All **off by default**. Each one only receives data while it is on, and turning it off stops the sending immediately;
+what was already sent stays with whoever received it, under their rules.
+
+| What you turn on | What it receives | Where to turn it off |
+|---|---|---|
+| **Dexcom Share** | the sensor readings, in the Dexcom account you enter | Integrations |
+| **IFTTT** | the alert type, the glucose, the trend and, for someone you follow, their name | Configure alerts |
+| **Pushover** (through GluSync) | the alert text, with the glucose | Configure alerts |
+| **Emergency SMS and call** | the contact you choose gets the message with the glucose, through your carrier | Configure alerts |
+| **AndroidAPS, xDrip+ and other apps on the phone** | the readings and, in AndroidAPS, the carbs and insulin you confirm | Integrations |
+| **Mirroring** and **local web server** | the other GluView you pair; for the web server, the apps on this phone and, if you allow the Wi-Fi network, anyone on it who has the password (not encrypted) | Mirroring |
+| **Watches and bands** | the glucose, the trend and the alerts; for Garmin and Zepp OS they go through the maker's app | Wearables |
+
 ## What we use it for
 
 To display your readings, generate alerts and reports, suggest a dose if you turn on the bolus calculator, sync across
@@ -101,8 +116,11 @@ your data to build commercial profiles.
 
 ## Security
 
-Communication with the server is encrypted (HTTPS), passwords are stored only as a cryptographic hash and access
-credentials are encrypted on the device. You are responsible for keeping your password and your device secure.
+Communication with the server is encrypted (HTTPS) and passwords are stored only as a cryptographic hash. On the device,
+the access to your account, the passwords and keys of the services you turn on (Dexcom Share, Nightscout, IFTTT,
+Pushover) and the band keys are encrypted. Readings, the diary, settings and the sensor connection codes stay in the
+app's private area, which other apps cannot read, without an encryption of their own. You are responsible for keeping
+your password and your device secure.
 
 ## Your rights
 

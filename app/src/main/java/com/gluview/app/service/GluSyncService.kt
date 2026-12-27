@@ -1095,7 +1095,7 @@ class GluSyncService : LifecycleService() {
         tokenRefreshJob?.cancel()
         tokenRefreshJob = lifecycleScope.launch {
             while (true) {
-                if (preferences.isConfigured.first() && !preferences.localOnlyMode.first()) {
+                if (preferences.hasAccount.first() && !preferences.localOnlyMode.first()) {
                     runCatching { maybeRefreshTokenProactively() }
                         .onFailure { e ->
                             appLogger.error("AUTH", "Falha na checagem de renovação proativa", mapOf("erro" to (e.message ?: "?")))
@@ -1124,7 +1124,7 @@ class GluSyncService : LifecycleService() {
         caregiverWatchJob?.cancel()
         caregiverWatchJob = lifecycleScope.launch {
             while (true) {
-                if (preferences.isConfigured.first() && !preferences.localOnlyMode.first()) {
+                if (preferences.hasAccount.first() && !preferences.localOnlyMode.first()) {
                     runCatching { checkCaregiverInvites() }
                         .onFailure { e ->
                             appLogger.error("CAREGIVER", "Falha ao checar convites", mapOf("erro" to (e.message ?: "?")))

@@ -78,6 +78,21 @@ Nightscout próprio):
 - desligar para o envio na hora. O que já foi para o seu Nightscout fica lá; apague no próprio
   servidor se quiser.
 
+## Outros serviços e apps que você pode ligar
+
+Todos **desligados por padrão**. Cada um só recebe dados enquanto estiver ligado, e desligar para o envio na hora; o que
+já foi fica com quem recebeu, pelas regras dele.
+
+| O que você liga | O que recebe | Onde desligar |
+|---|---|---|
+| **Dexcom Share** | as leituras do sensor, na conta Dexcom que você informar | Integrações |
+| **IFTTT** | o tipo do alerta, a glicemia, a tendência e, se for de alguém que você acompanha, o nome da pessoa | Configurar alertas |
+| **Pushover** (pelo GluSync) | o texto do alerta, com a glicemia | Configurar alertas |
+| **SMS e ligação de emergência** | o contato que você escolher recebe a mensagem com a glicemia, pela sua operadora | Configurar alertas |
+| **AndroidAPS, xDrip+ e outros apps do celular** | as leituras e, no AndroidAPS, os carboidratos e a insulina que você confirmar | Integrações |
+| **Espelhamento** e **servidor web local** | o outro GluView que você parear; no servidor web, os apps deste celular e, se você liberar a rede Wi-Fi, quem nela tiver a senha (sem cifra) | Espelhamento |
+| **Relógios e pulseiras** | a glicemia, a tendência e os alertas; nos da Garmin e com Zepp OS, eles passam pelo app do fabricante | Wearables |
+
 ## Para que usamos
 
 Exibir suas leituras, gerar alertas e relatórios, sugerir uma dose se você ligar a calculadora de
@@ -106,9 +121,11 @@ marketing; não exibimos anúncios; não usamos seus dados para criar perfis com
 
 ## Segurança
 
-A comunicação com o servidor é criptografada (HTTPS), as senhas são guardadas só como resumo
-criptográfico e as credenciais de acesso ficam cifradas no aparelho. Você é responsável por manter
-sua senha e seu aparelho seguros.
+A comunicação com o servidor é criptografada (HTTPS) e as senhas são guardadas só como resumo
+criptográfico. No aparelho, ficam cifrados o acesso à conta, as senhas e chaves dos serviços que você liga
+(Dexcom Share, Nightscout, IFTTT, Pushover) e as chaves das pulseiras. As leituras, o diário, os ajustes e os
+códigos de conexão do sensor ficam na área privada do app, que outros apps não leem, sem uma cifra própria.
+Você é responsável por manter sua senha e seu aparelho seguros.
 
 ## Seus direitos
 

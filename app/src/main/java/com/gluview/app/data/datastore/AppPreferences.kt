@@ -3,7 +3,6 @@ package com.gluview.app.data.datastore
 import com.gluview.app.domain.profile.DiabetesType
 import com.gluview.app.domain.profile.PatientProfile
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.gluview.app.alert.AlarmHealth
@@ -19,12 +18,15 @@ import com.gluview.app.util.GraphTheme
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -46,7 +48,8 @@ class AppPreferences @Inject constructor(
     // master key no Keystore, então isso só deve rodar em background (ver KEY_ACCESS_TOKEN/
     // KEY_REFRESH_TOKEN abaixo, que não existem mais como PreferencesKey do DataStore).
     // Auditoria 28 (AUD-040): SecurePrefs recria o arquivo que não abre mais (troca de celular) em vez de fechar o app.
-    private val securePrefs: SharedPreferences by lazy {
+    // As chaves dos sensores continuam no DataStore de propósito: o cofre fora do ar não pode parar a leitura.
+    private val securePrefs: VaultPrefs by lazy {
         SecurePrefs.open(appContext, com.gluview.app.demo.DemoMode.securePrefsName)
     }
 
@@ -64,11 +67,50 @@ class AppPreferences @Inject constructor(
         private const val SECURE_KEY_PENDING_REFRESH_REQUEST_ID = "pending_refresh_request_id"
         private const val SECURE_KEY_DEXCOM_UP_PASSWORD = "dexcom_upload_password"
         private const val SECURE_KEY_OWN_NS_CREDENTIAL = "own_ns_credential"
+        private val SECRET_MIBAND = Secret("miband_auth_key", KEY_MIBAND_AUTH_KEY)
+        private val SECRET_XIAOMI = Secret("xiaomi_band_key", KEY_XIAOMI_KEY)
+        private val SECRET_IFTTT = Secret("ifttt_api_key", KEY_IFTTT_API_KEY)
+        private val SECRET_PUSHOVER = Secret("pushover_user_key", KEY_PUSHOVER_USER_KEY)
+        private val SECRETS = listOf(SECRET_MIBAND, SECRET_XIAOMI, SECRET_IFTTT, SECRET_PUSHOVER)
     }
 
     private fun <T> Flow<Preferences>.safeMap(default: T, block: (Preferences) -> T): Flow<T> =
         catch { if (it is IOException) emit(emptyPreferences()) else throw it }
             .map { block(it) }
+
+    /** Chave de outro serviço ou aparelho, guardada no arquivo cifrado como [name]. [plain]: onde ficava antes, sem cifra. */
+    private class Secret(val name: String, val plain: Preferences.Key<String>)
+    /** O arquivo cifrado não avisa quando muda; a tela que mostra a chave precisa saber. */
+    private val secretEdits = MutableStateFlow(0)
+
+    /** Enquanto a chave antiga existir, vale ela: ainda não foi para o cofre ([moveSecretsToVault]). */
+    private fun secret(s: Secret): Flow<String> =
+        combine(dataStore.data.safeMap("") { it[s.plain].orEmpty() }, secretEdits) { plain, _ ->
+            plain.ifBlank { securePrefs.getString(s.name, "").orEmpty() }
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** Com o cofre fora do ar, a chave espera no lugar antigo: perdê-la obrigaria a parear a pulseira de novo. */
+    private suspend fun saveSecret(s: Secret, value: String) {
+        val kept = withContext(Dispatchers.IO) {
+            securePrefs.edit().apply { if (value.isBlank()) remove(s.name) else putString(s.name, value) }.commit()
+        }
+        dataStore.edit { if (kept || value.isBlank()) it.remove(s.plain) else it[s.plain] = value }
+        secretEdits.update { it + 1 }
+    }
+
+    /** Leva para o cofre as chaves que versões antigas guardavam sem cifra. Chamado ao abrir o app; repetir não faz mal. */
+    suspend fun moveSecretsToVault() {
+        val saved = dataStore.data.first()
+        for (s in SECRETS) {
+            val plain = saved[s.plain] ?: continue
+            if (plain.isBlank()) dataStore.edit { it.remove(s.plain) } else saveSecret(s, plain)
+        }
+    }
+
+    /** A sessão sumiu com o cofre ([VaultPrefs.lost]), sem a pessoa ter saído da conta. */
+    private val sessionLost: Flow<Boolean> = flow {
+        emit(securePrefs.getString(SECURE_KEY_ACCESS_TOKEN, "").isNullOrBlank() && securePrefs.lost)
+    }
 
     // ── Conexão ───────────────────────────────────────────────────────────────
     val baseUrl: Flow<String>      = dataStore.data.safeMap("") { it[KEY_BASE_URL] ?: "" }
@@ -164,14 +206,14 @@ class AppPreferences @Inject constructor(
     suspend fun saveReportPatientName(name: String) = dataStore.edit { it[KEY_REPORT_PATIENT_NAME] = name.trim() }
 
     // access_token agora mora no securePrefs cifrado (achado #3) — combina com o resto,
-    // que continua no DataStore normal.
+    // que continua no DataStore normal. Se ele sumiu com o cofre, o sensor deste celular continua lendo e avisando
+    // enquanto o app pede o login de novo.
     val isConfigured: Flow<Boolean> = combine(
-        dataStore.data.safeMap(false to "") { prefs ->
-            (prefs[KEY_LOCAL_ONLY_MODE] ?: false) to (prefs[KEY_BASE_URL] ?: "")
-        },
-        accessToken
-    ) { (localOnly, baseUrl), token ->
-        localOnly || (baseUrl.isNotBlank() && token.isNotBlank())
+        dataStore.data.safeMap(emptyPreferences()) { it }, accessToken, sessionLost
+    ) { prefs, token, lost ->
+        val hasUrl = !prefs[KEY_BASE_URL].isNullOrBlank()
+        prefs[KEY_LOCAL_ONLY_MODE] == true || (hasUrl && token.isNotBlank()) ||
+            (hasUrl && lost && DataSourceType.fromId(prefs[KEY_DATA_SOURCE] ?: "").isLocalSensor)
     }
 
     // ── Modo 100% local — sem conta/GluSync, tudo no aparelho ───────────────────
@@ -722,12 +764,12 @@ class AppPreferences @Inject constructor(
     suspend fun saveDexcomG7Key(hex: String) = dataStore.edit { if (hex.isBlank()) it.remove(KEY_DEXCOM_G7_KEY) else it[KEY_DEXCOM_G7_KEY] = hex }
     // F8 — Mi Band: MAC e auth key (hex de 32 chars) para o envio do visor via BLE Huami
     val miBandMac: Flow<String>             = dataStore.data.safeMap("") { it[KEY_MIBAND_MAC]      ?: "" }
-    val miBandAuthKey: Flow<String>         = dataStore.data.safeMap("") { it[KEY_MIBAND_AUTH_KEY] ?: "" }
+    val miBandAuthKey: Flow<String>         = secret(SECRET_MIBAND)
     val miBandModel: Flow<String>           = dataStore.data.safeMap("mi_band_6") { it[KEY_MIBAND_MODEL] ?: "mi_band_6" }
     /** O visor desenhado que está na pulseira ([com.gluview.app.watchface.miband.MiBandDrawnFace]); vazio = o visor padrão. */
     val miBandDrawnFace: Flow<String>       = dataStore.data.safeMap("") { it[KEY_MIBAND_DRAWN_FACE] ?: "" }
     val xiaomiBandMac: Flow<String>         = dataStore.data.safeMap("") { it[KEY_XIAOMI_MAC] ?: "" }
-    val xiaomiBandKey: Flow<String>         = dataStore.data.safeMap("") { it[KEY_XIAOMI_KEY] ?: "" }
+    val xiaomiBandKey: Flow<String>         = secret(SECRET_XIAOMI)
     val xiaomiAlertsEnabled: Flow<Boolean>  = dataStore.data.safeMap(false) { it[KEY_XIAOMI_ALERTS] ?: false }
     val wearableSnoozeMinutes: Flow<Int>    = dataStore.data.safeMap(30) { it[KEY_WEARABLE_SNOOZE_MIN] ?: 30 }
     val xiaomiBandFace: Flow<Boolean>       = dataStore.data.safeMap(false) { it[KEY_XIAOMI_FACE] ?: false }
@@ -770,7 +812,7 @@ class AppPreferences @Inject constructor(
 
     // ── IFTTT Webhooks ────────────────────────────────────────────────────────
     val iftttEnabled: Flow<Boolean>        = dataStore.data.safeMap(false)       { it[KEY_IFTTT_ENABLED]      ?: false }
-    val iftttApiKey: Flow<String>          = dataStore.data.safeMap("")           { it[KEY_IFTTT_API_KEY]      ?: "" }
+    val iftttApiKey: Flow<String>          = secret(SECRET_IFTTT)
     val iftttEventPrefix: Flow<String>     = dataStore.data.safeMap("gluview_")  { it[KEY_IFTTT_EVENT_PREFIX] ?: "gluview_" }
     val iftttPredictiveEnabled: Flow<Boolean> = dataStore.data.safeMap(false)    { it[KEY_IFTTT_ZONE_PREDICTIVE] ?: false }
     fun iftttZoneEnabled(zone: GlucoseZone): Flow<Boolean> =
@@ -783,7 +825,7 @@ class AppPreferences @Inject constructor(
 
     // ── Pushover ──────────────────────────────────────────────────────────────
     val pushoverEnabled: Flow<Boolean>   = dataStore.data.safeMap(false) { it[KEY_PUSHOVER_ENABLED]  ?: false }
-    val pushoverUserKey: Flow<String>    = dataStore.data.safeMap("")    { it[KEY_PUSHOVER_USER_KEY] ?: "" }
+    val pushoverUserKey: Flow<String>    = secret(SECRET_PUSHOVER)
     val pushoverZonesJson: Flow<String>  = dataStore.data.safeMap("[]")  { it[KEY_PUSHOVER_ZONES_JSON] ?: "[]" }
 
     // ── Avisar seguidores ─────────────────────────────────────────────────────
@@ -801,6 +843,7 @@ class AppPreferences @Inject constructor(
             // Novo refresh token salvo — o próximo ciclo de renovação começa um idempotency key do zero.
             .remove(SECURE_KEY_PENDING_REFRESH_REQUEST_ID)
             .commit()
+        securePrefs.settled()
     }
 
     /** Reusa o id pendente (retry do refresh token atual) ou gera e salva um novo. */
@@ -816,11 +859,17 @@ class AppPreferences @Inject constructor(
      * pessoa, o Pushover e a lista de seguidores da anterior são esquecidos: iriam para a conta nova.
      * Alarmes e limites são deste celular e ficam como estão.
      */
-    suspend fun saveUserEmail(email: String) = dataStore.edit {
+    suspend fun saveUserEmail(email: String) {
+        val before = userEmail.first()
+        if (before.isNotEmpty() && !before.equals(email, ignoreCase = true)) saveSecret(SECRET_PUSHOVER, "")
+        dataStore.edit { it.changeOwner(email) }
+    }
+
+    private fun MutablePreferences.changeOwner(email: String) = let {
         val previous = it[KEY_USER_EMAIL].orEmpty()
         if (!previous.equals(email, ignoreCase = true)) {
             if (previous.isNotEmpty()) {
-                it.remove(KEY_PUSHOVER_ENABLED); it.remove(KEY_PUSHOVER_USER_KEY); it.remove(KEY_PUSHOVER_ZONES_JSON)
+                it.remove(KEY_PUSHOVER_ENABLED); it.remove(KEY_PUSHOVER_ZONES_JSON)
                 it.remove(KEY_NOTIFY_FOLLOWERS_ENABLED); it.remove(KEY_NOTIFY_FOLLOWERS_IDS_JSON)
                 GlucoseZone.entries.forEach { zone -> it.remove(alertKey(zone, AlertType.PUSHOVER)) }
             }
@@ -842,7 +891,13 @@ class AppPreferences @Inject constructor(
      * Traz para um celular novo os avisos pela nuvem que a conta já tinha, e os limites que eles usam.
      * O que a pessoa mexeu aqui vence. Os alarmes deste celular a nuvem nunca liga nem desliga.
      */
-    suspend fun adoptAccountAlerts(dto: com.gluview.app.data.remote.dto.AlertPreferencesDto, zones: List<GlucoseZone>) = dataStore.edit {
+    suspend fun adoptAccountAlerts(dto: com.gluview.app.data.remote.dto.AlertPreferencesDto, zones: List<GlucoseZone>) {
+        val adoptPushover = pushoverUserKey.first().isBlank() && dto.pushoverUserKey.isNotBlank()
+        if (adoptPushover) saveSecret(SECRET_PUSHOVER, dto.pushoverUserKey.trim())
+        dataStore.edit { it.adoptAlerts(dto, zones, adoptPushover) }
+    }
+
+    private fun MutablePreferences.adoptAlerts(dto: com.gluview.app.data.remote.dto.AlertPreferencesDto, zones: List<GlucoseZone>, adoptPushover: Boolean) = let {
         // Pair e não "to": aqui dentro o "to" é o das preferências.
         val limits = listOf(Pair(KEY_THRESHOLD_URGENT_LOW, dto.urgentLow), Pair(KEY_THRESHOLD_LOW, dto.low),
             Pair(KEY_THRESHOLD_HIGH, dto.high), Pair(KEY_THRESHOLD_URGENT_HIGH, dto.urgentHigh))
@@ -852,10 +907,7 @@ class AppPreferences @Inject constructor(
             val on = dto.zoneToggles["${zone.name.lowercase()}_pushover"] ?: continue
             if (!it.contains(alertKey(zone, AlertType.PUSHOVER))) it[alertKey(zone, AlertType.PUSHOVER)] = on
         }
-        if (it[KEY_PUSHOVER_USER_KEY].isNullOrBlank() && dto.pushoverUserKey.isNotBlank()) {
-            it[KEY_PUSHOVER_ENABLED] = dto.pushoverEnabled
-            it[KEY_PUSHOVER_USER_KEY] = dto.pushoverUserKey.trim()
-        }
+        if (adoptPushover) it[KEY_PUSHOVER_ENABLED] = dto.pushoverEnabled
         if (!it.contains(KEY_NOTIFY_FOLLOWERS_ENABLED)) {
             it[KEY_NOTIFY_FOLLOWERS_ENABLED] = dto.notifyFollowersEnabled
             it[KEY_NOTIFY_FOLLOWERS_IDS_JSON] = org.json.JSONArray(dto.notifyFollowersSpecific).toString()
@@ -1060,17 +1112,17 @@ class AppPreferences @Inject constructor(
     }
 
     // F8 — pareamento da Mi Band para envio do visor
-    suspend fun saveMiBandPairing(mac: String, authKey: String) = dataStore.edit {
-        it[KEY_MIBAND_MAC]      = mac.trim()
-        it[KEY_MIBAND_AUTH_KEY] = authKey.trim().lowercase().removePrefix("0x")
+    suspend fun saveMiBandPairing(mac: String, authKey: String) {
+        saveSecret(SECRET_MIBAND, authKey.trim().lowercase().removePrefix("0x"))
+        dataStore.edit { it[KEY_MIBAND_MAC] = mac.trim() }
     }
 
     suspend fun saveMiBandModel(modelId: String) = dataStore.edit { it[KEY_MIBAND_MODEL] = modelId }
     suspend fun saveMiBandDrawnFace(json: String) = dataStore.edit { it[KEY_MIBAND_DRAWN_FACE] = json }
 
-    suspend fun saveXiaomiBand(mac: String, key: String) = dataStore.edit {
-        it[KEY_XIAOMI_MAC] = mac.trim().uppercase()
-        it[KEY_XIAOMI_KEY] = key.trim().lowercase().removePrefix("0x")
+    suspend fun saveXiaomiBand(mac: String, key: String) {
+        saveSecret(SECRET_XIAOMI, key.trim().lowercase().removePrefix("0x"))
+        dataStore.edit { it[KEY_XIAOMI_MAC] = mac.trim().uppercase() }
     }
 
     suspend fun saveXiaomiAlerts(enabled: Boolean) = dataStore.edit { it[KEY_XIAOMI_ALERTS] = enabled }
@@ -1525,10 +1577,12 @@ class AppPreferences @Inject constructor(
     }
 
     // ── Pushover ──────────────────────────────────────────────────────────────
-    suspend fun savePushover(enabled: Boolean, userKey: String, zonesJson: String) = dataStore.edit {
-        it[KEY_PUSHOVER_ENABLED]    = enabled
-        it[KEY_PUSHOVER_USER_KEY]   = userKey.trim()
-        it[KEY_PUSHOVER_ZONES_JSON] = zonesJson
+    suspend fun savePushover(enabled: Boolean, userKey: String, zonesJson: String) {
+        saveSecret(SECRET_PUSHOVER, userKey.trim())
+        dataStore.edit {
+            it[KEY_PUSHOVER_ENABLED]    = enabled
+            it[KEY_PUSHOVER_ZONES_JSON] = zonesJson
+        }
     }
 
     // ── Avisar seguidores ─────────────────────────────────────────────────────
@@ -1545,6 +1599,7 @@ class AppPreferences @Inject constructor(
                 .remove(SECURE_KEY_ACCESS_EXPIRES_AT)
                 .remove(SECURE_KEY_PENDING_REFRESH_REQUEST_ID)
                 .commit()
+            securePrefs.settled()
         }
         dataStore.edit {
             it.remove(KEY_MY_ROLES)
@@ -1758,7 +1813,7 @@ class AppPreferences @Inject constructor(
 
     // ── IFTTT Webhooks ────────────────────────────────────────────────────────
     suspend fun saveIftttEnabled(enabled: Boolean) = dataStore.edit { it[KEY_IFTTT_ENABLED] = enabled }
-    suspend fun saveIftttApiKey(key: String)        = dataStore.edit { it[KEY_IFTTT_API_KEY] = key }
+    suspend fun saveIftttApiKey(key: String)        = saveSecret(SECRET_IFTTT, key)
     suspend fun saveIftttEventPrefix(prefix: String) = dataStore.edit { it[KEY_IFTTT_EVENT_PREFIX] = prefix }
     suspend fun setIftttZoneEnabled(zone: GlucoseZone, enabled: Boolean) =
         dataStore.edit { it[iftttZoneKey(zone)] = enabled }
