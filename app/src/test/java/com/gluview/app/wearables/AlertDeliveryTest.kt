@@ -63,6 +63,8 @@ class AlertDeliveryTest {
         assertEquals(t, second.lastFailure(t + 3 * min)?.alertAtMs)
         val read = second.next(d(AlertPhase.DELIVERED)).next(d(AlertPhase.DELIVERED, t + 2 * min))
         assertNull(read.lastFailure(t + 3 * min)); assertNull(read.pending(t + 3 * min))
+        assertEquals("buscou antes de a espera ser anotada", AlertPhase.DELIVERED,
+            DeliveryStatus().next(d(AlertPhase.DELIVERED)).next(d(AlertPhase.WAITING)).last?.phase)
     }
 
     @Test fun `registro vai e volta do arquivo`() {

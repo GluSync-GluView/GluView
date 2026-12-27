@@ -41,9 +41,14 @@ data class DeliveryStatus(val last: AlertDelivery? = null, val failure: AlertDel
             last.phase == AlertPhase.RETRYING -> DeliveryStatus(d, d)
             else -> copy(last = d)
         }
-        // O anterior ainda esperava o relógio: por ora, não chegou.
-        else -> DeliveryStatus(d, last?.takeIf { it.phase == AlertPhase.WAITING && it.alertAtMs != d.alertAtMs } ?: failure)
+        // O relógio pode buscar antes de a espera ser anotada: já chegou.
+        AlertPhase.WAITING -> if (last?.phase == AlertPhase.DELIVERED && last.alertAtMs == d.alertAtMs) this else arrivedOrMissed(d)
+        else -> arrivedOrMissed(d)
     }
+
+    /** [d] é o último; se o anterior ainda esperava o relógio, por ora não chegou. */
+    private fun arrivedOrMissed(d: AlertDelivery) =
+        DeliveryStatus(d, last?.takeIf { it.phase == AlertPhase.WAITING && it.alertAtMs != d.alertAtMs } ?: failure)
 
     /** O alerta que ainda pode chegar; a fila vive na memória, então passado o prazo ele já não existe. */
     fun pending(nowMs: Long): AlertDelivery? = last?.takeIf {
