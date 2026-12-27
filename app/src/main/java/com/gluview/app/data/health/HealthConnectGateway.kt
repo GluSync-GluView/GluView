@@ -34,9 +34,9 @@ enum class HealthConnectStatus { AVAILABLE, NEEDS_UPDATE, NOT_INSTALLED }
  * app separado (pacote [HealthConnectClient.DEFAULT_PROVIDER_PACKAGE_NAME]).
  */
 @Singleton
-class HealthConnectGateway @Inject constructor(@ApplicationContext private val context: Context) {
+open class HealthConnectGateway @Inject constructor(@ApplicationContext private val context: Context) {
 
-    fun status(): HealthConnectStatus = when (HealthConnectClient.getSdkStatus(context)) {
+    open fun status(): HealthConnectStatus = when (HealthConnectClient.getSdkStatus(context)) {
         HealthConnectClient.SDK_AVAILABLE -> HealthConnectStatus.AVAILABLE
         HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectStatus.NEEDS_UPDATE
         else -> HealthConnectStatus.NOT_INSTALLED
@@ -54,9 +54,9 @@ class HealthConnectGateway @Inject constructor(@ApplicationContext private val c
             HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
     }.getOrDefault(false)
 
-    suspend fun granted(): Set<String> = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+    open suspend fun granted(): Set<String> = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
 
-    suspend fun insert(records: List<Record>) {
+    open suspend fun insert(records: List<Record>) {
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         records.chunked(500).forEach { client.insertRecords(it) }
     }
@@ -67,7 +67,7 @@ class HealthConnectGateway @Inject constructor(@ApplicationContext private val c
     }
 
     /** Lê tudo de [type] em [from, to), página por página. */
-    suspend fun <T : Record> readAll(type: KClass<T>, from: Instant, to: Instant): List<T> {
+    open suspend fun <T : Record> readAll(type: KClass<T>, from: Instant, to: Instant): List<T> {
         if (com.gluview.app.demo.DemoMode.active) return emptyList() // P5: a demonstração não lê dados reais.
         val out = mutableListOf<T>()
         var token: String? = null

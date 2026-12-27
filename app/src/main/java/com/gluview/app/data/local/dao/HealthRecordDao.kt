@@ -27,6 +27,9 @@ interface HealthRecordDao {
     @Query("DELETE FROM health_record WHERE hcId IN (:ids)")
     suspend fun deleteIds(ids: List<String>)
 
+    @Query("DELETE FROM health_record WHERE endMs < :beforeMs")
+    suspend fun deleteEndedBefore(beforeMs: Long)
+
     @Query("DELETE FROM health_record")
     suspend fun deleteAll()
 }

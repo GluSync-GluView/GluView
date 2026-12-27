@@ -85,9 +85,9 @@ Diary becomes a calibration, and its effect fades over the days. It exists only 
 GluView starts the sensor, reads it and works out the glucose on its own, **without the official app at any step**.
 
 > **GS1 Eco glucose is under test.** It has never been checked on a real sensor or against a fingerstick. Confirm with
-> your glucose meter before acting on it. It is not sent to AndroidAPS, your own Nightscout, Dexcom Share or apps that
+> your glucose meter before acting on it. It is not sent to AndroidAPS, your own Nightscout, Dexcom Share, Health Connect or apps that
 > read GluView's web server in the Nightscout or xDrip format. The dose calculator leaves it out of the correction and
-> the prediction, but a low value still holds back the insulin suggestion. In GluSync and Health Connect it looks like
+> the prediction, but a low value still holds back the insulin suggestion. In GluSync it looks like
 > glucose from any other sensor: **do not use GluSync as the AndroidAPS glucose source with the Eco**.
 
 1. New sensor: apply it and **snap the transmitter on before starting**. The transmitter cannot tell when it is loose.

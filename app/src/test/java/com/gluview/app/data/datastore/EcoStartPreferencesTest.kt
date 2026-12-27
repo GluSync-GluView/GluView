@@ -94,10 +94,9 @@ class EcoStartPreferencesTest {
     }
 
     @Test fun `codigo corrigido - guarda desde quando reenviar`() = runBlocking {
-        p.saveHcGlucoseWrittenUntil(9_000)
         p.markEcoRecalculated(5_000)
         p.markEcoRecalculated(7_000)
-        assertEquals(5_000L to 5_000L, p.ecoResendFrom.first() to p.hcGlucoseWrittenUntil.first())
+        assertEquals(5_000L, p.ecoResendFrom.first())
         p.clearEcoResend()
         assertEquals(0L, p.ecoResendFrom.first())
     }

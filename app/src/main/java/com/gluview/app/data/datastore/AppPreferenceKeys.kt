@@ -181,6 +181,8 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_HC_READ_NUTRITION           = booleanPreferencesKey("hc_read_nutrition")
     val KEY_HC_READ_ACTIVITY            = booleanPreferencesKey("hc_read_activity")
     val KEY_HC_GLUCOSE_WRITTEN_UNTIL    = longPreferencesKey("hc_glucose_written_until")
+    /** Até que gravação as leituras atrasadas do sensor já foram para o Health Connect. */
+    val KEY_HC_LATE_FROM_MS             = longPreferencesKey("hc_late_from_ms")
     val KEY_HC_LAST_READ_MS             = longPreferencesKey("hc_last_read_ms")
     val KEY_HC_LAST_SYNC_MS             = longPreferencesKey("hc_last_sync_ms")
     val KEY_HC_LAST_ERROR               = stringPreferencesKey("hc_last_error")

@@ -88,9 +88,9 @@ europeus.
 O GluView inicia o sensor, lê e calcula a glicemia sozinho, **sem o app oficial em nenhuma etapa**.
 
 > **A glicemia do GS1 Eco está em teste.** Nunca foi conferida em um sensor real nem com ponta de dedo. Confirme com o
-> glicosímetro antes de agir. Ela não vai para o AndroidAPS, para o seu Nightscout, para o Dexcom Share nem para apps que
+> glicosímetro antes de agir. Ela não vai para o AndroidAPS, para o seu Nightscout, para o Dexcom Share, para o Health Connect nem para apps que
 > leem o servidor web do GluView no formato Nightscout ou xDrip. Na calculadora de dose, fica fora da correção e da
-> previsão, mas um valor baixo ainda suspende a sugestão de insulina. No GluSync e no Health Connect ela aparece como a
+> previsão, mas um valor baixo ainda suspende a sugestão de insulina. No GluSync ela aparece como a
 > de qualquer sensor: **não use o GluSync como fonte de glicemia do AndroidAPS com o Eco**.
 
 1. Sensor novo: aplique no corpo e **encaixe o transmissor antes de iniciar**. O transmissor não percebe se está solto.

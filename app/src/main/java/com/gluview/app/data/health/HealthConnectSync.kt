@@ -7,6 +7,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.MenstruationFlowRecord
 import androidx.health.connect.client.records.MenstruationPeriodRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -22,9 +23,12 @@ import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.dao.HealthRecordDao
 import com.gluview.app.data.local.entity.EventLogEntity
+import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.local.entity.HealthRecordEntity
-import com.gluview.app.data.local.entity.unreliable
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.domain.model.GlucoseDisplayMode
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.withAppLanguage
 import dagger.hilt.EntryPoint
@@ -32,6 +36,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,6 +44,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.reflect.KClass
 
 /**
  * Troca com o Health Connect (plano 17, F3.1–F3.5). Tudo no aparelho; nada disto passa pelo GluSync.
@@ -69,78 +75,87 @@ class HealthConnectSync @Inject constructor(
         if (preferences.isFollowerOnly.first()) return@withLock Result(skipped = true)
         val granted = gateway.granted()
         val backfillMs = preferences.hcBackfillDays.first() * DAY_MS
+        val confirmedOnly = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY
         var wrote = 0
         var read = 0
-        val result = runCatching {
-            // ── Gravar (F3.1 e F3.5) ──
-            if (toggles.writeGlucose && HealthPermission.getWritePermission(BloodGlucoseRecord::class) in granted) {
-                wrote += writeSensorGlucose(now, backfillMs)
-                wrote += writeFingersticks(now, backfillMs)
-            }
-            if (toggles.writeNutrition && HealthPermission.getWritePermission(NutritionRecord::class) in granted) {
-                wrote += writeMeals(now, backfillMs)
-            }
-            // ── Ler (F3.2, F3.3, F3.5) ──
-            val canRead = foreground || HealthConnectGateway.READ_BACKGROUND in granted
-            if (canRead && toggles.anyBackgroundRead) {
-                val last = preferences.hcLastReadMs.first()
-                // Sempre relê pelo menos 7 dias: outro app pode gravar depois um registro com data antiga
-                // (sono sincronizado de manhã, treino importado do relógio dele).
-                val from = if (last <= 0) now - maxOf(backfillMs, 30 * DAY_MS) else minOf(last - 2 * DAY_MS, now - 7 * DAY_MS)
-                val f = Instant.ofEpochMilli(from)
-                val t = Instant.ofEpochMilli(now + 60_000)
-                val own = gateway.ownPackage
-                fun ok(perm: String) = perm in granted
-                if (toggles.readGlucose && ok(HealthPermission.getReadPermission(BloodGlucoseRecord::class))) {
-                    read += replace(HealthConnectMapper.KIND_GLUCOSE, from, now,
-                        gateway.readAll(BloodGlucoseRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                            .map(HealthConnectMapper::fromGlucose))
-                }
-                if (toggles.readExercise && ok(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
-                    val list = gateway.readAll(ExerciseSessionRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                        .map(HealthConnectMapper::fromExercise)
-                    read += replace(HealthConnectMapper.KIND_EXERCISE, from, now, list)
-                    importExerciseToDiary(list)
-                }
-                if (toggles.readSleep && ok(HealthPermission.getReadPermission(SleepSessionRecord::class))) {
-                    read += replace(HealthConnectMapper.KIND_SLEEP, from, now,
-                        gateway.readAll(SleepSessionRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                            .map(HealthConnectMapper::fromSleep))
-                }
-                if (toggles.readCycle && ok(HealthPermission.getReadPermission(MenstruationPeriodRecord::class))) {
-                    read += replace(HealthConnectMapper.KIND_PERIOD, from, now,
-                        gateway.readAll(MenstruationPeriodRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                            .map(HealthConnectMapper::fromPeriod))
-                }
-                if (toggles.readCycle && ok(HealthPermission.getReadPermission(MenstruationFlowRecord::class))) {
-                    read += replace(HealthConnectMapper.KIND_FLOW, from, now,
-                        gateway.readAll(MenstruationFlowRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                            .map(HealthConnectMapper::fromFlow))
-                }
-                if (toggles.readNutrition && ok(HealthPermission.getReadPermission(NutritionRecord::class))) {
-                    read += replace(HealthConnectMapper.KIND_NUTRITION, from, now,
-                        gateway.readAll(NutritionRecord::class, f, t).filter { it.metadata.dataOrigin.packageName != own }
-                            .map(HealthConnectMapper::fromNutrition))
-                }
-                preferences.saveHcLastReadMs(now)
-            }
+        var error = ""
+        // Cada passo por si: uma recusa nas pontas de dedo não pode deixar as refeições nem o sono sem troca.
+        suspend fun step(name: String, block: suspend () -> Unit): Boolean = try {
+            block(); true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val why = e.message ?: e.javaClass.simpleName
+            logger.usage(LOG, "Falha na troca com o Health Connect", mapOf("passo" to name, "erro" to why))
+            if (error.isEmpty()) error = why
+            false
         }
-        val error = result.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }.orEmpty()
-        if (error.isNotEmpty()) logger.usage(LOG, "Falha na troca com o Health Connect", mapOf("erro" to error))
+        // ── Gravar (F3.1 e F3.5) ──
+        if (toggles.writeGlucose && HealthPermission.getWritePermission(BloodGlucoseRecord::class) in granted) {
+            step("glicemia do sensor") { wrote += writeSensorGlucose(now, backfillMs, confirmedOnly) }
+            step("ponta de dedo") { wrote += writeFingersticks(now, backfillMs) }
+        }
+        if (toggles.writeNutrition && HealthPermission.getWritePermission(NutritionRecord::class) in granted) {
+            step("refeições") { wrote += writeMeals(now, backfillMs) }
+        }
+        // ── Ler (F3.2, F3.3, F3.5) ──
+        val canRead = foreground || HealthConnectGateway.READ_BACKGROUND in granted
+        if (canRead && toggles.anyBackgroundRead) {
+            val last = preferences.hcLastReadMs.first()
+            // Sempre relê pelo menos 7 dias: outro app pode gravar depois um registro com data antiga
+            // (sono sincronizado de manhã, treino importado do relógio dele).
+            val from = if (last <= 0) now - maxOf(backfillMs, 30 * DAY_MS) else minOf(last - 2 * DAY_MS, now - 7 * DAY_MS)
+            var allRead = true
+            suspend fun <T : Record> bring(on: Boolean, type: KClass<T>, kind: String, convert: (T) -> HealthRecordEntity,
+                                            after: suspend (List<HealthRecordEntity>) -> Unit = {}) {
+                if (!on || HealthPermission.getReadPermission(type) !in granted) return
+                allRead = step("ler $kind") {
+                    val list = gateway.readAll(type, Instant.ofEpochMilli(from), Instant.ofEpochMilli(now + 60_000))
+                        .filter { it.metadata.dataOrigin.packageName != gateway.ownPackage }.map(convert)
+                    read += replace(kind, from, now, list)
+                    after(list)
+                } && allRead
+            }
+            bring(toggles.readGlucose, BloodGlucoseRecord::class, HealthConnectMapper.KIND_GLUCOSE, HealthConnectMapper::fromGlucose)
+            bring(toggles.readExercise, ExerciseSessionRecord::class, HealthConnectMapper.KIND_EXERCISE, HealthConnectMapper::fromExercise, ::importExerciseToDiary)
+            bring(toggles.readSleep, SleepSessionRecord::class, HealthConnectMapper.KIND_SLEEP, HealthConnectMapper::fromSleep)
+            bring(toggles.readCycle, MenstruationPeriodRecord::class, HealthConnectMapper.KIND_PERIOD, HealthConnectMapper::fromPeriod)
+            bring(toggles.readCycle, MenstruationFlowRecord::class, HealthConnectMapper.KIND_FLOW, HealthConnectMapper::fromFlow)
+            bring(toggles.readNutrition, NutritionRecord::class, HealthConnectMapper.KIND_NUTRITION, HealthConnectMapper::fromNutrition)
+            // Com uma leitura falha, a próxima troca volta ao mesmo ponto: o que faltou não fica para trás.
+            if (allRead) preferences.saveHcLastReadMs(now)
+        }
+        step("limpeza") { pruneImported(now) }
         preferences.saveHcSyncResult(now, error)
         Result(wrote, read, error = error)
     }
 
-    /** Leituras do sensor desde o último envio (na 1ª vez, os dias escolhidos para trás). */
-    private suspend fun writeSensorGlucose(now: Long, backfillMs: Long): Int {
-        val since = maxOf(preferences.hcGlucoseWrittenUntil.first(), now - backfillMs)
-        val readings = glucose.getReadingsBetween(since + 1, now + 60_000).filter { it.sgvMgDl > 0 && !it.unreliable }
-        if (readings.isEmpty()) return 0
+    /**
+     * Leituras do sensor desde o último envio (na 1ª vez, os dias escolhidos para trás) e as que o sensor entregou
+     * atrasadas depois dele, com data anterior. Quem lê o Health Connect não vê ressalva nenhuma: só vai o que foi medido
+     * de verdade ([exportable]).
+     */
+    private suspend fun writeSensorGlucose(now: Long, backfillMs: Long, confirmedOnly: Boolean): Int {
+        val from = now - backfillMs
+        // Marcador à frente de agora (o relógio do celular andou para trás): nada iria até a data chegar.
+        val until = preferences.hcGlucoseWrittenUntil.first().takeIf { it <= now + 60_000 } ?: from
+        val lateFrom = preferences.hcLateFromMs.first().takeIf { it in 1..now } ?: now
+        val rows = glucose.getReadingsBetween(from + 1, now + 60_000).filter { it.dateMs > until || it.fetchedAt >= lateFrom }
         val device = gateway.device
-        val recs = readings.mapNotNull { HealthConnectMapper.sensorGlucose(it.dateMs, it.sgvMgDl, device) }
-        gateway.insert(recs)
-        preferences.saveHcGlucoseWrittenUntil(readings.maxOf { it.dateMs })
+        val recs = rows.filter { exportable(it, confirmedOnly) }.mapNotNull { HealthConnectMapper.sensorGlucose(it.dateMs, it.sgvMgDl, device) }
+        if (recs.isNotEmpty()) gateway.insert(recs)
+        rows.maxOfOrNull { it.dateMs }?.let { preferences.saveHcGlucoseWrittenUntil(maxOf(it, until)) }
+        // Um minuto de folga: uma leitura pode ter sido datada antes desta consulta e gravada depois. Repetir não duplica.
+        preferences.saveHcLateFromMs(now - 60_000)
         return recs.size
+    }
+
+    /** O que veio de outros apps sai junto com as glicemias da mesma época: sem elas não há o que cruzar. */
+    private suspend fun pruneImported(now: Long) {
+        val days = preferences.dataRetentionDays.first()
+        if (days == -1) return
+        val oldest = glucose.getReadingsPage(0L, 1).firstOrNull()?.dateMs ?: now
+        records.deleteEndedBefore(minOf(oldest, now - days.coerceAtLeast(30) * DAY_MS) - CYCLE_LOOKBACK_MS)
     }
 
     private suspend fun diaryWindow(now: Long, backfillMs: Long, type: DiaryType): List<EventLogEntity> =
@@ -150,13 +165,13 @@ class HealthConnectSync @Inject constructor(
     /** Gravar de novo é seguro: o clientRecordId faz o Health Connect atualizar em vez de duplicar. */
     private suspend fun writeFingersticks(now: Long, backfillMs: Long): Int {
         val recs = diaryWindow(now, backfillMs, DiaryType.FINGERSTICK).mapNotNull { HealthConnectMapper.fingerstick(it) }
-        gateway.insert(recs)
+        if (recs.isNotEmpty()) gateway.insert(recs)
         return recs.size
     }
 
     private suspend fun writeMeals(now: Long, backfillMs: Long): Int {
         val recs = diaryWindow(now, backfillMs, DiaryType.MEAL).mapNotNull { HealthConnectMapper.meal(it) }
-        gateway.insert(recs)
+        if (recs.isNotEmpty()) gateway.insert(recs)
         return recs.size
     }
 
@@ -171,7 +186,7 @@ class HealthConnectSync @Inject constructor(
                 DiaryType.MEAL.key -> if (toggles.writeNutrition)
                     gateway.deleteByClientIds(NutritionRecord::class, listOf(HealthConnectMapper.diaryClientId(e.uuid)))
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     /** Troca o que havia de [kind] na janela pelo que veio agora (o que sumiu foi apagado lá). */
@@ -204,6 +219,12 @@ class HealthConnectSync @Inject constructor(
         const val SOURCE_HC = EventLogEntity.SOURCE_HEALTH_CONNECT
         private const val LOG = "HEALTH_CONNECT"
         private const val DAY_MS = 24L * 60 * 60 * 1000
+        /** Os padrões do ciclo procuram o começo até 35 dias antes da primeira glicemia ([HealthPatterns]). */
+        private const val CYCLE_LOOKBACK_MS = 36 * DAY_MS
+
+        /** Fora: a glicemia em teste do GS1 Eco, o "LO"/"HI" (o número é só de apoio) e o que também não sobe para a nuvem. */
+        internal fun exportable(e: GlucoseEntity, confirmedOnly: Boolean): Boolean =
+            CloudUpload.wants(e, confirmedOnly) && e.rangeMark == null && !EcoGlucoseEngine.isEcoSensor(e.sensorMac)
 
         fun exerciseLabel(res: Context, key: String): String = when (key) {
             "walking" -> res.getString(R.string.hc_ex_walking)

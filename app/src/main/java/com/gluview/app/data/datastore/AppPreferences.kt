@@ -323,6 +323,8 @@ class AppPreferences @Inject constructor(
     }
     val hcGlucoseWrittenUntil: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] ?: 0L }
     suspend fun saveHcGlucoseWrittenUntil(ms: Long) = dataStore.edit { it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] = ms }
+    val hcLateFromMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_HC_LATE_FROM_MS] ?: 0L }
+    suspend fun saveHcLateFromMs(ms: Long) = dataStore.edit { it[KEY_HC_LATE_FROM_MS] = ms }
     val hcLastReadMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_HC_LAST_READ_MS] ?: 0L }
     suspend fun saveHcLastReadMs(ms: Long) = dataStore.edit { it[KEY_HC_LAST_READ_MS] = ms }
     val hcLastSyncMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_HC_LAST_SYNC_MS] ?: 0L }
@@ -1182,10 +1184,9 @@ class AppPreferences @Inject constructor(
     val ecoResendFrom: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_ECO_RESEND_FROM] ?: 0L }
     suspend fun clearEcoResend() = dataStore.edit { it.remove(KEY_ECO_RESEND_FROM) }
 
-    /** O código do sensor estava errado: o que já foi ao GluSync e ao Health Connect desde [fromMs] precisa ser trocado. */
+    /** O código do sensor estava errado: o que já foi ao GluSync desde [fromMs] precisa ser trocado. */
     suspend fun markEcoRecalculated(fromMs: Long) = dataStore.edit {
         it[KEY_ECO_RESEND_FROM] = minOf(it[KEY_ECO_RESEND_FROM] ?: fromMs, fromMs)
-        if ((it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] ?: 0L) > fromMs) it[KEY_HC_GLUCOSE_WRITTEN_UNTIL] = fromMs
     }
 
     /** Esquece o sensor BLE configurado (MAC + serial + código + calibração + contexto algo). */
