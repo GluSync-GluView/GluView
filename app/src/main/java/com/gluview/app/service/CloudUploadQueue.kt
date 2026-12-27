@@ -65,7 +65,8 @@ internal class CloudUploadQueue(
         val owner = account()
         val startedAt = clock()
         val from = startedAt - WINDOW_MS
-        val lateFrom = loadLateFrom().takeIf { it in 1..startedAt } ?: startedAtMs
+        // Guardado já na primeira vez: se o app fechar antes do próximo passo, ele volta sabendo desde quando conferir.
+        val lateFrom = loadLateFrom().takeIf { it in 1..startedAt } ?: startedAtMs.also { saveLateFrom(it) }
         sent.removeAll { it < from }
         val rows = readings(from).filter { it.dateMs in from..until }.sortedBy { it.dateMs }
         // A provisória fica fora de [sent]: se a mesma data vier confirmada depois, ela sobe como atrasada.

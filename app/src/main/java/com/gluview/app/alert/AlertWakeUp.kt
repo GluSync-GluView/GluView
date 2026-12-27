@@ -80,19 +80,22 @@ class AlertWakeUpReceiver : BroadcastReceiver() {
         val result = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                withTimeoutOrNull(MAX_MS) {
-                    if (intent.action == WakeUpSlot.MIRROR.name) { mirror.checkAlerts(); return@withTimeoutOrNull }
-                    // O processo morreu com o serviço no ar: o alarme exato é uma das poucas horas em que o Android
-                    // deixa religá-lo daqui. Recusado, o vigia de 15 min tenta de novo.
-                    if (intent.action == WakeUpSlot.SOURCE.name && !heartbeat.beat())
-                        runCatching { context.startForegroundService(Intent(context, GluSyncService::class.java)) }
-                    alerts.checkNow(repository.latest(), warmup.isWarmingUp())
-                }
+                if (intent.action == WakeUpSlot.MIRROR.name) { withTimeoutOrNull(MAX_MS) { mirror.checkAlerts() }; return@launch }
+                val source = intent.action == WakeUpSlot.SOURCE.name
+                // O processo morreu com o serviço no ar: o alarme exato é uma das poucas horas em que o Android
+                // deixa religá-lo daqui. Recusado, o vigia de 15 min tenta de novo.
+                if (source && withTimeoutOrNull(SOURCE_MS) { heartbeat.beat() } == false)
+                    runCatching { context.startForegroundService(Intent(context, GluSyncService::class.java)) }
+                // Com prazo próprio: a fonte lenta não pode pular a conferência dos alertas.
+                withTimeoutOrNull(if (source) MAX_MS - SOURCE_MS else MAX_MS) { alerts.checkNow(repository.latest(), warmup.isWarmingUp()) }
             } catch (_: Exception) {
                 // O serviço confere tudo de novo no próximo minuto.
             } finally { result.finish() }
         }
     }
 
-    private companion object { const val MAX_MS = 8_000L }
+    private companion object {
+        const val MAX_MS = 9_000L
+        const val SOURCE_MS = 7_000L
+    }
 }

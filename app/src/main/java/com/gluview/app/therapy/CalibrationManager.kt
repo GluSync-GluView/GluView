@@ -5,6 +5,7 @@ import com.gluview.app.data.local.dao.GlucoseDao
 import com.gluview.app.data.local.dao.SensorHistoryDao
 import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.therapy.CalFitProblem
 import com.gluview.therapy.CalPair
 import com.gluview.therapy.CalRejection
@@ -120,9 +121,10 @@ class CalibrationManager @Inject constructor(
         val now = currentReading() ?: return CalAddResult.Rejected(CalRejection.NO_RECENT_SENSOR)
         val key = now.sensorMac.orEmpty()
         val factor = fineTuneOf(now)
-        // Leitura de antes de mudar o ajuste fino está em outra escala: não serve para comparar.
+        // Leitura de antes de mudar o ajuste fino está em outra escala: não serve para comparar. A que o sensor avisou não
+        // ser confiável (o Sibionics repete o último valor quando a corrente falha) e o LO/HI não são medidas.
         val rows = glucoseDao.getFrom(preferences.userEmail.first(), atMs - 30 * 60_000L)
-            .filter { it.sensorMac == key && fineTuneOf(it) == factor }
+            .filter { it.sensorMac == key && it.rangeMark == null && ReadingQuality.of(it.quality).validForDose && fineTuneOf(it) == factor }
         val sensor = rows.map { it.dateMs to (it.uncalibratedMgDl ?: it.sgvMgDl) }
         val start = sensorStart(key)
         Calibration.check(atMs, fingerstickMgDl, start, sensor)?.let { return CalAddResult.Rejected(it) }

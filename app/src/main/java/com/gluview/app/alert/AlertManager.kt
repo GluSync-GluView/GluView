@@ -507,8 +507,8 @@ class AlertManager internal constructor(
                 fastDropAlerted = true
                 fireZoneAlert(reading, zone, bands = listOf(GlucoseZone.QUICK_DROP))
             } else if (unseen && zone != GlucoseZone.NORMAL && zone != GlucoseZone.STALE) {
-                // O aviso que está na tela segue com o valor de agora, sem tocar de novo.
-                notificationHelper.updateShownAlerts(alertTitle(reading, zone), buildMessage(reading, zone))
+                // O aviso que está na tela segue com o valor de agora, sem tocar de novo nem calar o alarme.
+                notificationHelper.updateShownAlert(alertTitle(reading, zone), buildMessage(reading, zone))
             }
             afterSilence()
         }

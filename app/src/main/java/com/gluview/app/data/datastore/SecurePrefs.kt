@@ -200,6 +200,10 @@ class VaultPrefs internal constructor(
         /** true só se foi mesmo para o arquivo. */
         override fun commit(): Boolean {
             synchronized(lock) {
+                // O arquivo abriu depois do edit(): a fila de espera já foi para ele e ninguém mais a lê.
+                real?.let { file ->
+                    return file.edit().apply { if (clearing) clear() }.putAll(changes).commit().also { changes.clear(); clearing = false }
+                }
                 if (clearing) { waiting.clear(); clearFirst = true }
                 waiting += changes
                 changes.clear(); clearing = false

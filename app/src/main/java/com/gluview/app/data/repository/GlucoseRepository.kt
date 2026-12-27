@@ -197,7 +197,8 @@ class GlucoseRepository @Inject constructor(
         // medição entrava várias vezes com hora errada e, com o sensor parado, o último valor era
         // regravado a cada consulta. Agora o banco só recebe medições com a hora certa, pela consulta
         // por período; o "wear" fica para o valor atual (tela, notificação, alertas).
-        val newest = if (dto.stale) null else runCatching { syncFromCloudSince(minGapMs = 0L) }.getOrNull()
+        val newest = if (dto.stale) null else runCatching { syncFromCloudSince(minGapMs = 0L) }
+            .onFailure { if (it is CancellationException) throw it }.getOrNull()
         val previous = _currentReading.value
         val reading: GlucoseReading
         if (newest != null && newest.sgvMgDl != dto.sgv && now - newest.dateMs in -FUTURE_TOLERANCE_MS..freshWindowMs) {
@@ -229,7 +230,8 @@ class GlucoseRepository @Inject constructor(
             )
         }
         offerCloudReading(reading)
-    }.getOrNull()
+        // Interrompida (o prazo do despertador acabou) não é falha do servidor nem da sessão.
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     /**
      * Uma leitura vinda da nuvem. A consulta e o tempo real chegam fora de ordem: a mais velha nunca entra no

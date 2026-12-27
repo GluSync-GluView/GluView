@@ -52,7 +52,7 @@ class ReminderScheduler @Inject constructor(
         if (!r.enabled) return null
         if (snoozed != null) {
             if (snoozed.dueMs > now) setAlarm(snoozed.dueMs, pending(r.id, snoozed.scheduledAt, snooze = true))
-            else marks.edit().remove(snoozeKey(r.id)).apply()
+            else marks.edit().remove(snoozeKey(r.id)).putLong(snoozeDoneKey(r.id), snoozed.scheduledAt).apply()
         }
         // Vencidos os dois, um aviso só: o mais recente.
         return listOfNotNull(due?.let { Missed(r, it, it) }, snoozed?.let { Missed(r, it.scheduledAt, it.dueMs) })
@@ -66,8 +66,11 @@ class ReminderScheduler @Inject constructor(
     @Synchronized
     fun claim(reminderId: Long, scheduledAt: Long, snooze: Boolean): Boolean {
         if (snooze) {
-            if (snoozeOf(reminderId)?.scheduledAt != scheduledAt) return false
-            marks.edit().remove(snoozeKey(reminderId)).apply()
+            // Sem marca: adiado numa versão anterior do app, a não ser que a remarcação já o tenha entregado.
+            val marked = snoozeOf(reminderId)?.scheduledAt
+            if (marked != null && marked != scheduledAt) return false
+            if (marked == null && marks.getLong(snoozeDoneKey(reminderId), 0L) == scheduledAt) return false
+            marks.edit().remove(snoozeKey(reminderId)).putLong(snoozeDoneKey(reminderId), scheduledAt).apply()
             return true
         }
         val key = nextKey(reminderId)
@@ -90,13 +93,13 @@ class ReminderScheduler @Inject constructor(
     @Synchronized
     fun snooze(reminderId: Long, scheduledAt: Long, minutes: Int, now: Long = System.currentTimeMillis()) {
         val at = now + minutes * 60_000L
-        marks.edit().putString(snoozeKey(reminderId), "$scheduledAt,$at").apply()
+        marks.edit().putString(snoozeKey(reminderId), "$scheduledAt,$at").remove(snoozeDoneKey(reminderId)).apply()
         setAlarm(at, pending(reminderId, scheduledAt, snooze = true))
     }
 
     @Synchronized
     fun cancel(reminderId: Long) {
-        marks.edit().remove(nextKey(reminderId)).remove(snoozeKey(reminderId)).apply()
+        marks.edit().remove(nextKey(reminderId)).remove(snoozeKey(reminderId)).remove(snoozeDoneKey(reminderId)).apply()
         alarms.cancel(pending(reminderId, 0, snooze = false))
         alarms.cancel(pending(reminderId, 0, snooze = true))
     }
@@ -108,6 +111,7 @@ class ReminderScheduler @Inject constructor(
 
     private fun nextKey(id: Long) = "next_$id"
     private fun snoozeKey(id: Long) = "snooze_$id"
+    private fun snoozeDoneKey(id: Long) = "snooze_done_$id"
 
     private fun setAlarm(at: Long, pi: PendingIntent) {
         try {

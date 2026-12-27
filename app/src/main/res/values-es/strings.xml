@@ -2123,7 +2123,7 @@
     <string name="dose_block_calibration">el sensor pide calibración con punción en el dedo</string>
     <string name="dose_block_display">esta lectura sirve solo para mostrar</string>
     <string name="dose_block_warning">el sensor avisó que esta lectura no es confiable</string>
-    <string name="dose_feed_held">La última glucosa no se envió a AndroidAPS ni a otras apps del celular: %1$s.</string>
+    <string name="dose_feed_held">La última glucosa no se envió a AndroidAPS ni a otras apps del teléfono: %1$s.</string>
     <string name="bolus_w_capped">El cálculo superó el bolo máximo: la sugerencia se detuvo en el máximo.</string>
     <string name="bolus_w_carbs">La insulina activa ya cubre más de lo necesario.</string>
     <string name="bolus_w_high_iob">Mucha insulina activa. Revisa el diario antes de aplicar más.</string>
@@ -2610,9 +2610,9 @@
     <string name="settings_app_bridge_no_access">Sin acceso a las notificaciones</string>
     <string name="settings_app_bridge_broadcast">Recibiendo de Juggluco o de xDrip+</string>
     <string name="xdrip_origin_title">App de origen</string>
-    <string name="xdrip_origin_desc">Cualquier app del celular puede enviar glucosa por esta vía. Solo cuenta en la calculadora de dosis y en AndroidAPS con la app de origen elegida aquí.</string>
+    <string name="xdrip_origin_desc">Cualquier app del teléfono puede enviar glucosa por esta vía. Solo cuenta en la calculadora de dosis y en AndroidAPS con la app de origen elegida aquí.</string>
     <string name="xdrip_origin_missing">Elige la app que envía la glucosa. Hasta entonces se muestra y suenan las alarmas, pero no vale para la dosis.</string>
-    <string name="xdrip_origin_none">Ni xDrip+ ni Juggluco están instalados en este celular.</string>
+    <string name="xdrip_origin_none">Ni xDrip+ ni Juggluco están instalados en este teléfono.</string>
     <string name="xdrip_origin_declared">Sensor informado: %1$s</string>
     <string name="xdrip_origin_changed">La app pasó a informar otro origen: era %1$s y ahora es %2$s. Revísalo en ella antes de confirmar. Hasta entonces la glucosa no vale para la dosis.</string>
     <string name="xdrip_origin_confirm">Confirmar el nuevo origen</string>

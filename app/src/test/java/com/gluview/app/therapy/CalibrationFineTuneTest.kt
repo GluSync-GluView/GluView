@@ -1,18 +1,21 @@
 package com.gluview.app.therapy
 
 import android.app.Application
+import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.local.entity.SensorHistoryEntity
 import com.gluview.app.data.sibionics.SibionicsProtocol.Reading
 import com.gluview.app.data.sibionics.SibionicsRecorder
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.domain.model.GlucoseThresholds
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.testing.ReadingStore
 import com.gluview.therapy.CalPair
 import com.gluview.therapy.CalRejection
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +81,19 @@ class CalibrationFineTuneTest {
         store.db.sensorHistoryDao().endOpenEntries(now)
         assertEquals(false, manager.supported())
         assertEquals(CalAddResult.Rejected(CalRejection.NO_SESSION), manager.add(100.0))
+    }
+
+    @Test fun `medida que o sensor avisou nao ser confiavel, ou LO, nao serve para calibrar`() = runBlocking {
+        fun row(agoMin: Long, quality: ReadingQuality, mark: Int? = null) = runBlocking {
+            store.db.glucoseDao().insertReading(GlucoseEntity(dateMs = now - agoMin * min, sgvMgDl = 100.0, direction = "Flat", arrow = "→", status = "",
+                delta = 0, isStale = false, minutesAgo = 0, fetchedAt = now, sensorMac = mac, quality = quality.code, rangeMark = mark))
+        }
+        (1L..8L).forEach { row(it, ReadingQuality.ALGORITHM_WARNING) }
+        assertEquals(CalAddResult.Rejected(CalRejection.NO_RECENT_SENSOR), manager.add(110.0, now))
+        (1L..8L).forEach { row(it, ReadingQuality.NORMAL, mark = -1) }
+        assertEquals(CalAddResult.Rejected(CalRejection.NO_RECENT_SENSOR), manager.add(110.0, now))
+        (1L..8L).forEach { row(it, ReadingQuality.NORMAL) }
+        assertTrue("a medida boa serve", manager.add(110.0, now) is CalAddResult.Added)
     }
 
     @Test fun `a baixa do sensor nao some com a calibracao, e o numero mostrado e o calibrado`() = runBlocking {

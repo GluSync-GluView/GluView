@@ -152,7 +152,7 @@ class GluSyncUploader @Inject constructor(
             }
         if (!stillWanted) {
             runCatching { conn.stop() }
-            throw IllegalStateException("a sessão mudou durante a conexão")
+            throw IllegalStateException("outra conta entrou enquanto conectava")
         }
         return conn
     }

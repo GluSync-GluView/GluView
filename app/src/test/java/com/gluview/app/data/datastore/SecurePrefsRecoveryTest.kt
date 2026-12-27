@@ -70,6 +70,16 @@ class SecurePrefsRecoveryTest {
         assertTrue(v.edit().putString("novo", "y").commit())
     }
 
+    @Test fun `gravacao comecada com o cofre fora do ar e terminada com ele aberto nao se perde`() {
+        error = ProviderException("fora do ar")
+        val v = vault()
+        val late = v.edit().putString("token", "novo")
+        error = null; now += VaultPrefs.RETRY_MS
+        assertEquals("outra parte do app abriu o cofre", "abc", v.getString("token", ""))
+        assertTrue(late.commit())
+        assertEquals("novo" to "novo", v.getString("token", "") to file.getString("token", ""))
+    }
+
     @Test fun `o arquivo de outro celular vira um vazio, e isso fica anotado`() {
         error = IOException("embrulho", AEADBadTagException("não decifra"))
         val v = vault()

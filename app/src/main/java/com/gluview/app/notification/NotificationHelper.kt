@@ -59,8 +59,6 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_ALERT_DND            = 4
         const val NOTIF_ID_PREDICTIVE           = 5
         /** O aviso da faixa atual, em cada canal. */
-        private val ZONE_ALERTS = listOf(NOTIF_ID_ALERT_NOTIFICATION to CHANNEL_ALERT, NOTIF_ID_ALERT_ALARM to CHANNEL_ALARM,
-            NOTIF_ID_ALERT_DND to CHANNEL_DND)
         const val NOTIF_ID_ERROR                = 6
         const val NOTIF_ID_SENSOR               = 7
         const val NOTIF_ID_CAREGIVER_INVITE     = 8
@@ -496,7 +494,7 @@ class NotificationHelper @Inject constructor(
         notifId: Int = NOTIF_ID_ALERT_NOTIFICATION,
         /** Some (e para de tocar) sozinho depois disto; null = fica até a pessoa atender. */
         timeoutMs: Long? = null,
-        /** Só troca o texto do aviso que já está na tela: não toca nem vibra de novo. */
+        /** Só troca o texto do aviso que já está na tela: não toca nem vibra de novo. Nunca num que toca em laço. */
         quietUpdate: Boolean = false
     ) {
         // Auditoria 28: tocar no alerta abre o app (antes não tinha ação nenhuma e o aviso ficava ali).
@@ -534,12 +532,14 @@ class NotificationHelper @Inject constructor(
     }
 
     /**
-     * O alerta que ainda está na tela passa a mostrar o valor de agora (antes ficava o da entrada na faixa: 54
-     * enquanto a glicemia caía). O que a pessoa dispensou não volta.
+     * O alerta comum que ainda está na tela passa a mostrar o valor de agora (antes ficava o da entrada na faixa: 54
+     * enquanto a glicemia caía). O que a pessoa dispensou não volta. O alarme fica como está: o Android para o som em
+     * laço de uma notificação atualizada em silêncio, e a pessoa que ainda dorme deixaria de ser chamada. O valor de
+     * agora está na notificação fixa.
      */
-    fun updateShownAlerts(title: String, message: String) {
-        val shown = runCatching { manager.activeNotifications.map { it.id } }.getOrDefault(emptyList())
-        ZONE_ALERTS.forEach { (id, channel) -> if (id in shown) showAlertNotification(title, message, channel, id, quietUpdate = true) }
+    fun updateShownAlert(title: String, message: String) {
+        val shown = runCatching { manager.activeNotifications.any { it.id == NOTIF_ID_ALERT_NOTIFICATION } }.getOrDefault(false)
+        if (shown) showAlertNotification(title, message, CHANNEL_ALERT, NOTIF_ID_ALERT_NOTIFICATION, quietUpdate = true)
     }
 
     fun cancelAllAlerts() {

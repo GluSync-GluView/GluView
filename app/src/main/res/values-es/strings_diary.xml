@@ -103,7 +103,7 @@
     <string name="diary_meal_no_items">Busca los alimentos abajo o indica solo los carbohidratos.</string>
     <string name="diary_meal_remove_item">Quitar %1$s</string>
     <string name="diary_meal_extra">Carbohidratos sueltos (g)</string>
-    <string name="diary_meal_save_failed">La comida no se guardó. Revisa si hay espacio libre en el celular y toca Guardar de nuevo.</string>
+    <string name="diary_meal_save_failed">La comida no se guardó. Revisa si hay espacio libre en el teléfono y toca Guardar de nuevo.</string>
     <string name="diary_meal_extra_item">Carbohidratos sueltos</string>
     <string name="diary_meal_add_food">Agregar alimento</string>
     <string name="diary_meal_search">Buscar alimento</string>

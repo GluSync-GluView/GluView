@@ -40,7 +40,8 @@ class HealthConnectSyncTest {
     private lateinit var sync: HealthConnectSync
     private val min = 60_000L
     private val day = 24 * 60 * min
-    private val now = 1_800_000_000_000L
+    /** No passado: o Health Connect recusa registro com data no futuro. */
+    private val now = 1_700_000_000_000L
 
     private class FakeGateway(context: Context) : HealthConnectGateway(context) {
         val sgv = mutableListOf<Double>()

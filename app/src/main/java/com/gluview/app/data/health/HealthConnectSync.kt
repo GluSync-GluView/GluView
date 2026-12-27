@@ -96,7 +96,7 @@ class HealthConnectSync @Inject constructor(
             step("ponta de dedo") { wrote += writeFingersticks(now, backfillMs) }
         }
         if (toggles.writeNutrition && HealthPermission.getWritePermission(NutritionRecord::class) in granted) {
-            step("refeições") { wrote += writeMeals(now, backfillMs) }
+            step("carboidrato") { wrote += writeMeals(now, backfillMs) }
         }
         // ── Ler (F3.2, F3.3, F3.5) ──
         val canRead = foreground || HealthConnectGateway.READ_BACKGROUND in granted

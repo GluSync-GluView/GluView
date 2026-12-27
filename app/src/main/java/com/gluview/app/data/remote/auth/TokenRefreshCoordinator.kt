@@ -78,7 +78,7 @@ class TokenRefreshCoordinator @Inject constructor(
             val result = refreshApi.refresh(RefreshRequestDto(refreshToken, requestId))
             if (preferences.replaceTokens(refreshToken, result.accessToken, result.refreshToken, result.expiresAtEpochMs())) {
                 RefreshOutcome.Success(result.accessToken)
-            } else RefreshOutcome.NetworkError(IllegalStateException("a sessão mudou durante a renovação"))
+            } else RefreshOutcome.NetworkError(IllegalStateException("outra conta entrou enquanto renovava"))
         } catch (e: retrofit2.HttpException) {
             // 4xx = o servidor processou e recusou de propósito (token inválido/revogado/expirado).
             // 5xx cai como NetworkError — pode ser instabilidade passageira do servidor. Também 408, 425 e

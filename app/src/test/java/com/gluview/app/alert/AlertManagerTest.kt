@@ -38,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -175,6 +176,16 @@ class AlertManagerTest {
     private val alarm = NotificationHelper.NOTIF_ID_ALERT_ALARM
     private val notice = NotificationHelper.NOTIF_ID_ALERT_NOTIFICATION
     private val staleBeside = NotificationHelper.NOTIF_ID_STALE_BESIDE_NOTIFICATION
+
+    @Test fun `a leitura seguinte na mesma baixa atualiza o aviso e nao cala o alarme que esta tocando`() {
+        run { prefs.setAlertEnabled(GlucoseZone.URGENT_LOW, AlertType.NOTIFICATION, true); prefs.setAlertEnabled(GlucoseZone.URGENT_LOW, AlertType.ALARM, true) }
+        arrive(120.0); arrive(50.0)
+        val ringing = checkNotNull(shown(alarm))
+        assertTrue("toca em laço", ringing.flags and Notification.FLAG_INSISTENT != 0)
+        repeat(3) { pass(1); arrive(48.0 - it) }
+        assertSame("republicado em silêncio, o Android pararia o som", ringing, shown(alarm))
+        assertTrue(text(notice)!!, text(notice)!!.startsWith("46 mg/dL"))
+    }
 
     // ── 1. Soneca ────────────────────────────────────────────────────────────
 

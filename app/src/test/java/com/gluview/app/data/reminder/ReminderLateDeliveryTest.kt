@@ -83,6 +83,13 @@ class ReminderLateDeliveryTest {
         assertFalse("ja entregue", scheduler.claim(1, at(8), snooze = true))
     }
 
+    @Test fun `adiado numa versao anterior, sem marca, toca uma vez`() {
+        assertTrue(scheduler.claim(1, at(8), snooze = true))
+        assertFalse(scheduler.claim(1, at(8), snooze = true))
+        scheduler.snooze(1, at(8), 30, now = at(8, 35))
+        assertTrue("adiado de novo", scheduler.claim(1, at(8), snooze = true))
+    }
+
     @Test fun `desligado ou apagado nao deixa nada para entregar`() {
         runBlocking { db.reminderDao().upsert(eight.copy(enabled = false)) }
         assertEquals(0, restart(at(8, 10)).size)

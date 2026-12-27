@@ -152,7 +152,7 @@ class CloudUploadQueueTest {
         row(now); live(now); queue.flush()
         now += min; val old = now - 30 * min; row(old, savedAt = now) // o app fecha antes de mandar
         now += 60 * min; newQueue().flush()
-        assertEquals(old, sent.last()); val size = sent.size
+        assertEquals(1, sent.count { it == old }); val size = sent.size
         now += min; newQueue().flush()
         assertEquals("só uma vez", size, sent.size)
     }
