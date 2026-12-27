@@ -131,15 +131,23 @@ class MealEditorViewModel @Inject constructor(
                     fatG = round1(t.fatG), itemsJson = MealItem.encode(allItems), notes = d.notes.trim(),
                     sgvAtEvent = d.sgvAtEvent
                 ))
-                foods.markUsed(d.items)
-                if (favoriteName.isNotBlank()) foods.saveFavorite(favoriteName, allItems, t.carbsG, round1(t.kcal))
-                _saved.value = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logger.error("DIARY", "A refeição não foi salva", mapOf("erro" to (e.message ?: ""), "tipo" to e.javaClass.name))
                 _draft.update { it.copy(saving = false, saveFailed = true) }
+                return@launch
             }
+            // A refeição já está no diário: falha aqui não pode dizer que ela não foi salva.
+            try {
+                foods.markUsed(d.items)
+                if (favoriteName.isNotBlank()) foods.saveFavorite(favoriteName, allItems, t.carbsG, round1(t.kcal))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("DIARY", "A refeição foi salva, mas os alimentos usados ou o favorito não", mapOf("erro" to (e.message ?: ""), "tipo" to e.javaClass.name))
+            }
+            _saved.value = true
         }
     }
 

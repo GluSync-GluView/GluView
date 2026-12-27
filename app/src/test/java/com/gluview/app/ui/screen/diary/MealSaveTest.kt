@@ -12,8 +12,10 @@ import com.gluview.app.data.diary.MealItem
 import com.gluview.app.data.health.HealthConnectGateway
 import com.gluview.app.data.health.HealthConnectScheduler
 import com.gluview.app.data.health.HealthConnectSync
+import com.gluview.app.data.local.dao.DiaryCatalogDao
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.entity.EventLogEntity
+import com.gluview.app.data.local.entity.MealFavoriteEntity
 import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
 import com.gluview.app.wear.WearDaySync
@@ -40,6 +42,7 @@ class MealSaveTest {
     private lateinit var diary: DiaryRepository
     private lateinit var foods: FoodRepository
     private var diskFull = false
+    private var favoriteFails = false
 
     @Before fun setUp() {
         store = ReadingStore(tmp.root)
@@ -51,7 +54,11 @@ class MealSaveTest {
             DiarySyncScheduler(store.context), HealthConnectScheduler(store.context),
             HealthConnectSync(store.context, HealthConnectGateway(store.context), store.prefs, store.repo, store.db.eventLogDao(),
                 store.db.healthRecordDao(), store.logger), WearDaySync(store.context), { error("AndroidAPS não entra aqui") })
-        foods = FoodRepository(store.context, store.db.diaryCatalogDao(), store.prefs, WearDaySync(store.context))
+        val catalog = store.db.diaryCatalogDao()
+        val foodDao = object : DiaryCatalogDao by catalog {
+            override suspend fun upsertFavorite(favorite: MealFavoriteEntity) = if (favoriteFails) throw SQLiteFullException("disco cheio") else catalog.upsertFavorite(favorite)
+        }
+        foods = FoodRepository(store.context, foodDao, store.prefs, WearDaySync(store.context))
     }
     @After fun tearDown() = store.close()
 
@@ -77,6 +84,13 @@ class MealSaveTest {
         assertFalse(vm.draft.value.saveFailed)
         until("salvar") { vm.saved.value }
         assertEquals(listOf(45.0), meals().map { it.value })
+    }
+
+    @Test fun `se so o favorito falhar, a refeicao conta como salva e a tela fecha`() {
+        val vm = MealEditorViewModel(SavedStateHandle(), diary, foods, store.logger)
+        vm.setExtraCarbs("45"); favoriteFails = true; vm.save("Almoço")
+        until("salvar") { vm.saved.value }
+        assertFalse(vm.draft.value.saveFailed); assertEquals(listOf(45.0), meals().map { it.value })
     }
 
     @Test fun `no registro rapido tambem`() {
