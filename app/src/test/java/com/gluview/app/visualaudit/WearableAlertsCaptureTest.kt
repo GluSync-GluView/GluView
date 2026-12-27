@@ -2,11 +2,16 @@ package com.gluview.app.visualaudit
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import com.gluview.app.ui.screen.wearables.DeliveryNote
 import com.gluview.app.ui.screen.wearables.WearableAlertsActions
 import com.gluview.app.ui.screen.wearables.WearableAlertsContent
 import com.gluview.app.ui.screen.wearables.WearableAlertsUi
 import com.gluview.app.ui.screen.wearables.WearableFamilyUi
+import com.gluview.app.ui.screen.wearables.WearableResult
+import com.gluview.app.wearables.hub.AlertTestResult
 import com.gluview.app.wearables.hub.WearableFamily
+import com.gluview.app.wearables.hub.WearablePairing
+import com.gluview.wearables.core.AlertPhase
 import com.gluview.wearables.core.AlertRule
 import com.gluview.wearables.core.VibrationStyle
 import com.gluview.wearables.core.WearableAlertKind
@@ -41,11 +46,13 @@ class WearableAlertsCaptureTest {
         val huami = WearableAlertSettings.defaults(supportsCall = true, enabled = true)
             .with(WearableAlertKind.HIGH, AlertRule(false, VibrationStyle.DOUBLE))
         val ui = WearableAlertsUi(listOf(
-            WearableFamilyUi(WearableFamily.HUAMI, huami, configured = true, result = "ok"),
+            WearableFamilyUi(WearableFamily.HUAMI, huami, configured = true, result = WearableResult.Test(AlertTestResult.DELIVERED),
+                delivery = DeliveryNote(WearableAlertKind.LOW, "14:05", AlertPhase.GAVE_UP, pending = false)),
             WearableFamilyUi(WearableFamily.XIAOMI, WearableAlertSettings.defaults(false, enabled = true), configured = false),
             WearableFamilyUi(WearableFamily.WEAR_OS, WearableAlertSettings.defaults(false), configured = true),
-            WearableFamilyUi(WearableFamily.GARMIN, WearableAlertSettings.defaults(false), configured = true),
-            WearableFamilyUi(WearableFamily.ZEPP, WearableAlertSettings.defaults(false), configured = true),
+            WearableFamilyUi(WearableFamily.GARMIN, WearableAlertSettings.defaults(false), configured = true, pairing = WearablePairing.SERVER_OFF),
+            WearableFamilyUi(WearableFamily.ZEPP, WearableAlertSettings.defaults(false), configured = true, pairing = WearablePairing.NOT_SEEN,
+                noGlucose = true),
         ), snoozeMinutes = 30)
         val actions = WearableAlertsActions({}, { _, _ -> }, { _, _, _ -> }, {}, { _, _, _ -> }, {})
         for (v in listOf(Variant(Profiles.S23FE, 1f, false, "pt"), Variant(Profiles.S23FE, 1f, true, "pt"),

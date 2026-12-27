@@ -19,6 +19,21 @@
     <string name="wearable_alerts_find_ok">La pulsera está vibrando.</string>
     <string name="wearable_alerts_test_fail">No llegó. Revisa que el dispositivo esté cerca, encendido y vinculado.</string>
 
+    <string name="wearable_alerts_test_waiting">Esperando a que el reloj busque la alerta, lo que tarda hasta 1 minuto. Deja la app de GluView abierta en él.</string>
+    <string name="wearable_alerts_test_unconfirmed">La alerta salió del teléfono, pero el reloj no la confirmó. Mira si vibró y si GluView está actualizado en el reloj.</string>
+    <string name="wearable_alerts_test_no_answer">La llamada sonó en la pulsera, pero nadie respondió.</string>
+    <string name="wearable_alerts_test_not_read">No llegó: el reloj no buscó la alerta. Abre la app de GluView en el reloj y prueba de nuevo.</string>
+    <string name="wearable_pairing_checking">Comprobando</string>
+    <string name="wearable_pairing_server_off">Servidor local apagado</string>
+    <string name="wearable_pairing_server_off_desc">Este reloj busca las alertas en el servidor web local, que está apagado. Actívalo en Ajustes › App › Espejo.</string>
+    <string name="wearable_pairing_not_seen">Reloj no encontrado</string>
+    <string name="wearable_pairing_not_seen_desc">El reloj no pidió datos en los últimos 10 minutos. Abre la app de GluView en él.</string>
+    <string name="wearable_pairing_no_watch">Ningún reloj conectado</string>
+    <string name="wearable_pairing_app_missing">Falta GluView en el reloj</string>
+    <string name="wearable_pairing_app_missing_desc">El reloj está conectado, pero sin la app de GluView. Instálala en él para recibir las alertas.</string>
+    <string name="wearable_follower_no_glucose">En el modo seguidor, este reloj no recibe la glucosa.</string>
+    <string name="wearable_delivery_waiting">%1$s, %2$s: a la espera del reloj. Llega cuando la app de GluView esté abierta en él.</string>
+
     <string name="wearable_delivery_retrying">%1$s, %2$s: aún no llegó. GluView sigue intentando.</string>
     <string name="wearable_delivery_unanswered">%1$s, %2$s: sonó sin respuesta y volverá a sonar.</string>
     <string name="wearable_delivery_failed">Último fallo: %1$s, %2$s. La alerta no llegó.</string>
@@ -31,7 +46,7 @@
     <string name="wearable_family_wearos">Reloj Wear OS</string>
     <string name="wearable_family_wearos_hint">Galaxy Watch, Pixel Watch y otros con la app de GluView instalada en el reloj.</string>
     <string name="wearable_family_garmin">Garmin</string>
-    <string name="wearable_family_garmin_hint">Vibra cuando la app de GluView está abierta en el reloj (busca los datos cada minuto).</string>
+    <string name="wearable_family_garmin_hint">Vibra cuando la app de GluView está abierta en el reloj (busca los datos cada minuto). La carátula de GluView muestra la glucosa, pero no vibra.</string>
     <string name="wearable_family_zepp">Amazfit con Zepp OS</string>
     <string name="wearable_family_zepp_hint">Vibra cuando la app de GluView está abierta en el reloj (busca los datos cada minuto).</string>
 

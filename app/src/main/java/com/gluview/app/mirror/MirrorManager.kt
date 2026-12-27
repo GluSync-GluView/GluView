@@ -543,10 +543,16 @@ class MirrorManager @Inject constructor(
         override fun noSignalMin(): Int = runBlocking { preferences.sensorNoSignalMin.first() }
         override fun watchAlert(app: String): Map<String, Any?>? = watchAlerts.forApp(app)
         // Auditoria 28: o relógio Zepp desenha estas palavras no idioma do GluView.
-        override fun watchWords(): Map<String, Any?> = mapOf(
-            "ns" to res.getString(R.string.watch_word_no_signal),
-            "days" to res.getString(R.string.watch_weekdays_short).split(',').map { it.trim() }
-        )
+        // No modo seguidor este servidor não tem glicemia para mandar ([readings]): o relógio diz isso em vez de "Sem
+        // sinal", que parece defeito. `ns` = no lugar do valor (Zepp OS); `msg` = o mesmo, para a Garmin.
+        override fun watchWords(): Map<String, Any?> {
+            val follower = runBlocking { preferences.isFollowerOnly.first() }
+            val words = mapOf(
+                "ns" to res.getString(if (follower) R.string.watch_word_follower else R.string.watch_word_no_signal),
+                "days" to res.getString(R.string.watch_weekdays_short).split(',').map { it.trim() }
+            )
+            return if (follower) words + ("msg" to words["ns"]) else words
+        }
     }
 
     // ---- rede local

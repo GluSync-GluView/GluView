@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parseWatch, display, chartOps, layout, valueGroup, arrowPoly, arrowOf, zoneColor, usableW,
-  clockText, dateText, STALE_MIN, C, newAlert, vibePlan, layoutBar, NO_WORD, wordsOf,
+  clockText, dateText, STALE_MIN, C, newAlert, vibePlan, layoutBar, NO_WORD, wordsOf, fitSize, wordSize,
 } from "../utils/glucose.js";
 
 const json = {
@@ -140,6 +140,38 @@ test("alerta novo vibra uma vez só, e o plano segue os trechos", () => {
   assert.deepEqual(vibePlan(a.segments), [{ at: 0, scene: "DURATION" }, { at: 700, scene: "DURATION" }, { at: 1400, scene: "DURATION" }]);
   assert.deepEqual(vibePlan([1500]), [{ at: 0, scene: "LONG" }]);
   assert.deepEqual(vibePlan([]), []);
+});
+
+test("dois alertas entre duas consultas chegam os dois, e nenhum repete", () => {
+  const T0 = 1764000000000;
+  const low = { id: T0, k: "LOW", t: "Glicose baixa", b: "62", v: [500, 200, 500] };
+  const stale = { id: T0 + 60000, k: "STALE", t: "Sem sinal do sensor", b: "", v: [300] };
+  const both = { ...json, alert: { ...stale, age: 0, more: [low] } };
+  const a = newAlert(both, null);
+  assert.equal(a.id, String(T0 + 60000));
+  assert.equal(a.title, "Sem sinal do sensor · Glicose baixa");
+  assert.deepEqual(a.segments, [500, 200, 500]);         // a vibração mais longa
+  assert.equal(newAlert(both, a.id), null);
+  assert.equal(newAlert(both, String(T0)).title, "Sem sinal do sensor"); // o de baixa já tinha tocado
+  assert.equal(newAlert({ ...json, alert: low }, a.id), null);           // o mais novo saiu do quadro: não toca o velho de novo
+  assert.equal(newAlert({ ...json, alert: { ...low, id: T0 - 3600000 } }, a.id).title, "Glicose baixa"); // celular atrasou 1 h
+  assert.equal(newAlert({ ...json, alert: { ...low, more: [null, 7, { t: "x" }] } }, null).title, "Glicose baixa");
+});
+
+test("a palavra no lugar do valor cabe inteira na tela", () => {
+  const follower = { ok: true, json: { ...json, sgv: null, txt: null, age: null, pts: [], w: { ...words, ns: "Modo seguidor" } } };
+  const d = display(follower, 0, 0);
+  assert.equal(d.fresh, false);
+  assert.equal(d.value, "Modo seguidor");
+  for (const [W, H, L] of [[480, 480, layout], [390, 450, layout], [192, 490, layoutBar], [194, 368, layoutBar]]) {
+    for (const st of [0, 1, 2]) {
+      const lv = L(st, W, H, W === H).value;
+      const size = wordSize(d.value, lv, W);
+      assert.ok(d.value.length * size * 0.56 <= W * 0.92, `estilo ${st} ${W}x${H}`);
+      assert.ok(size <= Math.round(lv.size * 0.45) && size >= 12);
+    }
+  }
+  assert.equal(fitSize("", 29, 200), 29);
 });
 
 test("tela de barra (Mi Band 7, Band 7): 3 estilos empilhados, sem sobrepor, valor com seta dupla cabe", () => {

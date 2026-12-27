@@ -1344,6 +1344,7 @@
     <string name="wf_short_pump">Bomba</string>
     <!-- Palavras que os apps de relógio (Zepp OS) desenham, mandadas pelo celular no /watch.json -->
     <string name="watch_word_no_signal">Sin señal</string>
+    <string name="watch_word_follower">Modo seguidor</string>
     <string name="watch_weekdays_short">DOM,LUN,MAR,MIÉ,JUE,VIE,SÁB</string>
     <string name="wf_msg_published">Enviada a revisión de la tienda.</string>
     <string name="wf_msg_publish_failed">No se pudo publicar ahora. Inténtalo de nuevo más tarde.</string>

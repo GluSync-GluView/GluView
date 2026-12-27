@@ -11,7 +11,7 @@ import { Vibrator, VIBRATOR_SCENE_DURATION, VIBRATOR_SCENE_DURATION_LONG } from 
 import { BasePage } from "@zeppos/zml/base-page";
 import { ROUND } from "zosLoader:./index.[pf].layout.js";
 import { DEVICE_WIDTH as W, DEVICE_HEIGHT as H } from "../utils/config/device";
-import { display, chartOps, layout, valueGroup, arrowPoly, clockText, dateText, C, STYLES, newAlert, vibePlan } from "../utils/glucose";
+import { display, chartOps, layout, valueGroup, arrowPoly, clockText, dateText, C, STYLES, newAlert, vibePlan, fitSize, wordSize, usableW } from "../utils/glucose";
 
 let canvas = null;
 let texts = {};
@@ -120,12 +120,14 @@ Page(
       g.centers.forEach((p) => run([{ t: "poly", pts: arrowPoly(p.cx, p.cy, g.s, g.deg), c: d.color }]));
       texts.time.setProperty(hmUI.prop.TEXT, clockText(now));
       texts.value.setProperty(hmUI.prop.MORE, { x: -g.dx, y: L.value.y, w: W, h: L.value.h, text: d.value, color: d.color,
-        text_size: d.fresh ? L.value.size : Math.round(L.value.size * 0.45) });
+        text_size: d.fresh ? L.value.size : wordSize(d.value, L.value, W) });
       texts.deltaAge.setProperty(hmUI.prop.TEXT, d.deltaAge);
       if (texts.date) texts.date.setProperty(hmUI.prop.TEXT, dateText(now, last));
       const showAlert = alertText && now.getTime() < alertUntil;
       if (showAlert) canvas.drawRect({ x1: 0, y1: 0, x2: W, y2: Math.round(H * 0.16), color: C.URGENT });
-      texts.alert.setProperty(hmUI.prop.TEXT, showAlert ? alertText : "");
+      const bh = Math.round(H * 0.16);
+      texts.alert.setProperty(hmUI.prop.MORE, { x: 0, y: 0, w: W, h: bh, text: showAlert ? alertText : "", color: C.WHITE,
+        text_size: fitSize(showAlert ? alertText : "", Math.round(H * 0.06), usableW(W, H, ROUND, bh / 2) * 0.92) });
     },
   })
 );

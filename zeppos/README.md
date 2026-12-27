@@ -6,7 +6,9 @@
   (F2), without the cloud. **Mi Band 7 and Amazfit Band 7 run Zepp OS 1.0:** they are in the sibling project `../zeppos-band7`, which
   imports the logic from here (`utils/glucose.js`).
 - **Alert (plan 21, F7.1, 2026-11-22):** the side service requests `&app=zepp`; an alert with a new id in `/watch.json` → vibrates in the
-  pattern chosen on the phone (Zepp OS scenes, `vibePlan`) and shows the red banner with the title for 2 min.
+  pattern chosen on the phone (Zepp OS scenes, `vibePlan`) and shows the red banner with the title for 2 min. Two alerts between two
+  fetches arrive together (`alert.more`), and the phone only says "delivered" after the fetch. In follower mode the watch shows
+  "Follower mode" instead of the value.
 - **Source:** `http://127.0.0.1:17580/watch.json?minutes=180&step=3` (`LocalHttpServer`, port 17580).
 - **Architecture (official "fetch-api" template from the Zeus CLI, `@zeppos/zml`):**
   - `app-side/index.js` — side service, runs in the Zepp app on the PHONE: fetches GluView's `/watch.json` (last formatted reading, limits,

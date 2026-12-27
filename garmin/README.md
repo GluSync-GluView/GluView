@@ -9,7 +9,11 @@
   follow the font heights and the usable width of the round screen.
 - App (this folder): fetches every 60 s; tapping the screen changes the style (it is saved).
 - **Watch face** (`face/`, watchface type, its own id): fetches in the background every 5 min (Garmin's minimum for watch faces);
-  style chosen in the app settings in Garmin Connect (`FaceStyle`).
+  style chosen in the app settings in Garmin Connect (`FaceStyle`). **The watch face does not alert:** Garmin does not let a watch
+  face vibrate, so it requests `app=garminface` and gets no alert.
+- **Alert:** the app requests `app=garmin`; an alert with a new id vibrates in the pattern chosen on the phone and shows the red banner
+  for 2 min. Only while the app is open. Two alerts between two fetches arrive together (`alert.more`). The phone only says "delivered"
+  after the watch fetches the alert.
 - Data: GluView's `/watch.json` (new route in `LocalHttpServer`): last reading formatted in the chosen unit, the patient's limits and
   3 h of points with ages based on the phone's clock.
 

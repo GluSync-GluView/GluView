@@ -74,6 +74,9 @@ object WearPaths {
     /** celular → relógio: [WearAlert] — alerta com a vibração escolhida para o tipo (plano 21, F7.1; mensagem). */
     const val ALERT = "/gluview/alert"
 
+    /** relógio → celular: id do [WearAlert] que o relógio acabou de mostrar (mensagem). */
+    const val ALERT_ACK = "/gluview/alert/ack"
+
     /** celular → relógio: [WearAlarmConfig], para o relógio avisar por conta própria (DataItem: chega na volta). */
     const val ALARM_CONFIG = "/gluview/alarmconfig"
 

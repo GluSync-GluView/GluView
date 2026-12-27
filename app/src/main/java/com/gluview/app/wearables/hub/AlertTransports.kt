@@ -134,8 +134,7 @@ class WearOsAlertTransport(private val bridge: WearBridge, log: (String) -> Unit
     override suspend fun configured() = true   // sem relógio por perto o envio falha e é repetido
 
     override suspend fun alert(cmd: WearableCommand.Alert): SendResult =
-        if (bridge.sendAlert(WearAlert(System.currentTimeMillis(), cmd.kind.name, cmd.title, cmd.body, cmd.style.segmentsMs.toList())))
-            SendResult.DELIVERED else SendResult.FAILED
+        bridge.sendAlert(WearAlert(System.currentTimeMillis(), cmd.kind.name, cmd.title, cmd.body, cmd.style.segmentsMs.toList()))
 }
 
 /** Garmin e Zepp OS: o alerta vai para o quadro e sai no próximo /watch.json daquele app. */
@@ -144,7 +143,8 @@ class WatchAppAlertTransport(family: WearableFamily, private val board: WatchAle
 
     override suspend fun alert(cmd: WearableCommand.Alert): SendResult {
         val now = System.currentTimeMillis()
-        board.post(family.id, WatchAlertBoard.Entry(now, cmd.kind.name, cmd.title, cmd.body, cmd.style.segmentsMs.toList(), now))
+        board.post(family.id, WatchAlertBoard.Entry(now, cmd.kind.name, cmd.title, cmd.body, cmd.style.segmentsMs.toList(),
+            if (cmd.atMs > 0L) cmd.atMs else now, cmd.readingAtMs))
         return SendResult.WAITING
     }
 }

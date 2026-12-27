@@ -272,16 +272,30 @@ module GluDraw {
         return age.length() == 0 ? d : d + "  ·  " + age;
     }
 
-    // Valor principal: glicemia + seta, "Sem sinal" ou "Sem dados".
+    // Motivo que o celular manda no idioma do GluView (`w.msg`, hoje só "Modo seguidor"); null = o de sempre.
+    function phoneMessage(json, linkOk) {
+        if (!linkOk || json == null) { return null; }
+        var w = json["w"];
+        if (!(w instanceof Lang.Dictionary)) { return null; }
+        var m = w["msg"];
+        return (m instanceof Lang.String) && m.length() > 0 ? m : null;
+    }
+
+    // Valor principal: glicemia + seta, "Sem sinal", "Sem dados" ou o motivo que o celular mandou.
     function drawMain(dc as Gfx.Dc, cx, top, numFont, json, rxSec, linkOk) {
         if (fresh(json, rxSec, linkOk)) {
             return drawValue(dc, cx, top, numFont, json["txt"].toString(), json["dir"], zoneColor(num(json["sgv"]), json));
         }
         dc.setColor(Gfx.COLOR_WHITE, Gfx.COLOR_TRANSPARENT);
-        var f = Gfx.FONT_MEDIUM;
-        var fh = dc.getFontHeight(f);
         var hNum = dc.getFontHeight(numFont);
-        var msg = WatchUi.loadResource(json == null ? Rez.Strings.NoData : Rez.Strings.NoSignal);
+        var msg = phoneMessage(json, linkOk);
+        if (msg == null) { msg = WatchUi.loadResource(json == null ? Rez.Strings.NoData : Rez.Strings.NoSignal); }
+        var fonts = [Gfx.FONT_MEDIUM, Gfx.FONT_SMALL, Gfx.FONT_TINY, Gfx.FONT_XTINY];
+        var room = usableW(dc, top + hNum / 2) - 8;
+        var k = 0;
+        while (k < fonts.size() - 1 && dc.getTextWidthInPixels(msg, fonts[k]) > room) { k++; }
+        var f = fonts[k];
+        var fh = dc.getFontHeight(f);
         dc.drawText(cx, top + (hNum - fh) / 2, f, msg, Gfx.TEXT_JUSTIFY_CENTER);
         return hNum;
     }

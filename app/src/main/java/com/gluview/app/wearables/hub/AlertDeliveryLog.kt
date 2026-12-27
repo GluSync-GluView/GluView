@@ -27,7 +27,13 @@ data class AlertDelivery(val kind: WearableAlertKind, val alertAtMs: Long, val p
 /** O último alerta de um aparelho e a última falha, que continua à vista depois de uma entrega boa. */
 data class DeliveryStatus(val last: AlertDelivery? = null, val failure: AlertDelivery? = null) {
 
-    fun next(d: AlertDelivery): DeliveryStatus = when (d.phase) {
+    fun next(d: AlertDelivery): DeliveryStatus = arrived(d).step(d)
+
+    /** O relógio leu agora o que já contava como falha. */
+    private fun arrived(d: AlertDelivery): DeliveryStatus =
+        if (d.phase == AlertPhase.DELIVERED && failure?.alertAtMs == d.alertAtMs && failure?.kind == d.kind) copy(failure = null) else this
+
+    private fun step(d: AlertDelivery): DeliveryStatus = when (d.phase) {
         AlertPhase.GAVE_UP, AlertPhase.NO_ANSWER -> DeliveryStatus(d, d)
         // Deixou de valer antes de chegar. Se nem houve tentativa, ou se tocou, não é falha de entrega.
         AlertPhase.DROPPED -> when {
@@ -35,16 +41,23 @@ data class DeliveryStatus(val last: AlertDelivery? = null, val failure: AlertDel
             last.phase == AlertPhase.RETRYING -> DeliveryStatus(d, d)
             else -> copy(last = d)
         }
-        else -> copy(last = d)
+        // O anterior ainda esperava o relógio: por ora, não chegou.
+        else -> DeliveryStatus(d, last?.takeIf { it.phase == AlertPhase.WAITING && it.alertAtMs != d.alertAtMs } ?: failure)
     }
 
-    /** O alerta que ainda está sendo tentado; a fila vive na memória, então passado o prazo ele já não existe. */
-    fun pending(nowMs: Long): AlertDelivery? =
-        last?.takeIf { (it.phase == AlertPhase.RETRYING || it.phase == AlertPhase.UNANSWERED) && nowMs - it.alertAtMs < WearableCommand.Alert.LIFE_MS }
+    /** O alerta que ainda pode chegar; a fila vive na memória, então passado o prazo ele já não existe. */
+    fun pending(nowMs: Long): AlertDelivery? = last?.takeIf {
+        nowMs - it.alertAtMs < when (it.phase) {
+            AlertPhase.RETRYING, AlertPhase.UNANSWERED -> WearableCommand.Alert.LIFE_MS
+            AlertPhase.WAITING -> WatchAlertBoard.TTL_MS
+            else -> 0L
+        }
+    }
 
-    /** A falha a mostrar: a guardada, ou a tentativa que parou no meio porque o app foi encerrado. */
+    /** A falha a mostrar: a guardada, o que o relógio não buscou, ou a tentativa que parou porque o app foi encerrado. */
     fun lastFailure(nowMs: Long): AlertDelivery? =
-        (last?.takeIf { it.phase == AlertPhase.RETRYING && pending(nowMs) == null } ?: failure)?.takeIf { nowMs - it.alertAtMs < SHOW_MS }
+        (last?.takeIf { (it.phase == AlertPhase.RETRYING || it.phase == AlertPhase.WAITING) && pending(nowMs) == null } ?: failure)
+            ?.takeIf { nowMs - it.alertAtMs < SHOW_MS }
 
     companion object { const val SHOW_MS = 7 * 24 * 3_600_000L }
 }

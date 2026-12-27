@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import com.gluview.wearables.core.SendResult
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -270,9 +271,10 @@ class WearBridge @Inject constructor(
     /** (id, nome) dos relógios conectados que anunciam o GluView; null se a API não existe aqui. */
     /**
      * Plano 21, F7.1 — alerta no relógio, com a vibração escolhida (mensagem: chega na hora ou não chega;
-     * alerta velho entregue depois engana). true = entregue a pelo menos um relógio com o app.
+     * alerta velho entregue depois engana). [SendResult.DELIVERED] só com a resposta do relógio; mensagem que saiu
+     * e ficou sem resposta (relógio sem o app, ou com um GluView antigo) é [SendResult.UNCONFIRMED].
      */
-    suspend fun sendAlert(alert: com.gluview.wear.contract.WearAlert): Boolean = runCatching {
+    suspend fun sendAlert(alert: com.gluview.wear.contract.WearAlert): SendResult = runCatching {
         // Alerta vai a todo relógio ALCANÇÁVEL com o app, perto ou não: a mensagem pode ir pela nuvem
         // (no par de emuladores o relógio aparece com rota "cloud" e isNearby=false, e nada chegava).
         // Sem resposta da capacidade (no par de emuladores ela vinha vazia), vai aos relógios conectados:
@@ -282,15 +284,29 @@ class WearBridge @Inject constructor(
                 .onFailure { Log.w(tag, "Relógios conectados: ${it.message}") }.getOrDefault(emptyList())
         }
         Log.i(tag, "Alerta para o relógio: ${nodes.size} relógio(s)")
-        if (nodes.isEmpty()) return false
+        if (nodes.isEmpty()) return SendResult.FAILED
         val bytes = com.gluview.wear.contract.WearAlert.encode(alert)
-        var ok = false
-        nodes.forEach { (id, _) ->
-            ok = runCatching { withTimeoutOrNull(10_000) { messageClient.sendMessage(id, WearPaths.ALERT, bytes).await() } != null }
-                .getOrDefault(false) || ok
+        val shown = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val listener = com.google.android.gms.wearable.MessageClient.OnMessageReceivedListener { event ->
+            if (event.path == WearPaths.ALERT_ACK && event.data.toString(Charsets.UTF_8) == alert.id.toString()) shown.complete(Unit)
         }
-        ok
-    }.onFailure { Log.w(tag, "Alerta para o relógio falhou: ${it.message}") }.getOrDefault(false)
+        // Sem o ouvinte o alerta sai do mesmo jeito, só fica sem confirmação.
+        runCatching { withTimeoutOrNull(ALERT_LISTEN_MS) { messageClient.addListener(listener).await() } }
+        try {
+            var sent = false
+            nodes.forEach { (id, _) ->
+                sent = runCatching { withTimeoutOrNull(10_000) { messageClient.sendMessage(id, WearPaths.ALERT, bytes).await() } != null }
+                    .getOrDefault(false) || sent
+            }
+            when {
+                !sent -> SendResult.FAILED
+                withTimeoutOrNull(ALERT_ACK_MS) { shown.await(); true } == true -> SendResult.DELIVERED
+                else -> SendResult.UNCONFIRMED
+            }
+        } finally {
+            messageClient.removeListener(listener)
+        }
+    }.onFailure { Log.w(tag, "Alerta para o relógio falhou: ${it.message}") }.getOrDefault(SendResult.FAILED)
 
     private suspend fun watchNodesWithApp(nearbyOnly: Boolean = true): List<Pair<String, String>>? = runCatching {
         val info = withTimeoutOrNull(5_000) {
@@ -371,6 +387,9 @@ class WearBridge @Inject constructor(
 
     companion object {
         private const val SEND_LIMIT_MS = 10_000L
+        /** O alerta não espera mais que isto para começar a ouvir a resposta. */
+        private const val ALERT_LISTEN_MS = 2_000L
+        private const val ALERT_ACK_MS = 10_000L
         /** O visor leva o APK junto: pelo Bluetooth demora mais. */
         private const val FACE_LIMIT_MS = 30_000L
         private const val GRAPH_HOURS = 3

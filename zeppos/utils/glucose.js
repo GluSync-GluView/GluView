@@ -219,6 +219,16 @@ export function valueGroup(value, lv, W, dir) {
   return { dx, s, deg: a ? a.deg : null, centers };
 }
 
+// Letra que cabe em maxW, sem passar de [size] (a mesma largura média por letra do valueGroup).
+export function fitSize(text, size, maxW) {
+  return Math.max(1, Math.floor(Math.min(size, maxW / (Math.max(1, String(text).length) * 0.56))));
+}
+
+// Palavra no lugar do valor ("Sem sinal", "Modo seguidor"): menor que o número e inteira na tela.
+export function wordSize(text, lv, W) {
+  return fitSize(text, Math.round(lv.size * 0.45), W * 0.92);
+}
+
 export function clockText(d) {
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
@@ -233,14 +243,32 @@ export function dateText(d, data) {
 
 // ---- Plano 21, F7.1 — alerta do celular com a vibração escolhida (`alert` no /watch.json?app=zepp).
 
-// Alerta NOVO (id diferente do último já vibrado) ou null. segments = liga, pausa, … em ms.
+// Id novo = maior que o do último alerta visto. Muito menor também vale: o relógio do celular voltou no tempo (o
+// quadro do celular guarda um alerta por 15 min, então um repetido nunca fica tão para trás).
+const REPEAT_MS = 20 * 60000;
+function isNewId(id, lastId) {
+  if (String(id) === String(lastId)) return false;
+  if (lastId === null || lastId === undefined || lastId === "") return true;
+  const d = Number(id) - Number(lastId);
+  return !(d <= 0 && d > -REPEAT_MS);
+}
+
+// Alerta NOVO ou null. Dois entre duas consultas (o segundo vem em `more`) viram um aviso só, com os títulos
+// juntos, do mais novo ao mais velho, e a vibração mais longa. segments = liga, pausa, … em ms.
 export function newAlert(json, lastId) {
   const a = json && json.alert;
-  if (!a || typeof a !== "object" || a.id === undefined || a.id === null) return null;
-  const id = String(a.id);
-  if (id === String(lastId)) return null;
-  const segments = Array.isArray(a.v) ? a.v.filter((n) => typeof n === "number" && n >= 0).slice(0, 24) : [];
-  return { id, title: typeof a.t === "string" && a.t ? a.t : "GluView", body: typeof a.b === "string" ? a.b : "", segments };
+  if (!a || typeof a !== "object") return null;
+  const fresh = [a].concat(Array.isArray(a.more) ? a.more : [])
+    .filter((x) => x && typeof x === "object" && x.id !== undefined && x.id !== null && isNewId(x.id, lastId));
+  if (!fresh.length) return null;
+  const segmentsOf = (x) => (Array.isArray(x.v) ? x.v.filter((n) => typeof n === "number" && n >= 0).slice(0, 24) : []);
+  const total = (v) => v.reduce((sum, n) => sum + n, 0);
+  return {
+    id: String(fresh[0].id),
+    title: fresh.map((x) => (typeof x.t === "string" && x.t ? x.t : "GluView")).join(" · "),
+    body: typeof fresh[0].b === "string" ? fresh[0].b : "",
+    segments: fresh.map(segmentsOf).reduce((best, v) => (total(v) > total(best) ? v : best)),
+  };
 }
 
 // O Zepp OS 3 só toca cenas prontas: cada "liga" vira a cena mais próxima (DURATION = 600 ms,

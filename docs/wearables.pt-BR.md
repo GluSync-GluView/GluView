@@ -136,7 +136,10 @@ relógio de verdade.
 | Mi Band 7 e Amazfit Band 7 | [`zeppos-band7/`](../zeppos-band7/README.pt-BR.md) |
 
 Eles buscam a glicemia no próprio celular, sem nuvem. Para isso, ligue **Ajustes › App ›
-Espelhamento › Servidor web local**. O alerta no pulso só vibra com o app do GluView aberto no relógio.
+Espelhamento › Servidor web local**. O alerta no pulso só vibra com o app do GluView aberto no relógio, e o
+mostrador da Garmin nunca vibra. **Alertas no pulso e no relógio** mostra se o relógio consultou o celular nos
+últimos 10 minutos, e o teste só diz "entregue" quando o relógio busca o alerta. No modo seguidor, Garmin e
+Zepp OS não recebem a glicemia.
 
 **Huawei** não tem suporte direto. Se o app do relógio espelha notificações, ele pode mostrar a
 notificação fixa do GluView. Apps compatíveis com Nightscout apontados para o GluSync também servem.

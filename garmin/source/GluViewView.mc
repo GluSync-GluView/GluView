@@ -21,7 +21,8 @@ using Toybox.Timer;
 //
 // Plano 21, F7.1 (22/11/2026): pede `app=garmin`; quando o /watch.json traz um `alert` de id novo, vibra no
 // padrão escolhido no celular (`v` = liga, pausa, … ms; até 8 trechos, limite do Attention.vibrate) e mostra
-// a faixa vermelha com o título por 2 min. O id visto fica salvo: reabrir o app não vibra de novo.
+// a faixa vermelha com o título por 2 min. O id visto fica salvo: reabrir o app não vibra de novo. Dois alertas
+// entre duas consultas (o segundo vem em `more`) viram um aviso só, com os dois títulos e a vibração mais longa.
 
 class GluViewView extends WatchUi.View {
     var _json = null;      // último /watch.json (Dictionary)
@@ -30,7 +31,8 @@ class GluViewView extends WatchUi.View {
     var _style = 0;
     var _timer = null;
     var _alertId = null;     // id do último alerta já vibrado (texto)
-    var _alertText = null;
+    var _alertText = null;   // títulos dos alertas novos, do mais novo ao mais velho
+    var _alertFirst = null;  // só o mais novo, quando os dois não cabem
     var _alertUntil = 0;     // s do relógio até quando a faixa aparece
 
     function initialize() {
@@ -70,7 +72,8 @@ class GluViewView extends WatchUi.View {
             dc.setColor(GluDraw.C_HIPO, GluDraw.C_HIPO);
             dc.fillRectangle(0, 0, w, bh);
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(w / 2, bh * 62 / 100, Graphics.FONT_XTINY, _alertText, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            var fits = dc.getTextWidthInPixels(_alertText, Graphics.FONT_XTINY) <= GluDraw.usableW(dc, bh * 62 / 100);
+            dc.drawText(w / 2, bh * 62 / 100, Graphics.FONT_XTINY, fits ? _alertText : _alertFirst, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
@@ -78,15 +81,52 @@ class GluViewView extends WatchUi.View {
     function handleAlert(data as Lang.Dictionary) as Void {
         var a = data["alert"];
         if (!(a instanceof Lang.Dictionary) || a["id"] == null) { return; }
-        var id = a["id"].toString();
-        if (id.equals(_alertId)) { return; }
-        _alertId = id;
-        Storage.setValue("alertId", id);
-        var t = a["t"];
-        _alertText = (t instanceof Lang.String) ? t : "GluView";
+        var all = [a];
+        if (a["more"] instanceof Lang.Array) { all.addAll(a["more"]); }
+        var text = null;
+        var first = null;
+        var pattern = null;
+        var longest = -1;
+        for (var i = 0; i < all.size(); i++) {
+            var x = all[i];
+            if (!(x instanceof Lang.Dictionary) || !isNew(x["id"])) { continue; }
+            var t = (x["t"] instanceof Lang.String) ? x["t"] : "GluView";
+            if (first == null) { first = t; }
+            text = text == null ? t : text + " · " + t;
+            var total = duration(x["v"]);
+            if (total > longest) { longest = total; pattern = x["v"]; }
+        }
+        if (text == null) { return; }
+        _alertId = a["id"].toString();
+        Storage.setValue("alertId", _alertId);
+        _alertText = text;
+        _alertFirst = first;
         _alertUntil = Time.now().value() + 120;
-        System.println("GluView alerta " + id + " " + _alertText);
-        vibrate(a["v"]);
+        System.println("GluView alerta " + _alertId + " " + _alertText);
+        vibrate(pattern);
+    }
+
+    // Maior que o último avisado. Muito menor também vale: o relógio do celular voltou no tempo (um alerta fica 15 min
+    // no celular, então um repetido nunca está 20 min atrás).
+    function isNew(id) {
+        if (id == null) { return false; }
+        if (_alertId == null) { return true; }
+        var last = _alertId.toLong();
+        var now = id.toLong();
+        if (last == null || now == null) { return !id.toString().equals(_alertId); }
+        var d = now - last;
+        return d > 0 || d < -1200000;
+    }
+
+    function duration(v) {
+        var sum = 0;
+        if (v instanceof Lang.Array) {
+            for (var i = 0; i < v.size(); i++) {
+                var ms = GluDraw.num(v[i]);
+                if (ms != null) { sum += ms; }
+            }
+        }
+        return sum;
     }
 
     function vibrate(v) as Void {

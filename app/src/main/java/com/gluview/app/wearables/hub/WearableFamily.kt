@@ -22,4 +22,7 @@ enum class WearableFamily(
     ZEPP("zepp", R.string.wearable_family_zepp, R.string.wearable_family_zepp_hint, VibrationStyle.BASIC, false);
 
     val supportsCall: Boolean get() = VibrationStyle.CALL in supported
+
+    /** O app do relógio busca a glicemia e os alertas no servidor web local deste celular. */
+    val fetches: Boolean get() = this == GARMIN || this == ZEPP
 }

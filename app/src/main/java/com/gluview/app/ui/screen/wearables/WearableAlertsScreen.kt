@@ -29,7 +29,9 @@ import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.wearables.hub.AlertTestResult
 import com.gluview.app.wearables.hub.WearableFamily
+import com.gluview.app.wearables.hub.WearablePairing
 import com.gluview.wearables.core.AlertPhase
 import com.gluview.wearables.core.AlertRule
 import com.gluview.wearables.core.VibrationStyle
@@ -91,11 +93,14 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
     GluSection(stringResource(family.label), description = stringResource(family.hint)) {
         GluCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                StatusBadge(
-                    stringResource(if (f.configured) R.string.wearable_alerts_ready else R.string.wearable_alerts_not_paired),
-                    tone = if (f.configured) Tone.Success else Tone.Warning
-                )
+                StatusBadge(stringResource(pairingLabel(f.pairing)), tone = when (f.pairing) {
+                    WearablePairing.PAIRED -> Tone.Success
+                    WearablePairing.CHECKING -> Tone.Neutral
+                    else -> Tone.Warning
+                })
             }
+            pairingHint(f.pairing)?.let { Note(stringResource(it)) }
+            if (f.noGlucose) Note(stringResource(R.string.wearable_follower_no_glucose))
             SwitchRow(stringResource(R.string.wearable_alerts_enabled), f.settings.enabled, { actions.onEnabled(family, it) },
                 description = stringResource(R.string.wearable_alerts_enabled_desc))
             if (f.settings.enabled) {
@@ -116,17 +121,46 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
                     if (family.canFind) OutlinedButton(onClick = { actions.onFind(family) }, enabled = !f.busy && f.configured,
                         modifier = Modifier.weight(1f)) { Text(stringResource(R.string.wearable_alerts_find)) }
                 }
+                if (f.busy && family.fetches) Note(stringResource(R.string.wearable_alerts_test_waiting))
                 f.result?.let { r ->
-                    val ok = r == "ok" || r == "find_ok"
-                    Text(stringResource(when (r) {
-                        "ok" -> R.string.wearable_alerts_test_ok
-                        "find_ok" -> R.string.wearable_alerts_find_ok
-                        else -> R.string.wearable_alerts_test_fail
-                    }), style = MaterialTheme.typography.bodySmall,
+                    val ok = r == WearableResult.Test(AlertTestResult.DELIVERED) || r == WearableResult.Find(true)
+                    Text(stringResource(resultLabel(r)), style = MaterialTheme.typography.bodySmall,
                         color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+private fun pairingLabel(p: WearablePairing): Int = when (p) {
+    WearablePairing.CHECKING -> R.string.wearable_pairing_checking
+    WearablePairing.PAIRED -> R.string.wearable_alerts_ready
+    WearablePairing.NOT_PAIRED -> R.string.wearable_alerts_not_paired
+    WearablePairing.SERVER_OFF -> R.string.wearable_pairing_server_off
+    WearablePairing.NOT_SEEN -> R.string.wearable_pairing_not_seen
+    WearablePairing.NO_WATCH -> R.string.wearable_pairing_no_watch
+    WearablePairing.APP_MISSING -> R.string.wearable_pairing_app_missing
+}
+
+private fun pairingHint(p: WearablePairing): Int? = when (p) {
+    WearablePairing.SERVER_OFF -> R.string.wearable_pairing_server_off_desc
+    WearablePairing.NOT_SEEN -> R.string.wearable_pairing_not_seen_desc
+    WearablePairing.APP_MISSING -> R.string.wearable_pairing_app_missing_desc
+    else -> null
+}
+
+private fun resultLabel(r: WearableResult): Int = when (r) {
+    is WearableResult.Find -> if (r.ok) R.string.wearable_alerts_find_ok else R.string.wearable_alerts_test_fail
+    is WearableResult.Test -> when (r.result) {
+        AlertTestResult.DELIVERED -> R.string.wearable_alerts_test_ok
+        AlertTestResult.UNCONFIRMED -> R.string.wearable_alerts_test_unconfirmed
+        AlertTestResult.NO_ANSWER -> R.string.wearable_alerts_test_no_answer
+        AlertTestResult.SERVER_OFF -> R.string.wearable_pairing_server_off_desc
+        AlertTestResult.NOT_READ -> R.string.wearable_alerts_test_not_read
+        AlertTestResult.FAILED -> R.string.wearable_alerts_test_fail
     }
 }
 
@@ -135,6 +169,7 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
 private fun DeliveryLine(d: DeliveryNote) {
     val text = when {
         d.pending && d.phase == AlertPhase.UNANSWERED -> R.string.wearable_delivery_unanswered
+        d.pending && d.phase == AlertPhase.WAITING -> R.string.wearable_delivery_waiting
         d.pending -> R.string.wearable_delivery_retrying
         d.phase == AlertPhase.NO_ANSWER -> R.string.wearable_delivery_no_answer
         else -> R.string.wearable_delivery_failed

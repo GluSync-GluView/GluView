@@ -55,6 +55,16 @@ class AlertDeliveryTest {
         assertNull(s.pending(t + 31 * min)); assertEquals(t, s.lastFailure(t + 31 * min)?.alertAtMs)
     }
 
+    @Test fun `alerta que o relogio nao buscou vira falha, e deixa de ser quando ele busca`() {
+        val waiting = DeliveryStatus().next(d(AlertPhase.WAITING))
+        assertEquals(AlertPhase.WAITING, waiting.pending(t + 5 * min)?.phase); assertNull(waiting.lastFailure(t + 5 * min))
+        assertNull(waiting.pending(t + 16 * min)); assertEquals(t, waiting.lastFailure(t + 16 * min)?.alertAtMs)
+        val second = waiting.next(d(AlertPhase.WAITING, t + 2 * min))
+        assertEquals(t, second.lastFailure(t + 3 * min)?.alertAtMs)
+        val read = second.next(d(AlertPhase.DELIVERED)).next(d(AlertPhase.DELIVERED, t + 2 * min))
+        assertNull(read.lastFailure(t + 3 * min)); assertNull(read.pending(t + 3 * min))
+    }
+
     @Test fun `registro vai e volta do arquivo`() {
         assertEquals(d(AlertPhase.NO_ANSWER), AlertDelivery.decode(d(AlertPhase.NO_ANSWER).encode()))
         assertNull(AlertDelivery.decode(null)); assertNull(AlertDelivery.decode("LOW;x;FOO"))

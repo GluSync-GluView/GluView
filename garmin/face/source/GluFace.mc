@@ -16,6 +16,9 @@ using Toybox.WatchUi;
 // /watch.json a cada 5 min (mínimo que o Garmin permite) e entrega em onBackgroundData. A idade
 // continua andando a cada minuto pelo relógio (só diferença desde a chegada), e com 20 min ou mais,
 // ou falha na busca, o valor some ("Sem sinal").
+//
+// `app=garminface`: traz as palavras do celular ("Modo seguidor") e conta como consulta do relógio na tela de
+// alertas. Alerta não vem: mostrador da Garmin não pode vibrar; quem vibra é o app, aberto.
 
 const BG_PERIOD_S = 300;
 
@@ -25,7 +28,7 @@ class GluBgService extends System.ServiceDelegate {
 
     function onTemporalEvent() as Void {
         var options = { :method => Communications.HTTP_REQUEST_METHOD_GET, :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON };
-        Communications.makeWebRequest("http://127.0.0.1:17580/watch.json", { "minutes" => "180", "step" => "5" }, options, method(:onReceive));
+        Communications.makeWebRequest("http://127.0.0.1:17580/watch.json", { "minutes" => "180", "step" => "5", "app" => "garminface" }, options, method(:onReceive));
     }
 
     function onReceive(code as Lang.Number, data as Lang.Dictionary or Lang.String or Null) as Void {

@@ -8,7 +8,7 @@
 // Tocar na tela troca o estilo. Busca a cada 60 s e redesenha a cada 30 s. Plano 21, F7.1: alerta novo do
 // celular → vibra no padrão escolhido (cenas 27 = 600 ms e 28 = 1000 ms do sensor de vibração) e mostra a
 // faixa vermelha com o título por 2 min.
-import { display, chartOps, layoutBar, valueGroup, clockText, dateText, C, STYLES, newAlert, vibePlan } from "../../zeppos/utils/glucose";
+import { display, chartOps, layoutBar, valueGroup, clockText, dateText, C, STYLES, newAlert, vibePlan, fitSize, wordSize } from "../../zeppos/utils/glucose";
 import { toWidgets, arrowLines, timeAdapter, dotsAlong } from "../utils/widgets";
 import { makeTimers } from "../utils/timers";
 
@@ -231,13 +231,13 @@ Page({
         step = "textos";
         if (L.date) text(L.date, dateText(now, last), C.GREY);
         text(L.time, clockText(now), C.WHITE);
-        text(d.fresh ? L.value : { ...L.value, size: Math.round(L.value.size * 0.45) }, d.value, d.color, g.dx);
+        text(d.fresh ? L.value : { ...L.value, size: wordSize(d.value, L.value, W) }, d.value, d.color, g.dx);
         text(L.deltaAge, d.deltaAge, C.GREY);
         step = "faixa";
         if (alertText && nowMs < alertUntil) {
           const bh = Math.round(H * 0.1);
           add("banner", hmUI.widget.FILL_RECT, { x: 0, y: 0, w: W, h: bh, color: C.URGENT });
-          text({ y: 0, h: bh, size: Math.round(W * 0.11) }, alertText, C.WHITE, 0, "banner-text");
+          text({ y: 0, h: bh, size: fitSize(alertText, Math.round(W * 0.11), W * 0.94) }, alertText, C.WHITE, 0, "banner-text");
         }
         step = "esconder";
         endDraw();

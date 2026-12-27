@@ -7,7 +7,8 @@
   ficam no projeto irmão `../zeppos-band7`, que importa a lógica daqui (`utils/glucose.js`).
 - **Alerta (plano 21, F7.1, 22/11/2026):** o serviço lateral pede `&app=zepp`; alerta de id novo no
   `/watch.json` → vibra no padrão escolhido no celular (cenas do Zepp OS, `vibePlan`) e mostra a faixa
-  vermelha com o título por 2 min.
+  vermelha com o título por 2 min. Dois alertas entre duas buscas chegam juntos (`alert.more`), e o celular só diz
+  "entregue" depois da busca. No modo seguidor o relógio mostra "Modo seguidor" no lugar do valor.
 - **Fonte:** `http://127.0.0.1:17580/watch.json?minutes=180&step=3` (`LocalHttpServer`, porta 17580).
 - **Arquitetura (modelo oficial "fetch-api" do Zeus CLI, `@zeppos/zml`):**
   - `app-side/index.js` — serviço lateral, roda no app Zepp do CELULAR: busca o `/watch.json` do

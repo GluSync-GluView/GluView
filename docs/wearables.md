@@ -125,7 +125,9 @@ only people who build the app themselves can install it, and none was tested on 
 | Mi Band 7 and Amazfit Band 7 | [`zeppos-band7/`](../zeppos-band7/README.md) |
 
 They get the glucose from the phone itself, without the cloud. For that, turn on **Settings › App › Mirroring › Local web
-server**. The alert on the wrist only vibrates with the GluView app open on the watch.
+server**. The alert on the wrist only vibrates with the GluView app open on the watch, and the Garmin watch face never
+vibrates. **Wrist and watch alerts** shows whether the watch asked the phone for data in the last 10 minutes, and the test only
+says "delivered" when the watch fetches the alert. In follower mode, Garmin and Zepp OS do not get the glucose.
 
 **Huawei** has no direct support. If the watch's app mirrors notifications, it can show GluView's persistent notification.
 Nightscout-compatible apps pointed at GluSync also work.

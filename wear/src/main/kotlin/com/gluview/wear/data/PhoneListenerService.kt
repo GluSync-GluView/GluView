@@ -115,6 +115,14 @@ class PhoneListenerService : WearableListenerService() {
             com.gluview.wear.contract.WearAlert.decode(event.data)?.let {
                 AlertNotifier.show(this, it)
                 WatchAlarms.onPhoneAlerted(this, it.kind, shown = true)
+                runCatching {
+                    runBlocking {
+                        withTimeoutOrNull(10_000) {
+                            Wearable.getMessageClient(this@PhoneListenerService)
+                                .sendMessage(event.sourceNodeId, WearPaths.ALERT_ACK, it.id.toString().toByteArray()).await()
+                        }
+                    }
+                }.onFailure { e -> Log.i(tag, "Confirmação do alerta não saiu: ${e.message}") }
             }
                 ?: Log.w(tag, "Alerta recusado (formato inválido)")
             return

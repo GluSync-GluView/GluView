@@ -10,7 +10,11 @@
   altura das fontes e pela largura útil da tela redonda.
 - App (esta pasta): busca a cada 60 s; tocar na tela troca o estilo (fica salvo).
 - **Mostrador** (`face/`, tipo watchface, id próprio): busca em segundo plano a cada 5 min (mínimo do
-  Garmin para mostradores); estilo escolhido nos ajustes do app no Garmin Connect (`FaceStyle`).
+  Garmin para mostradores); estilo escolhido nos ajustes do app no Garmin Connect (`FaceStyle`). **O mostrador não
+  avisa:** a Garmin não deixa um mostrador vibrar, então ele pede `app=garminface` e não recebe alerta.
+- **Alerta:** o app pede `app=garmin`; alerta de id novo vibra no padrão escolhido no celular e mostra a faixa vermelha
+  por 2 min. Só com o app aberto. Dois alertas entre duas buscas chegam juntos (`alert.more`). O celular só diz
+  "entregue" depois que o relógio busca o alerta.
 - Dados: `/watch.json` do GluView (rota nova do `LocalHttpServer`): última leitura formatada na
   unidade, limites do paciente e pontos de 3 h com idades pela hora do celular.
 

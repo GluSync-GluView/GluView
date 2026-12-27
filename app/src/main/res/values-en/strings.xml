@@ -1337,6 +1337,7 @@
     <string name="wf_short_pump">Pump</string>
     <!-- Palavras que os apps de relógio (Zepp OS) desenham, mandadas pelo celular no /watch.json -->
     <string name="watch_word_no_signal">No signal</string>
+    <string name="watch_word_follower">Follower mode</string>
     <string name="watch_weekdays_short">SUN,MON,TUE,WED,THU,FRI,SAT</string>
     <string name="wf_msg_published">Sent for store review.</string>
     <string name="wf_msg_publish_failed">Could not publish right now. Try again later.</string>

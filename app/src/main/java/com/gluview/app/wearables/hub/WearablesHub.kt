@@ -8,9 +8,12 @@ import com.gluview.app.domain.model.GlucoseZone
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.epochMsToTimeOfDay
+import com.gluview.app.mirror.MirrorStore
 import com.gluview.app.wear.WearBridge
+import com.gluview.app.wear.WearStatus
 import com.gluview.app.wearables.huami.HuamiAlertSender
 import com.gluview.app.wearables.xiaomi.XiaomiBandClient
+import com.gluview.wearables.core.AlertPhase
 import com.gluview.wearables.core.ReconnectBackoff
 import com.gluview.wearables.core.VibrationStyle
 import com.gluview.wearables.core.WearableAlertKind
@@ -22,7 +25,6 @@ import com.gluview.wearables.core.WearableEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +56,7 @@ class WearablesHub @Inject constructor(
     private val board: WatchAlertBoard,
     private val deliveries: AlertDeliveryLog,
     private val repository: GlucoseRepository,
+    private val mirror: MirrorStore,
     private val appLogger: AppLogger
 ) : AlertWearables {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -74,10 +78,33 @@ class WearablesHub @Inject constructor(
         prefs.saveWearableAlerts(family.id, settings.encode())
         if (family == WearableFamily.XIAOMI) prefs.saveXiaomiAlerts(settings.enabled)   // tela antiga continua coerente
         // Desligou com um alerta ainda por chegar: ele não pode tocar depois.
-        managers[family]?.dropAlerts { WearableAlertRouter.decide(settings, it.kind, family.supported, 0L, 0L) == null }
+        fun off(kind: WearableAlertKind) = WearableAlertRouter.decide(settings, kind, family.supported, 0L, 0L) == null
+        managers[family]?.dropAlerts { off(it.kind) }
+        board.removeIf(family.id) { e -> kindOf(e)?.let(::off) == true }
     }
 
+    /** Dá para mandar alerta? Relógio que ainda não apareceu também recebe: pode estar a caminho. */
     suspend fun configured(family: WearableFamily): Boolean = transport(family).configured()
+
+    /** O que a tela mostra: o relógio só está "Pareado" se deu sinal de vida. */
+    suspend fun pairing(family: WearableFamily): WearablePairing = when (family) {
+        WearableFamily.HUAMI, WearableFamily.XIAOMI -> if (configured(family)) WearablePairing.PAIRED else WearablePairing.NOT_PAIRED
+        WearableFamily.WEAR_OS -> when (wear.status()) {
+            is WearStatus.Ready -> WearablePairing.PAIRED
+            is WearStatus.AppMissing -> WearablePairing.APP_MISSING
+            WearStatus.NoWatch, WearStatus.Unavailable -> WearablePairing.NO_WATCH
+        }
+        WearableFamily.GARMIN, WearableFamily.ZEPP -> {
+            val seen = board.seen.value
+            val last = maxOf(seen[family.id] ?: 0L, if (family == WearableFamily.GARMIN) seen[WatchAlertBoard.GARMIN_FACE] ?: 0L else 0L)
+            WearablePairing.ofPolling(serverOn(), last, System.currentTimeMillis())
+        }
+    }
+
+    /** Muda a cada consulta de um relógio. */
+    val watchQueries: Flow<Map<String, Long>> get() = board.seen
+
+    private suspend fun serverOn(): Boolean = withContext(Dispatchers.IO) { mirror.load().httpEnabled }
 
     // ---- alertas
 
@@ -105,16 +132,29 @@ class WearablesHub @Inject constructor(
     }
 
     /** Botão "Testar" da tela: manda agora, sem fila, e diz se chegou. */
-    suspend fun test(family: WearableFamily, style: VibrationStyle, title: String, body: String, log: (String) -> Unit = {}): Boolean {
+    suspend fun test(family: WearableFamily, style: VibrationStyle, title: String, body: String, log: (String) -> Unit = {}): AlertTestResult {
+        if (family.fetches)
+            return if (serverOn()) testPolling(board, family.id, style, title, body) else AlertTestResult.SERVER_OFF
         val t = transportFor(family, log)
-        if (!t.configured()) { log("Aparelho não configurado."); return false }
-        return runCatching { t.send(WearableCommand.Alert(WearableAlertKind.LOW, title, body, style)) }.getOrDefault(false)
+        if (!t.configured()) { log("Aparelho não configurado."); return AlertTestResult.FAILED }
+        return AlertTestResult.of(t.deliver(WearableCommand.Alert(WearableAlertKind.LOW, title, body, style)))
     }
 
     /** Leitura nova: o alerta que já não vale sai da fila, e o que não chegou é tentado de novo. */
-    private fun onReading(r: GlucoseReading) = managers.values.forEach { m ->
-        m.dropAlerts { it.readingAtMs < r.epochMs && isOver(it.kind, r.zone) }
-        m.retryNow()
+    private fun onReading(r: GlucoseReading) {
+        board.removeIf { e -> e.readingAtMs < r.epochMs && kindOf(e)?.let { isOver(it, r.zone) } == true }
+        managers.values.forEach { m ->
+            m.dropAlerts { it.readingAtMs < r.epochMs && isOver(it.kind, r.zone) }
+            m.retryNow()
+        }
+    }
+
+    /** O relógio levou o alerta na consulta: agora sim, entregue. */
+    private fun onRead(read: WatchAlertBoard.Read) {
+        val family = WearableFamily.entries.firstOrNull { it.id == read.app } ?: return
+        val kind = kindOf(read.entry) ?: return
+        appLogger.usage("WEARABLES", "Alerta lido pelo relógio", mapOf("aparelho" to family.id, "tipo" to kind.name))
+        deliveries.note(family, AlertDelivery(kind, read.entry.atMs, AlertPhase.DELIVERED))
     }
 
     /** "Encontrar pulseira": vibra forte, agora. */
@@ -141,12 +181,17 @@ class WearablesHub @Inject constructor(
 
     // ---- montagem
 
-    private val watchReadings: Job by lazy { scope.launch { repository.currentReading.filterNotNull().collect(::onReading) } }
+    /** Começa com o 1º alerta: sem alerta nenhum, não há o que acompanhar. */
+    private val watching: Unit by lazy {
+        scope.launch { repository.currentReading.filterNotNull().collect(::onReading) }
+        scope.launch { board.reads.collect(::onRead) }
+        Unit
+    }
 
     private suspend fun timeText(atMs: Long): String = epochMsToTimeOfDay(atMs, TimeFormat.fromString(prefs.timeFormat.first()))
 
     private fun manager(family: WearableFamily): WearableDeviceManager = managers.getOrPut(family) {
-        watchReadings.start()
+        watching
         WearableDeviceManager(transport(family), scope, ReconnectBackoff(initialMs = 3_000L, maxMs = 60_000L)).also { m ->
             // Já ouvindo quando o gerente começa: o quadro dos relógios responde na hora, e o evento se perdia.
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -176,6 +221,27 @@ class WearablesHub @Inject constructor(
     }
 
     companion object {
+        /** O app do relógio busca a cada 60 s. */
+        private const val TEST_WAIT_MS = 75_000L
+        private const val TEST_KIND = "TEST"
+
+        /** Tipo do alerta no quadro; null = o de teste. */
+        internal fun kindOf(e: WatchAlertBoard.Entry): WearableAlertKind? = WearableAlertKind.entries.firstOrNull { it.name == e.kind }
+
+        /** Só conta como entregue se o relógio buscar; sem isso o teste sai do quadro, para não tocar mais tarde. */
+        internal suspend fun testPolling(board: WatchAlertBoard, app: String, style: VibrationStyle, title: String, body: String,
+                                         waitMs: Long = TEST_WAIT_MS): AlertTestResult {
+            val now = System.currentTimeMillis()
+            val id = board.post(app, WatchAlertBoard.Entry(now, TEST_KIND, title, body, style.segmentsMs.toList(), now))
+            var read = false
+            try {
+                read = board.awaitRead(id, waitMs)
+                return if (read) AlertTestResult.DELIVERED else AlertTestResult.NOT_READ
+            } finally {
+                if (!read) board.removeIf(app) { it.id == id }
+            }
+        }
+
         /** A glicemia de agora desmente o alerta? Na dúvida (queda rápida, sem sinal) ele continua valendo. */
         internal fun isOver(kind: WearableAlertKind, zone: GlucoseZone): Boolean = when (kind) {
             WearableAlertKind.LOW, WearableAlertKind.URGENT_LOW, WearableAlertKind.QUICK_DROP ->
