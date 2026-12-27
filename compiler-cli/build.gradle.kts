@@ -1,3 +1,16 @@
+// Versões corrigidas do que o Shadow usa enquanto compila (avisos do log4j e GHSA-6fmv-xxpf-w3cw, do plexus-utils).
+// Nada disto vai no jar gerado. Dá para tirar quando o Shadow trouxer estas ou mais novas: a 9.5.1 já traz, mas
+// não funciona com o Gradle 8.14.9.
+buildscript {
+    dependencies {
+        constraints {
+            classpath("org.apache.logging.log4j:log4j-core:2.26.1")
+            classpath("org.apache.logging.log4j:log4j-api:2.26.1")
+            classpath("org.codehaus.plexus:plexus-utils:4.0.3")
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     application
