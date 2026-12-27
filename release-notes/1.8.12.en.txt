@@ -1,0 +1,30 @@
+New:
+- Configure alerts has two settings, on by default and which you can turn off: "Alert when the silence ends" and "Keep the low alarm when signal is lost". They only use the alert types you left on for each range.
+- When the sensor shows LO or HI, GluView shows LO or HI and treats it as an urgent low or high. The reading used to be discarded.
+- Follower mode: the notification, widgets, alerts, watch and bands say whose glucose it is.
+- Sibionics GS1 Eco, in testing: GluView starts the sensor, reads it and works out the glucose without the official app.
+
+Fixed:
+- Alarms: on Samsung phones set to silent or vibrate, the alarm showed up with no sound. Alarms also no longer depend on free storage on the phone, and sound again if Android closes the app in the middle of a low.
+- Automatic call: a glucose moving around the urgent limit kept pushing the call back. The SMS now says the time of the reading.
+- Fingerstick calibration: it no longer hides a low.
+- Sensor connection: one that stops sending readings is rebuilt on its own, even while the phone sleeps.
+- Bolus calculator: a low in the last 60 minutes blocks the insulin suggestion, and the screen says why a reading was left out.
+- The diary and history no longer delete themselves.
+- Follower mode and changing accounts: one person's data no longer mixes with another's.
+- Mi Band 5 and 6: the face you designed follows your glucose and shows "--" when there is no new reading.
+- Security: web pages opened on the phone can no longer read your glucose through the local server, and passwords and keys are stored encrypted.
+
+Heads-up, check after updating:
+- Therapy profile: if you use decimals, check the values. Typing 2.5 could store 2.0 and increase the correction dose.
+- Diary: check your recent insulin entries. Basal could be logged instead of rapid insulin.
+- Sibionics with fine-tuning: check the value in Advanced sensor settings.
+- Glucose received from the xDrip+ broadcast: choose the source app in the Sensor tab. Until then, it does not count towards a dose.
+- Mi Band 5 and 6: send again the face that is already on the band.
+- Wear OS watch: install this same version on the phone and on the watch.
+
+Heads-up, limits of this version:
+- Sibionics GS1 Eco: this glucose has never been checked against a fingerstick. Do not use it to decide a dose, and do not use GluSync as the AndroidAPS source with this sensor.
+- Several fixes for sensors, watches and bands were tested only in a simulator, including those for Libre 2 Plus, Libre 3, Dexcom G6 and G7, SmartGuide and Mi Band 5 and 6. Keep the alerts of the sensor's official app on.
+- MiaoMiao, Bubble and Atom go back to "Coming soon": they were never tested with a real reader.
+- Time in range and averages in reports may change slightly, because every screen now uses the same calculation.

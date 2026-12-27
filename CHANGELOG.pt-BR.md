@@ -8,10 +8,10 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 
 "Sem teste real" quer dizer que o recurso foi testado só em simulador, nunca com o aparelho de verdade.
 
-## Próxima versão
+## 1.8.12 (27/12/2026)
 
 **Novo**
-- Dois ajustes em Configurar alertas, ligados de fábrica e que podem ser desligados: **Avisar quando a soneca
+- Dois ajustes em Configurar alertas, ligados de fábrica e que podem ser desligados: **Avisar quando o silêncio
   acabar** e **Manter o alarme de baixa sem sinal**. Os dois usam só os tipos de alerta que você deixou ligados
   em cada faixa: com os alertas desligados, nada toca.
 - Quando o sensor mostra **LO** ou **HI** (abaixo ou acima do que ele mede), o GluView mostra LO ou HI e trata

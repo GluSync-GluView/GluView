@@ -1,0 +1,30 @@
+Nuevo:
+- Configurar alertas tiene dos ajustes, que vienen activados y se pueden desactivar: "Avisar cuando termine el silencio" y "Mantener la alarma de baja sin señal". Solo usan los tipos de alerta que dejaste activados en cada rango.
+- Cuando el sensor muestra LO o HI, GluView muestra LO o HI y lo trata como baja o alta urgente. Antes la lectura se descartaba.
+- Modo seguidor: la notificación, los widgets, las alertas, el reloj y las pulseras dicen de quién es la glucosa.
+- Sibionics GS1 Eco, en prueba: GluView inicia el sensor, lo lee y calcula la glucosa sin la app oficial.
+
+Corregido:
+- Alarmas: en teléfonos Samsung en silencio o en vibración, la alarma aparecía sin sonido. Tampoco dependen ya del espacio libre del teléfono, y vuelven a sonar si Android cierra la app en medio de una baja.
+- Llamada automática: una glucosa que oscilaba en el límite de la urgente aplazaba la llamada sin parar. El SMS ahora dice la hora de la medición.
+- Calibración por punción en el dedo: ya no esconde una baja.
+- Conexión con el sensor: la que deja de enviar lecturas se rehace sola, también con el teléfono en reposo.
+- Calculadora de bolo: una baja en los últimos 60 minutos impide la sugerencia de insulina, y la pantalla dice por qué una glucosa quedó fuera del cálculo.
+- El diario y el historial ya no se borran solos.
+- Modo seguidor y cambio de cuenta: los datos de una persona ya no se mezclan con los de otra.
+- Mi Band 5 y 6: la esfera que diseñaste sigue la glucosa y muestra "--" cuando no hay lectura nueva.
+- Seguridad: las páginas abiertas en el teléfono ya no pueden leer tu glucosa por el servidor local, y las contraseñas y claves se guardan cifradas.
+
+Atención, revisa después de actualizar:
+- Perfil terapéutico: si usas decimales, revisa los valores. Escribir 2,5 podía guardar 2,0 y aumentar la dosis de corrección.
+- Diario: revisa los registros recientes de insulina. La basal podía guardarse en lugar de la rápida.
+- Sibionics con ajuste fino: revisa el valor en Ajustes avanzados del sensor.
+- Glucosa recibida por el broadcast de xDrip+: elige la app de origen en la pestaña Sensor. Sin eso, no cuenta para la dosis.
+- Mi Band 5 y 6: envía de nuevo la esfera que ya está en la pulsera.
+- Reloj Wear OS: instala esta misma versión en el teléfono y en el reloj.
+
+Atención, límites de esta versión:
+- Sibionics GS1 Eco: la glucosa nunca se comparó con una punción en el dedo. No la uses para decidir una dosis ni uses GluSync como fuente de AndroidAPS con este sensor.
+- Varias correcciones de sensores, relojes y pulseras se probaron solo en simulador, entre ellas las de Libre 2 Plus, Libre 3, Dexcom G6 y G7, SmartGuide y Mi Band 5 y 6. Mantén activadas las alertas de la app oficial del sensor.
+- MiaoMiao, Bubble y Atom vuelven a "Próximamente": nunca se probaron con un lector real.
+- El tiempo en rango y los promedios de los informes pueden cambiar un poco, porque el cálculo ahora es el mismo en todas las pantallas.

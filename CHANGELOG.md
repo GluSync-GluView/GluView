@@ -8,10 +8,10 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 
 "Not tested for real" means the feature was tested only in a simulator, never with the actual device.
 
-## Next version
+## 1.8.12 (2026-12-27)
 
 **New**
-- Two settings in Configure alerts, on by default and which you can turn off: **Alert when the snooze ends** and
+- Two settings in Configure alerts, on by default and which you can turn off: **Alert when the silence ends** and
   **Keep the low alarm when signal is lost**. Both use only the alert types you left on for each range: with alerts
   off, nothing sounds.
 - When the sensor shows **LO** or **HI** (below or above what it can measure), GluView shows LO or HI and treats
