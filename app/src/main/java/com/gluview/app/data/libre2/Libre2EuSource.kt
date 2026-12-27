@@ -88,7 +88,7 @@ class Libre2EuSource @Inject constructor(
         noStateWarned = false
         rejectionWarned = false
         changes.reset()
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
 
         val nativeOk = Libre2Native.init(appLogger)

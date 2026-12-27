@@ -117,7 +117,7 @@ class SibionicsBleSource @Inject constructor(
         synchronized(linkLock) { stopped = false; link = Link.DOWN; useful = false }
         refusal = null
         stranger = null
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
 
         sourceType = dataSourceType

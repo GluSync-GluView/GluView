@@ -92,7 +92,7 @@ class DexcomG7Source @Inject constructor(
         codeRefusals = 0; lifetimeAsks = 0
         ble.codeRefused.value = false
         picker.reset()
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         connectJob = s.launch {
             val code = preferences.dexcomG7Code.first()

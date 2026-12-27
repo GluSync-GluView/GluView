@@ -105,7 +105,7 @@ class MedLevensohnSource @Inject constructor(
         released = false
         ended = false; warned = false
         dropsWithoutReading = 0
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         s.launch {
             serial = preferences.medLevensohnSerial.first()

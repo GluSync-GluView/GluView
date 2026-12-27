@@ -85,7 +85,7 @@ class Libre2Source @Inject constructor(
     override fun start(type: DataSourceType) {
         if (scope != null) return
         stopped = false
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
 
         // Fase 1 do port fiel do Juggluco: carrega a ponte nativa (libgluviewlibre2.so → libDataProcessing

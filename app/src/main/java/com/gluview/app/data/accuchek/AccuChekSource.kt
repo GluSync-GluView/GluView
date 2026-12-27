@@ -117,6 +117,8 @@ class AccuChekSource @Inject constructor(
     @Volatile private var historyFloor: Int? = -1
     /** Minutos já tratados depois de [historyFloor]. */
     private val handledMinutes = HashSet<Int>()
+    /** O minuto mais antigo que o banco recusou (celular sem espaço). Null = nenhum. */
+    @Volatile private var firstNotStored: Int? = null
     /** LO/HI recusados com o histórico pendente: ele ainda pode trazer a leitura que os confirma. */
     private val unconfirmed = TreeMap<Int, CgmMeasurement>()
     /** Os eventos do sensor são tratados na ordem em que chegaram, um de cada vez. */
@@ -138,7 +140,7 @@ class AccuChekSource @Inject constructor(
         if (scope != null) return
         stopped = false
         pairingLost = false
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         s.launch {
             serial = preferences.accuChekSerial.first()
@@ -147,6 +149,7 @@ class AccuChekSource @Inject constructor(
             lastMinute = preferences.accuChekLastMinute.first()
             historyFloor = lastMinute
             handledMinutes.clear()
+            firstNotStored = null
             unconfirmed.clear()
             ble.setPairingPin(preferences.accuChekPin.first())
             ble.setListener(this@AccuChekSource)
@@ -299,6 +302,7 @@ class AccuChekSource @Inject constructor(
                     lastMinute = -1
                     historyFloor = -1
                     handledMinutes.clear()
+                    firstNotStored = null
                     unconfirmed.clear()
                     startMs = 0L
                     newSensorPending = true
@@ -373,7 +377,7 @@ class AccuChekSource @Inject constructor(
                 if (synchronized(pending) { pending.isNotEmpty() }) return@withLock
                 historyFloor = null
                 handledMinutes.clear()
-                preferences.saveAccuChekLastMinute(lastMinute)
+                saveLastMinute(lastMinute)
                 recheckUnconfirmed()
             }
         }
@@ -467,8 +471,12 @@ class AccuChekSource @Inject constructor(
         statusHolder.onSensorClock(lastMinute, startMs)
         if (floor != null) candidates.forEach { handledMinutes += it.timeOffsetMinutes }
         // Com histórico pendente guarda só até onde não falta nada: se o app fechar agora, pede o resto depois.
-        preferences.saveAccuChekLastMinute(floor ?: lastMinute)
+        saveLastMinute(floor ?: lastMinute)
     }
+
+    /** Nunca além de uma leitura que o banco recusou: ao abrir de novo, o app pede ao sensor dela em diante. */
+    private suspend fun saveLastMinute(minute: Int) =
+        preferences.saveAccuChekLastMinute(minOf(minute, (firstNotStored ?: Int.MAX_VALUE) - 1))
 
     /** Grava uma leitura aceita. [prev]: a anterior deste sensor, para a variação. */
     private suspend fun store(m: CgmMeasurement, mgdl: Int, prev: SmartGuideRules.Previous?, atMs: Long, isCurrent: Boolean, repeated: Boolean = false) {
@@ -488,7 +496,8 @@ class AccuChekSource @Inject constructor(
             sensorMac    = address,
             sensorAgeMin = m.timeOffsetMinutes,
             confirmed    = null,
-            rangeMark    = mark
+            rangeMark    = mark,
+            onNotStored  = { firstNotStored = minOf(firstNotStored ?: m.timeOffsetMinutes, m.timeOffsetMinutes) }
         )
         if (isCurrent) {
             if (mark == null) statusHolder.onRawMmol(mmol)

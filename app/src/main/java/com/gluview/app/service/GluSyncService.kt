@@ -94,9 +94,9 @@ class GluSyncService : LifecycleService() {
         const val ACTION_FORCE_UPLOAD_RECONNECT = "com.gluview.app.action.FORCE_UPLOAD_RECONNECT"
         /** Ícone Bluetooth da Home: reinicia apenas a fonte BLE selecionada pelo usuário. */
         const val ACTION_RECONNECT_ACTIVE_SENSOR = "com.gluview.app.action.RECONNECT_ACTIVE_SENSOR"
-        /** Margem de antecedência pra renovar o access token (validade 1h) antes de expirar. */
         /** Bem antes de o celular ligar: a primeira consulta sai na hora. */
         private const val NEVER_POLLED = -365L * 24 * 60 * 60 * 1000
+        /** Margem de antecedência pra renovar o access token (validade 1h) antes de expirar. */
         private val TOKEN_REFRESH_MARGIN_MS = TimeUnit.MINUTES.toMillis(15)
     }
 

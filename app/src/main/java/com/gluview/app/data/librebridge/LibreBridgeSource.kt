@@ -79,7 +79,7 @@ class LibreBridgeSource @Inject constructor(
             else -> LibreBridgeBleManager.BridgeKind.MIAOMIAO
         }
         tomato = TomatoDecoder(appLogger); bubble = BubbleDecoder(appLogger); atom = AtomDecoder(appLogger)
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         ble.setListener(this)
         s.launch {

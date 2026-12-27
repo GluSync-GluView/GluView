@@ -101,7 +101,7 @@ class Libre3Source @Inject constructor(
         failures.set(0); refusals.set(0)
         over = false; noLinkWarned = false
         lastPacketMs = SystemClock.elapsedRealtime()
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         s.launch {
             if (!loadNative()) {

@@ -63,7 +63,7 @@ class SibionicsEcoSource @Inject internal constructor(
 
     override fun start(type: DataSourceType) {
         if (scope != null) return
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
         // Uma leitura por vez: ao reiniciar, a nova espera a anterior soltar o Bluetooth.
         s.launch { reading.withLock { try { read() } finally { ble.detach() } } }

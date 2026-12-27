@@ -114,7 +114,7 @@ class DexcomG6Source @Inject constructor(
     override fun start(type: DataSourceType) {
         if (scope != null) return
         stopped = false
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val s = CoroutineScope(SupervisorJob() + Dispatchers.IO + appLogger.crashGuard(LOG))
         scope = s
 
         s.launch {
