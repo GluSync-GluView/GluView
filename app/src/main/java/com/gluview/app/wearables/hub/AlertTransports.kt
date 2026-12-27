@@ -50,13 +50,8 @@ abstract class AlertTransport(val family: WearableFamily, canSnooze: Boolean, pr
                 else -> SendResult.FAILED
             }
         }.onFailure { log("Erro ao enviar: ${it.message}") }.getOrDefault(SendResult.FAILED)
-        if (command is WearableCommand.Alert) log(when (result) {
-            SendResult.DELIVERED -> "Alerta entregue"
-            SendResult.WAITING -> "Alerta à espera da próxima consulta do relógio"
-            SendResult.UNCONFIRMED -> "Alerta enviado sem confirmação do relógio"
-            SendResult.NO_ANSWER -> "Chamada tocou sem resposta (${command.unanswered + 1}ª vez)"
-            SendResult.FAILED -> "Alerta não entregue"
-        } + " (${command.kind.name}, ${command.style.id}, tentativa ${command.attempt + 1})")
+        if (command is WearableCommand.Alert) log("Alerta: ${result.name} (${command.kind.name}, ${command.style.id}, " +
+            "tentativa ${command.attempt + 1}, chamadas sem resposta ${command.unanswered})")
         return result
     }
 
