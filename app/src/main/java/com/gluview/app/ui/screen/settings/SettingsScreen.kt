@@ -196,7 +196,7 @@ fun SettingsScreen(
 
     if (demoDialog) {
         if (com.gluview.app.demo.DemoMode.isRuntime) {
-            val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+            val activity = androidx.activity.compose.LocalActivity.current
             ConfirmDialog(
                 title = stringResource(R.string.demo_exit_confirm_title),
                 message = stringResource(R.string.demo_exit_confirm_body),

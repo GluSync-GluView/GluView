@@ -1,6 +1,6 @@
 package com.gluview.app.ui.screen.demo
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -89,7 +88,7 @@ private val TEXT_BUTTON_PADDING = 24.dp
 /** Sair da demonstração (confirma; o app reinicia com os dados de verdade). */
 @Composable
 fun ExitDemoButton(compact: Boolean = false) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     var ask by remember { mutableStateOf(false) }
     if (compact) TextButton(onClick = { ask = true }) { Text(stringResource(R.string.demo_exit)) }
     else OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.demo_exit)) }
@@ -106,7 +105,7 @@ fun ExitDemoButton(compact: Boolean = false) {
 /** Entrar na demonstração: confirma (avisando que o sensor real fica parado) e reinicia o app. */
 @Composable
 fun EnterDemoDialog(hasRealData: Boolean, onDismiss: () -> Unit) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     ConfirmDialog(
         title = stringResource(R.string.demo_enter_confirm_title),
         message = stringResource(if (hasRealData) R.string.demo_enter_confirm_body_real else R.string.demo_enter_confirm_body_new),
