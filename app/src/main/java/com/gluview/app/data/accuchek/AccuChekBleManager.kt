@@ -42,6 +42,7 @@ import com.gluview.app.data.accuchek.cgm.Socp
 import com.gluview.app.data.accuchek.cgm.SmartGuideClock
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -253,19 +254,15 @@ class AccuChekBleManager @Inject constructor(
 
     // ── Receivers do sistema ─────────────────────────────────────────────────────────────────────
     init {
-        register(IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), exported = false) { intent ->
-            when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
-                BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> if (gatt != null) {
+        watchBluetoothRadio(context, appLogger, LOG,
+            onOff = {
+                if (gatt != null) {
                     appLogger.error(LOG, "Bluetooth do sistema desligado — fechando a conexão")
                     closeGatt(notify = true)
                 }
-                BluetoothAdapter.STATE_ON -> {
-                    appLogger.usage(LOG, "Bluetooth do sistema religado")
-                    listener?.onBluetoothTurnedOn()
-                }
-            }
-        }
-        register(IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), exported = true) { intent ->
+            },
+            onOn = { listener?.onBluetoothTurnedOn() })
+        register(IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)) { intent ->
             val device = intent.device() ?: return@register
             if (!device.address.equals(targetAddress, ignoreCase = true)) return@register
             val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
@@ -276,18 +273,16 @@ class AccuChekBleManager @Inject constructor(
         // Pedido de pareamento: ordered broadcast. Prioridade logo abaixo da do sistema para responder
         // com o PIN antes do app Configurações e interromper o broadcast (sem janela) — mesmo
         // mecanismo do cgm-probe e do xDrip (`setPin`).
-        register(
-            IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = IntentFilter.SYSTEM_HIGH_PRIORITY - 1 },
-            exported = true
-        ) { intent -> onPairingRequest(intent) }
+        register(IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST).apply { priority = IntentFilter.SYSTEM_HIGH_PRIORITY - 1 }) { intent ->
+            onPairingRequest(intent)
+        }
     }
 
-    private fun register(filter: IntentFilter, exported: Boolean, body: BroadcastReceiver.(Intent) -> Unit) {
+    private fun register(filter: IntentFilter, body: BroadcastReceiver.(Intent) -> Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) = body(this, intent)
         }
-        val flag = if (exported) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
-        runCatching { ContextCompat.registerReceiver(context, receiver, filter, flag) }
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED) }
             .onFailure { e -> appLogger.error(LOG, "Falha ao registrar receiver", mapOf("acao" to filter.getAction(0), "erro" to (e::class.simpleName ?: "?"))) }
     }
 

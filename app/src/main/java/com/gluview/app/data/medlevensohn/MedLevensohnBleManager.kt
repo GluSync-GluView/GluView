@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
@@ -134,21 +135,14 @@ class MedLevensohnBleManager @Inject constructor(
 
     // ── Bluetooth ligado/desligado ───────────────────────────────────────────────────────────────
     init {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
-                    BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> if (gatt != null) {
-                        appLogger.error(LOG, "Bluetooth do sistema desligado — fechando a conexão")
-                        disconnect()
-                    }
-                    BluetoothAdapter.STATE_ON -> listener?.onBluetoothTurnedOn()
+        watchBluetoothRadio(context, appLogger, LOG,
+            onOff = {
+                if (gatt != null) {
+                    appLogger.error(LOG, "Bluetooth do sistema desligado — fechando a conexão")
+                    disconnect()
                 }
-            }
-        }
-        runCatching {
-            ContextCompat.registerReceiver(context, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
-                ContextCompat.RECEIVER_NOT_EXPORTED)
-        }
+            },
+            onOn = { listener?.onBluetoothTurnedOn() })
         // Pareamento concluído com a sessão aberta pelo caminho sem pareamento: volta pelo pareado (f003),
         // que é o que o Juggluco faz ao ver "pareado" no 0x121 — mas sem cortar um pareamento em andamento.
         val bondReceiver = object : BroadcastReceiver() {

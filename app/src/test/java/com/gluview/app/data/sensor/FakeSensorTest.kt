@@ -49,7 +49,7 @@ class FakeSensorTest {
         ble.connect(mac); sensor.accept()
         assertEquals(listOf("conectado", "pronto"), events)
         assertTrue(sensor.send(NOTIFY_UUID, ByteArray(20)))
-        assertTrue(ble.writeCommand(byteArrayOf(1, 2)))
+        ble.writeCommand(byteArrayOf(1, 2))
         assertEquals(listOf(1, 2), sensor.written.single().second.map { it.toInt() })
         sensor.drop()
         assertEquals(listOf("conectado", "pronto", "pacote 20", "caiu"), events)

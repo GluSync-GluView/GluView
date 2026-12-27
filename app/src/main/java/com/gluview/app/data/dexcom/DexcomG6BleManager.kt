@@ -25,6 +25,7 @@ import android.os.SystemClock
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import com.gluview.app.data.sensor.openGatt
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -139,30 +140,18 @@ class DexcomG6BleManager @Inject constructor(
 
     // ── Rádio do sistema e pareamento do Android ─────────────────────────────────────────────
     init {
-        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
-            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-        }
+        watchBluetoothRadio(context, appLogger, LOG,
+            onOff = { if (gatt != null) { appLogger.error(LOG, "Bluetooth do sistema desligado"); disconnect() } },
+            onOn = { listener?.onBluetoothTurnedOn() })
+        val filter = IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
-                when (intent.action) {
-                    BluetoothAdapter.ACTION_STATE_CHANGED -> when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
-                        BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
-                            if (gatt != null) { appLogger.error(LOG, "Bluetooth do sistema desligado"); disconnect() }
-                        }
-                        BluetoothAdapter.STATE_ON -> {
-                            appLogger.usage(LOG, "Bluetooth do sistema religado")
-                            listener?.onBluetoothTurnedOn()
-                        }
-                    }
-                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
-                        @Suppress("DEPRECATION")
-                        val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-                        if (device?.address != targetMac) return
-                        val bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
-                        appLogger.usage(LOG, "Pareamento do Android mudou", mapOf("estado" to bond))
-                        if (bond == BluetoothDevice.BOND_BONDED && bondAttempted) handler.post { afterBondWait() }
-                    }
-                }
+                @Suppress("DEPRECATION")
+                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                if (device?.address != targetMac) return
+                val bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
+                appLogger.usage(LOG, "Pareamento do Android mudou", mapOf("estado" to bond))
+                if (bond == BluetoothDevice.BOND_BONDED && bondAttempted) handler.post { afterBondWait() }
             }
         }
         runCatching {

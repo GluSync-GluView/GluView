@@ -13,15 +13,12 @@ import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
+import com.gluview.app.data.sensor.watchBluetoothRadio
 import com.gluview.app.data.source.LinkWatch
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -97,29 +94,14 @@ class Libre2EuBleManager @Inject constructor(
     // Rádio do sistema ligado/desligado (vários aparelhos não avisam a queda pelo GATT quando é o
     // rádio inteiro que cai). Registrado uma vez; vive com o processo.
     init {
-        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context, intent: Intent) {
-                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
-                    BluetoothAdapter.STATE_OFF, BluetoothAdapter.STATE_TURNING_OFF -> {
-                        if (gatt != null) {
-                            appLogger.error(LOG, "Bluetooth do sistema desligado — forçando estado desconectado")
-                            disconnect()
-                        }
-                    }
-                    BluetoothAdapter.STATE_ON -> {
-                        appLogger.usage(LOG, "Bluetooth do sistema religado")
-                        listener?.onBluetoothTurnedOn()
-                    }
+        watchBluetoothRadio(context, appLogger, LOG,
+            onOff = {
+                if (gatt != null) {
+                    appLogger.error(LOG, "Bluetooth do sistema desligado — forçando estado desconectado")
+                    disconnect()
                 }
-            }
-        }
-        runCatching {
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        }.onFailure { e ->
-            appLogger.error(LOG, "Falha ao registrar receiver de estado do Bluetooth",
-                mapOf("erro" to (e::class.simpleName ?: "?")))
-        }
+            },
+            onOn = { listener?.onBluetoothTurnedOn() })
     }
 
     private var gatt: BluetoothGatt? = null
