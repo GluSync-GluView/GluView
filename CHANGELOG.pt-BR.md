@@ -92,8 +92,6 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Sibionics China: código de calibração errado é recusado com aviso e não mostra glicemia. Um código longo demais fechava o app.
 - Dexcom G7: uma chave recusada não é mais repetida para sempre, e o app não volta ao sensor anterior nem
   mostra o novo como vencido.
-- MiaoMiao, Bubble e Atom: a glicemia é calculada pela biblioteca do próprio sensor, e a queda rápida é reconhecida (sem
-  teste de verdade).
 - **Libre 2 Plus brasileiro** (sem teste com sensor real):
   - encostar outro sensor que não ativa não atrapalha mais o que está em uso;
   - ao reiniciar, o app usa a hora certa da última leitura por NFC. Vale a partir da próxima vez que você encostar o
@@ -137,6 +135,78 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
 - Visor desenhado: a glicemia, a variação e a meta aparecem na sua unidade, e LO e HI aparecem como LO e HI.
 - Mi Band 5: o visor do editor e o da loja usam o protocolo dela, e não o da Mi Band 6 (sem teste real).
 - Mi Band: "Atualizar a cada nova medição" não reenvia mais o visor quando não há leitura nova.
+- **"Sem sinal":** 40 minutos com o mesmo valor no Sibionics não disparam mais o aviso. A leitura velha perde a cor e a seta
+  também no Android Auto, nas telas de quem acompanha, na cabeceira, no Garmin e no Zepp. O prazo pode ser mudado com qualquer
+  sensor, em Ajustes.
+- **Hora do celular:** acertar o relógio com um sensor em uso não estraga mais o histórico, e uma leitura com data no futuro não
+  aparece como atual.
+- **Modo nuvem:** a leitura mostra a hora em que foi medida, e uma mais velha não toma o lugar da mais nova.
+- **Queda rápida:** é medida nas próprias leituras e passa a tocar também com Sibionics, Libre 3, SmartGuide, MedLevensohn e
+  Libre 2. Um buraco nas leituras não conta como queda.
+- **Conexão com o sensor:** uma conexão aberta que parou de mandar leituras é refeita sozinha, também com o celular dormindo.
+  "Conectado" só aparece com a glicemia ligada. Sensor que recusa a conversa ou que já acabou gera um aviso que diz o que fazer
+  (sem teste de verdade).
+- Sibionics: quando o próprio sensor avisa que a medida não é confiável, ela fica só no gráfico, sem alarme, dose nem envio, e
+  depois de um tempo o app avisa. Medida com o sensor muito frio ou muito quente continua valendo para os alarmes, mas não para
+  a dose.
+- Sibionics: a troca de sensor é gravada de uma vez só, e o sensor novo não herda nada do anterior. Tocar num sensor que não
+  combina com o código da caixa é recusado, e refazer a configuração do que já está conectado funciona.
+- Sibionics GS3 e Sibionics Brasil (sem teste com sensor real): uma resposta que não chega não prende mais as leituras, e um GS3
+  de versão desconhecida é avisado em vez de ficar tentando.
+- **Dexcom G7:** com sensores antigos pareados, o app tenta um de cada vez até o certo aceitar o código. O de 15 dias não é mais
+  dado como vencido aos 10. Problema temporário não aparece mais como falha do sensor (sem teste de verdade).
+- Dexcom G6 e G7: o histórico que faltou é pedido de novo na conexão seguinte, o aquecimento não dispara "Sem sinal", e a bateria
+  fraca do transmissor é avisada (sem teste de verdade).
+- Libre 3: leitura que o sensor marca com erro não vale, a mesma leitura não entra duas vezes, e LO e HI valem também no
+  histórico (sem teste de verdade).
+- Libre 2 europeu: ativar um sensor novo pede confirmação, e ler o sensor de outra pessoa mostra a glicemia só naquela tela (sem
+  teste de verdade).
+- **Libre 2 Plus brasileiro** (sem teste com sensor real): a seta vem da taxa que o sensor informa, e não da diferença entre duas
+  leituras; a conexão que cai volta sem esperar um minuto; cada sensor começa com o próprio início; encostar o celular preenche
+  até 8 horas que faltaram; girar o celular não corta a leitura; e o histórico não se repete.
+- SmartGuide e MedLevensohn: a primeira hora do MedLevensohn não vira a glicemia atual, dado que chega corrompido é recusado, e
+  quando há mais de um sensor por perto a pessoa escolhe qual é o dela (sem teste de verdade).
+- MiaoMiao, Bubble e Atom voltam para "Em breve": nunca foram testados com um leitor de verdade.
+- **Alertas e lembretes:** o que o silêncio noturno calou é conferido no fim dele. O histórico diz o que tocou, o que foi calado e
+  o que o Android bloqueou. Lembrete vencido com o celular desligado é entregue com atraso, por até duas horas.
+- **Tempo no alvo e médias:** a mesma conta em todas as telas, com a faixa do seu perfil. Os números dos relatórios podem mudar
+  um pouco.
+- **Servidor local e espelho:** porta ocupada é tentada de novo, os relógios leem com a senha ligada, e só a rede de casa é
+  aceita.
+- Quem acompanha outra pessoa: a tela para de consultar quando está fechada, o que gasta menos bateria e internet.
+- Log de suporte: leva os dados do erro, e não só a mensagem. Os registros antigos são apagados também no modo seguidor.
+- **Envio à nuvem:** cada leitura vai com o nome do sensor que a mediu, e não mais "GluView-Sibionics" para todos. Uma leitura
+  recusada não segura as outras, buracos longos sobem em partes, e o histórico continua de onde parou quando a nuvem é liberada
+  de novo. Mudar um limite e sair logo da tela não deixa mais a nuvem com o valor antigo.
+- **Ajustes:** se o arquivo de ajustes estragar, o app usa a última cópia e avisa para você conferir. Antes voltava calado aos
+  limites de fábrica e sem sensor.
+- **Backup:** um arquivo com limite, horário ou intervalo que não serve é recusado inteiro, dizendo onde está o erro. Antes um
+  "Baixo" em 0 era aceito e o alarme não tocava. O diário entra completo ou não entra.
+- **Calculadora de bolus:** diz por que uma glicemia ficou fora da conta (velha, com data no futuro, LO ou HI, sensor aquecendo,
+  em teste ou à espera de calibração). SmartGuide em Modo Tendência e Dexcom com a marca "somente exibição" não entram mais na
+  dose nem vão para o AndroidAPS; os alarmes continuam. Uma baixa vista pelo sensor anterior ainda vale depois da troca.
+- **Calculadora:** a confirmação pergunta quanto você aplicou, e é esse número que vai para o diário. Refeição e insulina são
+  gravadas juntas. Carboidrato, insulina e ponta de dedo fora do possível são recusados com aviso, dose acima do seu máximo pede
+  confirmação, e o toque duplo não grava duas vezes. O perfil novo abre em branco.
+- **Broadcast do xDrip+:** qualquer app do celular pode mandar essa glicemia, então ela só vale para dose depois que você escolhe
+  o app de origem em Sensor. **Quem usa essa fonte precisa escolher uma vez.** Gráfico e alarmes não mudam.
+- **AndroidAPS:** refeição e insulina registradas em seguida, ou pelo relógio com o app fechado, são as duas perguntadas, com
+  aviso e marca no diário. O carboidrato quebrado não volta mais em dobro, e a tela avisa quando a glicemia ficou retida.
+- **Relógio Wear OS:** o registro do diário só aparece como gravado quando o celular confirma; o que ficou para trás é mandado de
+  novo, e o recusado avisa. Ponta de dedo e avisos seguem a sua unidade. Uma chave recusada pela nuvem é trocada, e o alerta some
+  da tela quando a glicemia normaliza.
+- **Pulseiras:** um alerta que não chega continua sendo tentado enquanto valer (até 30 minutos) e leva a hora. A tela mostra a
+  última falha de entrega. Na Xiaomi, o intervalo da noite vale e a queda rápida aparece com duas setas.
+- **Garmin, Zepp OS e Wear OS:** "Pareado" e "entregue" só aparecem quando o relógio dá sinal de vida. Dois alertas seguidos
+  chegam os dois. Atualize também o app do relógio, ou o alerta aparece como não confirmado.
+- **Trocar de conta no mesmo celular:** os envios da pessoa anterior (Dexcom Share, Nightscout próprio, IFTTT, outros apps,
+  AndroidAPS, Health Connect e espelhamento), o perfil e a calculadora são desligados antes de a conta nova valer. O app pergunta
+  o que manter e apaga a senha ou chave do resto. Quem entra lê e aceita os termos. O relógio perde o acesso ao sair, e a
+  pulseira deixa de mostrar o último número.
+- **Senhas e chaves:** a chave das pulseiras, do IFTTT e do Pushover passam a ser guardadas cifradas. Uma falha passageira do
+  Android não apaga mais a sua sessão: o app espera e tenta de novo, e o sensor continua lendo e avisando.
+- **Health Connect:** uma falha em um tipo de dado não para os outros, e a leitura que chega atrasada do sensor também é enviada.
+  LO, HI, leitura parada ou que o sensor avisou não ser confiável não vão. O GS1 Eco também não vai, porque está em teste.
 
 **Segurança**
 - Servidor local: páginas abertas no celular não conseguem mais ler a sua glicemia, e uma conexão cortada não fecha o app. Sem

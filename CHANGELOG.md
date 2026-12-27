@@ -92,8 +92,6 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - Sibionics China: a wrong calibration code is refused with a warning and shows no glucose. One that was too long closed the app.
 - Dexcom G7: a refused key is no longer repeated forever, and the app does not go back to the previous sensor or show
   the new one as expired.
-- MiaoMiao, Bubble and Atom: glucose is calculated by the sensor's own library and a rapid drop is recognized (not tested
-  for real).
 - **Brazilian Libre 2 Plus** (not tested with a real sensor):
   - touching another sensor that does not activate no longer disturbs the one in use;
   - after a restart, the app uses the right time of the last NFC reading. This applies from the next time you hold the
@@ -140,6 +138,81 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
 - Mi Band 5: faces from the editor and from the store use its own protocol instead of the Mi Band 6 one (not tested on a real
   device).
 - Mi Band: "Update on every new reading" no longer resends the face when there is no new reading.
+- **"No signal":** 40 minutes at the same value on Sibionics no longer triggers the warning. An old reading also loses its color
+  and arrow on Android Auto, the caregiver screens, the bedside screen, Garmin and Zepp. The delay can be changed for any sensor
+  in Settings.
+- **Phone clock:** correcting the clock while a sensor is in use no longer spoils the history, and a reading dated in the future
+  is not shown as current.
+- **Cloud mode:** the reading shows the time it was measured, and an older one never replaces a newer one.
+- **Fast drop:** it is measured on the readings themselves and now also sounds with Sibionics, Libre 3, SmartGuide, MedLevensohn
+  and Libre 2. A gap in the readings does not count as a drop.
+- **Sensor connection:** an open connection that stopped sending readings is rebuilt on its own, even while the phone sleeps.
+  "Connected" only shows once glucose is flowing. A sensor that refuses to talk or has ended gives a warning that says what to do
+  (not tested on a real device).
+- Sibionics: when the sensor itself says the measurement is unreliable, it stays on the chart only, with no alarm, dose or upload,
+  and after a while the app tells you. A measurement taken with the sensor very cold or very hot still counts for alarms, but not
+  for doses.
+- Sibionics: a sensor change is saved all at once, and the new sensor inherits nothing from the old one. Tapping a sensor that
+  does not match the code on the box is refused, and setting up again the one already connected works.
+- Sibionics GS3 and Sibionics Brazil (not tested with a real sensor): a missing answer no longer holds back the readings, and a
+  GS3 with an unknown version gives a warning instead of retrying forever.
+- **Dexcom G7:** with old sensors still paired, the app tries them one by one until the right one accepts the code. The 15-day
+  sensor is no longer reported as expired at 10 days. A temporary problem no longer shows as a sensor failure (not tested on a
+  real device).
+- Dexcom G6 and G7: missing history is requested again on the next connection, warm-up does not trigger "No signal", and a low
+  transmitter battery gives a warning (not tested on a real device).
+- Libre 3: a reading the sensor marks with an error is not used, the same reading is not stored twice, and LO and HI also apply to
+  the history (not tested on a real device).
+- European Libre 2: activating a new sensor asks for confirmation, and scanning someone else's sensor shows the glucose on that
+  screen only (not tested on a real device).
+- **Brazilian Libre 2 Plus** (not tested with a real sensor): the arrow comes from the rate the sensor reports, not from the
+  difference between two readings; a dropped connection comes back without waiting a minute; each sensor starts with its own start
+  time; scanning with the phone fills in up to 8 missing hours; rotating the phone does not cut the scan short; and the history
+  does not repeat.
+- SmartGuide and MedLevensohn: the first hour of MedLevensohn does not become the current glucose, corrupted data is refused, and
+  with more than one sensor nearby you choose which one is yours (not tested on a real device).
+- MiaoMiao, Bubble and Atom go back to "Coming soon": they were never tested with a real reader.
+- **Alerts and reminders:** what the night silence muted is checked when it ends. The history says what sounded, what was muted
+  and what Android blocked. A reminder that came due while the phone was off is delivered late, for up to two hours.
+- **Time in range and averages:** the same calculation on every screen, using your profile range. Report numbers may change
+  slightly.
+- **Local server and mirror:** a busy port is retried, watches can read with the password on, and only the home network is
+  accepted.
+- Following someone: the screen stops polling when it is closed, which uses less battery and data.
+- Support log: it carries the error data, not just the message. Old records are also deleted in follower mode.
+- **Cloud upload:** each reading carries the name of the sensor that measured it, no longer "GluView-Sibionics" for all. One
+  refused reading does not hold back the others, long gaps go up in parts, and history resumes where it stopped when cloud access
+  is granted again. Changing a limit and leaving the screen right away no longer leaves the old value in the cloud.
+- **Settings:** if the settings file gets damaged, the app uses the last copy and asks you to check it. It used to go back
+  silently to factory limits with no sensor.
+- **Backup:** a file with a limit, time or interval that makes no sense is refused as a whole, saying where the problem is. A
+  "Low" of 0 used to be accepted, and the alarm never sounded. The diary goes in complete or not at all.
+- **Bolus calculator:** it says why a reading was left out (old, dated in the future, LO or HI, sensor warming up, under test or
+  waiting for calibration). SmartGuide in Trend Mode and Dexcom readings marked "display only" no longer count towards a dose or
+  go to AndroidAPS; alarms still work. A low seen by the previous sensor still counts after you change sensors.
+- **Calculator:** the confirmation asks how much you took, and that is the number saved in the diary. Meal and insulin are saved
+  together. Impossible carb, insulin and fingerstick values are refused with a message, a dose above your maximum asks for
+  confirmation, and a double tap no longer saves twice. A new profile opens blank.
+- **xDrip+ broadcast:** any app on the phone can send this glucose, so it only counts towards a dose after you choose the source
+  app under Sensor. **If you use this source, you need to choose it once.** Chart and alarms do not change.
+- **AndroidAPS:** a meal and insulin logged one after the other, or from the watch with the app closed, are both asked about, with
+  a notification and a mark in the diary. Fractional carbs no longer come back doubled, and the screen says when a reading was held.
+- **Wear OS watch:** a diary entry only shows as saved once the phone confirms it; whatever was left behind is sent again, and a
+  refused entry tells you. Fingersticks and notices follow your unit. A key refused by the cloud is replaced, and the alert leaves
+  the screen when glucose is back in range.
+- **Bands:** an alert that does not arrive keeps being tried while it still matters (up to 30 minutes) and carries its time. The
+  screen shows the last failed delivery. On Xiaomi, the night interval is respected and a fast drop shows two arrows.
+- **Garmin, Zepp OS and Wear OS:** "Paired" and "delivered" only show when the watch gives a sign of life. Two alerts in a row both
+  arrive. Update the watch app too, or the alert shows as not confirmed.
+- **Changing accounts on the same phone:** what the previous person was sending (Dexcom Share, your own Nightscout, IFTTT, other
+  apps, AndroidAPS, Health Connect and mirroring), their profile and the calculator are turned off before the new account takes
+  effect. The app asks what to keep and deletes the password or key of the rest. Whoever signs in reads and accepts the terms. The
+  watch loses access when you sign out, and the band no longer shows the last number.
+- **Passwords and keys:** the keys for bands, IFTTT and Pushover are now stored encrypted. A passing Android failure no longer
+  deletes your session: the app waits and tries again, and the sensor keeps reading and alerting.
+- **Health Connect:** a failure in one type of data does not stop the others, and a reading that arrives late from the sensor is
+  sent too. LO, HI, stale readings and those the sensor flagged as unreliable are not sent. GS1 Eco is not sent either, because it
+  is still under test.
 
 **Security**
 - Local server: web pages opened on the phone can no longer read your glucose, and a dropped connection does not close the app.
