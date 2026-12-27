@@ -51,6 +51,11 @@ class GluSyncUploader @Inject constructor(
     )
 
     @Volatile private var hub: HubConnection? = null
+    /** Servidor e conta da conexão [hub]: o servidor grava no nome de quem a abriu. */
+    private var hubOwner = ""
+    /** Sobe a cada [stop]: a conexão que ainda estava abrindo é descartada quando terminar. */
+    private var session = 0
+    private val hubLock = Any()
     private val mutex = Mutex()
     private val LOG = "WS_UP"
 
@@ -87,7 +92,7 @@ class GluSyncUploader @Inject constructor(
         allowRefresh: Boolean
     ): UploadResult {
         try {
-            val conn = ensureConnected(baseUrl)
+            val conn = ensureConnected(baseUrl, "$baseUrl ${preferences.userEmail.first()}")
             val ok = conn.invoke(
                 Boolean::class.javaObjectType,
                 "GravarLeitura",
@@ -100,10 +105,7 @@ class GluSyncUploader @Inject constructor(
             val refused = e is HubException || e.cause is HubException
             val signedOut = tokenRefresher.isAuthFailure(message)
             // A conexão que trouxe uma recusa está boa; a que falhou, ou que tem o acesso vencido, é trocada.
-            if (!refused || signedOut) {
-                runCatching { hub?.stop() }
-                hub = null
-            }
+            if (!refused || signedOut) closeHub()
             if (allowRefresh && signedOut && tokenRefresher.refresh()) {
                 appLogger.usage(LOG, "Token renovado — reenviando")
                 return attemptUpload(baseUrl, dateMs, sgvMgDl, direction, device, allowRefresh = false)
@@ -120,9 +122,10 @@ class GluSyncUploader @Inject constructor(
         }
     }
 
-    private fun ensureConnected(baseUrl: String): HubConnection {
-        hub?.let { if (it.connectionState == HubConnectionState.CONNECTED) return it }
-        runCatching { hub?.stop() }
+    private suspend fun ensureConnected(baseUrl: String, owner: String): HubConnection {
+        hub?.let { if (hubOwner == owner && it.connectionState == HubConnectionState.CONNECTED) return it }
+        closeHub()
+        val opening = synchronized(hubLock) { session }
         val conn = HubConnectionBuilder
             .create("$baseUrl/ws/live")
             .withServerTimeout(300_000)
@@ -143,8 +146,20 @@ class GluSyncUploader @Inject constructor(
             runCatching { conn.stop() }
             throw TimeoutException("Timeout ($CONNECT_TIMEOUT_S s) ao conectar em $baseUrl/ws/live")
         }
-        hub = conn
+        val stillWanted = "$baseUrl ${preferences.userEmail.first()}" == owner && preferences.accessToken.first().isNotBlank() &&
+            synchronized(hubLock) {
+                (session == opening).also { if (it) { hub = conn; hubOwner = owner } }
+            }
+        if (!stillWanted) {
+            runCatching { conn.stop() }
+            throw IllegalStateException("a sessão mudou durante a conexão")
+        }
         return conn
+    }
+
+    private fun closeHub() {
+        val open = synchronized(hubLock) { hub.also { hub = null } }
+        runCatching { open?.stop() }
     }
 
     private companion object {
@@ -153,7 +168,7 @@ class GluSyncUploader @Inject constructor(
     }
 
     fun stop() {
-        runCatching { hub?.stop() }
-        hub = null
+        synchronized(hubLock) { session++ }
+        closeHub()
     }
 }

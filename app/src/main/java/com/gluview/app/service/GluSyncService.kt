@@ -819,6 +819,7 @@ class GluSyncService : LifecycleService() {
         loadLateFrom = { preferences.wsLateFromMs.first() },
         saveLateFrom = { preferences.saveWsLateFromMs(it) },
         onlyConfirmed = { GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY },
+        account = { preferences.userEmail.first() },
         onBatch = { appLogger.usage("WS_UP", "Reenvio em lote", mapOf("qtd" to it)) }
     )
 

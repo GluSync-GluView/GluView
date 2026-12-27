@@ -71,6 +71,8 @@ class AppPreferences @Inject constructor(
         private val SECRET_XIAOMI = Secret("xiaomi_band_key", KEY_XIAOMI_KEY)
         private val SECRET_IFTTT = Secret("ifttt_api_key", KEY_IFTTT_API_KEY)
         private val SECRET_PUSHOVER = Secret("pushover_user_key", KEY_PUSHOVER_USER_KEY)
+        const val BAND_HUAMI = "huami"
+        const val BAND_XIAOMI = "xiaomi"
         private val SECRETS = listOf(SECRET_MIBAND, SECRET_XIAOMI, SECRET_IFTTT, SECRET_PUSHOVER)
     }
 
@@ -835,7 +837,24 @@ class AppPreferences @Inject constructor(
     // ── Escritas ──────────────────────────────────────────────────────────────
     suspend fun saveBaseUrl(url: String) = dataStore.edit { it[KEY_BASE_URL] = url.trimEnd('/') }
 
-    suspend fun saveTokens(accessToken: String, refreshToken: String, accessExpiresAtMs: Long) = withContext(Dispatchers.IO) {
+    suspend fun saveTokens(accessToken: String, refreshToken: String, accessExpiresAtMs: Long): Unit =
+        withContext(Dispatchers.IO) { synchronized(sessionLock) { writeTokens(accessToken, refreshToken, accessExpiresAtMs) } }
+
+    /**
+     * Guarda o acesso renovado só se a sessão ainda é a que pediu ([sentRefreshToken]). Quem saiu ou trocou de conta durante a
+     * chamada não pode receber de volta o acesso da anterior.
+     */
+    suspend fun replaceTokens(sentRefreshToken: String, accessToken: String, refreshToken: String, accessExpiresAtMs: Long): Boolean =
+        withContext(Dispatchers.IO) {
+            synchronized(sessionLock) {
+                (securePrefs.getString(SECURE_KEY_REFRESH_TOKEN, "") == sentRefreshToken)
+                    .also { if (it) writeTokens(accessToken, refreshToken, accessExpiresAtMs) }
+            }
+        }
+
+    private val sessionLock = Any()
+
+    private fun writeTokens(accessToken: String, refreshToken: String, accessExpiresAtMs: Long) {
         securePrefs.edit()
             .putString(SECURE_KEY_ACCESS_TOKEN, accessToken)
             .putString(SECURE_KEY_REFRESH_TOKEN, refreshToken)
@@ -857,18 +876,60 @@ class AppPreferences @Inject constructor(
     /**
      * Conta que entrou. O endereço da anterior continua guardado depois de sair; se agora é outra
      * pessoa, o Pushover e a lista de seguidores da anterior são esquecidos: iriam para a conta nova.
+     * Os envios, o perfil e a calculadora dela são desligados e esperam a resposta da pessoa ([PreviousOwner]).
      * Alarmes e limites são deste celular e ficam como estão.
      */
-    suspend fun saveUserEmail(email: String) {
+    suspend fun saveUserEmail(email: String) = changeAccount(email, mirrorShare = false, mirrorWeb = false)
+
+    /** [mirrorShare] e [mirrorWeb]: o que o espelho tinha ligado (ver [com.gluview.app.data.repository.AccountHandover]). */
+    suspend fun changeAccount(email: String, mirrorShare: Boolean, mirrorWeb: Boolean) {
         val before = userEmail.first()
         if (before.isNotEmpty() && !before.equals(email, ignoreCase = true)) saveSecret(SECRET_PUSHOVER, "")
-        dataStore.edit { it.changeOwner(email) }
+        dataStore.edit { it.changeOwner(email, mirrorShare, mirrorWeb) }
     }
 
-    private fun MutablePreferences.changeOwner(email: String) = let {
+    /** O que a pessoa anterior tinha ligado e ainda espera a escolha de quem entrou. */
+    data class PreviousOwnerItems(val email: String, val items: Set<OwnerItem>, val mirrorShare: Boolean, val mirrorWeb: Boolean)
+
+    val previousOwner: Flow<PreviousOwnerItems?> = dataStore.data.safeMap(null) { p ->
+        PreviousOwner.pending(p).takeIf { it.isNotEmpty() }
+            ?.let { PreviousOwnerItems(p[PreviousOwner.EMAIL].orEmpty(), it, p[PreviousOwner.MIRROR_SHARE] == true, p[PreviousOwner.MIRROR_WEB] == true) }
+    }.distinctUntilChanged()
+
+    /** Religa [keep] e, do que mais foi perguntado ([asked]) e segue desligado, apaga os dados de acesso. */
+    suspend fun settlePreviousOwner(asked: Set<OwnerItem>, keep: Set<OwnerItem>) {
+        var forget = emptySet<OwnerItem>()
+        dataStore.edit {
+            PreviousOwner.settle(it, keep)
+            // A pessoa pode ter configurado o dela antes de responder: o que está ligado agora fica.
+            forget = buildSet {
+                if (it[KEY_DEXCOM_UP_ENABLED] != true) add(OwnerItem.DEXCOM_SHARE)
+                if (it[KEY_OWN_NS_ENABLED] != true) add(OwnerItem.NIGHTSCOUT)
+                if (it[KEY_IFTTT_ENABLED] != true) add(OwnerItem.IFTTT)
+                if (it[KEY_LOCAL_BROADCAST_ENABLED] != true) add(OwnerItem.BROADCAST)
+            }.intersect(asked) - keep
+            if (OwnerItem.DEXCOM_SHARE in forget) { it.remove(KEY_DEXCOM_UP_USER); it.remove(KEY_DEXCOM_UP_SERIAL) }
+            if (OwnerItem.NIGHTSCOUT in forget) it.remove(KEY_OWN_NS_URL)
+            if (OwnerItem.BROADCAST in forget) it.remove(KEY_LOCAL_BROADCAST_PACKAGES)
+        }
+        if (OwnerItem.IFTTT in forget) saveSecret(SECRET_IFTTT, "")
+        withContext(Dispatchers.IO) {
+            if (OwnerItem.DEXCOM_SHARE in forget) securePrefs.edit().remove(SECURE_KEY_DEXCOM_UP_PASSWORD).commit()
+            if (OwnerItem.NIGHTSCOUT in forget) securePrefs.edit().remove(SECURE_KEY_OWN_NS_CREDENTIAL).commit()
+        }
+    }
+
+    private fun MutablePreferences.changeOwner(email: String, mirrorShare: Boolean, mirrorWeb: Boolean) = let {
         val previous = it[KEY_USER_EMAIL].orEmpty()
         if (!previous.equals(email, ignoreCase = true)) {
             if (previous.isNotEmpty()) {
+                PreviousOwner.putAside(it, previous, mirrorShare, mirrorWeb)
+                forgetSession(it)
+                // O aceite dos termos é de cada pessoa: quem entra lê e aceita, e é isso que fica registrado na conta dela.
+                it.remove(KEY_TERMS_VERSION); it.remove(KEY_TERMS_ACCEPTED_AT)
+                it.remove(KEY_TERMS_ACCEPTED_EMAIL); it.remove(KEY_TERMS_RECORDED_VERSION)
+                if (KEY_WATCHFACE_OWNER !in it) it[KEY_WATCHFACE_OWNER] = previous
+                it[KEY_BANDS_TO_BLANK] = setOf(BAND_HUAMI, BAND_XIAOMI)
                 it.remove(KEY_PUSHOVER_ENABLED); it.remove(KEY_PUSHOVER_ZONES_JSON)
                 it.remove(KEY_NOTIFY_FOLLOWERS_ENABLED); it.remove(KEY_NOTIFY_FOLLOWERS_IDS_JSON)
                 GlucoseZone.entries.forEach { zone -> it.remove(alertKey(zone, AlertType.PUSHOVER)) }
@@ -1593,27 +1654,43 @@ class AppPreferences @Inject constructor(
 
     suspend fun clearSession() {
         withContext(Dispatchers.IO) {
-            securePrefs.edit()
-                .remove(SECURE_KEY_ACCESS_TOKEN)
-                .remove(SECURE_KEY_REFRESH_TOKEN)
-                .remove(SECURE_KEY_ACCESS_EXPIRES_AT)
-                .remove(SECURE_KEY_PENDING_REFRESH_REQUEST_ID)
-                .commit()
-            securePrefs.settled()
+            synchronized(sessionLock) {
+                securePrefs.edit()
+                    .remove(SECURE_KEY_ACCESS_TOKEN)
+                    .remove(SECURE_KEY_REFRESH_TOKEN)
+                    .remove(SECURE_KEY_ACCESS_EXPIRES_AT)
+                    .remove(SECURE_KEY_PENDING_REFRESH_REQUEST_ID)
+                    .commit()
+                securePrefs.settled()
+            }
         }
-        dataStore.edit {
-            it.remove(KEY_MY_ROLES)
-            it.remove(KEY_FOLLOWED_LAST_READING)
-            it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_ID)
-            it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_NAME)
-            it.remove(KEY_LOCAL_ONLY_MODE)
-            it.remove(KEY_CLOUD_SYNC_STATE)
-            it.remove(KEY_CLOUD_STOPPED_AT)
-            it.remove(KEY_DIARY_CLOUD_BLOCKED_UNTIL)
-            it.remove(KEY_DIARY_LAST_PULL_MS)
-            it.remove(KEY_DIARY_LAST_FULL_PULL_MS)
-            it.remove(KEY_CLOUD_SYNC_CHECKED_AT)
-        }
+        dataStore.edit { forgetSession(it) }
+    }
+
+    /** O que valia só para a sessão que acabou. */
+    private fun forgetSession(it: MutablePreferences) {
+        it.remove(KEY_MY_ROLES)
+        it.remove(KEY_FOLLOWED_LAST_READING)
+        it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_ID)
+        it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_NAME)
+        it.remove(KEY_LOCAL_ONLY_MODE)
+        it.remove(KEY_CLOUD_SYNC_STATE)
+        it.remove(KEY_CLOUD_STOPPED_AT)
+        it.remove(KEY_DIARY_CLOUD_BLOCKED_UNTIL)
+        it.remove(KEY_DIARY_LAST_PULL_MS)
+        it.remove(KEY_DIARY_LAST_FULL_PULL_MS)
+        it.remove(KEY_CLOUD_SYNC_CHECKED_AT)
+    }
+
+    /** De qual conta são os números de projeto dos visores salvos aqui ("" = ainda não anotado). */
+    val watchFaceOwner: Flow<String> = dataStore.data.safeMap("") { it[KEY_WATCHFACE_OWNER] ?: "" }
+    suspend fun saveWatchFaceOwner(email: String) = dataStore.edit { it[KEY_WATCHFACE_OWNER] = email }
+
+    /** Pulseiras que ainda mostram o número de quem saiu e precisam receber o visor sem leitura. */
+    val bandsToBlank: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) { it[KEY_BANDS_TO_BLANK] ?: emptySet() }
+    suspend fun markBandsToBlank() = dataStore.edit { it[KEY_BANDS_TO_BLANK] = setOf(BAND_HUAMI, BAND_XIAOMI) }
+    suspend fun bandRefreshed(band: String) {
+        if (band in bandsToBlank.first()) dataStore.edit { it[KEY_BANDS_TO_BLANK] = it[KEY_BANDS_TO_BLANK].orEmpty() - band }
     }
 
     // ── Backup ────────────────────────────────────────────────────────────────

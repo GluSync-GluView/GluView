@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.ui.screen.terms.TERMS_VERSION
 import kotlinx.coroutines.flow.combine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -50,6 +52,10 @@ class AppNavigationViewModel @Inject constructor(
         preferences.profileOpened,
         preferences.isFollowerOnly
     ) { done, opened, follower -> !done && !opened && !follower }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Falta o aceite dos termos: outra pessoa entrou na conta deste celular. */
+    val needsTerms: StateFlow<Boolean> = preferences.termsAcceptedVersion.map { it < TERMS_VERSION }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Aba "AAPS": aparece quando a pessoa liga a integração com o AndroidAPS em Ajustes. */

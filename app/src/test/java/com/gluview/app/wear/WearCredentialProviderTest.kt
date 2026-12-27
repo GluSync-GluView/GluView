@@ -71,6 +71,19 @@ class WearCredentialProviderTest {
         assertEquals("glsk_2", p.current("ana", now)!!.first)
     }
 
+    @Test fun saiuDaConta_revogaNoServidor_eNaoGuardaANova() = runBlocking {
+        val p = provider()
+        p.revoke()
+        assertEquals("sem chave no relógio não há o que revogar", 0, requests)
+        p.current("ana", now)
+        p.revoke()
+        assertEquals("pedir outra revoga a do relógio", 2, requests)
+        assertEquals(emptyMap<String, Any?>(), saved.all)
+        p.current("ana", now); offline = true
+        p.revoke()
+        assertEquals("sem rede, sai do mesmo jeito", emptyMap<String, Any?>(), saved.all)
+    }
+
     @Test fun recusadaPeloServidor_saiEPedeOutraNaHora() = runBlocking {
         val p = provider()
         p.current("ana", now)

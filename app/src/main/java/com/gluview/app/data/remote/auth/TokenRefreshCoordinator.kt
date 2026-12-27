@@ -1,5 +1,7 @@
 package com.gluview.app.data.remote.auth
 
+import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.RefreshRequestDto
@@ -34,9 +36,16 @@ class TokenRefreshCoordinator @Inject constructor(
     private val preferences: AppPreferences,
     @RefreshApi private val refreshApi: GluSyncApi
 ) {
-    private companion object { val TRY_LATER = setOf(408, 425, 429) }
+    internal companion object {
+        private val TRY_LATER = setOf(408, 425, 429)
+        /** A sessão recusada não volta sozinha: a pergunta se repete só de hora em hora, para o caso de o servidor ter errado. */
+        const val ASK_AGAIN_MS = 60 * 60_000L
+    }
 
     private val mutex = Mutex()
+    /** Renovação recusada e quando. */
+    private var refused: Pair<String, Long>? = null
+    @VisibleForTesting internal var clock: () -> Long = SystemClock::elapsedRealtime
 
     /** Resultado tipado — diferencia "não vai funcionar de novo sem login" (Invalid) de
      *  "tenta de novo mais tarde" (NetworkError), pra quem chama decidir o que fazer. */
@@ -57,6 +66,7 @@ class TokenRefreshCoordinator @Inject constructor(
 
         val refreshToken = preferences.refreshToken.first()
         if (refreshToken.isBlank()) return@withLock RefreshOutcome.NoRefreshToken
+        refused?.let { (token, at) -> if (token == refreshToken && clock() - at < ASK_AGAIN_MS) return@withLock RefreshOutcome.Invalid }
 
         // Idempotency key estável enquanto refreshToken não mudar — se esta chamada tiver sucesso
         // no servidor mas a resposta se perder na rede, o próximo retry reenvia o MESMO id e o
@@ -66,13 +76,17 @@ class TokenRefreshCoordinator @Inject constructor(
 
         try {
             val result = refreshApi.refresh(RefreshRequestDto(refreshToken, requestId))
-            preferences.saveTokens(result.accessToken, result.refreshToken, result.expiresAtEpochMs())
-            RefreshOutcome.Success(result.accessToken)
+            if (preferences.replaceTokens(refreshToken, result.accessToken, result.refreshToken, result.expiresAtEpochMs())) {
+                RefreshOutcome.Success(result.accessToken)
+            } else RefreshOutcome.NetworkError(IllegalStateException("a sessão mudou durante a renovação"))
         } catch (e: retrofit2.HttpException) {
             // 4xx = o servidor processou e recusou de propósito (token inválido/revogado/expirado).
             // 5xx cai como NetworkError — pode ser instabilidade passageira do servidor. Também 408, 425 e
             // 429: "demorou" e "muitos pedidos, tente depois" não dizem nada sobre o token.
-            if (e.code() in 400..499 && e.code() !in TRY_LATER) RefreshOutcome.Invalid else RefreshOutcome.NetworkError(e)
+            if (e.code() in 400..499 && e.code() !in TRY_LATER) {
+                refused = refreshToken to clock()
+                RefreshOutcome.Invalid
+            } else RefreshOutcome.NetworkError(e)
         } catch (e: Exception) {
             RefreshOutcome.NetworkError(e)
         }

@@ -12,6 +12,7 @@ import com.google.gson.annotations.SerializedName
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -93,6 +94,19 @@ class WearCredentialProvider @Inject constructor(
         true
     }
 
+    /**
+     * Saindo da conta: a chave que está no relógio deixa de valer. O servidor guarda uma por conta e revoga a anterior ao
+     * criar outra; a nova não é guardada em lugar nenhum. Precisa da sessão ainda aberta; sem rede, a chave vence sozinha.
+     */
+    suspend fun revoke() = mutex.withLock {
+        if (!runCatching { prefs.getString(K_KEY, null) }.getOrNull().isNullOrBlank()) {
+            runCatching { withTimeout(REVOKE_TIMEOUT_MS) { api.createWearCredential() } }
+                .onSuccess { Log.i(TAG, "Credencial do relógio revogada") }
+                .onFailure { Log.w(TAG, "Credencial do relógio não revogada no servidor: ${it.message}") }
+        }
+        clear()
+    }
+
     /** Esquece a credencial (logout, modo só-local). O relógio recebe "apague" pelo WearBridge. */
     fun clear() {
         runCatching { prefs.edit().clear().apply() }
@@ -108,6 +122,7 @@ class WearCredentialProvider @Inject constructor(
         const val RENEW_BEFORE_MS = 7L * 24 * 60 * 60 * 1000
         /** Depois de uma falha, só tenta pedir de novo em 30 min. */
         const val RETRY_MS = 30L * 60 * 1000
+        private const val REVOKE_TIMEOUT_MS = 5_000L
         private const val MIN_VALID_MS = 60L * 60 * 1000
     }
 }

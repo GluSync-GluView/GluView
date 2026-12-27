@@ -64,6 +64,9 @@ class MiBandWatchFacePusher internal constructor(
     @Volatile private var lastTried: Shown? = null
 
     private companion object {
+        /** Vencida e sem hora: sai "--". */
+        val NO_READING = GlucoseReading(sgvMgDl = 0.0, direction = "", arrow = "", timestamp = "", zone = GlucoseZone.STALE, delta = 0,
+            isStale = true, minutesAgo = 0, epochMs = 1L)
         val MAC_RE = Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
     }
 
@@ -79,7 +82,7 @@ class MiBandWatchFacePusher internal constructor(
         if (!prefs.miBandAutoSend.first() || sendMutex.isLocked) return
         val face = drawnFace()
         if (face != null && !face.design.showsGlucose()) return // visor sem glicemia: nada a atualizar
-        val reading = latestReading() ?: return
+        val reading = latestReading() ?: return blankIfOwed()
         val now = clock()
         val shown = shown(reading, now, face)
         val before = onBand
@@ -102,6 +105,25 @@ class MiBandWatchFacePusher internal constructor(
      */
     @Suppress("UNUSED_PARAMETER")
     suspend fun maybeSendStaleRefresh(minutesSinceReading: Int) = maybeAutoSend()
+
+    /**
+     * Quem usava saiu da conta e o número dela continua na pulseira: manda o visor sem leitura. Se falhar (pulseira
+     * longe), o envio automático repete no intervalo dele até a próxima pessoa ter leitura.
+     */
+    suspend fun blankIfOwed() {
+        if (com.gluview.app.demo.DemoMode.active) return
+        if (!prefs.miBandAutoSend.first() || sendMutex.isLocked || AppPreferences.BAND_HUAMI !in prefs.bandsToBlank.first()) return
+        // Sem ninguém na conta, a última leitura ainda está no banco, mas é de quem saiu.
+        if (prefs.isConfigured.first() && latestReading() != null) return
+        val face = drawnFace()
+        if (face != null && !face.design.showsGlucose()) return prefs.bandRefreshed(AppPreferences.BAND_HUAMI)
+        val now = clock()
+        if (now - lastAutoAttemptMs < currentIntervalMs()) return
+        lastAutoAttemptMs = now
+        val ok = if (face != null) sendDrawn(face.design, blank = true) { Log.d(tag, it) } else sendDefault(blank = true) { Log.d(tag, it) }
+        if (ok) onBand = null
+        Log.i(tag, "Visor sem leitura depois de sair da conta: ${if (ok) "ok" else "falhou"}")
+    }
 
     /** Ligou o envio automático com um visor sem glicemia na pulseira: volta o padrão, que é o que mostra a leitura. */
     suspend fun dropFaceWithoutGlucose() {
@@ -141,13 +163,13 @@ class MiBandWatchFacePusher internal constructor(
      * Envia um visor desenhado no editor, com a leitura atual. A partir daí é ele que o envio automático
      * mantém em dia. Espera um envio em andamento terminar, em vez de recusar o pedido da pessoa.
      */
-    suspend fun sendDrawn(design: WatchFaceDesign, logger: (String) -> Unit): Boolean = sendMutex.withLock {
+    suspend fun sendDrawn(design: WatchFaceDesign, blank: Boolean = false, logger: (String) -> Unit): Boolean = sendMutex.withLock {
         guarded(logger) { mac, key ->
             val template = MiBandDrawnFace.template(design.wearable.id)
             val profile = MiBandDrawnFace.profile(design.wearable.id)
             if (template == null || profile == null) { logger("Pulseira sem suporte: ${design.wearable.name}"); return@guarded false }
             val face = MiBandDrawnFace(design, mac, prefs.miBandModel.first())
-            val reading = latestReading()
+            val reading = if (blank) null else latestReading()
             val now = clock()
             val runtime = runtime(reading, now)
             logger("Gerando visor desenhado para ${profile.model.displayName}…")
@@ -185,7 +207,7 @@ class MiBandWatchFacePusher internal constructor(
         logger("Visor gerado: ${bin.size} bytes. Enviando por BLE…")
         // O prazo é de cada tentativa e fica no BandLink: um alerta no meio não gasta o tempo do visor.
         val ok = withContext(Dispatchers.IO) { uploader.connectAndUpload(mac, key, bin, logger, profile) }
-        if (!ok) logger("Falha/timeout no envio do visor.")
+        if (ok) prefs.bandRefreshed(AppPreferences.BAND_HUAMI) else logger("Falha/timeout no envio do visor.")
         return ok
     }
 
@@ -196,7 +218,7 @@ class MiBandWatchFacePusher internal constructor(
         return WatchFaceRuntimeData(
             nowMs = now,
             reading = reading,
-            graphReadings = repository.getRecentReadingsForNotification(now - MIBAND_GRAPH_HOURS * 3_600_000L)
+            graphReadings = if (reading == null) emptyList() else repository.getRecentReadingsForNotification(now - MIBAND_GRAPH_HOURS * 3_600_000L)
                 .map { it.toGraphReading() }.applyDisplayMode(mode),
             sensorStatus = statusHolder.status.value,
             hipo = prefs.lowThreshold.first(),
@@ -212,11 +234,12 @@ class MiBandWatchFacePusher internal constructor(
     }
 
     /** Gera o visor padrão com a leitura atual e envia à band. */
-    private suspend fun sendDefault(logger: (String) -> Unit): Boolean {
+    private suspend fun sendDefault(blank: Boolean = false, logger: (String) -> Unit): Boolean {
         if (!sendMutex.tryLock()) { logger("Envio já em andamento."); return false }
         return try { guarded(logger) { mac, key ->
-            val reading = latestReading() ?: run { logger("Nenhuma leitura de glicemia disponível ainda."); return@guarded false }
             val now = clock()
+            val reading = if (blank) NO_READING else latestReading()
+                ?: run { logger("Nenhuma leitura de glicemia disponível ainda."); return@guarded false }
             val isStale = isExpired(reading, now)
 
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
@@ -230,7 +253,7 @@ class MiBandWatchFacePusher internal constructor(
 
             val measuredAtMs = if (reading.epochMs > 0L) reading.epochMs else now - reading.minutesAgo * 60_000L
             val timeFormat = TimeFormat.fromString(prefs.timeFormat.first())
-            val timeText = epochMsToTimeOfDay(measuredAtMs, timeFormat)
+            val timeText = if (reading === NO_READING) "" else epochMsToTimeOfDay(measuredAtMs, timeFormat)
 
             // F7.2: modelo escolhido (padrão Mi Band 6, o caminho de sempre).
             val model = com.gluview.app.wearables.huami.HuamiLegacyModel.fromId(prefs.miBandModel.first())
@@ -247,7 +270,7 @@ class MiBandWatchFacePusher internal constructor(
                 val fromMs = now - graphHours * 3_600_000L
                 // L11: modo de exibição do Sibionics também no visor.
                 val mode = GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first())
-                val graphReadings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading() }
+                val graphReadings = if (blank) emptyList() else repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading() }
                     .applyDisplayMode(mode)
                 val graphBitmap = if (graphReadings.isNotEmpty() && generator.graphWidth > 0)
                     GlucoseGraphRenderer.renderWatchface(graphReadings, generator.graphWidth, generator.graphHeight, graphHours,
@@ -262,7 +285,7 @@ class MiBandWatchFacePusher internal constructor(
                     )
                 )
             }
-            upload(mac, key, bin, profile, logger).also { ok -> if (ok) onBand = shown(reading, now, null) }
+            upload(mac, key, bin, profile, logger).also { ok -> if (ok) onBand = if (reading === NO_READING) null else shown(reading, now, null) }
         } } finally {
             sendMutex.unlock()
         }

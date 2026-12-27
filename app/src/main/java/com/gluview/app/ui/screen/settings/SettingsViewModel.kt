@@ -75,7 +75,9 @@ class SettingsViewModel @Inject constructor(
     private val diarySync: com.gluview.app.data.diary.DiarySyncScheduler,
     private val sensorHistoryRepository: com.gluview.app.data.repository.SensorHistoryRepository,
     private val alertManager: com.gluview.app.alert.AlertManager,
-    private val wearBridge: com.gluview.app.wear.WearBridge
+    private val wearBridge: com.gluview.app.wear.WearBridge,
+    private val miBandPusher: com.gluview.app.watchface.miband.MiBandWatchFacePusher,
+    private val xiaomiPusher: com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher
 ) : ViewModel() {
 
     /** Serial do Accu-Chek SmartGuide configurado ("" = nenhum) — seção "Sensor atual". */
@@ -338,11 +340,17 @@ class SettingsViewModel @Inject constructor(
             GapBackfillWorker.cancel(context)
             context.stopService(Intent(context, GluSyncService::class.java))
             alertManager.onSignedOut()
+            wearBridge.revokeCredential()
+            preferences.markBandsToBlank()
             authRepository.logout()
             withContext(Dispatchers.IO) { runCatching { ExportFiles.clear(context) } }
             onDone()
             // Depois de sair da tela, para não segurar a pessoa. Com o relógio longe, o aviso fica guardado e chega na volta.
-            withContext(NonCancellable) { wearBridge.onSignedOut() }
+            withContext(NonCancellable) {
+                wearBridge.onSignedOut()
+                miBandPusher.blankIfOwed()
+                xiaomiPusher.blankIfOwed()
+            }
         }
     }
 

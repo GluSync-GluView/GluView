@@ -31,4 +31,11 @@ interface WatchFaceDao {
 
     @Query("SELECT * FROM watch_faces WHERE serverId = :serverId LIMIT 1")
     suspend fun getByServerId(serverId: String): WatchFaceEntity?
+
+    @Query("UPDATE watch_faces SET serverId = NULL WHERE serverId IS NOT NULL")
+    suspend fun clearServerIds()
+
+    /** O mesmo desenho, ainda sem número na nuvem. */
+    @Query("SELECT * FROM watch_faces WHERE serverId IS NULL AND name = :name AND wearableId = :wearableId AND componentsJson = :componentsJson LIMIT 1")
+    suspend fun findUnlinked(name: String, wearableId: String, componentsJson: String): WatchFaceEntity?
 }

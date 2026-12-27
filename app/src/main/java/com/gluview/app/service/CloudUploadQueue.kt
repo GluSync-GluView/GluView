@@ -36,6 +36,8 @@ internal class CloudUploadQueue(
     private val loadLateFrom: suspend () -> Long,
     private val saveLateFrom: suspend (Long) -> Unit,
     private val onlyConfirmed: suspend () -> Boolean,
+    /** A conta de agora: se outra pessoa entra no meio de um lote, o resto dele não vai para a conta dela. */
+    private val account: suspend () -> String = { "" },
     private val onBatch: (Int) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis
 ) {
@@ -60,6 +62,7 @@ internal class CloudUploadQueue(
     /** true = não sobrou nada até [until]. */
     private suspend fun sendBacklog(until: Long): Boolean {
         val cursor = cursor()
+        val owner = account()
         val startedAt = clock()
         val from = startedAt - WINDOW_MS
         val lateFrom = loadLateFrom().takeIf { it in 1..startedAt } ?: startedAtMs
@@ -75,6 +78,7 @@ internal class CloudUploadQueue(
         val names = if (batch.isEmpty()) emptyMap() else sources()
         var refused = 0
         for (e in batch) {
+            if (account() != owner) return false
             when (send(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), CloudUpload.device(e.sensorMac, names))) {
                 UploadResult.SENT -> { sent += e.dateMs; if (e.dateMs > cursor && refused == 0) advance(e.dateMs) }
                 UploadResult.REFUSED -> if (++refused >= MAX_REFUSED) return false

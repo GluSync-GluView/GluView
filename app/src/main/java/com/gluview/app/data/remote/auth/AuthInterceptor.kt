@@ -18,7 +18,7 @@ class AuthInterceptor @Inject constructor(
 
         var request = BaseUrlRewriter.rewrite(chain.request(), baseUrl)
 
-        if (token.isNotBlank()) {
+        if (token.isNotBlank() && request.header("Authorization") == null) {
             request = request.newBuilder()
                 .header("Authorization", "Bearer $token")
                 .build()

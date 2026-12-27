@@ -165,6 +165,19 @@ class MiBandFaceSendTest {
         assertEquals("o visor padrão do modelo escolhido", HuamiLegacyModel.MI_BAND_6, band.sent.last().first.model)
     }
 
+    @Test fun `quem sai da conta leva o numero da pulseira, e a falha se repete no intervalo`() = runBlocking {
+        store.prefs.saveMiBandAutoSend(true)
+        store.prefs.saveBaseUrl("https://exemplo"); store.prefs.saveUserEmail("a@x"); store.prefs.saveTokens("acesso", "renovacao", Long.MAX_VALUE)
+        pusher.maybeAutoSend(); assertEquals(1, band.sent.size)
+        pusher.blankIfOwed(); assertEquals("ninguém saiu", 1, band.sent.size)
+        store.prefs.markBandsToBlank(); store.prefs.clearSession(); store.repo.clearCurrentReadingCache()
+        now += 30 * min; band.ok = false; pusher.blankIfOwed(); assertEquals(2, band.sent.size)
+        now += min; band.ok = true; pusher.blankIfOwed(); assertEquals("espera o intervalo", 2, band.sent.size)
+        now += 30 * min; pusher.blankIfOwed(); assertEquals(3, band.sent.size)
+        assertFalse("sem o número", band.sent[0].second.contentEquals(band.sent[2].second))
+        now += 30 * min; pusher.blankIfOwed(); assertEquals("uma vez só", 3, band.sent.size)
+    }
+
     private fun text(kind: TextComponentKind, r: GlucoseReading?, unit: GlucoseUnit = GlucoseUnit.MG_DL) = kind.textFor(component(kind),
         WatchFaceRuntimeData(nowMs = t0, reading = r, graphReadings = emptyList(), sensorStatus = SibionicsSensorStatus(), unit = unit))
 

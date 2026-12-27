@@ -100,6 +100,8 @@ class OwnNightscoutSync(
         val http = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .callTimeout(40, TimeUnit.SECONDS)
+            // A credencial vai no cabeçalho: seguindo um redirecionamento, ela iria parar em outro servidor.
+            .followRedirects(false).followSslRedirects(false)
             .build()
         OwnNsTransport { req -> http.newCall(req).execute().use { it.code to (it.body?.string() ?: "") } }
     }

@@ -152,6 +152,9 @@ class WearBridge @Inject constructor(
         }
     }
 
+    /** Chamar antes de encerrar a sessão: é com ela que o servidor revoga a chave do relógio. */
+    suspend fun revokeCredential() = wearCredential.revoke()
+
     /** A pessoa saiu da conta: o relógio apaga a leitura e para de buscar na nuvem. Chamar com a sessão já encerrada. */
     suspend fun onSignedOut() {
         wearCredential.clear()
@@ -355,7 +358,7 @@ class WearBridge @Inject constructor(
 
     private suspend fun currentToken(source: WearSource): WearToken {
         // Acompanhando outra pessoa, também não: a credencial busca a glicemia da própria conta.
-        if (!source.cloud) { wearCredential.clear(); return WearToken.CLEARED }
+        if (!source.cloud) { wearCredential.revoke(); return WearToken.CLEARED }
         val token = prefs.accessToken.first()
         val expires = prefs.accessTokenExpiresAtMs.first()
         if (token.isBlank() || expires <= 0L) { wearCredential.clear(); return WearToken.CLEARED }

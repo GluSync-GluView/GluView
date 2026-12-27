@@ -1,5 +1,6 @@
 package com.gluview.app.data.remote.auth
 
+import com.gluview.app.util.accountIdOf
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.Request
@@ -18,6 +19,11 @@ class TokenAuthenticator @Inject constructor(
         val staleToken = response.request.header("Authorization")?.removePrefix("Bearer ")
         val outcome = runBlocking { coordinator.refresh(staleToken) }
         val newToken = (outcome as? TokenRefreshCoordinator.RefreshOutcome.Success)?.accessToken ?: return null
+
+        // Outra pessoa entrou com a chamada no meio: o que ela levava é da conta anterior e não vai para esta.
+        val before = accountIdOf(staleToken.orEmpty())
+        val now = accountIdOf(newToken)
+        if (before != null && now != null && before != now) return null
 
         return response.request.newBuilder()
             .header("Authorization", "Bearer $newToken")

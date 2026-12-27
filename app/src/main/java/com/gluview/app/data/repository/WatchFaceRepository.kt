@@ -68,8 +68,22 @@ class WatchFaceRepository @Inject constructor(
     // plano): servidor sempre ganha na primeira sincronização de um projeto desconhecido
     // localmente; depois disso, quem tiver o `updatedAt` mais recente ganha (last-write-wins).
 
-    /** Envia [face] ao servidor (cria se `serverId` for null, atualiza caso contrário). */
-    suspend fun syncToServer(face: WatchFaceEntity): Boolean = runCatching {
+    /**
+     * Os desenhos são deste celular, mas o número de cada um na nuvem é da conta que o enviou. Com outra pessoa na
+     * conta, eles recomeçam sem número: com o antigo, o envio era recusado para sempre.
+     */
+    private suspend fun claimServerIds() {
+        val account = preferences.userEmail.first()
+        val owner = preferences.watchFaceOwner.first()
+        if (owner.equals(account, ignoreCase = true)) return
+        if (owner.isNotEmpty()) dao.clearServerIds()
+        preferences.saveWatchFaceOwner(account)
+    }
+
+    /** Envia [edited] ao servidor (cria se `serverId` for null, atualiza caso contrário). */
+    suspend fun syncToServer(edited: WatchFaceEntity): Boolean = runCatching {
+        claimServerIds()
+        val face = edited.copy(serverId = dao.getById(edited.id)?.serverId)
         val req = SaveWatchfaceProjectRequestDto(
             name = face.name,
             wearableId = face.wearableId,
@@ -92,8 +106,11 @@ class WatchFaceRepository @Inject constructor(
     /** Puxa a biblioteca do servidor, preenchendo o que falta localmente / atualizando o que estiver desatualizado. */
     suspend fun pullFromServer() {
         runCatching {
+            claimServerIds()
             api.listWatchfaceProjects().forEach { dto ->
+                // Quem volta para a conta de antes encontra os seus desenhos já aqui: liga de novo, sem duplicar.
                 val local = dao.getByServerId(dto.id)
+                    ?: dao.findUnlinked(dto.name, dto.wearableId, dto.componentsJson)?.copy(serverId = dto.id)?.also { dao.update(it) }
                 when {
                     local == null -> dao.insert(dto.toLocalEntity())
                     dto.updatedAtMs() > local.updatedAt -> dao.update(dto.toLocalEntity(id = local.id))
@@ -153,7 +170,8 @@ class WatchFaceRepository @Inject constructor(
      * app ainda — fica no GluWebView por enquanto (WatchfaceStorePage.tsx).
      */
     suspend fun publishToStore(face: WatchFaceEntity): Result<String> = runCatching {
-        val serverId = face.serverId ?: run {
+        claimServerIds()
+        val serverId = dao.getById(face.id)?.serverId ?: run {
             if (!syncToServer(face)) error("Falha ao sincronizar com o GluSync antes de publicar")
             dao.getById(face.id)?.serverId ?: error("serverId ausente mesmo após sincronizar")
         }

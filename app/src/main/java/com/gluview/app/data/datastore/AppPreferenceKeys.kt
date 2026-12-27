@@ -99,6 +99,8 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_TERMS_VERSION         = intPreferencesKey("terms_accepted_version")
     val KEY_TERMS_ACCEPTED_AT     = longPreferencesKey("terms_accepted_at")
     val KEY_TERMS_ACCEPTED_EMAIL  = stringPreferencesKey("terms_accepted_email")
+    val KEY_WATCHFACE_OWNER       = stringPreferencesKey("watchface_owner")
+    val KEY_BANDS_TO_BLANK        = stringSetPreferencesKey("bands_to_blank")
     val KEY_TERMS_RECORDED_VERSION = intPreferencesKey("terms_recorded_version") // já registrado no GluSync
 
     // ── Gráficos — horas exibidas por contexto ────────────────────────────

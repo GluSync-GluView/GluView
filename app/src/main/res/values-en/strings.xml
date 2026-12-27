@@ -2819,4 +2819,13 @@
     <string name="watch_own_low_high_desc">The watch gets glucose from the cloud every 5 minutes, using the same limits as the phone. It needs Wi-Fi or mobile data on the watch and uses more battery</string>
     <string name="watch_own_needs_cloud">Needs a GluSync account: in local-only mode the watch has nowhere to look</string>
     <string name="search_kw_watch_own">watch, Wear OS, no signal, phone away, dead battery, beta</string>
+    <string name="handover_title">Different account on this phone</string>
+    <string name="handover_body">These items belonged to %1$s and were turned off. Tick the ones you want to use with this account.</string>
+    <string name="handover_forget">Anything left unticked stays off, and its password or key is deleted from this phone.</string>
+    <string name="handover_none">Keep nothing</string>
+    <string name="handover_keep">Keep the ticked ones</string>
+    <string name="handover_dexcom">Sending to Dexcom Share</string>
+    <string name="handover_mirror">Mirroring and local server</string>
+    <string name="handover_calculator">Bolus calculator and insulin factors</string>
+    <string name="handover_profile">Profile: name, diabetes type, schedule and target range</string>
 </resources>

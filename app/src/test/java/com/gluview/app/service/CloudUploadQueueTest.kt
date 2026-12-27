@@ -25,6 +25,7 @@ class CloudUploadQueueTest {
     private var asked = 0
     private var lateFrom = 0L
     private var onlyConfirmed = false
+    private var account = "a@x"
 
     private fun newQueue() = CloudUploadQueue(
         readings = { from -> db.filter { it.dateMs >= from } },
@@ -38,7 +39,7 @@ class CloudUploadQueueTest {
         },
         sources = { mapOf("AA" to DataSourceType.LIBRE3.id) },
         loadCursor = { cursor }, saveCursor = { cursor = it }, loadLateFrom = { lateFrom }, saveLateFrom = { lateFrom = it },
-        onlyConfirmed = { onlyConfirmed }, clock = { now })
+        onlyConfirmed = { onlyConfirmed }, account = { account }, clock = { now })
     private val queue = newQueue()
 
     private fun row(ms: Long, savedAt: Long = ms, mac: String? = "AA", confirmed: Boolean? = null) =
@@ -69,6 +70,14 @@ class CloudUploadQueueTest {
         row(now); live(now)
         assertEquals(old.sorted(), sent.drop(2)); assertEquals(now, cursor)
         val size = sent.size; queue.flush(); assertEquals(size, sent.size)
+    }
+
+    @Test fun `outra pessoa entra no meio do lote e o resto nao vai para a conta dela`() = runBlocking {
+        repeat(5) { row(now - (5 - it) * min) }
+        rejected = { if (sent.size == 2) account = "b@x"; false }
+        queue.flush()
+        assertEquals("a que já estava saindo e as de antes", 3, sent.size)
+        queue.flush(); assertEquals("a conta de agora segue a fila", 5, sent.size)
     }
 
     @Test fun `fila grande vai por partes, sem pular`() = runBlocking {

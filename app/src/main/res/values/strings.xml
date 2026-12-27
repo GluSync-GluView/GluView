@@ -2831,4 +2831,13 @@
     <string name="watch_own_low_high_desc">O relógio busca a glicemia na nuvem a cada 5 minutos, com os mesmos limites do celular. Precisa de Wi-Fi ou rede celular no relógio e gasta mais bateria</string>
     <string name="watch_own_needs_cloud">Precisa da conta do GluSync: no modo só local o relógio não tem onde buscar</string>
     <string name="search_kw_watch_own">relógio, Wear OS, sem sinal, celular longe, sem bateria, beta</string>
+    <string name="handover_title">Outra conta neste celular</string>
+    <string name="handover_body">Estes itens eram de %1$s e foram desligados. Marque o que você quer usar nesta conta.</string>
+    <string name="handover_forget">O que ficar desmarcado continua desligado, e a senha ou chave dele é apagada deste celular.</string>
+    <string name="handover_none">Não manter nada</string>
+    <string name="handover_keep">Manter os marcados</string>
+    <string name="handover_dexcom">Envio ao Dexcom Share</string>
+    <string name="handover_mirror">Espelhamento e servidor local</string>
+    <string name="handover_calculator">Calculadora de bolus e fatores de insulina</string>
+    <string name="handover_profile">Perfil: nome, tipo de diabetes, horários e faixa alvo</string>
 </resources>

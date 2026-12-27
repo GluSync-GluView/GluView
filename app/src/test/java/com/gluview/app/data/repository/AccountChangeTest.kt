@@ -3,19 +3,30 @@ package com.gluview.app.data.repository
 import android.app.Application
 import androidx.room.withTransaction
 import com.gluview.app.alert.AlertType
+import com.gluview.app.data.aaps.clientcontrol.AapsPairingStore
+import com.gluview.app.data.datastore.OwnerItem
 import com.gluview.app.data.local.entity.GlucoseEntity
+import com.gluview.app.data.local.entity.WatchFaceEntity
+import com.gluview.app.data.ownnightscout.OwnNsSettings
 import com.gluview.app.data.remote.HistoryBackfillService
 import com.gluview.app.data.remote.dto.AlertPreferencesDto
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
+import com.gluview.app.data.remote.dto.SaveWatchfaceProjectRequestDto
 import com.gluview.app.data.remote.dto.TokenResponseDto
 import com.gluview.app.data.remote.dto.UserProfileDto
+import com.gluview.app.data.remote.dto.WatchfaceProjectDto
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.domain.profile.PatientProfile
+import com.gluview.app.mirror.MirrorStore
+import com.gluview.app.mirror.SharedFollower
 import com.gluview.app.testing.FakeAndroidKeyStore
 import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
 import com.gluview.app.util.GluSyncConstants
+import com.gluview.app.watchface.miband.MiBandUploader
+import com.gluview.app.wearables.huami.HuamiBandLink
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -264,6 +275,130 @@ class AccountChangeTest {
         alerts.retryUnsent(now + 60 * 60_000); assertEquals("já chegou", 1, sent.size)
     }
 
+    // ── Outra pessoa neste celular ──
+    private val mirror by lazy { MirrorStore(store.context) }
+    private val pairing by lazy { AapsPairingStore(store.context) }
+    private val handover by lazy { AccountHandover(store.prefs, mirror, pairing) }
+    private fun auth() = AuthRepository(store.api, store.prefs, store.logger,
+        HistoryBackfillService(store.prefs, store.repo, store.logger), store.repo, alerts, handover)
+
+    private suspend fun enter(email: String) = handover.enter(email, "acesso-$email", "renovacao-$email", Long.MAX_VALUE)
+
+    /** Tudo o que a pessoa pode ter ligado. */
+    private suspend fun everythingOn() = with(store.prefs) {
+        saveDexcomUpload(true, "conta-a", "SENHA-A", "SM12345678", us = false)
+        saveOwnNs(OwnNsSettings(enabled = true, url = "https://ns-a.exemplo"), "SEGREDO-A")
+        saveIftttEnabled(true); saveIftttApiKey("CHAVE-IFTTT-A")
+        saveLocalBroadcastEnabled(true); saveLocalBroadcastPackages(setOf("info.nightscout.androidaps"))
+        saveAapsIntegration(true); pairing.save(AapsPairingStore.Pairing("cliente", ByteArray(4), null, null, 1L, true))
+        saveDoseFeatures(true)
+        savePatientProfile(PatientProfile(displayName = "Pessoa A", diagnosisYear = 1999, targetLowMgDl = 80f, targetHighMgDl = 150f))
+        mirror.update { it.copy(shareEnabled = true, httpEnabled = true, httpSecret = "senha-do-servidor",
+            shared = listOf(SharedFollower("aa", "bb", "Mãe", 1L))) }
+        saveTermsAccepted(4, "a@x"); saveTermsRecordedVersion(4)
+    }
+
+    /** O que mandaria dados ou faria contas agora. */
+    private suspend fun running(): List<String> = with(store.prefs) {
+        buildList {
+            if (dexcomUploadEnabled.first()) add("dexcom")
+            if (ownNsSettings.first().enabled) add("nightscout")
+            if (iftttEnabled.first()) add("ifttt")
+            if (localBroadcastEnabled.first()) add("broadcast")
+            if (aapsIntegration.first()) add("aaps")
+            if (doseFeatures.first()) add("calculadora")
+            if (patientProfile.first().displayName.isNotEmpty()) add("perfil")
+            if (mirror.load().shareEnabled) add("espelho")
+            if (mirror.load().httpEnabled) add("servidor")
+        }
+    }
+
+    @Test fun `entrar com outra conta desliga os destinos da anterior antes de o acesso dela valer`() = runBlocking {
+        enter("a@x"); everythingOn(); store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_APPROVED)
+        assertEquals(9, running().size)
+        assertEquals("era outra pessoa", true, enter("b@x"))
+        assertEquals(emptyList<String>(), running())
+        assertEquals("b@x" to "acesso-b@x", store.prefs.userEmail.first() to store.prefs.accessToken.first())
+        assertEquals("a liberação da nuvem era da outra", false, store.prefs.cloudUploadAllowed.first())
+        assertEquals("a faixa alvo é da pessoa", 70f to 180f, store.prefs.targetLowMgDl.first() to store.prefs.targetHighMgDl.first())
+        assertEquals("quem entrou ainda não aceitou os termos", 0 to 0, store.prefs.termsAcceptedVersion.first() to store.prefs.termsRecordedVersion.first())
+        with(store.prefs.previousOwner.first()!!) {
+            assertEquals("a@x", email)
+            assertEquals(OwnerItem.entries.toSet() - OwnerItem.HEALTH_CONNECT, items)
+        }
+    }
+
+    @Test fun `o que a pessoa marca volta como estava, e do resto somem os dados de acesso`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x")
+        handover.settle(setOf(OwnerItem.NIGHTSCOUT, OwnerItem.PROFILE))
+        assertEquals(listOf("nightscout", "perfil"), running())
+        assertEquals("SEGREDO-A", store.prefs.ownNsCredential())
+        assertEquals(PatientProfile(displayName = "Pessoa A", diagnosisYear = 1999, targetLowMgDl = 80f, targetHighMgDl = 150f), store.prefs.patientProfile.first())
+        assertEquals("", store.prefs.dexcomUploadPassword() + store.prefs.dexcomUploadUsername.first() + store.prefs.iftttApiKey.first())
+        assertEquals(emptySet<String>(), store.prefs.localBroadcastPackages.first())
+        assertEquals(null, pairing.current())
+        assertEquals(emptyList<SharedFollower>() to "", mirror.load().shared to mirror.load().httpSecret)
+        assertEquals("não pergunta de novo", null, store.prefs.previousOwner.first())
+    }
+
+    @Test fun `o espelho mantido volta com os seguidores, e o que a pessoa nova configurou antes de responder fica`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x")
+        store.prefs.saveDexcomUpload(true, "conta-b", "SENHA-B", "SM87654321", us = true)
+        handover.settle(setOf(OwnerItem.MIRROR, OwnerItem.CALCULATOR))
+        assertEquals(listOf("dexcom", "calculadora", "espelho", "servidor"), running())
+        assertEquals("conta-b" to "SENHA-B", store.prefs.dexcomUploadUsername.first() to store.prefs.dexcomUploadPassword())
+        assertEquals(1, mirror.load().shared.size)
+    }
+
+    @Test fun `a mesma pessoa que sai e volta, ou quem usava sem conta, nao perde nada nem e perguntada`() = runBlocking {
+        everythingOn(); assertEquals("a primeira conta", false, enter("a@x"))
+        store.prefs.clearSession(); assertEquals(false, enter("A@x"))
+        assertEquals(9, running().size)
+        assertEquals(null, store.prefs.previousOwner.first())
+        assertEquals(4, store.prefs.termsRecordedVersion.first())
+    }
+
+    @Test fun `sem nada ligado nao ha pergunta`() = runBlocking {
+        enter("a@x"); enter("b@x")
+        assertEquals(null, store.prefs.previousOwner.first())
+    }
+
+    @Test fun `terceira pessoa antes da resposta continua sem os destinos da primeira`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x"); enter("c@x")
+        assertEquals(emptyList<String>(), running())
+        assertEquals("a@x", store.prefs.previousOwner.first()!!.email)
+        handover.settle(emptySet())
+        assertEquals("" to "", store.prefs.ownNsCredential() to store.prefs.dexcomUploadPassword())
+    }
+
+    @Test fun `os desenhos de visor recomecam sem o numero da conta anterior e nao se repetem na volta`() = runBlocking {
+        val ids = mutableListOf<String?>()
+        var library = emptyList<WatchfaceProjectDto>()
+        fun dto(id: String, name: String) = WatchfaceProjectDto(id = id, userId = "u", visibility = "private", name = name, wearableId = "mi_band_6", wearableName = "Mi Band 6",
+            wearableWidthPx = 152, wearableHeightPx = 486, componentsJson = "[]", schemaVersion = 1,
+            createdAt = "2026-12-01T00:00:00Z", updatedAt = "2026-12-01T00:00:00Z")
+        store.cloud = { name, body ->
+            when (name) {
+                "createWatchfaceProject" -> { ids += null; dto("novo-${ids.size}", (body as SaveWatchfaceProjectRequestDto).name) }
+                "updateWatchfaceProject" -> { ids += body as String; dto(body, "x") }
+                "listWatchfaceProjects" -> library
+                else -> error(name)
+            }
+        }
+        val dao = store.db.watchFaceDao()
+        val faces = WatchFaceRepository(dao, store.api, store.context, store.prefs, MiBandUploader(store.context, HuamiBandLink()))
+        enter("a@x")
+        val id = dao.insert(WatchFaceEntity(name = "Meu visor", wearableId = "mi_band_6", wearableName = "Mi Band 6",
+            wearableWidthPx = 152, wearableHeightPx = 486, componentsJson = "[]"))
+        assertTrue(faces.syncToServer(dao.getById(id)!!)); assertTrue(faces.syncToServer(dao.getById(id)!!))
+        assertEquals(listOf(null, "novo-1"), ids)
+        val edited = dao.getById(id)!!
+        enter("b@x"); assertTrue(faces.syncToServer(edited))
+        assertEquals("projeto novo na conta nova", listOf(null, "novo-1", null), ids)
+        library = listOf(dto("novo-1", "Meu visor")); enter("a@x"); faces.pullFromServer()
+        assertEquals(listOf("novo-1"), dao.observeAll().first().map { it.serverId })
+    }
+
     // ── Entrada por passkey ──
     @Test fun `passkey que nao descobre de quem e a conta nao deixa o acesso dela com o e-mail da anterior`() = runBlocking {
         var profile: () -> UserProfileDto = { throw HttpException(Response.error<Any>(503, "".toResponseBody())) }
@@ -275,12 +410,16 @@ class AccountChangeTest {
                 else -> error(name)
             }
         }
-        val auth = AuthRepository(store.api, store.prefs, store.logger, HistoryBackfillService(store.prefs, store.repo, store.logger), store.repo, alerts)
+        val auth = auth()
         store.prefs.saveUserEmail("a@x"); store.prefs.clearSession(); store.prefs.saveLocalOnlyMode(true)
         assertTrue(auth.finishPasskeyLogin(GluSyncConstants.BASE_URL, "{}").isFailure)
-        assertEquals("nenhum acesso guardado", "" to "", store.prefs.accessToken.first() to store.prefs.refreshToken.first())
+        assertEquals("o acesso novo não foi guardado", "" to "", store.prefs.accessToken.first() to store.prefs.refreshToken.first())
         assertEquals(false, store.prefs.hasAccount.first())
         assertEquals("quem usava sem conta continua com o sensor", true, store.prefs.localOnlyMode.first())
+        // Com a sessão da anterior ainda aberta, a falha não mexe nela.
+        store.prefs.saveTokens("acesso-a", "renovacao-a", Long.MAX_VALUE)
+        assertTrue(auth.finishPasskeyLogin(GluSyncConstants.BASE_URL, "{}").isFailure)
+        assertEquals("a@x" to "acesso-a", store.prefs.userEmail.first() to store.prefs.accessToken.first())
         profile = { UserProfileDto("1", "b@x") }
         assertTrue(auth.finishPasskeyLogin(GluSyncConstants.BASE_URL, "{}").isSuccess)
         assertEquals("b@x" to "acesso-b", store.prefs.userEmail.first() to store.prefs.accessToken.first())

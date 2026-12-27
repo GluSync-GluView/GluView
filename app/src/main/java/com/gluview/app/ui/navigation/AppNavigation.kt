@@ -20,7 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -97,6 +100,17 @@ fun AppNavigation(
     val isFollowerOnly by navVm.isFollowerOnly.collectAsState()
     val needsSensorSetup by navVm.needsSensorSetup.collectAsState()
     val needsProfileStep by navVm.needsProfileStep.collectAsState()
+    val needsTerms by navVm.needsTerms.collectAsState()
+    /** Entrou na conta nesta abertura do app: o aceite dos termos, se faltar, vem depois do login. */
+    var signedIn by rememberSaveable { mutableStateOf(false) }
+    fun firstScreen(): String {
+        // Primeira entrada sem sensor: leva direto à configuração. Sem isto, quem
+        // acabou de instalar chega numa Home vazia e precisa adivinhar que o caminho
+        // está em Ajustes > Sensor. Ao concluir (ou voltar), o wizard cai na Home.
+        val destino = if (needsSensorSetup) Screen.SensorSetup.route else Screen.Home.route
+        // Plano 24, P1 — "Seu perfil" antes da escolha do sensor (pulável).
+        return if (needsProfileStep) Screen.Profile.createRoute(wizard = true, next = destino) else destino
+    }
     // Aba "AAPS": só com a integração com o AndroidAPS ligada em Ajustes (nunca na demonstração,
     // que ignora o AAPS — plano 24, P5).
     val aapsIntegration by navVm.aapsTabEnabled.collectAsState()
@@ -148,13 +162,9 @@ fun AppNavigation(
                 onLoginSuccess = {
                     // B3 — inicia o serviço de background na primeira vez que o usuário faz login
                     onStartService()
-                    // Primeira entrada sem sensor: leva direto à configuração. Sem isto, quem
-                    // acabou de instalar chega numa Home vazia e precisa adivinhar que o caminho
-                    // está em Ajustes > Sensor. Ao concluir (ou voltar), o wizard cai na Home.
-                    val destino = if (needsSensorSetup) Screen.SensorSetup.route else Screen.Home.route
-                    // Plano 24, P1 — "Seu perfil" antes da escolha do sensor (pulável).
-                    val primeiro = if (needsProfileStep) Screen.Profile.createRoute(wizard = true, next = destino) else destino
-                    nav.navigate(primeiro) {
+                    signedIn = true
+                    // Outra pessoa neste celular: o aceite dos termos é dela.
+                    nav.navigate(if (needsTerms) Screen.Terms.route else firstScreen()) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 }
@@ -561,7 +571,11 @@ fun AppNavigation(
         composable(Screen.Terms.route) {
             TermsScreen(
                 onAccepted = {
-                    if (configured) {
+                    if (signedIn) {
+                        nav.navigate(firstScreen()) {
+                            popUpTo(Screen.Terms.route) { inclusive = true }
+                        }
+                    } else if (configured) {
                         onStartService()
                         nav.navigate(Screen.Home.route) {
                             popUpTo(Screen.Terms.route) { inclusive = true }

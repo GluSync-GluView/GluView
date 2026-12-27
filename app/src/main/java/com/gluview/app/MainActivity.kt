@@ -172,7 +172,10 @@ class MainActivity : AppCompatActivity() {
                 } else navigation()
                 // Plano 25, L1.10e — "Enviar ao AndroidAPS?" depois de salvar carbo/insulina no diário.
                 // Nunca no modo demonstração (dados fictícios; extração e envio travados).
-                if (!com.gluview.app.demo.DemoMode.isRuntime) com.gluview.app.ui.screen.integrations.AapsSendHost()
+                if (!com.gluview.app.demo.DemoMode.isRuntime) {
+                    com.gluview.app.ui.screen.integrations.AapsSendHost()
+                    com.gluview.app.ui.screen.account.AccountHandoverHost()
+                }
             }
         }
     }

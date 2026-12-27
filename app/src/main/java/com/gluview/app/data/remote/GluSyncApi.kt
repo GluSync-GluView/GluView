@@ -6,6 +6,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -36,8 +37,9 @@ interface GluSyncApi {
     @POST("auth/reset-password")
     suspend fun resetPassword(@Body request: ResetPasswordRequestDto): TokenResponseDto
 
+    /** [authorization]: outro acesso no lugar do guardado (entrada por passkey, antes de saber de quem ele é). */
     @GET("auth/me")
-    suspend fun getMe(): UserProfileDto
+    suspend fun getMe(@Header("Authorization") authorization: String? = null): UserProfileDto
 
     @PUT("auth/me")
     suspend fun updateMe(@Body request: UpdateProfileRequestDto): Response<Unit>

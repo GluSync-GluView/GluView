@@ -11,14 +11,13 @@ import com.gluview.app.data.remote.dto.ForgotPasswordRequestDto
 import com.gluview.app.data.remote.dto.PasskeyInfoDto
 import com.gluview.app.data.remote.dto.ResendVerificationRequestDto
 import com.gluview.app.data.remote.dto.ResetPasswordRequestDto
+import com.gluview.app.data.remote.dto.TokenResponseDto
 import com.gluview.app.data.remote.dto.VerifyEmailRequestDto
 import com.gluview.app.data.remote.dto.WebAuthnAuthenticateVerifyRequestDto
 import com.gluview.app.data.remote.dto.WebAuthnRegisterVerifyRequestDto
 import com.gluview.app.util.ApiError
 import com.gluview.app.util.AppLogger
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
@@ -38,8 +37,18 @@ class AuthRepository @Inject constructor(
     private val appLogger: AppLogger,
     private val historyBackfillService: HistoryBackfillService,
     private val glucoseRepository: GlucoseRepository,
-    private val alertPreferences: AlertPreferencesRepository
+    private val alertPreferences: AlertPreferencesRepository,
+    private val handover: AccountHandover
 ) {
+    /** A conta entra antes do acesso dela: o contrário deixava, por um instante, o acesso novo com o e-mail da anterior. */
+    private suspend fun enter(email: String, response: TokenResponseDto) {
+        if (handover.enter(email, response.accessToken, response.refreshToken, response.expiresAtEpochMs())) {
+            glucoseRepository.clearCurrentReadingCache()
+            appLogger.usage("AUTH", "Outra conta neste celular: envios, perfil e calculadora da anterior desligados")
+        }
+        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
+    }
+
     private suspend fun afterSignIn(email: String) {
         glucoseRepository.claimUnownedReadings(email)
         historyBackfillService.backfillIfNeeded(email)
@@ -52,9 +61,7 @@ class AuthRepository @Inject constructor(
             val normalizedEmail = normalizeAuthEmail(email)
             preferences.saveBaseUrl(baseUrl)
             val response = api.login(LoginRequestDto(normalizedEmail, password))
-            preferences.saveTokens(response.accessToken, response.refreshToken, response.expiresAtEpochMs())
-            preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
-            preferences.saveUserEmail(normalizedEmail)
+            enter(normalizedEmail, response)
             preferences.saveMyRoles(response.roles ?: listOf(response.role))
             appLogger.usage("AUTH", "Login bem-sucedido", mapOf("email" to normalizedEmail))
             afterSignIn(normalizedEmail)
@@ -93,9 +100,7 @@ class AuthRepository @Inject constructor(
     suspend fun verifyEmail(email: String, code: String, roles: List<String>): Result<Unit> = runCatching {
         val normalizedEmail = normalizeAuthEmail(email)
         val response = api.verifyEmail(VerifyEmailRequestDto(normalizedEmail, code))
-        preferences.saveTokens(response.accessToken, response.refreshToken, response.expiresAtEpochMs())
-        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
-        preferences.saveUserEmail(normalizedEmail)
+        enter(normalizedEmail, response)
         preferences.saveMyRoles(response.roles ?: roles)
         appLogger.usage("AUTH", "E-mail verificado — login concluído", mapOf("email" to normalizedEmail))
         afterSignIn(normalizedEmail)
@@ -125,9 +130,7 @@ class AuthRepository @Inject constructor(
     suspend fun resetPassword(email: String, code: String, newPassword: String): Result<Unit> = runCatching {
         val normalizedEmail = normalizeAuthEmail(email)
         val response = api.resetPassword(ResetPasswordRequestDto(normalizedEmail, code, newPassword))
-        preferences.saveTokens(response.accessToken, response.refreshToken, response.expiresAtEpochMs())
-        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
-        preferences.saveUserEmail(normalizedEmail)
+        enter(normalizedEmail, response)
         preferences.saveMyRoles(response.roles ?: listOf(response.role))
         appLogger.usage("AUTH", "Senha redefinida — login concluído", mapOf("email" to normalizedEmail))
         afterSignIn(normalizedEmail)
@@ -188,22 +191,10 @@ class AuthRepository @Inject constructor(
     suspend fun finishPasskeyLogin(baseUrl: String, credentialJson: String): Result<Unit> = runCatching {
         preferences.saveBaseUrl(baseUrl)
         val response = api.finishPasskeyLogin(WebAuthnAuthenticateVerifyRequestDto(credentialJson))
-        preferences.saveTokens(response.accessToken, response.refreshToken, response.expiresAtEpochMs())
-        // Login sem e-mail: o TokenResponse não traz o e-mail do usuário — busca em /auth/me.
-        val profile = try {
-            api.getMe()
-        } catch (e: Exception) {
-            // Sem saber de quem é o acesso, ele ficaria com o e-mail de quem usou antes, e os dados dessa pessoa
-            // iriam para esta conta. Quem usava sem conta continua assim: é o que mantém o sensor lendo.
-            withContext(NonCancellable) {
-                val localOnly = preferences.localOnlyMode.first()
-                preferences.clearSession()
-                if (localOnly) preferences.saveLocalOnlyMode(true)
-            }
-            throw e
-        }
-        preferences.saveLocalOnlyMode(false) // ADR-0030: com conta, o modo "sem conta" antigo acaba (dados locais ficam)
-        preferences.saveUserEmail(profile.email)
+        // Login sem e-mail: o TokenResponse não traz o e-mail do usuário — busca em /auth/me. O acesso só é guardado depois
+        // de saber de quem é: antes disso ele ficaria com o e-mail de quem usou este celular por último.
+        val profile = api.getMe("Bearer ${response.accessToken}")
+        enter(profile.email, response)
         preferences.saveMyRoles(response.roles ?: listOf(response.role))
         appLogger.usage("AUTH", "Login por passkey bem-sucedido", mapOf("email" to profile.email))
         afterSignIn(profile.email)

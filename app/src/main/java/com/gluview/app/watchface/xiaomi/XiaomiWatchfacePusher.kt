@@ -118,7 +118,7 @@ class XiaomiWatchfacePusher @Inject constructor(
     suspend fun maybeSendStale() {
         if (com.gluview.app.demo.DemoMode.active) return
         if (!prefs.xiaomiBandFace.first()) return
-        val reading = repository.latest() ?: return
+        val reading = repository.latest() ?: return blankIfOwed()
         val now = System.currentTimeMillis()
         val minMs = BandFaceInterval.currentMs(prefs, now)
         if (!needsStaleFace(reading, now, prefs.sensorNoSignalMin.first(), shownStaleMs, triedStaleMs, lastAttemptMs, minMs)) return
@@ -128,33 +128,46 @@ class XiaomiWatchfacePusher @Inject constructor(
         Log.i(tag, "Visor sem sinal na Xiaomi: ${if (ok) "ok" else "falhou"}")
     }
 
-    suspend fun send(log: (String) -> Unit): Boolean {
+    /** Quem usava saiu da conta e o número dela continua na pulseira: manda o visor sem leitura, e repete no intervalo se falhar. */
+    suspend fun blankIfOwed() {
+        if (com.gluview.app.demo.DemoMode.active) return
+        if (!prefs.xiaomiBandFace.first() || AppPreferences.BAND_XIAOMI !in prefs.bandsToBlank.first()) return
+        // Sem ninguém na conta, a última leitura ainda está no banco, mas é de quem saiu.
+        if (prefs.isConfigured.first() && repository.latest() != null) return
+        val now = System.currentTimeMillis()
+        if (now - lastAttemptMs < BandFaceInterval.currentMs(prefs, now)) return
+        lastAttemptMs = now
+        val ok = send(blank = true) { Log.d(tag, it) }
+        Log.i(tag, "Visor sem leitura na Xiaomi depois de sair da conta: ${if (ok) "ok" else "falhou"}")
+    }
+
+    suspend fun send(blank: Boolean = false, log: (String) -> Unit): Boolean {
         if (com.gluview.app.demo.DemoMode.active) return false // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!mutex.tryLock()) { log("Envio já em andamento."); return false }
         try {
             val mac = prefs.xiaomiBandMac.first().trim()
             val key = prefs.xiaomiBandKey.first().trim()
             if (mac.isBlank() || key.isBlank()) { log("Pulseira Xiaomi não pareada."); return false }
-            val reading = repository.latest()
-                ?: run { log("Nenhuma leitura ainda."); return false }
+            val reading = if (blank) null else repository.latest() ?: run { log("Nenhuma leitura ainda."); return false }
             val unit = GlucoseUnit.fromString(prefs.glucoseUnit.first())
             val model = XiaomiBandModel.fromId(prefs.xiaomiBandModel.first())
-            val measuredAtMs = if (reading.epochMs > 0) reading.epochMs else System.currentTimeMillis() - reading.minutesAgo * 60_000L
-            val stale = isStale(reading, System.currentTimeMillis(), prefs.sensorNoSignalMin.first())
-            val data = FaceData(
+            val noSignal = context.withAppLanguage(prefs.appLanguage.first()).getString(R.string.miband_no_signal)
+            val stale = reading == null || isStale(reading, System.currentTimeMillis(), prefs.sensorNoSignalMin.first())
+            val data = if (reading == null) FaceData("--", "", "", "", stale = true, color = STALE_GREY, noSignal = noSignal) else FaceData(
                 value = with(unit) { reading.valueText() },
                 delta = with(unit) { reading.sgvMgDl.deltaToDisplay(reading.delta) },
-                measuredAt = epochMsToTimeOfDay(measuredAtMs, TimeFormat.fromString(prefs.timeFormat.first())),
+                measuredAt = epochMsToTimeOfDay(if (reading.epochMs > 0) reading.epochMs else System.currentTimeMillis() - reading.minutesAgo * 60_000L,
+                    TimeFormat.fromString(prefs.timeFormat.first())),
                 arrow = reading.arrow, stale = stale, person = reading.personLabel(14),
                 color = zoneColor(reading.zone),
-                noSignal = context.withAppLanguage(prefs.appLanguage.first()).getString(R.string.miband_no_signal)
+                noSignal = noSignal
             )
             val graph = withContext(Dispatchers.Default) {
                 val fromMs = System.currentTimeMillis() - MIBAND_GRAPH_HOURS * 3_600_000L
                 val readings = repository.getRecentReadingsForNotification(fromMs).map { it.toGraphReading() }
                     .applyDisplayMode(GlucoseDisplayMode.fromId(prefs.glucoseDisplayMode.first()))
                 val f = model.family
-                if (readings.isEmpty()) null else GlucoseGraphRenderer.renderWatchface(readings, f.width - 8, graphHeight(f), MIBAND_GRAPH_HOURS,
+                if (blank || readings.isEmpty()) null else GlucoseGraphRenderer.renderWatchface(readings, f.width - 8, graphHeight(f), MIBAND_GRAPH_HOURS,
                     hipo = prefs.lowThreshold.first(), hiper = prefs.highThreshold.first(), unit = unit,
                     urgentLow = prefs.urgentLowThreshold.first(), urgentHigh = prefs.urgentHighThreshold.first())
             }
@@ -169,7 +182,8 @@ class XiaomiWatchfacePusher @Inject constructor(
             }, log)
             if (ok) {
                 prefs.saveXiaomiFaceActiveId(next)
-                shownStaleMs = if (stale) reading.epochMs else 0L
+                prefs.bandRefreshed(AppPreferences.BAND_XIAOMI)
+                shownStaleMs = if (stale && reading != null) reading.epochMs else 0L
             }
             return ok
         } catch (e: Exception) {
@@ -189,7 +203,7 @@ class XiaomiWatchfacePusher @Inject constructor(
         val noSignal: String = "sem sinal", val person: String? = null
     ) {
         /** Linha embaixo do valor. */
-        val detail: String get() = listOfNotNull(person, if (stale) noSignal else delta, measuredAt).joinToString(" · ")
+        val detail: String get() = listOfNotNull(person, if (stale) noSignal else delta, measuredAt.ifEmpty { null }).joinToString(" · ")
     }
 
     private fun zoneColor(z: GlucoseZone) = when (z) {

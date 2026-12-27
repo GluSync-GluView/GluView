@@ -48,6 +48,8 @@ class DexcomShareUploader @Inject constructor(
         .build()
     private val mutex = Mutex()
     @Volatile private var sessionId: String? = null
+    /** Com que conta e receptor [sessionId] foi aberta: salvar outra pede um novo login. */
+    private var sessionConfig: Config? = null
     @Volatile private var lastSentMs = 0L
 
     data class Config(val username: String, val password: String, val receiverSerial: String, val us: Boolean)
@@ -72,7 +74,7 @@ class DexcomShareUploader @Inject constructor(
     suspend fun testLogin(): UiText = mutex.withLock {
         val cfg = config() ?: return@withLock UiText.Res(R.string.dexcom_test_fill)
         withContext(Dispatchers.IO) {
-            runCatching<UiText> { sessionId = login(cfg); UiText.Res(R.string.dexcom_test_ok) }
+            runCatching<UiText> { sessionId = login(cfg); sessionConfig = cfg; UiText.Res(R.string.dexcom_test_ok) }
                 .getOrElse {
                     val reason: Any = if (it is BadCredentials) UiText.Res(R.string.dexcom_test_bad_credentials)
                                       else it.message ?: it::class.simpleName.orEmpty()
@@ -99,7 +101,7 @@ class DexcomShareUploader @Inject constructor(
     private fun upload(cfg: Config, readings: List<GlucoseReading>): Boolean {
         val body = payload(cfg.receiverSerial, readings)
         repeat(2) { attempt ->
-            val sid = sessionId ?: login(cfg).also { sessionId = it }
+            val sid = sessionId?.takeIf { sessionConfig == cfg } ?: login(cfg).also { sessionId = it; sessionConfig = cfg }
             val code = post(cfg, "Publisher/PostReceiverEgvRecords?sessionId=$sid", body).first
             when {
                 code in 200..299 -> return true
