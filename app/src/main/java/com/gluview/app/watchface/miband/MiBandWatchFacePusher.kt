@@ -154,7 +154,7 @@ class MiBandWatchFacePusher internal constructor(
      * sem fazer nada se outro envio já estiver em andamento, se faltar pareamento ou se não houver leitura.
      */
     suspend fun send(logger: (String) -> Unit): Boolean {
-        val ok = sendDefault(logger)
+        val ok = sendDefault(logger = logger)
         if (ok) prefs.saveMiBandDrawnFace("")
         return ok
     }

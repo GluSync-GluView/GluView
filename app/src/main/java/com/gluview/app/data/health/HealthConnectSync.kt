@@ -28,7 +28,7 @@ import com.gluview.app.data.local.entity.HealthRecordEntity
 import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
-import com.gluview.app.domain.model.GlucoseDisplayMode
+import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.withAppLanguage
 import dagger.hilt.EntryPoint
