@@ -1,6 +1,7 @@
 package com.gluview.app.data.notificationsource
 
 import com.gluview.app.data.repository.GlucoseRepository
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.FUTURE_TOLERANCE_MS
@@ -28,7 +29,8 @@ class AppBridgeWriter @Inject constructor(
     @Volatile private var lastTag = ""
 
     /** Devolve true se a leitura virou a atual. */
-    suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String, mark: SensorRangeMark? = null): Boolean {
+    suspend fun store(mgdl: Double, atMs: Long, trend: String?, sourceTag: String, mark: SensorRangeMark? = null,
+                      quality: ReadingQuality = ReadingQuality.NORMAL): Boolean {
         // A que ficou datada no futuro (o relógio do celular voltou) não pode barrar as leituras de agora.
         val current = repository.currentReading.value?.takeUnless { it.isFromFuture() }
         if (lastAtMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) reset()
@@ -54,7 +56,8 @@ class AppBridgeWriter @Inject constructor(
             delta = delta,
             makeCurrent = makeCurrent,
             sensorMac = sourceTag,
-            rangeMark = mark
+            rangeMark = mark,
+            quality = quality
         )
         if (makeCurrent) { lastMgdl = mgdl; lastAtMs = atMs; lastMarked = mark != null }
         return makeCurrent

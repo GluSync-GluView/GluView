@@ -14,12 +14,14 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.ui.components.glucose.GlucoseHeldCallout
 import com.gluview.app.ui.components.kit.CheckboxRow
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
+import com.gluview.therapy.GlucoseBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +43,8 @@ class LocalBroadcastViewModel @Inject constructor(
 
     private val _apps = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     val apps: StateFlow<List<Pair<String, String>>> = _apps.asStateFlow()
+    /** Por que a última leitura não saiu (vazio = saiu). */
+    val held: StateFlow<Set<GlucoseBlock>> = broadcaster.blocked
 
     fun refresh() { _apps.value = broadcaster.installedReceivers() }
     fun setEnabled(on: Boolean) { viewModelScope.launch { preferences.saveLocalBroadcastEnabled(on) } }
@@ -61,6 +65,7 @@ internal fun LocalBroadcastSetting(vm: LocalBroadcastViewModel = hiltViewModel()
     val enabled by vm.enabled.collectAsState()
     val selected by vm.selected.collectAsState()
     val apps by vm.apps.collectAsState()
+    val held by vm.held.collectAsState()
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose {} }
     GluSection(stringResource(R.string.local_broadcast_section), description = stringResource(R.string.local_broadcast_desc)) {
         GluCard {
@@ -77,6 +82,7 @@ internal fun LocalBroadcastSetting(vm: LocalBroadcastViewModel = hiltViewModel()
                 }
             }
         }
+        if (enabled && selected.isNotEmpty()) GlucoseHeldCallout(held)
         if (enabled && selected.isEmpty() && apps.isNotEmpty()) {
             GluCallout(stringResource(R.string.local_broadcast_pick_one), tone = Tone.Info)
         }

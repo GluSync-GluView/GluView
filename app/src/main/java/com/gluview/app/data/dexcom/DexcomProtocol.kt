@@ -295,7 +295,10 @@ enum class DexcomBattery {
 internal const val SAME_READING_MS = 150_000L
 
 /** Uma leitura guardada no transmissor (backfill): segundos do transmissor, mg/dL, estado e tendência. */
-data class DexcomBackfillRecord(val dexTimeSec: Int, val mgdl: Int, val state: DexcomCalibrationState, val trend: Int)
+data class DexcomBackfillRecord(
+    val dexTimeSec: Int, val mgdl: Int, val state: DexcomCalibrationState, val trend: Int,
+    val displayOnly: Boolean = false
+)
 
 /**
  * Remonta o fluxo de backfill que chega pela characteristic Backfill (`BackFillStream` do xDrip): cada
@@ -324,10 +327,10 @@ class DexcomBackfillStream {
         val out = mutableListOf<DexcomBackfillRecord>()
         while (b.remaining() >= 8) {
             val time = b.int
-            val glucose = b.short.toInt() and 0x0FFF
+            val word = b.short.toInt()
             val state = DexcomCalibrationState.parse(b.get().toInt())
             val trend = b.get().toInt()
-            if (state.usable) out += DexcomBackfillRecord(time, glucose, state, trend)
+            if (state.usable) out += DexcomBackfillRecord(time, word and 0x0FFF, state, trend, displayOnly = (word and 0xF000) != 0)
         }
         return out
     }
@@ -386,11 +389,15 @@ data class DexcomG7Glucose(
     val mgdl: Int,
     val state: Int,
     val trend: Int,          // signed, ÷10.0 = taxa mg/dL por minuto
-    val predictedMgdl: Int
+    val predictedMgdl: Int,
+    /** O sensor diz que o valor é só para mostrar, não para tratar. */
+    val displayOnly: Boolean = false
 )
 
 object DexcomG7Parser {
     private const val SIZE = 19
+    /** `glucoseIsDisplayOnly` do G7SensorKit (Loop): byte 18. */
+    private const val DISPLAY_ONLY = 0x10
 
     /** [plaintext] já deve estar decifrado (ver header da classe — a decifra ainda não está portada). */
     fun parse(plaintext: ByteArray): DexcomG7Glucose? {
@@ -406,7 +413,8 @@ object DexcomG7Parser {
         val trend = plaintext[15].toInt()
         val predictedWord = readU16LE(plaintext, 16)
         val predicted = predictedWord and 0x03FF
-        return DexcomG7Glucose(type, status, secsSinceStart, sequence, age, mgdl, state, trend, predicted)
+        return DexcomG7Glucose(type, status, secsSinceStart, sequence, age, mgdl, state, trend, predicted,
+            displayOnly = (plaintext[18].toInt() and DISPLAY_ONLY) != 0)
     }
 
     private fun readU16LE(bytes: ByteArray, offset: Int): Int =

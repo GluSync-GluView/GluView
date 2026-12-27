@@ -94,8 +94,10 @@ class BolusCalculatorTest {
     private val now = 1_800_000_000_000L
     private val p = TherapyProfile(isf = Schedule.single(50.0), ic = Schedule.single(10.0),
         targetLow = Schedule.single(100.0), targetHigh = Schedule.single(120.0), penStep = 0.5, maxBolus = 10.0)
+    private val warming = setOf(GlucoseBlock.SENSOR_WARMUP)
+    private val unproven = setOf(GlucoseBlock.SENSOR_UNPROVEN)
     private fun calc(carbs: Double, bg: Double?, age: Int = 2, doses: List<Dose> = emptyList(), warm: Boolean = false, prof: TherapyProfile = p) =
-        BolusCalculator.calculate(BolusInput(carbs, bg?.let { CurrentGlucose(it, age) }, sensorWarmup = warm), prof, doses, emptyList(), now, 600)
+        BolusCalculator.calculate(BolusInput(carbs, bg?.let { CurrentGlucose(it, age) }, blocks = if (warm) warming else emptySet()), prof, doses, emptyList(), now, 600)
 
     @Test fun soCarbo() { val r = calc(45.0, 110.0); assertEquals(4.5, r.suggestedUnits, 0.0); assertEquals(0.0, r.fromCorrection, 0.0) }
 
@@ -123,38 +125,38 @@ class BolusCalculatorTest {
     }
 
     @Test fun glicemiaVelhaOuAusenteOuAquecendoSemCorrecao() {
-        assertTrue(BolusWarning.GLUCOSE_OLD in calc(0.0, 250.0, age = 20).warnings)
+        assertEquals(setOf(GlucoseBlock.OLD), calc(0.0, 250.0, age = 20).blocks)
         assertEquals(0.0, calc(0.0, 250.0, age = 20).suggestedUnits, 0.0)
         assertTrue(BolusWarning.NO_GLUCOSE in calc(30.0, null).warnings)
         assertEquals(3.0, calc(30.0, null).suggestedUnits, 0.0)
-        assertTrue(BolusWarning.SENSOR_WARMUP in calc(0.0, 250.0, warm = true).warnings)
+        assertEquals(warming, calc(0.0, 250.0, warm = true).blocks)
     }
 
     @Test fun aquecendoTiraSoACorrecao() {
         val normal = calc(30.0, 220.0)
-        assertEquals(5.0, normal.suggestedUnits, 0.0); assertFalse(BolusWarning.SENSOR_WARMUP in normal.warnings)
+        assertEquals(5.0, normal.suggestedUnits, 0.0); assertTrue(normal.blocks.isEmpty())
         val warm = calc(30.0, 220.0, warm = true)
         assertEquals(0.0, warm.fromCorrection, 0.0); assertEquals(3.0, warm.suggestedUnits, 0.0)
-        assertEquals(setOf(BolusWarning.SENSOR_WARMUP), warm.warnings)
+        assertEquals(warming, warm.blocks); assertTrue(warm.warnings.isEmpty())
         // Carbo e insulina ativa continuam na conta; a tendência sai junto com a correção.
         assertEquals(2.0, calc(30.0, 220.0, doses = listOf(Dose(now, 1.0)), warm = true).suggestedUnits, 0.0)
-        val trend = BolusCalculator.calculate(BolusInput(0.0, CurrentGlucose(110.0, 2, 50.0), useTrend = true, sensorWarmup = true),
+        val trend = BolusCalculator.calculate(BolusInput(0.0, CurrentGlucose(110.0, 2, 50.0), useTrend = true, blocks = warming),
             p, emptyList(), emptyList(), now, 600)
         assertEquals(0.0, trend.fromTrend, 0.0)
     }
 
     @Test fun sensorEmTesteTiraACorrecaoETendencia() {
-        val r = BolusCalculator.calculate(BolusInput(30.0, CurrentGlucose(220.0, 2, 50.0), useTrend = true, sensorUnproven = true),
+        val r = BolusCalculator.calculate(BolusInput(30.0, CurrentGlucose(220.0, 2, 50.0), useTrend = true, blocks = unproven),
             p, emptyList(), emptyList(), now, 600)
         assertEquals(0.0, r.fromCorrection, 0.0); assertEquals(0.0, r.fromTrend, 0.0)
         assertEquals(3.0, r.suggestedUnits, 0.0)
-        assertEquals(setOf(BolusWarning.SENSOR_UNPROVEN), r.warnings)
+        assertEquals(unproven, r.blocks); assertTrue(r.warnings.isEmpty())
     }
 
     @Test fun aquecendoComGlicemiaBaixaTambemNaoSugereInsulina() {
         val r = calc(60.0, 65.0, warm = true)
         assertEquals(0.0, r.suggestedUnits, 0.0)
-        assertEquals(setOf(BolusWarning.SENSOR_WARMUP, BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
+        assertEquals(warming, r.blocks); assertEquals(setOf(BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
         // Sem medição nova, a baixa continua valendo mesmo com a leitura velha.
         assertEquals(0.0, calc(60.0, 65.0, age = 20, warm = true).suggestedUnits, 0.0)
     }
@@ -166,12 +168,12 @@ class BolusCalculatorTest {
         for (age in listOf(16, 30, 60)) {
             val r = meal(CurrentGlucose(62.0, age), null)
             assertEquals("$age min", 0.0, r.suggestedUnits, 0.0)
-            assertEquals("$age min", setOf(BolusWarning.GLUCOSE_OLD, BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
+            assertEquals("$age min", setOf(GlucoseBlock.OLD), r.blocks); assertEquals("$age min", setOf(BolusWarning.LOW_GLUCOSE_NO_INSULIN), r.warnings)
         }
         // Passada uma hora ninguém sabe mais nada: só o carboidrato, com o aviso de glicemia velha.
         val after = meal(CurrentGlucose(62.0, 61), null)
         assertEquals(6.0, after.suggestedUnits, 0.0)
-        assertEquals(setOf(BolusWarning.GLUCOSE_OLD), after.warnings)
+        assertEquals(setOf(GlucoseBlock.OLD), after.blocks); assertTrue(after.warnings.isEmpty())
     }
 
     @Test fun limiteDaBaixaEhSetenta() {
@@ -194,7 +196,7 @@ class BolusCalculatorTest {
 
     @Test fun sensorEmTesteAcusaABaixaMasNaoDesmenteADoDedo() {
         fun units(sensor: Double, sensorAge: Int, finger: CurrentGlucose?) = BolusCalculator.calculate(
-            BolusInput(60.0, CurrentGlucose(sensor, sensorAge), sensorUnproven = true, fingerstick = finger), p, emptyList(), emptyList(), now, 600).suggestedUnits
+            BolusInput(60.0, CurrentGlucose(sensor, sensorAge), blocks = unproven, fingerstick = finger), p, emptyList(), emptyList(), now, 600).suggestedUnits
         assertEquals("dedo baixo há 40 min, sensor em teste diz que passou", 0.0, units(130.0, 1, CurrentGlucose(60.0, 40)), 0.0)
         assertEquals("a baixa do sensor em teste conta", 0.0, units(62.0, 5, null), 0.0)
         assertEquals("e o dedo mais novo a desmente", 6.0, units(62.0, 30, CurrentGlucose(110.0, 3)), 0.0)
@@ -204,12 +206,36 @@ class BolusCalculatorTest {
 
     @Test fun comSensorEmTesteODedoEOSensorDeAntesValemCadaUmPelaSuaRegra() {
         fun units(finger: CurrentGlucose?, before: CurrentGlucose?) = BolusCalculator.calculate(BolusInput(45.0, CurrentGlucose(95.0, 2),
-            sensorUnproven = true, fingerstick = finger, trustedSensor = before), p, emptyList(), emptyList(), now, 600).suggestedUnits
+            blocks = unproven, fingerstick = finger, trustedSensor = before), p, emptyList(), emptyList(), now, 600).suggestedUnits
         // O sensor de antes atrasa: dizer 110 dois minutos depois do dedo em 55 não desmente o dedo.
         assertEquals(0.0, units(CurrentGlucose(55.0, 10), CurrentGlucose(110.0, 8)), 0.0)
         assertEquals("o de antes viu a baixa", 0.0, units(null, CurrentGlucose(60.0, 20)), 0.0)
         assertEquals("e viu que passou", 4.5, units(CurrentGlucose(60.0, 40), CurrentGlucose(110.0, 20)), 0.0)
         assertEquals("o dedo de agora desmente", 4.5, units(CurrentGlucose(115.0, 3), CurrentGlucose(60.0, 20)), 0.0)
+    }
+
+    @Test fun qualquerMotivoTiraACorrecaoENaoDesmenteABaixa() {
+        for (b in GlucoseBlock.entries) {
+            fun units(sensor: Double, before: CurrentGlucose?, carbs: Double = 30.0) = BolusCalculator.calculate(BolusInput(carbs,
+                CurrentGlucose(sensor, 2, 40.0), useTrend = true, blocks = setOf(b), trustedSensor = before), p, emptyList(), emptyList(), now, 600)
+            val r = units(220.0, null)
+            assertEquals("$b", 3.0, r.suggestedUnits, 0.0); assertEquals("$b", setOf(b), r.blocks)
+            assertEquals("$b: a baixa que ele mostra conta", 0.0, units(60.0, null).suggestedUnits, 0.0)
+            // Leitura só velha é do mesmo sensor de sempre: quem cuida dela é a regra dos 60 min.
+            if (b != GlucoseBlock.OLD) assertEquals("$b: a baixa de antes continua", 0.0, units(130.0, CurrentGlucose(60.0, 20)).suggestedUnits, 0.0)
+        }
+        // Sem motivo nenhum, a leitura boa de agora diz que a baixa passou.
+        assertEquals(3.0, BolusCalculator.calculate(BolusInput(30.0, CurrentGlucose(110.0, 2), trustedSensor = CurrentGlucose(60.0, 20)),
+            p, emptyList(), emptyList(), now, 600).suggestedUnits, 0.0)
+    }
+
+    @Test fun calibracaoNaoEscondeABaixaDoSensor() {
+        fun of(calibrated: Double, sensor: Double?) = meal(CurrentGlucose(calibrated, 2, sensorMgDl = sensor), null)
+        val hidden = of(84.0, 66.0)
+        assertEquals(0.0, hidden.suggestedUnits, 0.0)
+        assertEquals(setOf(BolusWarning.LOW_GLUCOSE_NO_INSULIN, BolusWarning.LOW_BEFORE_CALIBRATION), hidden.warnings)
+        assertEquals("a calibração acusa a baixa sozinha", setOf(BolusWarning.LOW_GLUCOSE_NO_INSULIN), of(66.0, 84.0).warnings)
+        assertTrue("os dois acima de 70", of(110.0, 90.0).suggestedUnits > 0.0)
     }
 
     @Test fun arredondaParaBaixoELimita() {

@@ -21,6 +21,7 @@ import com.gluview.app.R
 import com.gluview.app.data.aaps.AapsIntegration
 import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.nightscout.AapsStatus
+import com.gluview.app.ui.components.glucose.GlucoseHeldCallout
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
@@ -28,6 +29,7 @@ import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.util.formatTime
 import com.gluview.app.util.TimeFormat
+import com.gluview.therapy.GlucoseBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +53,7 @@ class AapsSettingViewModel @Inject constructor(
     fun refresh() { _installed.value = integration.installedAaps().isNotEmpty() }
     fun setEnabled(on: Boolean) { viewModelScope.launch { integration.setEnabled(on) } }
     fun lastSentMs(): Long = broadcaster.lastSentAtMs
+    val held: StateFlow<Set<GlucoseBlock>> = broadcaster.blocked
 }
 
 /** O AAPS está usando a leitura que o GluView mandou? (L1.2) */
@@ -72,10 +75,11 @@ internal fun AapsSetting(vm: AapsSettingViewModel = hiltViewModel()) {
     val enabled by vm.enabled.collectAsState()
     val status by vm.status.collectAsState()
     val installed by vm.installed.collectAsState()
+    val held by vm.held.collectAsState()
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose {} }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
-    AapsSettingContent(enabled, installed, status, aapsFeed(status, vm.lastSentMs()), now, vm::setEnabled)
+    AapsSettingContent(enabled, installed, status, aapsFeed(status, vm.lastSentMs()), now, vm::setEnabled, held = held)
 }
 
 /**
@@ -99,10 +103,13 @@ internal fun AapsSettingContent(
     feed: AapsFeed,
     now: Long,
     onEnabled: (Boolean) -> Unit,
+    /** Por que a última glicemia não foi para o AndroidAPS (vazio = foi). */
+    held: Set<GlucoseBlock> = emptySet(),
     pairingAvailable: Boolean = com.gluview.app.data.aaps.clientcontrol.AapsClientControl.available
 ) {
     GluSection(stringResource(R.string.aaps_setting_connect), description = stringResource(R.string.aaps_desc)) {
         if (!installed) GluCallout(stringResource(R.string.aaps_not_installed), tone = Tone.Info)
+        if (enabled) GlucoseHeldCallout(held)
         GluCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SwitchRow(stringResource(R.string.aaps_switch), enabled, onEnabled)

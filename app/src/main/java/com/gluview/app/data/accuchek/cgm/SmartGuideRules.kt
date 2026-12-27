@@ -1,5 +1,6 @@
 package com.gluview.app.data.accuchek.cgm
 
+import com.gluview.app.domain.model.ReadingQuality
 import kotlin.math.roundToInt
 
 /** Problemas que o SmartGuide anuncia e que viram aviso ao usuário. */
@@ -19,6 +20,10 @@ enum class SmartGuideAlert {
  * Regras do SmartGuide sobre o que gravar e o que avisar (puras, testáveis).
  */
 object SmartGuideRules {
+
+    /** Modo Tendência: até ser calibrado, o próprio fabricante manda não usar o valor para tratamento. */
+    fun qualityOf(m: CgmMeasurement): ReadingQuality =
+        if (m.annunciation.calibrationRequired) ReadingQuality.CALIBRATION_PENDING else ReadingQuality.NORMAL
 
     /** Valor gravado para "LO" — o mesmo do Juggluco (`cpp/accu/java.cpp`, `mgdL = 39`). */
     const val LOW_MGDL = 39

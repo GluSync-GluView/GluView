@@ -83,7 +83,9 @@ internal data class SensorUi(
     val endReminder: Boolean = true,
     /** GS1 Eco: andamento da leitura experimental. */
     val eco: EcoStatus = EcoStatus(),
-    val timeFormat: TimeFormat = TimeFormat.H24
+    val timeFormat: TimeFormat = TimeFormat.H24,
+    /** Broadcast do xDrip+: de qual app a glicemia vem. */
+    val xdripOrigin: XdripOriginUi = XdripOriginUi()
 )
 
 internal data class SensorActions(
@@ -112,7 +114,9 @@ internal data class SensorActions(
     /** Plano 27, A4: abre o "Acesso a notificações" do Android. */
     val onNotificationAccess: () -> Unit = {},
     /** Falta a permissão de Bluetooth: pede. */
-    val onAllowBluetooth: () -> Unit = {}
+    val onAllowBluetooth: () -> Unit = {},
+    val onXdripOrigin: (String) -> Unit = {},
+    val onXdripOriginConfirm: () -> Unit = {}
 )
 
 /**
@@ -129,9 +133,11 @@ fun SensorSettingsScreen(
     onSensorScanner: () -> Unit,
     onLibre2Activation: () -> Unit,
     onLibre3Activation: () -> Unit = {},
-    viewModel: SettingsViewModel = hiltViewModel()
+    viewModel: SettingsViewModel = hiltViewModel(),
+    xdripOrigin: XdripOriginViewModel = hiltViewModel()
 ) {
     val dataSource         by viewModel.dataSource.collectAsState()
+    val xdripOriginUi by xdripOrigin.ui.collectAsState()
     val sensorVariantId    by viewModel.sensorVariantId.collectAsState()
     val sensorWarnEnabled  by viewModel.sensorWarnEnabled.collectAsState()
     val sensorAgingDays    by viewModel.sensorAgingDays.collectAsState()
@@ -155,6 +161,7 @@ fun SensorSettingsScreen(
     var notificationAccess by remember { mutableStateOf(NotificationAccess.isGranted(context)) }
     LifecycleResumeEffect(Unit) {
         notificationAccess = NotificationAccess.isGranted(context)
+        xdripOrigin.refresh()
         onPauseOrDispose { }
     }
 
@@ -168,6 +175,7 @@ fun SensorSettingsScreen(
             endReminder = sensorEndReminder,
             eco = ecoStatus,
             timeFormat = uiState.timeFormat,
+            xdripOrigin = xdripOriginUi,
             appBridgeAccessMissing = DataSourceType.fromId(dataSource) == DataSourceType.NOTIFICATION_APP && !notificationAccess,
             bluetoothMissing = DataSourceType.fromId(dataSource).usesBluetooth && !bluetooth.allowed),
         actions = SensorActions(viewModel::onSensorWarnEnabledChange,
@@ -180,6 +188,8 @@ fun SensorSettingsScreen(
                     .onFailure { runCatching { context.startActivity(NotificationAccess.generalSettingsIntent()) } }
             },
             onAllowBluetooth = bluetooth.ask,
+            onXdripOrigin = xdripOrigin::choose,
+            onXdripOriginConfirm = xdripOrigin::confirmChange,
             onStopSensor = { confirmStopSensor = true },
             onSmartGuideRepair = {
                 viewModel.forgetSmartGuidePairing { ok ->
@@ -290,6 +300,8 @@ internal fun SensorContent(ui: SensorUi, actions: SensorActions, onBack: (() -> 
             if (ui.bluetoothMissing) BluetoothPermissionCallout(stringResource(R.string.settings_bluetooth_permission_body), actions.onAllowBluetooth)
             CurrentSensorActions(ui, currentSource, actions)
         }
+
+        if (currentSource == DataSourceType.XDRIP_BROADCAST_IN) XdripOriginSection(ui.xdripOrigin, actions.onXdripOrigin, actions.onXdripOriginConfirm)
 
         if (currentSource.isSibionicsEco) EcoReadingSection(ui.eco, ui.timeFormat)
 

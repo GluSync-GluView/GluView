@@ -9,6 +9,7 @@ import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.remote.GluSyncApi
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
@@ -75,6 +76,17 @@ class AccuChekHistoryTest {
         send(905); send(1005)
         waitUntil("a próxima leitura") { 1005 in stored() }
         assertEquals("depois do histórico, o que é velho não entra de novo", listOf(905, 910, 915, 995, 1000, 1005), stored())
+    }
+
+    @Test fun `em Modo Tendencia a leitura aparece, mas fica fora da dose ate calibrar`() {
+        val required = SensorAnnunciation(1 shl 11)
+        source.onMeasurements(listOf(CgmMeasurement(120f, 1000, required, null, null, CrcState.ABSENT, ByteArray(0))), System.currentTimeMillis())
+        waitStored(1000)
+        waitUntil("virar a atual") { store.repo.currentReading.value?.sgvMgDl == 120.0 }
+        assertEquals(ReadingQuality.CALIBRATION_PENDING, store.repo.currentReading.value!!.quality)
+        send(1005); waitStored(1000, 1005)
+        assertEquals("calibrado", listOf(ReadingQuality.CALIBRATION_PENDING.code, ReadingQuality.NORMAL.code),
+            runBlocking { store.repo.getRecentReadings(0L).sortedBy { it.dateMs }.map { it.quality } })
     }
 
     @Test fun `queda no meio do historico - o app reaberto pede o resto e nao duplica`() {

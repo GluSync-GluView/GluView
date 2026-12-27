@@ -5,16 +5,14 @@ import com.gluview.app.data.diary.DiaryRepository
 import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.diary.InsulinKind
 import com.gluview.app.data.local.entity.EventLogEntity
-import com.gluview.app.data.local.entity.unreliable
+import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.repository.GlucoseRepository
-import com.gluview.app.data.sensor.SensorWarmupState
-import com.gluview.app.data.sibionics.EcoGlucoseEngine
-import com.gluview.app.data.source.DataSourceType
 import com.gluview.therapy.BolusCalculator
 import com.gluview.therapy.Calibration
 import com.gluview.therapy.Carbs
 import com.gluview.therapy.CurrentGlucose
 import com.gluview.therapy.Dose
+import com.gluview.therapy.GlucoseBlock
 import com.gluview.therapy.OnBoard
 import com.gluview.therapy.TherapyProfile
 import kotlinx.coroutines.flow.first
@@ -34,13 +32,11 @@ data class TherapySnapshot(
     val delta5: Double?,
     val iob: Double?,
     val cob: Double?,
-    /** Sensor em aquecimento. Sem valor padrão de propósito: esquecido, a correção voltaria calada. */
-    val sensorWarmup: Boolean,
-    /** Glicemia de um sensor ainda em teste no GluView. Também sem valor padrão. */
-    val sensorUnproven: Boolean,
+    /** Por que [glucose] não vale para dose ([DoseRule]). Sem valor padrão de propósito: esquecido, a correção voltaria calada. */
+    val blocks: Set<GlucoseBlock>,
     /** Última ponta de dedo do diário, na janela em que uma baixa ainda conta. */
     val fingerstick: CurrentGlucose? = null,
-    /** Com a glicemia em teste: a última leitura do sensor de antes, na mesma janela. */
+    /** A última leitura que vale por si, na mesma janela: com [blocks], costuma ser a do sensor de antes. */
     val trustedSensor: CurrentGlucose? = null,
     /**
      * O AndroidAPS deu sinal, ou há insulina dele no diário, na janela da insulina ativa. O GluView só recebe
@@ -60,7 +56,7 @@ class TherapyRepository @Inject constructor(
     private val preferences: AppPreferences,
     private val diary: DiaryRepository,
     private val glucose: GlucoseRepository,
-    private val warmup: SensorWarmupState
+    private val gate: DoseGate
 ) {
     suspend fun snapshot(nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): TherapySnapshot {
         // Insulina com hora futura foi anotada com o relógio adiantado: conta inteira, senão a dose sairia maior.
@@ -68,31 +64,33 @@ class TherapyRepository @Inject constructor(
         val doses = events.toDoses()
         val carbs = events.filter { it.type == DiaryType.MEAL.key && it.value > 0.0 && it.occurredAt <= nowMs + 5 * 60_000L }
             .map { Carbs(it.occurredAt, it.value) }
-        val all = glucose.getRecentReadings(nowMs - GLUCOSE_WINDOW_MS).filter { !it.isStale && !it.unreliable && it.dateMs <= nowMs + 60_000L }
-            .sortedBy { it.dateMs }
+        val rule = gate.context(nowMs)
+        val (all, ahead) = glucose.getRecentReadings(nowMs - GLUCOSE_WINDOW_MS).filter { !it.isStale }.sortedBy { it.dateMs }
+            .partition { it.dateMs <= nowMs + DoseRule.MAX_AHEAD_MS }
+        // A mais nova, valha ou não para dose: trocada calada por uma anterior, a pessoa não saberia por que mudou.
         val last = all.lastOrNull()
-        val unproven = EcoGlucoseEngine.isEcoSensor(last?.sensorMac)
-        // A variação só compara leituras do mesmo tipo: a do Eco, em teste, não vira tendência do sensor novo.
-        val recent = all.filter { EcoGlucoseEngine.isEcoSensor(it.sensorMac) == unproven }
-        val current = last?.let {
-            val age = ((nowMs - it.dateMs) / 60_000L).toInt().coerceAtLeast(0)
-            CurrentGlucose(it.sgvMgDl, age, deltaOver(recent, 15))
-        }
+        val own = last?.let { DoseRule.blocks(it, rule) } ?: DoseRule.ofSensor(rule)
+        // A de agora ficou com data no futuro (a hora do celular mudou): "tem mais de 15 min" sozinho não explicaria.
+        val blocks = if (ahead.isNotEmpty() && (last == null || GlucoseBlock.OLD in own)) own + GlucoseBlock.FUTURE else own
+        // A variação só compara números que valem, do mesmo sensor: um não vira tendência do outro.
+        val recent = all.filter { it.sensorMac == last?.sensorMac && it.measuredForDose && it.rangeMark == null }
+            .takeIf { it.lastOrNull() == last }.orEmpty()
+        val current = last?.asCurrent(nowMs, deltaOver(recent, 15))
         val finger = events.filter { it.type == DiaryType.FINGERSTICK.key && it.value > 0.0 && it.occurredAt <= nowMs + 60_000L }
             .maxByOrNull { it.occurredAt }
             ?.let { CurrentGlucose(it.value, ((nowMs - it.occurredAt) / 60_000L).toInt().coerceAtLeast(0)) }
-        // Trocou para o sensor em teste logo depois de uma baixa: quem a viu foi o de antes, e ela continua valendo.
-        val trusted = all.lastOrNull { unproven && !EcoGlucoseEngine.isEcoSensor(it.sensorMac) }
-            ?.let { CurrentGlucose(it.sgvMgDl, ((nowMs - it.dateMs) / 60_000L).toInt().coerceAtLeast(0)) }
+        // Trocou de sensor logo depois de uma baixa: quem a viu foi o de antes, e o novo, aquecendo ou em teste, não a desmente.
+        val trusted = all.lastOrNull {
+            it.measuredForDose && (it.sensorAgeMin ?: Int.MAX_VALUE) >= rule.warmupMin &&
+                (rule.trustedSource && !rule.originUnknown || it.sensorMac != last?.sensorMac)
+        }?.asCurrent(nowMs)
         val profile = preferences.therapyProfile.first()
         val minute = Instant.ofEpochMilli(nowMs).atZone(zone).let { it.hour * 60 + it.minute }
         val usable = profile?.takeIf { it.problems().isEmpty() }
         return TherapySnapshot(nowMs, minute, doses, carbs, current, deltaOver(recent, 5),
             usable?.let { OnBoard.iob(doses, nowMs, it.curve).iob },
             usable?.let { OnBoard.cob(carbs, nowMs, it.carbAbsorptionMin) },
-            sensorWarmup = warmup.isWarmingUp(nowMs),
-            sensorUnproven = unproven || !preferences.isFollowerOnly.first() &&
-                !DataSourceType.fromId(preferences.dataSource.first()).isTrustedForDosing,
+            blocks = blocks,
             fingerstick = finger,
             trustedSensor = trusted,
             aapsInsulin = nowMs - preferences.aapsLastHeardMs.first() in -WINDOW_MS until WINDOW_MS ||
@@ -103,8 +101,11 @@ class TherapyRepository @Inject constructor(
         it.type == DiaryType.INSULIN.key && it.value > 0.0 && InsulinKind.of(it.subtype) != InsulinKind.BASAL
     }.map { Dose(it.occurredAt, it.value) }
 
+    private fun GlucoseEntity.asCurrent(nowMs: Long, delta15: Double? = null) =
+        CurrentGlucose(sgvMgDl, ((nowMs - dateMs) / 60_000L).toInt().coerceAtLeast(0), delta15, uncalibratedMgDl)
+
     /** Variação da glicemia nos últimos [minutes], ou null sem leitura por perto daquele tempo. */
-    private fun deltaOver(sorted: List<com.gluview.app.data.local.entity.GlucoseEntity>, minutes: Int): Double? {
+    private fun deltaOver(sorted: List<GlucoseEntity>, minutes: Int): Double? {
         val last = sorted.lastOrNull() ?: return null
         val target = last.dateMs - minutes * 60_000L
         val before = sorted.minByOrNull { kotlin.math.abs(it.dateMs - target) } ?: return null

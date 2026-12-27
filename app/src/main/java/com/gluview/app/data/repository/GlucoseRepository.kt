@@ -332,7 +332,8 @@ class GlucoseRepository @Inject constructor(
             confirmed  = confirmed,
             rangeMark  = rangeMark,
             unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac),
-            uncalibratedMgDl = sensorValue
+            uncalibratedMgDl = sensorValue,
+            quality    = quality
         )
         if (makeCurrent) _currentReading.value = reading
         return reading
@@ -538,6 +539,7 @@ class GlucoseRepository @Inject constructor(
         confirmed  = confirmed,
         rangeMark  = SensorRangeMark.of(rangeMark),
         unproven   = EcoGlucoseEngine.isEcoSensor(sensorMac),
-        uncalibratedMgDl = uncalibratedMgDl
+        uncalibratedMgDl = uncalibratedMgDl,
+        quality    = ReadingQuality.of(quality)
     )
 }

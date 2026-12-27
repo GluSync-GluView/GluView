@@ -3,7 +3,16 @@ package com.gluview.therapy
 import kotlin.math.floor
 
 /** Glicemia atual para a calculadora. [ageMin] = minutos desde a medição. */
-data class CurrentGlucose(val mgDl: Double, val ageMin: Int, val delta15MinMgDl: Double? = null)
+data class CurrentGlucose(
+    val mgDl: Double,
+    val ageMin: Int,
+    val delta15MinMgDl: Double? = null,
+    /** O valor do sensor sem a calibração por ponta de dedo; null = [mgDl] não foi calibrado. */
+    val sensorMgDl: Double? = null
+) {
+    /** Para saber da baixa vale o menor: a calibração não pode esconder a que o sensor mediu. */
+    val lowestMgDl: Double get() = minOf(mgDl, sensorMgDl ?: mgDl)
+}
 
 data class BolusInput(
     val carbsG: Double,
@@ -16,18 +25,18 @@ data class BolusInput(
      */
     val useCob: Boolean = false,
     val useTrend: Boolean = false,
-    /** Sensor em aquecimento (as primeiras horas): a correção pela glicemia fica de fora. */
-    val sensorWarmup: Boolean = false,
-    /** Sensor cuja glicemia ainda está em teste no GluView: a correção também fica de fora. */
-    val sensorUnproven: Boolean = false,
+    /** Por que [glucose] não vale para dose: com qualquer motivo, correção e tendência ficam de fora. */
+    val blocks: Set<GlucoseBlock> = emptySet(),
     /** Última ponta de dedo do diário: só para saber se a pessoa está (ou deixou de estar) baixa. */
     val fingerstick: CurrentGlucose? = null,
-    /** Com [sensorUnproven]: a última leitura do sensor de antes, também só para saber da baixa. */
+    /** A última leitura que vale por si, talvez do sensor de antes: também só para saber da baixa, com [blocks]. */
     val trustedSensor: CurrentGlucose? = null
 )
 
 enum class BolusWarning {
-    PROFILE_INVALID, NO_GLUCOSE, GLUCOSE_OLD, LOW_GLUCOSE_NO_INSULIN, SENSOR_WARMUP, SENSOR_UNPROVEN,
+    PROFILE_INVALID, NO_GLUCOSE, LOW_GLUCOSE_NO_INSULIN,
+    /** A baixa só aparece no valor do sensor sem a calibração. */
+    LOW_BEFORE_CALIBRATION,
     CAPPED_AT_MAX, MORE_CARBS_SUGGESTED, HIGH_IOB, ROUNDED_DOWN
 }
 
@@ -47,15 +56,17 @@ data class BolusResult(
     val isf: Double,
     val ic: Double,
     val target: Double,
-    val warnings: Set<BolusWarning>
+    val warnings: Set<BolusWarning>,
+    /** Por que a glicemia ficou fora da conta (vazio = entrou, ou não há glicemia nenhuma). */
+    val blocks: Set<GlucoseBlock> = emptySet()
 )
 
 /**
  * Calculadora de bolus (F4.4), mesmo desenho da do AndroidAPS (BolusWizard): carbo/IC + correção
  * para fora da faixa-alvo − IOB (+ COB e tendência, opcionais). Regras do GluView, conservadoras:
- *  - glicemia com mais de 15 min, ausente ou em aquecimento → sem correção pela glicemia;
- *  - glicemia baixa (≤ [LOW_MGDL]) → NUNCA sugere insulina, só o carboidrato que falta. Vale também em
- *    aquecimento: o valor não serve para corrigir, mas não se ignora um possível baixo. E vale por
+ *  - glicemia ausente, com mais de 15 min ou com qualquer [GlucoseBlock] → sem correção pela glicemia;
+ *  - glicemia baixa (≤ [LOW_MGDL]) → NUNCA sugere insulina, só o carboidrato que falta. Vale também com
+ *    [GlucoseBlock]: o valor não serve para corrigir, mas não se ignora um possível baixo. E vale por
  *    [LOW_RECALL_MIN] min: sem medição nova, ninguém sabe se a baixa passou (veja [isLow]);
  *  - arredonda PARA BAIXO no passo da caneta; nunca passa do bolus máximo (o menor entre o da
  *    pessoa e o limite fixo do AAPS).
@@ -75,7 +86,7 @@ object BolusCalculator {
     fun isLow(sensor: CurrentGlucose?, fingerstick: CurrentGlucose?): Boolean {
         val known = listOfNotNull(sensor, fingerstick).filter { it.ageMin <= LOW_RECALL_MIN }
         val newest = known.minByOrNull { it.ageMin }
-        return (newest != null && newest.mgDl <= LOW_MGDL) ||
+        return (newest != null && newest.lowestMgDl <= LOW_MGDL) ||
             (fingerstick != null && fingerstick.ageMin <= MAX_GLUCOSE_AGE_MIN && fingerstick.mgDl <= LOW_MGDL)
     }
 
@@ -94,13 +105,9 @@ object BolusCalculator {
 
         val fromCarbs = input.carbsG.coerceAtLeast(0.0) / ic
         val g = input.glucose
-        val glucoseUsable = when { // serve para correção e tendência
-            g == null -> { w += BolusWarning.NO_GLUCOSE; false }
-            g.ageMin > MAX_GLUCOSE_AGE_MIN -> { w += BolusWarning.GLUCOSE_OLD; false }
-            input.sensorWarmup -> { w += BolusWarning.SENSOR_WARMUP; false }
-            input.sensorUnproven -> { w += BolusWarning.SENSOR_UNPROVEN; false }
-            else -> true
-        }
+        val blocks = if (g != null && g.ageMin > MAX_GLUCOSE_AGE_MIN) input.blocks + GlucoseBlock.OLD else input.blocks
+        if (g == null) w += BolusWarning.NO_GLUCOSE
+        val glucoseUsable = g != null && blocks.isEmpty() // serve para correção e tendência
         var target = (tLow + tHigh) / 2
         val fromCorrection = if (glucoseUsable && input.useBgCorrection) {
             val bg = g!!.mgDl
@@ -115,10 +122,14 @@ object BolusCalculator {
         val fromTrend = if (glucoseUsable && input.useTrend) (g!!.delta15MinMgDl ?: 0.0) / isf else 0.0
         val raw = fromCarbs + fromCorrection + fromIob + fromCob + fromTrend
 
-        // Sensor em teste acusa a baixa, mas não desmente a que o dedo ou o sensor de antes mostrou.
-        val low = isLow(g, input.fingerstick) || (input.sensorUnproven && isLow(input.trustedSensor, input.fingerstick))
+        // Leitura que não vale para dose acusa a baixa, mas não desmente a que o dedo ou a última boa mostrou.
+        val doubtful = blocks.any { it != GlucoseBlock.OLD }
+        val low = isLow(g, input.fingerstick) || (doubtful && isLow(input.trustedSensor, input.fingerstick))
         var units = if (raw > 0.0 && !low) raw else 0.0
-        if (low) w += BolusWarning.LOW_GLUCOSE_NO_INSULIN
+        if (low) {
+            w += BolusWarning.LOW_GLUCOSE_NO_INSULIN
+            if (g != null && g.mgDl > LOW_MGDL && g.lowestMgDl <= LOW_MGDL) w += BolusWarning.LOW_BEFORE_CALIBRATION
+        }
         val max = profile.effectiveMaxBolus
         if (units > max) { units = max; w += BolusWarning.CAPPED_AT_MAX }
         val rounded = floor(units / profile.penStep + 1e-9) * profile.penStep
@@ -132,6 +143,6 @@ object BolusCalculator {
         if (iob > profile.effectiveMaxBolus) w += BolusWarning.HIGH_IOB
 
         return BolusResult(fromCarbs, fromCorrection, fromIob, fromCob, fromTrend, raw,
-            (rounded * 100).let { Math.round(it) / 100.0 }, carbsNeeded, iob, cob, isf, ic, target, w)
+            (rounded * 100).let { Math.round(it) / 100.0 }, carbsNeeded, iob, cob, isf, ic, target, w, blocks)
     }
 }

@@ -12,9 +12,9 @@ import com.gluview.app.alert.WakeUpSlot
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
-import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.notification.NotificationHelper
+import com.gluview.app.therapy.measuredForDose
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import com.gluview.app.util.GlucoseUnit
@@ -516,8 +516,8 @@ class MirrorManager @Inject constructor(
         })
     }
 
-    private suspend fun history(sinceMs: Long, withUnproven: Boolean = true): List<MirrorReading> =
-        repository.getRecentReadings(sinceMs).filter { !it.isStale && !it.unreliable && (withUnproven || !EcoGlucoseEngine.isEcoSensor(it.sensorMac)) }.map {
+    private suspend fun history(sinceMs: Long, onlyForDose: Boolean = false): List<MirrorReading> =
+        repository.getRecentReadings(sinceMs).filter { !it.isStale && !it.unreliable && (!onlyForDose || it.measuredForDose) }.map {
             MirrorReading(it.dateMs, it.sgvMgDl, arrowToDirection(it.arrow, it.direction), it.delta,
                 com.gluview.app.domain.model.SensorRangeMark.of(it.rangeMark)?.label)
         }
@@ -530,13 +530,12 @@ class MirrorManager @Inject constructor(
     }
 
     private fun httpData() = object : LocalHttpServer.DataSource {
-        // Endereços no formato do Nightscout e do xDrip: um app de insulina pode ler daqui, e a glicemia do GS1 Eco
-        // ainda está em teste.
-        override fun readings(count: Int, sinceMs: Long?) = list(count, sinceMs, withUnproven = false)
-        override fun displayReadings(count: Int, sinceMs: Long?) = list(count, sinceMs, withUnproven = true)
-        private fun list(count: Int, sinceMs: Long?, withUnproven: Boolean): List<MirrorReading> = runBlocking {
+        // Endereços no formato do Nightscout e do xDrip: um app de insulina pode ler daqui. Os relógios leem dos outros.
+        override fun readings(count: Int, sinceMs: Long?) = list(count, sinceMs, onlyForDose = true)
+        override fun displayReadings(count: Int, sinceMs: Long?) = list(count, sinceMs, onlyForDose = false)
+        private fun list(count: Int, sinceMs: Long?, onlyForDose: Boolean): List<MirrorReading> = runBlocking {
             if (preferences.isFollowerOnly.first()) emptyList()
-            else history(sinceMs ?: (System.currentTimeMillis() - 24 * 3_600_000L), withUnproven).sortedByDescending { it.epochMs }.take(count)
+            else history(sinceMs ?: (System.currentTimeMillis() - 24 * 3_600_000L), onlyForDose).sortedByDescending { it.epochMs }.take(count)
         }
         override fun thresholds(): MirrorThresholds = runBlocking { meta().thresholds }
         override fun unit(): String = runBlocking { preferences.glucoseUnit.first() }

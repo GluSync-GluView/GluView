@@ -103,7 +103,9 @@ data class G7Reading(
     val state: G7SensorState,
     val sensorStartMs: Long,
     val sequence: Int,
-    val predictedMgdl: Int?
+    val predictedMgdl: Int?,
+    /** O sensor diz que o valor é só para mostrar: aparece e alarma, mas fica fora da dose. */
+    val displayOnly: Boolean = false
 ) {
     /** "LO"/"HI": o G7 não mediu um número (ver [DexcomRange]). */
     val mark: SensorRangeMark? get() = DexcomRange.markOf(mgdl)
@@ -134,7 +136,8 @@ object DexcomG7Data {
             state = state,
             sensorStartMs = start,
             sequence = g.sequence,
-            predictedMgdl = g.predictedMgdl.takeIf { it != 0x3FF && it > 0 }
+            predictedMgdl = g.predictedMgdl.takeIf { it != 0x3FF && it > 0 },
+            displayOnly = g.displayOnly
         )
     }
 
@@ -162,13 +165,15 @@ object DexcomG7Data {
         val buf = ByteBuffer.wrap(stream).order(ByteOrder.LITTLE_ENDIAN)
         while (buf.remaining() >= 9) {
             val dexTime = buf.int
-            val mgdl = buf.short.toInt() and 0x0FFF
+            val word = buf.short.toInt()
+            val mgdl = word and 0x0FFF
             val stateByte = buf.get().toInt()
             buf.get() // extra
             val trend = buf.get().toInt()
             if (dexTime <= 0) continue
             val state = G7Lifecycle.classify(G7SensorState.fromByte(stateByte), dexTime)
-            val r = G7Reading(sensorStartMs + dexTime * 1000L, mgdl, trendRate(trend), state, sensorStartMs, -1, null)
+            val r = G7Reading(sensorStartMs + dexTime * 1000L, mgdl, trendRate(trend), state, sensorStartMs, -1, null,
+                displayOnly = (word and 0xF000) != 0)
             if (r.valid) out += r
         }
         return out

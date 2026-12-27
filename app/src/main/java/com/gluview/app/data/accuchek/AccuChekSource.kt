@@ -497,6 +497,7 @@ class AccuChekSource @Inject constructor(
             sensorAgeMin = m.timeOffsetMinutes,
             confirmed    = null,
             rangeMark    = mark,
+            quality      = SmartGuideRules.qualityOf(m),
             onNotStored  = { firstNotStored = minOf(firstNotStored ?: m.timeOffsetMinutes, m.timeOffsetMinutes) }
         )
         if (isCurrent) {
@@ -506,7 +507,7 @@ class AccuChekSource @Inject constructor(
         appLogger.usage(LOG, "Glicemia salva", mapOf(
             "mgdl" to mgdl, "bruto" to m.glucoseMgDl, "minuto" to m.timeOffsetMinutes,
             "tendencia" to (m.trendMgDlPerMin ?: "?"), "qualidade" to (m.qualityPercent ?: "?"), "atual" to isCurrent,
-            "loRepetido" to repeated
+            "loRepetido" to repeated, "valeParaDose" to SmartGuideRules.qualityOf(m).validForDose
         ))
     }
 

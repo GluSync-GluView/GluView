@@ -5,8 +5,14 @@ import android.content.Intent
 import android.os.Bundle
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.domain.model.GlucoseReading
+import com.gluview.app.therapy.DoseGate
+import com.gluview.app.therapy.DoseRule
 import com.gluview.app.util.AppLogger
+import com.gluview.therapy.GlucoseBlock
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,8 +26,8 @@ import javax.inject.Singleton
  * Proteção: nada vai "para todo mundo". Só para os pacotes que a pessoa escolheu (destino explícito
  * com `setPackage`, como o Juggluco) — a glicemia não vaza para outros apps.
  *
- * Nunca manda leitura velha nem a mesma leitura duas vezes (o xDrip recusa leituras a menos de
- * 1 min da anterior).
+ * Nunca manda leitura que não vale para dose ([DoseRule], a mesma regra da calculadora) nem a mesma leitura duas
+ * vezes (o xDrip recusa leituras a menos de 1 min da anterior).
  */
 object XdripBroadcastFormat {
     const val ACTION = "com.eveningoutpost.dexdrip.BgEstimate"
@@ -82,13 +88,21 @@ object XdripBroadcastFormat {
 class XdripBroadcaster @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: AppPreferences,
+    private val gate: DoseGate,
     private val appLogger: AppLogger
 ) {
     @Volatile private var lastSentMs = 0L
     @Volatile private var lastSentMgdl: Double? = null
 
-    /** Hora da última leitura enviada (0 = nada desde que o app abriu). Plano 25, L1.2: conferir o AAPS. */
-    val lastSentAtMs: Long get() = lastSentMs
+    private val _blocked = MutableStateFlow<Set<GlucoseBlock>>(emptySet())
+    /** Por que a última leitura não saiu do celular (vazio = saiu, ou o envio está desligado). */
+    val blocked: StateFlow<Set<GlucoseBlock>> = _blocked.asStateFlow()
+
+    /**
+     * Hora da última leitura enviada (0 = nada desde que o app abriu, ou a de agora ficou retida: a tela não pode dizer
+     * que o AndroidAPS está em dia). Plano 25, L1.2: conferir o AAPS.
+     */
+    val lastSentAtMs: Long get() = if (_blocked.value.isEmpty()) lastSentMs else 0L
 
     /** Apps instalados que recebem o broadcast do xDrip (para a pessoa escolher). */
     fun installedReceivers(): List<Pair<String, String>> = runCatching {
@@ -104,13 +118,17 @@ class XdripBroadcaster @Inject constructor(
     suspend fun onNewReading(reading: GlucoseReading, sensorStartMs: Long, sourceName: String) {
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         // Modo seguidor: a glicemia é de outra pessoa. Nunca vai para o AndroidAPS deste celular.
-        if (reading.patientId != null) return
-        if (!preferences.localBroadcastEnabled.first()) return
-        // Conferido pela leitura e pela fonte: depois de trocar de sensor, a última leitura ainda pode ser do Eco.
-        if (reading.unproven || !com.gluview.app.data.source.DataSourceType.fromId(preferences.dataSource.first()).isTrustedForDosing) {
-            lastSentMs = 0L; lastSentMgdl = null // a tela do AndroidAPS não pode dizer que ele está em dia com o GluView
+        if (reading.patientId != null || preferences.isFollowerOnly.first()) return
+        if (!preferences.localBroadcastEnabled.first()) { _blocked.value = emptySet(); return }
+        val blocks = DoseRule.blocks(reading, gate.context())
+        if (!DoseRule.mayFeedLoop(blocks, reading.rangeMark)) {
+            appLogger.usage(LOG, "Leitura não enviada: não vale para dose", mapOf("mgdl" to reading.sgvMgDl, "horaMs" to reading.epochMs,
+                "motivos" to blocks.joinToString { it.name }))
+            _blocked.value = blocks
+            lastSentMgdl = null // a próxima que sair não leva a tendência contada por cima desta
             return
         }
+        _blocked.value = emptySet()
         val targets = preferences.localBroadcastPackages.first()
         if (targets.isEmpty() || !XdripBroadcastFormat.shouldSend(reading, lastSentMs)) return
         val rate = XdripBroadcastFormat.rate(lastSentMgdl, lastSentMs.takeIf { it > 0 }, reading.sgvMgDl, reading.epochMs)
@@ -129,9 +147,11 @@ class XdripBroadcaster @Inject constructor(
                     .setPackage(pkg)
                     .putExtras(bundle)
                     .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES))
-            }.onFailure { appLogger.error("XDRIP_BCAST", "Envio local falhou", mapOf("app" to pkg, "erro" to (it.message ?: ""))) }
+            }.onFailure { appLogger.error(LOG, "Envio local falhou", mapOf("app" to pkg, "erro" to (it.message ?: ""))) }
         }
         lastSentMs = reading.epochMs
         lastSentMgdl = reading.sgvMgDl
     }
+
+    private companion object { const val LOG = "XDRIP_BCAST" }
 }

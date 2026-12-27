@@ -240,6 +240,15 @@ class AppPreferences @Inject constructor(
     val localBroadcastPackages: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) { it[KEY_LOCAL_BROADCAST_PACKAGES] ?: emptySet() }
     suspend fun saveLocalBroadcastEnabled(enabled: Boolean) = dataStore.edit { it[KEY_LOCAL_BROADCAST_ENABLED] = enabled }
     suspend fun saveLocalBroadcastPackages(pkgs: Set<String>) = dataStore.edit { it[KEY_LOCAL_BROADCAST_PACKAGES] = pkgs }
+    /** Broadcast do xDrip+ recebido (ver XdripOrigin): pacote do app escolhido; "" = nenhum, e a glicemia não vale para dose. */
+    val xdripInApp: Flow<String> = dataStore.data.safeMap("") { it[KEY_XDRIP_IN_APP] ?: "" }
+    /** A origem que o app escolhido declara; "" = ainda não chegou nada dele. */
+    val xdripInDeclared: Flow<String> = dataStore.data.safeMap("") { it[KEY_XDRIP_IN_DECLARED] ?: "" }
+    /** A origem declarada mudou para esta, e a pessoa ainda não confirmou. */
+    val xdripInChangedTo: Flow<String> = dataStore.data.safeMap("") { it[KEY_XDRIP_IN_CHANGED_TO] ?: "" }
+    suspend fun saveXdripIn(app: String, declared: String, changedTo: String = "") = dataStore.edit {
+        it[KEY_XDRIP_IN_APP] = app; it[KEY_XDRIP_IN_DECLARED] = declared; it[KEY_XDRIP_IN_CHANGED_TO] = changedTo
+    }
     /** Plano 25, L1 — integração com o AndroidAPS: recebe o estado da alça e os tratamentos dele. */
     val aapsIntegration: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_AAPS_INTEGRATION] ?: false }
     suspend fun saveAapsIntegration(on: Boolean) = dataStore.edit { it[KEY_AAPS_INTEGRATION] = on }

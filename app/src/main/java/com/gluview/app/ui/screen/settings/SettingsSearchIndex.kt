@@ -275,6 +275,7 @@ internal object SettingsSearchIndex {
         i(R.string.settings_import, SearchScreen.SUPPORT, SearchGate.ALL, R.string.search_kw_settings_import),
         // Sensor (aba) e ajustes avançados
         i(R.string.settings_current_sensor_section, SearchScreen.SENSOR, SearchGate.ALL, R.string.search_kw_settings_current_sensor_section),
+        i(R.string.xdrip_origin_title, SearchScreen.SENSOR, SearchGate.PATIENT, R.string.search_kw_xdrip_origin),
         i(R.string.sensor_end_toggle, SearchScreen.SENSOR, SearchGate.ALL, R.string.search_kw_sensor_end),
         i(R.string.settings_sensor_health_warning, SearchScreen.SENSOR, SearchGate.SIBIONICS),
         i(R.string.settings_sensor_health_warning_toggle, SearchScreen.SENSOR, SearchGate.SIBIONICS),

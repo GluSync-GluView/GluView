@@ -12,6 +12,7 @@ import com.gluview.app.data.notificationsource.AppBridgeWriter
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.notification.buildPersistentNotificationContent
@@ -107,6 +108,27 @@ class LoHiReadingsTest {
         arrive(401, 3, 127); waitUntil("HI") { current?.rangeMark == SensorRangeMark.HI }
         assertEquals(GlucoseZone.URGENT_HIGH, current!!.zone); assertTrue(shown()!!.startsWith("HI"))
         source.stop()
+    }
+
+    @Test fun `Dexcom com a marca de so exibicao aparece, mas fica fora da dose`() {
+        val notifications = NotificationHelper(store.context).also { it.createChannels() }
+        val g7 = DexcomG7Source(DexcomG7BleManager(store.context, store.logger), store.repo, SibionicsStatusHolder(), store.prefs, notifications, store.logger)
+        g7.start(DataSourceType.fromId("dexcom_g7"))
+        g7.onReading(g7(120, seq = 1, ageSec = 600)); waitUntil("leitura de 120") { current?.sgvMgDl == 120.0 }
+        assertEquals(ReadingQuality.NORMAL, current!!.quality)
+        g7.onReading(g7(125, seq = 2, ageSec = 300).also { it[18] = 0x10 }); waitUntil("leitura de 125") { current?.sgvMgDl == 125.0 }
+        assertEquals(ReadingQuality.DISPLAY_ONLY, current!!.quality); assertEquals(ReadingQuality.DISPLAY_ONLY.code, saved().last().quality)
+        g7.stop()
+
+        val g6 = DexcomG6Source(store.context, DexcomG6BleManager(store.context, store.logger), store.repo, SibionicsStatusHolder(),
+            store.prefs, notifications, store.logger)
+        g6.start(DataSourceType.fromId("dexcom_g6"))
+        Thread.sleep(200)
+        val t = 10 * 86_400
+        g6.onTransmitterTime(TransmitterTime(status = 0, currentTimeSec = t, sessionStartTimeSec = t - 86_400))
+        g6.onGlucose(g6(131, 1, t - 60, 0).copy(displayOnly = true)); waitUntil("leitura de 131") { current?.sgvMgDl == 131.0 }
+        assertEquals(ReadingQuality.DISPLAY_ONLY, current!!.quality)
+        g6.stop()
     }
 
     private fun g6(mgdl: Int, seq: Int, atSec: Int, trend: Int) = DexcomGlucose(

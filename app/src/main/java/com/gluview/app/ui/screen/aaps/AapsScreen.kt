@@ -49,6 +49,7 @@ import com.gluview.app.data.diary.CareEvent
 import com.gluview.app.nightscout.AapsStatus
 import com.gluview.app.nightscout.CareAges
 import com.gluview.app.nightscout.NightscoutRepository
+import com.gluview.app.ui.components.glucose.GlucoseHeldCallout
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
@@ -70,6 +71,7 @@ import com.gluview.app.ui.screen.nightscout.INSULIN_WARN
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.formatTime
+import com.gluview.therapy.GlucoseBlock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,7 +93,9 @@ data class AapsUiState(
     val pairingAvailable: Boolean = false,
     /** Papel do pareamento ("MealAssistant"…); null = não pareado. */
     val pairedRole: String? = null,
-    val paired: Boolean = false
+    val paired: Boolean = false,
+    /** Por que a última glicemia não foi para o AndroidAPS (vazio = foi). */
+    val held: Set<GlucoseBlock> = emptySet()
 )
 
 /**
@@ -113,6 +117,7 @@ class AapsViewModel @Inject constructor(
     init {
         // Cada estado novo que o AAPS manda ao celular redesenha a aba.
         viewModelScope.launch { integration.status.collect { refresh() } }
+        viewModelScope.launch { broadcaster.blocked.collect { held -> _ui.update { it.copy(held = held) } } }
     }
 
     fun refresh() {
@@ -186,6 +191,7 @@ internal fun AapsContent(
     Page(title = stringResource(R.string.aaps_tab_title)) {
         GluSection(stringResource(R.string.aaps_tab_now), description = stringResource(R.string.aaps_tab_now_desc)) {
             val s = ui.status
+            GlucoseHeldCallout(ui.held)
             when {
                 ui.loading -> SkeletonBlock(Modifier.fillMaxWidth(), height = 120.dp)
                 s == null -> GluCallout(stringResource(R.string.aaps_tab_none), tone = Tone.Info)

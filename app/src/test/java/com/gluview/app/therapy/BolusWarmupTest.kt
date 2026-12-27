@@ -44,11 +44,14 @@ import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.domain.model.ReadingQuality
+import com.gluview.app.domain.model.SensorRangeMark
 import com.gluview.app.ui.screen.therapy.BolusContent
 import com.gluview.app.ui.theme.GluViewTheme
 import com.gluview.app.util.AppLogger
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.wear.WearDaySync
+import com.gluview.therapy.GlucoseBlock
 import com.gluview.therapy.Schedule
 import com.gluview.therapy.TherapyProfile
 import kotlinx.coroutines.CoroutineScope
@@ -97,6 +100,7 @@ class BolusWarmupTest {
     private lateinit var glucose: GlucoseRepository
     private lateinit var warmup: SensorWarmupState
     private lateinit var therapy: TherapyRepository
+    private lateinit var gate: DoseGate
 
     // (220 − 120) / 50 = 2 U de correção fora do aquecimento.
     private val profile = TherapyProfile(isf = Schedule.single(50.0), ic = Schedule.single(10.0),
@@ -118,7 +122,8 @@ class BolusWarmupTest {
                 db.healthRecordDao(), AppLogger(context, db.appLogDao())),
             WearDaySync(context), { error("AndroidAPS não entra aqui") })
         warmup = SensorWarmupState(preferences, status, db.sensorHistoryDao())
-        therapy = TherapyRepository(preferences, diary, glucose, warmup)
+        gate = DoseGate(preferences, warmup)
+        therapy = TherapyRepository(preferences, diary, glucose, gate)
         runBlocking { preferences.saveTherapyProfile(profile) }
     }
 
@@ -136,7 +141,10 @@ class BolusWarmupTest {
     }
 
     private fun count(text: String, n: Int) { compose.onAllNodesWithText(text).assertCountEquals(n) }
-    private val aviso get() = context.getString(R.string.bolus_w_warmup)
+    private fun reason(id: Int) = context.getString(R.string.bolus_w_blocked, context.getString(id))
+    private val aviso get() = reason(R.string.dose_block_warmup)
+    private val TherapySnapshot.sensorWarmup get() = GlucoseBlock.SENSOR_WARMUP in blocks
+    private val TherapySnapshot.sensorUnproven get() = GlucoseBlock.SENSOR_UNPROVEN in blocks
     private fun sugestao(units: String) = context.getString(R.string.bolus_suggested, units)
     private fun fmt(v: Double) = String.format(java.util.Locale.getDefault(), "%.1f", v)
 
@@ -165,14 +173,14 @@ class BolusWarmupTest {
         val snap = therapy.snapshot(now)
         assertTrue(snap.sensorUnproven); assertFalse(snap.sensorWarmup)
         show(snap)
-        count(context.getString(R.string.bolus_w_unproven), 1)
+        count(reason(R.string.dose_block_unproven), 1)
         count(sugestao(fmt(0.0)), 1)
 
         preferences.saveLocalBroadcastEnabled(true)
         preferences.saveLocalBroadcastPackages(setOf("info.nightscout.androidaps"))
         val sentTo = mutableListOf<String?>()
         val counting = object : ContextWrapper(context) { override fun sendBroadcast(intent: Intent) { sentTo += intent.`package` } }
-        val broadcaster = XdripBroadcaster(counting, preferences, AppLogger(context, db.appLogDao()))
+        val broadcaster = XdripBroadcaster(counting, preferences, gate, AppLogger(context, db.appLogDao()))
         suspend fun sent(source: DataSourceType, reading: GlucoseReading): Int {
             preferences.saveDataSource(source.id)
             broadcaster.onNewReading(reading, 0, source.id)
@@ -235,6 +243,96 @@ class BolusWarmupTest {
         count(sugestao(fmt(0.0)), 1)
     }
 
+    @Test fun `cada motivo aparece escrito na calculadora e tira a correcao`() {
+        var blocks by mutableStateOf(emptySet<GlucoseBlock>())
+        val base = TherapySnapshot(now, 600, emptyList(), emptyList(), com.gluview.therapy.CurrentGlucose(220.0, 1), 0.0, null, null, emptySet())
+        compose.setContent {
+            GluViewTheme { BolusContent(false, true, true, profile, base.copy(blocks = blocks), GlucoseUnit.MG_DL, false, {}, {}, {}, { _, _ -> }, {}, {}) }
+        }
+        count(sugestao(fmt(2.0)), 1)
+        val texts = mapOf(GlucoseBlock.FUTURE to R.string.dose_block_future, GlucoseBlock.OLD to R.string.dose_block_old,
+            GlucoseBlock.OUT_OF_RANGE to R.string.dose_block_range, GlucoseBlock.SENSOR_WARMUP to R.string.dose_block_warmup,
+            GlucoseBlock.SENSOR_UNPROVEN to R.string.dose_block_unproven, GlucoseBlock.SOURCE_UNCONFIRMED to R.string.dose_block_origin,
+            GlucoseBlock.CALIBRATION_PENDING to R.string.dose_block_calibration, GlucoseBlock.DISPLAY_ONLY to R.string.dose_block_display,
+            GlucoseBlock.SENSOR_WARNING to R.string.dose_block_warning)
+        assertEquals("todo motivo tem o seu texto", GlucoseBlock.entries.toSet(), texts.keys)
+        assertEquals(texts.size, texts.values.map { context.getString(it) }.toSet().size)
+        for ((block, text) in texts) {
+            compose.runOnIdle { blocks = setOf(block) }
+            count(reason(text), 1); count(sugestao(fmt(0.0)), 1)
+            count(context.getString(R.string.prediction_unavailable), 1)
+        }
+    }
+
+    /** Uma leitura de um sensor já aquecido, há [agoMin] minutos. */
+    private fun normal(agoMin: Int, mgDl: Double, sensor: String = "AA:BB:CC:DD:EE:FF", quality: ReadingQuality = ReadingQuality.NORMAL,
+                       mark: SensorRangeMark? = null, raw: Double? = null, sensorAge: Int = 5_000) = runBlocking {
+        glucose.storeExternalReading(now - agoMin * min, mgDl, "→", 0, makeCurrent = false, sensorMac = sensor, sensorAgeMin = sensorAge,
+            quality = quality, rangeMark = mark, uncalibratedMgDl = raw)
+    }
+
+    @Test fun `leitura que nao vale para dose diz por que, e nao e trocada pela anterior`() = runBlocking {
+        preferences.saveDataSource(DataSourceType.DEXCOM_G7.id)
+        normal(agoMin = 9, mgDl = 200.0)
+        assertTrue(therapy.snapshot(now).blocks.isEmpty())
+        val cases = listOf(ReadingQuality.DISPLAY_ONLY to GlucoseBlock.DISPLAY_ONLY, ReadingQuality.CALIBRATION_PENDING to GlucoseBlock.CALIBRATION_PENDING,
+            ReadingQuality.ALGORITHM_WARNING to GlucoseBlock.SENSOR_WARNING, ReadingQuality.UNSETTLED to GlucoseBlock.SENSOR_WARMUP,
+            ReadingQuality.UNCONFIRMED_SOURCE to GlucoseBlock.SOURCE_UNCONFIRMED)
+        assertEquals(ReadingQuality.entries.filter { !it.validForDose }.toSet(), cases.map { it.first }.toSet())
+        cases.forEachIndexed { i, (quality, block) ->
+            normal(agoMin = 8 - i, mgDl = 210.0 + i, quality = quality)
+            val snap = therapy.snapshot(now)
+            assertEquals("$quality: mostra a mais nova", 210.0 + i, snap.glucose!!.mgDl, 0.0)
+            assertEquals("$quality", setOf(block), snap.blocks)
+            assertEquals("$quality não vira tendência", null, snap.delta5)
+        }
+        normal(agoMin = 1, mgDl = 401.0, mark = SensorRangeMark.HI)
+        assertEquals(setOf(GlucoseBlock.OUT_OF_RANGE), therapy.snapshot(now).blocks)
+        normal(agoMin = 0, mgDl = 205.0)
+        assertTrue("a leitura boa volta a valer", therapy.snapshot(now).blocks.isEmpty())
+    }
+
+    @Test fun `leitura com data no futuro - a de agora vale, e sem ela a calculadora diz o motivo`() = runBlocking {
+        preferences.saveDataSource(DataSourceType.DEXCOM_G7.id)
+        normal(agoMin = -30, mgDl = 210.0)
+        assertEquals(setOf(GlucoseBlock.FUTURE), therapy.snapshot(now).blocks); assertEquals(null, therapy.snapshot(now).glucose)
+        normal(agoMin = 25, mgDl = 200.0)
+        assertEquals(setOf(GlucoseBlock.FUTURE, GlucoseBlock.OLD), therapy.snapshot(now).blocks)
+        normal(agoMin = 2, mgDl = 190.0)
+        assertEquals(190.0, therapy.snapshot(now).glucose!!.mgDl, 0.0); assertTrue(therapy.snapshot(now).blocks.isEmpty())
+    }
+
+    @Test fun `broadcast do xDrip so vale para dose com o app de origem escolhido`() = runBlocking {
+        preferences.saveDataSource(DataSourceType.XDRIP_BROADCAST_IN.id)
+        normal(agoMin = 1, mgDl = 220.0, sensor = "xdrip:G7")
+        assertEquals(setOf(GlucoseBlock.SOURCE_UNCONFIRMED), therapy.snapshot(now).blocks)
+        preferences.saveXdripIn("com.eveningoutpost.dexdrip", "G7")
+        assertTrue(therapy.snapshot(now).blocks.isEmpty())
+    }
+
+    /** TEL#6: 60 mg/dL no sensor antigo, troca, e o novo (aquecendo) marca 130 vinte minutos depois. */
+    @Test fun `trocar de sensor logo depois de uma baixa nao libera insulina com o novo aquecendo`() {
+        runBlocking { preferences.saveDataSource(DataSourceType.LIBRE3.id) }
+        normal(agoMin = 25, mgDl = 60.0, sensor = "VELHO")
+        normal(agoMin = 1, mgDl = 130.0, sensor = "NOVO", sensorAge = 20)
+        status.onReading(20, now - 20 * min, now - min)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(60.0, snap.trustedSensor!!.mgDl, 0.0)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("60")
+        count(aviso, 1); count(context.getString(R.string.bolus_w_low), 1); count(sugestao(fmt(0.0)), 1)
+    }
+
+    @Test fun `a calibracao nao esconde da calculadora a baixa que o sensor mediu`() {
+        runBlocking { preferences.saveDataSource(DataSourceType.LIBRE3.id) }
+        normal(agoMin = 1, mgDl = 84.0, raw = 66.0)
+        val snap = runBlocking { therapy.snapshot(now) }
+        assertEquals(66.0, snap.glucose!!.sensorMgDl!!, 0.0)
+        show(snap)
+        compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performTextInput("60")
+        count(context.getString(R.string.bolus_w_low_sensor), 1); count(sugestao(fmt(0.0)), 1)
+    }
+
     @Test fun `aquecendo com glicemia baixa a tela segue sem sugerir insulina`() {
         reading(DataSourceType.LIBRE3, sensorMinute = 30, mgDl = 60.0)
         val snap = runBlocking { therapy.snapshot(now) }
@@ -287,7 +385,7 @@ class BolusWarmupTest {
 
     /** Só micro-bolus (SMB): nada entra no diário, e mesmo assim a bomba aplicou insulina. */
     @Test fun `AndroidAPS que so mandou micro-bolus trava por 12 h depois de desligar a integracao`() = runBlocking<Unit> {
-        val aaps = AapsIntegration(preferences, db.eventLogDao(), XdripBroadcaster(context, preferences, AppLogger(context, db.appLogDao())),
+        val aaps = AapsIntegration(preferences, db.eventLogDao(), XdripBroadcaster(context, preferences, gate, AppLogger(context, db.appLogDao())),
             glucose, AppLogger(context, db.appLogDao()))
         val hour = 60 * min
         aaps.onTreatments("""[{"insulin":0.3,"isSMB":true,"type":"SMB","date":$now}]""", now)
@@ -319,7 +417,7 @@ class BolusWarmupTest {
     }
 
     @Test fun `confirmacao aberta fecha quando a dose muda e quando o app sai da tela`() {
-        val base = TherapySnapshot(now, 600, emptyList(), emptyList(), com.gluview.therapy.CurrentGlucose(220.0, 1), null, null, null, false, false)
+        val base = TherapySnapshot(now, 600, emptyList(), emptyList(), com.gluview.therapy.CurrentGlucose(220.0, 1), null, null, null, emptySet())
         var snap by mutableStateOf(base)
         val owner = TestLifecycleOwner(Lifecycle.State.RESUMED)
         compose.setContent {

@@ -9,6 +9,7 @@ import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
 import kotlinx.coroutines.CoroutineScope
@@ -366,8 +367,11 @@ class DexcomG7Source @Inject constructor(
             sensorAgeMin = ageMin,
             confirmed = null,
             rangeMark = mark,
+            quality = if (r.displayOnly) ReadingQuality.DISPLAY_ONLY else ReadingQuality.NORMAL,
             onNotStored = { stored = false }
         )
+        if (r.displayOnly) appLogger.usage(LOG, "Leitura só para exibição: fica fora da dose",
+            mapOf("mgdl" to r.mgdl, "horaMs" to r.atMs, "atual" to makeCurrent))
         if (makeCurrent) statusHolder.onReading(ageMin, r.sensorStartMs, r.atMs)
         if (stored && r.atMs > lastStoredMs) lastStoredMs = r.atMs // recusada pelo banco: o histórico a traz de novo
         return stored

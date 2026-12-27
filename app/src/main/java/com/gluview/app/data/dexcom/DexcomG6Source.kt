@@ -12,6 +12,7 @@ import com.gluview.app.data.sensor.ReadingDelta
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
+import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.notification.NotificationHelper
 import com.gluview.app.util.AppLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -316,7 +317,7 @@ class DexcomG6Source @Inject constructor(
         if (gapFromMs == 0L && (lastStoredMs <= 0L || atMs - lastStoredMs > DexcomG6Backfill.GAP_MS))
             setGap(maxOf(lastStoredMs, now - DexcomG6Backfill.MAX_PERIOD_MS))
         if (atMs > lastStoredMs) lastStoredMs = atMs
-        scope?.launch { persist(reading.mgdl, atMs, reading.trendPerMinute, current = true) }
+        scope?.launch { persist(reading.mgdl, atMs, reading.trendPerMinute, current = true, displayOnly = reading.displayOnly) }
     }
 
     override fun backfillWindow(): Pair<Int, Int>? {
@@ -340,7 +341,7 @@ class DexcomG6Source @Inject constructor(
         scope?.launch {
             val missed = records.sortedBy { it.dexTimeSec }.count { r ->
                 !persist(r.mgdl, DexcomG6Clock.readingTimeMs(start, r.dexTimeSec, now),
-                    if (r.trend == 127) null else r.trend / 10f, current = false)
+                    if (r.trend == 127) null else r.trend / 10f, current = false, displayOnly = r.displayOnly)
             }
             appLogger.usage(LOG, "Backfill gravado", mapOf("leituras" to records.size, "recusadas" to missed, "completo" to complete))
             if (complete && missed == 0) setGap(0L)
@@ -399,7 +400,7 @@ class DexcomG6Source @Inject constructor(
     }
 
     /** False = o banco recusou, e a leitura continua faltando. */
-    private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean): Boolean {
+    private suspend fun persist(mgdl: Int, atMs: Long, trendPerMin: Float?, current: Boolean, displayOnly: Boolean): Boolean {
         val mark = DexcomRange.markOf(mgdl)
         if (mgdl !in DexcomRange.MEASURABLE && mark == null) {
             appLogger.usage(LOG, "Leitura descartada (fora da faixa)", mapOf("mgdl" to mgdl))
@@ -430,8 +431,11 @@ class DexcomG6Source @Inject constructor(
             sensorAgeMin = ageMin,
             confirmed    = null,
             rangeMark    = mark,
+            quality      = if (displayOnly) ReadingQuality.DISPLAY_ONLY else ReadingQuality.NORMAL,
             onNotStored  = { stored = false }
         )
+        if (displayOnly) appLogger.usage(LOG, "Leitura só para exibição: fica fora da dose",
+            mapOf("mgdl" to mgdl, "horaMs" to atMs, "atual" to current))
         if (current) {
             if (mark == null) statusHolder.onRawMmol(mmol)
             statusHolder.onReading(ageMin, sessionStart.takeIf { it > 0L } ?: atMs, atMs)

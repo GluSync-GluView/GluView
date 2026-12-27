@@ -13,7 +13,9 @@ enum class ReadingQuality(val code: Int, val canBeCurrent: Boolean, val validFor
     /** O próprio sensor ou app de origem diz que é só para mostrar. */
     DISPLAY_ONLY(3, canBeCurrent = true, validForDose = false),
     /** O sensor pede calibração e ela ainda não foi feita. */
-    CALIBRATION_PENDING(4, canBeCurrent = true, validForDose = false);
+    CALIBRATION_PENDING(4, canBeCurrent = true, validForDose = false),
+    /** Veio de outro app, sem a pessoa ter confirmado de qual (broadcast do xDrip+, que qualquer app pode mandar). */
+    UNCONFIRMED_SOURCE(5, canBeCurrent = true, validForDose = false);
 
     companion object {
         /** Código desconhecido (banco de uma versão mais nova): nem atual nem dose. */

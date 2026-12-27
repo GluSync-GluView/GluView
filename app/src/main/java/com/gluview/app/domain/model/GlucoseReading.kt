@@ -22,7 +22,9 @@ data class GlucoseReading(
     val patientId: String? = null,
     /** O valor do sensor sem a calibração por ponta de dedo; null = [sgvMgDl] não foi calibrado. */
     val uncalibratedMgDl: Double? = null,
-    val patientName: String? = null
+    val patientName: String? = null,
+    /** O que se pode fazer com ela (ver [ReadingQuality]): nem toda leitura que aparece na tela vale para dose. */
+    val quality: ReadingQuality = ReadingQuality.NORMAL
 ) {
     /** O valor do sensor, quando é só ele que põe a leitura na faixa de baixa (o calibrado diz que não é, ou que é menos). */
     fun sensorValueBehindLow(limits: GlucoseThresholds): Double? = uncalibratedMgDl?.takeIf {

@@ -3,6 +3,7 @@ package com.gluview.app.data.broadcast
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.notificationsource.AppBridgeStatusHolder
 import com.gluview.app.data.notificationsource.AppBridgeWriter
@@ -27,8 +28,12 @@ import kotlin.math.roundToInt
 data class IncomingXdripReading(
     val mgDl: Double, val atMs: Long, val trend: String?, val sourceDesc: String?,
     /** Abaixo ou acima do que o sensor mede: [mgDl] é só o valor de apoio. */
-    val mark: SensorRangeMark? = null
-)
+    val mark: SensorRangeMark? = null,
+    val sourceInfo: String? = null
+) {
+    /** O que o app diz da origem: o xDrip+ preenche a descrição; o Juggluco, só o tipo do sensor. */
+    val declared: String? get() = sourceDesc?.takeIf { it.isNotBlank() } ?: sourceInfo
+}
 
 /**
  * Plano 27, A7 — RECEBER o broadcast `com.eveningoutpost.dexdrip.BgEstimate` (Juggluco, xDrip+ e
@@ -42,7 +47,7 @@ object XdripBroadcastIncoming {
     /** Leitura de mais de 1 dia atrás não vem por broadcast ao vivo — descarta. */
     private const val MAX_AGE_MS = 24 * 60 * 60_000L
 
-    fun parse(bgEstimate: Double?, timeMs: Long?, slopeName: String?, sourceDesc: String?, nowMs: Long): IncomingXdripReading? {
+    fun parse(bgEstimate: Double?, timeMs: Long?, slopeName: String?, sourceDesc: String?, nowMs: Long, sourceInfo: String? = null): IncomingXdripReading? {
         val bg = bgEstimate?.takeIf { it.isFinite() } ?: return null
         // Eco do próprio GluView (alguém mandou de volta o que enviamos): ignora.
         if (sourceDesc.equals("GluView", ignoreCase = true)) return null
@@ -58,7 +63,7 @@ object XdripBroadcastIncoming {
             timeMs < nowMs - MAX_AGE_MS -> return null
             else -> timeMs
         }
-        return IncomingXdripReading(mgdl, at, arrowOf(slopeName), sourceDesc, mark)
+        return IncomingXdripReading(mgdl, at, arrowOf(slopeName), sourceDesc, mark, sourceInfo)
     }
 
     /** Nome de tendência do xDrip (`BgSlopeName`) → seta do GluView; "NONE"/desconhecido = calcular. */
@@ -79,6 +84,7 @@ class XdripBroadcastSource @Inject constructor(
     private val preferences: AppPreferences,
     private val writer: AppBridgeWriter,
     private val status: AppBridgeStatusHolder,
+    private val origin: XdripOrigin,
     private val appLogger: AppLogger
 ) : GlucoseSource {
 
@@ -94,7 +100,8 @@ class XdripBroadcastSource @Inject constructor(
 
     override suspend fun onWallClockJump(jumpMs: Long) { lastAtMs = 0L; writer.onWallClockJump(jumpMs) }
 
-    internal suspend fun handle(reading: IncomingXdripReading) {
+    /** [sender]: o app que mandou, quando o Android informa. */
+    internal suspend fun handle(reading: IncomingXdripReading, sender: String?) {
         val source = DataSourceType.fromId(preferences.dataSource.first())
         if (source != DataSourceType.XDRIP_BROADCAST_IN) {
             if (!loggedOtherSource) {
@@ -103,15 +110,17 @@ class XdripBroadcastSource @Inject constructor(
             }
             return
         }
+        val quality = origin.check(sender, reading.declared) ?: return
         if (lastAtMs - System.currentTimeMillis() > FUTURE_TOLERANCE_MS) lastAtMs = 0L // o relógio do celular voltou
         if (lastAtMs > 0 && reading.atMs - lastAtMs < NotificationReadingGate.MIN_GAP_MS) {
             appLogger.usage(LOG, "Leitura repetida pelo broadcast", mapOf("mgdl" to reading.mgDl, "horaMs" to reading.atMs))
             return
         }
-        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "${CloudUpload.FROM_XDRIP}${reading.sourceDesc ?: "?"}", reading.mark)
+        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "${CloudUpload.FROM_XDRIP}${reading.sourceDesc ?: "?"}", reading.mark, quality)
         lastAtMs = maxOf(lastAtMs, reading.atMs)
         status.onReading(reading.atMs, null, null)
-        appLogger.usage(LOG, "Leitura pelo broadcast gravada", mapOf("mgdl" to reading.mgDl, "origem" to (reading.sourceDesc ?: "?"), "atual" to current))
+        appLogger.usage(LOG, "Leitura pelo broadcast gravada", mapOf("mgdl" to reading.mgDl, "origem" to (reading.declared ?: "?"),
+            "app" to (sender ?: "?"), "qualidade" to quality.name, "atual" to current))
     }
 
     private companion object { const val LOG = "XDRIP_IN" }
@@ -121,8 +130,8 @@ class XdripBroadcastSource @Inject constructor(
  * Recebedor exportado (o broadcast vem de outro app). Juggluco e xDrip+ mandam com destino
  * explícito (`setPackage`) para os apps escolhidos na lista deles — por isso funciona como
  * recebedor do manifesto mesmo no Android 8+. Qualquer app poderia mandar; o mesmo vale para o
- * AndroidAPS, que também aceita este broadcast. Por isso a fonte é "Sem teste" e só vale com ela
- * escolhida de propósito no assistente.
+ * AndroidAPS, que também aceita este broadcast. Por isso a fonte é "Sem teste", só vale com ela
+ * escolhida de propósito no assistente, e a glicemia só entra em dose com o app de origem confirmado ([XdripOrigin]).
  */
 @AndroidEntryPoint
 class XdripBroadcastReceiver : BroadcastReceiver() {
@@ -138,12 +147,15 @@ class XdripBroadcastReceiver : BroadcastReceiver() {
                 timeMs = extras.getLong(XdripBroadcastFormat.EXTRA_TIMESTAMP, 0L),
                 slopeName = extras.getString(XdripBroadcastFormat.EXTRA_BG_SLOPE_NAME),
                 sourceDesc = extras.getString(XdripBroadcastFormat.EXTRA_SOURCE_DESC),
-                nowMs = System.currentTimeMillis()
+                nowMs = System.currentTimeMillis(),
+                sourceInfo = extras.getString(XdripBroadcastFormat.EXTRA_SOURCE_INFO)
             )
         }.getOrNull() ?: return
+        // Só no Android 14+, e se o outro app deixar.
+        val sender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) sentFromPackage else null
         val pending = goAsync()
         scope.launch {
-            try { source.handle(reading) } catch (_: Exception) {} finally { pending.finish() }
+            try { source.handle(reading, sender) } catch (_: Exception) {} finally { pending.finish() }
         }
     }
 

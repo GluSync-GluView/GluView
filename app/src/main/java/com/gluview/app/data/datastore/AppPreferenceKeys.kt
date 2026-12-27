@@ -160,6 +160,10 @@ abstract class AppPreferenceKeys internal constructor() {
     // PT-7 Fase A: envio local no formato do xDrip, só para os apps escolhidos.
     val KEY_LOCAL_BROADCAST_ENABLED     = booleanPreferencesKey("local_broadcast_enabled")
     val KEY_LOCAL_BROADCAST_PACKAGES    = stringSetPreferencesKey("local_broadcast_packages")
+    // Broadcast do xDrip+ recebido: o app escolhido, a origem que ele declara e a nova, à espera de confirmação.
+    val KEY_XDRIP_IN_APP                = stringPreferencesKey("xdrip_in_app")
+    val KEY_XDRIP_IN_DECLARED           = stringPreferencesKey("xdrip_in_declared")
+    val KEY_XDRIP_IN_CHANGED_TO         = stringPreferencesKey("xdrip_in_changed_to")
     // Plano 25, L1 — integração com o AndroidAPS deste celular (desligada por padrão).
     val KEY_AAPS_INTEGRATION            = booleanPreferencesKey("aaps_integration")
     val KEY_AAPS_LAST_STATUS            = stringPreferencesKey("aaps_last_status_json")

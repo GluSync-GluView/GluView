@@ -28,6 +28,10 @@ class SensorWarmupState @Inject constructor(
         return isActive(source, statusHolder.status.value, sensorHistory.observeActive().first()?.startedAt ?: 0L, nowMs)
     }
 
+    /** Quanto dura o aquecimento em andamento (min); 0 = não está aquecendo. */
+    suspend fun windowMin(nowMs: Long = System.currentTimeMillis()): Int =
+        if (isWarmingUp(nowMs)) statusHolder.status.value.warmupMinutes.coerceAtLeast(1) else 0
+
     /** Hora em que o aquecimento acaba; 0 = não está aquecendo. O relógio Wear OS guarda e conta sozinho. */
     suspend fun endsAtMs(nowMs: Long = System.currentTimeMillis()): Long {
         if (preferences.isFollowerOnly.first()) return 0L
