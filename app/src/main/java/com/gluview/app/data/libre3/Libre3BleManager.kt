@@ -75,7 +75,7 @@ class Libre3BleManager @Inject constructor(
         fun lastEventReceived(): Int
     }
 
-    private companion object {
+    internal companion object {
         const val LOG = "LIBRE3_BLE"
         const val SETUP_TIMEOUT_MS = 90_000L
         const val SCAN_TIMEOUT_MS = 20_000L

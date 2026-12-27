@@ -114,7 +114,7 @@ class AapsSendQueueTest {
         assertTrue(prepared.isEmpty()); assertEquals(AapsOutbox(), box)
     }
 
-    @Test fun `depois fica na fila e volta quando o app abre; o toque duplo envia uma vez so`() {
+    @Test fun `depois fica na fila e volta quando o app abre, e o toque duplo envia uma vez so`() {
         queue.onScreen(true)
         val e = save(DiaryType.INSULIN, 2.0); asks(e)
         queue.dismiss(); idle(); assertEquals(listOf(e.id), box.pending)
@@ -173,7 +173,7 @@ class AapsSendQueueTest {
         runBlocking { diary.delete(store.db.eventLogDao().getById(e.id)!!) }; idle(); assertEquals(AapsOutbox(), box)
     }
 
-    @Test fun `refeicao que ganha carboidrato depois tambem e perguntada; basal e registro do AAPS nunca`() {
+    @Test fun `refeicao que ganha carboidrato depois tambem e perguntada, basal e registro do AAPS nunca`() {
         queue.onScreen(true)
         val meal = save(DiaryType.MEAL, 0.0)
         runBlocking { diary.save(EventLogEntity(type = DiaryType.INSULIN.key, subtype = "basal", value = 12.0)) }

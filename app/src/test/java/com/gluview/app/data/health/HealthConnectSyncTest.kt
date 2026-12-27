@@ -11,7 +11,7 @@ import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.local.entity.HealthRecordEntity
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
-import com.gluview.app.domain.model.GlucoseDisplayMode
+import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.testing.ReadingStore
 import kotlinx.coroutines.CancellationException

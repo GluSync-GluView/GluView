@@ -26,7 +26,7 @@ import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
 import com.gluview.app.util.GluSyncConstants
 import com.gluview.app.watchface.miband.MiBandUploader
-import com.gluview.app.wearables.huami.HuamiBandLink
+import com.gluview.app.wearables.HuamiBandLink
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
