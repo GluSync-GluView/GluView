@@ -110,7 +110,9 @@ class Libre3LinkTest {
         ble.openSecurity = { it == null }
         answer(saved)
         assertEquals(listOf("esquece a autorizacao"), events)
-        assertEquals("pede o certificado, como na primeira vez", 1, sensor.written.last().second.single().toInt())
+        val commands = sensor.written.mapNotNull { it.second.singleOrNull()?.toInt() }
+        assertEquals("pede o certificado, como na primeira vez", Libre3BleManager.CMD_GET_CERT_CHAIN, commands.first())
+        assertFalse("sem o atalho da autorização salva", Libre3BleManager.CMD_CHALLENGE in commands)
     }
 
     @Test fun `depois de visto, a conexao espera o sensor sem buscar, e a espera longa e refeita com busca`() {

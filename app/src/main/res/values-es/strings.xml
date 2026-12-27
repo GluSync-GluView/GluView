@@ -1667,7 +1667,7 @@
     <string name="dexcom_warn_failed_title">Falla en el sensor Dexcom G6</string>
     <string name="dexcom_warn_failed_body">El transmisor informó una falla en el sensor y dejó de enviar lecturas. Cambia el sensor.</string>
     <string name="dexcom_warn_not_found_title">Transmisor Dexcom no encontrado</string>
-    <string name="dexcom_warn_not_found_body">El transmisor con el ID guardado no apareció cerca. Deja el celular junto al sensor y revisa el ID en el asistente de sensor.</string>
+    <string name="dexcom_warn_not_found_body">El transmisor con el ID guardado no apareció cerca. Deja el teléfono junto al sensor y revisa el ID en el asistente de sensor.</string>
     <string name="dexcom_warn_bond_title">Dexcom sin emparejar</string>
     <string name="dexcom_warn_bond_body">Se perdió el emparejamiento con el transmisor. En el Bluetooth de Android, olvida el dispositivo que empieza con Dexcom y acepta la nueva solicitud.</string>
     <!-- Avisos de sensor (notificação Saúde do sensor) do Dexcom G7, Libre 2, Libre 3 e Sibionics -->
@@ -1688,8 +1688,8 @@
     <string name="setup_pairing_body_g7">Esperando que el sensor acepte el código. El G7 se comunica cada 5 minutos. Si hay sensores antiguos emparejados en este teléfono, la app los prueba de uno en uno, y puede tardar más de 10 minutos. Deja el teléfono cerca del sensor.</string>
     <string name="libre3_warn_no_link_title">Libre 3 sin conexión</string>
     <string name="libre3_warn_no_link_body">GluView no se comunica con el sensor desde hace más de 30 minutos. Deja el teléfono cerca del sensor y el Bluetooth activado.</string>
-    <string name="libre3_warn_refused_title">Libre 3 no acepta este celular</string>
-    <string name="libre3_warn_refused_body">El sensor responde, pero rechaza la autorización guardada. Acerca el celular al sensor para autorizarlo de nuevo.</string>
+    <string name="libre3_warn_refused_title">Libre 3 no acepta este teléfono</string>
+    <string name="libre3_warn_refused_body">El sensor responde, pero rechaza la autorización guardada. Acerca el teléfono al sensor para autorizarlo de nuevo.</string>
     <string name="libre3_warn_over_title">Libre 3 finalizado</string>
     <string name="libre3_warn_over_body">El sensor informó que dejó de medir. Cambia el sensor para volver a recibir lecturas.</string>
     <string name="sensor_warn_disconnected_title">Sensor desconectado</string>
@@ -1705,7 +1705,7 @@
     <string name="sensor_warn_code_title">Código del sensor no aceptado</string>
     <string name="sensor_warn_code_body">Sin el código correcto la glucosa saldría mal, por eso la app no lee este sensor. Revisa los 8 caracteres del código en Ajustes &gt; Sensor.</string>
     <string name="sensor_warn_unreliable_title">El sensor no está midiendo bien</string>
-    <string name="sensor_warn_unreliable_body">Hace %1$d min que el propio sensor avisa de que la medida no es fiable. Queda solo en el gráfico. Revisa que el sensor esté bien pegado a la piel y, si dudas, mide en la punta del dedo.</string>
+    <string name="sensor_warn_unreliable_body">Hace %1$d min que el propio sensor avisa de que la medida no es fiable. Queda solo en el gráfico. Revisa que el sensor esté bien pegado a la piel y, si dudas, mide en la punta del dedo.</string>
     <string name="sensor_warn_gs3_account_title">El sensor GS3 rechazó la cuenta</string>
     <string name="sensor_warn_gs3_account_body">La app dejó de intentarlo para no gastar batería. Revisa el identificador de cuenta GS3 en Ajustes &gt; Sensor.</string>
     <string name="sensor_warn_gs3_version_title">Este GS3 todavía no funciona en la app</string>

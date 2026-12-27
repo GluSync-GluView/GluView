@@ -1698,7 +1698,7 @@
     <string name="sensor_warn_code_title">Sensor code not accepted</string>
     <string name="sensor_warn_code_body">Without the right code the glucose would be wrong, so the app does not read this sensor. Check the 8-character code in Settings &gt; Sensor.</string>
     <string name="sensor_warn_unreliable_title">The sensor is not measuring properly</string>
-    <string name="sensor_warn_unreliable_body">For %1$d min the sensor itself has warned that its reading is not reliable. It stays on the chart only. Check that the sensor is firmly on the skin and, if in doubt, do a fingerstick.</string>
+    <string name="sensor_warn_unreliable_body">For %1$d min the sensor itself has warned that its reading is not reliable. It stays on the chart only. Check that the sensor is firmly on the skin and, if in doubt, do a fingerstick.</string>
     <string name="sensor_warn_gs3_account_title">The GS3 sensor refused the account</string>
     <string name="sensor_warn_gs3_account_body">The app stopped trying, to save battery. Check the GS3 account identifier in Settings &gt; Sensor.</string>
     <string name="sensor_warn_gs3_version_title">This GS3 does not work in the app yet</string>

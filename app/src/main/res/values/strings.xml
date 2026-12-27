@@ -1707,7 +1707,7 @@
     <string name="sensor_warn_code_title">Código do sensor não aceito</string>
     <string name="sensor_warn_code_body">Sem o código certo a glicemia sairia errada, por isso o app não lê este sensor. Confira os 8 caracteres do código em Ajustes &gt; Sensor.</string>
     <string name="sensor_warn_unreliable_title">O sensor não está medindo direito</string>
-    <string name="sensor_warn_unreliable_body">Há %1$d min o próprio sensor avisa que a medida não é confiável. Ela fica só no gráfico. Veja se o sensor está bem preso à pele e, na dúvida, meça na ponta do dedo.</string>
+    <string name="sensor_warn_unreliable_body">Há %1$d min o próprio sensor avisa que a medida não é confiável. Ela fica só no gráfico. Veja se o sensor está bem preso à pele e, na dúvida, meça na ponta do dedo.</string>
     <string name="sensor_warn_gs3_account_title">O sensor GS3 recusou a conta</string>
     <string name="sensor_warn_gs3_account_body">O app parou de tentar para não gastar bateria. Confira o identificador de conta GS3 em Ajustes &gt; Sensor.</string>
     <string name="sensor_warn_gs3_version_title">Este GS3 ainda não funciona no app</string>

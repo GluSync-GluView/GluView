@@ -144,7 +144,7 @@ class SibionicsBleSource @Inject constructor(
             // herdado do anterior datava tudo errado.
             val known = statusHolder.status.value
             val persistedStartMs = preferences.sibionicsSensorStartMs.first()
-            if (known.serial != serial || known.code != sensorId || (persistedStartMs <= 0L && known.sensorStartMs > 0L)) {
+            if (known.serial != serial || known.code != sensorId || (persistedStartMs > 0L) != (known.sensorStartMs > 0L)) {
                 if (persistedStartMs > 0L) {
                     appLogger.usage(LOG, "Processo reiniciado — restaurando início do sensor persistido",
                         mapOf("serial" to serial, "sensorStartMs" to persistedStartMs))

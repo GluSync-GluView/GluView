@@ -40,7 +40,11 @@ class StringsAuditTest {
 
     private val accented = Regex("[ãáâàéêíóôõúçÃÁÂÀÉÊÍÓÔÕÚÇ]")
     private val literal = Regex(""""((?:[^"\\]|\\.)*)"""")
-    private val ignoredLine = Regex("""^\s*(//|\*|/\*)|appLogger\.|Log\.[dewiv]\(|logger\.|@Suppress|require\(|check\(|error\(|dropConnection\(|armWatchdog\(""")
+    private val ignoredLine = Regex("""^\s*(//|/?\*)|appLogger\.|Log\.[dewiv]\(|logger\??\.|@Suppress|require\(|check\(|error\(|dropConnection\(|armWatchdog\(""")
+
+    /** Nos gerentes Bluetooth dos sensores, o motivo da queda só vai para o log. Na Mi Band o `fail` aparece na tela e continua contando. */
+    private val sensorDirs = listOf("data/dexcom/", "data/libre3/", "data/sibionics/")
+    private val sensorLogLine = Regex("""\b(connectGattLocked|fail|lose|onFailure|queue\.add)\(""")
 
     // Literal passado direto a um "ralo" de interface: texto visível ou lido pelo TalkBack, ou
     // mensagem de estado que a tela exibe. Pega os textos pt sem acento ("Conectado", "Sem sinal").
@@ -71,8 +75,9 @@ class StringsAuditTest {
         val out = sortedMapOf<String, List<String>>()
         for (f in files) {
             val hits = mutableListOf<String>()
+            val sensor = sensorDirs.any { key(f).startsWith(it) }
             f.readLines().forEach { line ->
-                if (ignoredLine.containsMatchIn(line)) return@forEach
+                if (ignoredLine.containsMatchIn(line) || sensor && sensorLogLine.containsMatchIn(line)) return@forEach
                 val code = line.substringBefore(" // ")
                 val found = linkedSetOf<String>()
                 literal.findAll(code).map { it.groupValues[1] }

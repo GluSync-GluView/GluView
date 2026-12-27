@@ -135,9 +135,9 @@ class Libre2ReconnectTest {
     @Test fun `conversa que para no meio e derrubada no prazo e tentada de novo`() {
         ble.connect(mac); sensor.accept()
         pass(12)
-        assertEquals("o desafio nao veio em 12 s", listOf("caiu"), events)
+        assertEquals("o desafio nao veio em 12 s", listOf("recusou", "caiu"), events)
         pass(1); assertEquals(1, sensor.rejoins)
-        talk(); assertEquals(listOf("caiu", "conectado", "pronto"), events)
+        talk(); assertEquals(listOf("recusou", "caiu", "conectado", "pronto"), events)
     }
 
     @Test fun `ligado e mudo por 5 minutos, a conexao e refeita`() {

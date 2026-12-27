@@ -260,7 +260,8 @@ class SibionicsRecorderTest {
         val r = recorder()
         for (i in 20..30) r.record(listOf(reading(i, 0)), now - (30 - i) * min, mac)
         assertEquals("nenhuma das antigas saiu do lugar", before, rows().take(900).map { it.dateMs })
-        assertEquals((20..30).toList(), rows().drop(900).map { it.sensorAgeMin })
+        // A primeira cai no minuto 20 do anterior, que já está guardado, e não pode ficar no lugar dele.
+        assertEquals((21..30).toList(), rows().drop(900).map { it.sensorAgeMin })
         assertTrue(rows().all { it.dateMs <= now })
         // Sem período registrado para este endereço, linha de período conhecido também não muda.
         dao.endOpenEntries(now)

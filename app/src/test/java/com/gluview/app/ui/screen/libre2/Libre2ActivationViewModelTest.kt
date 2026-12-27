@@ -2,6 +2,8 @@ package com.gluview.app.ui.screen.libre2
 
 import android.app.Application
 import android.content.Intent
+import androidx.work.Configuration
+import androidx.work.WorkManager
 import com.gluview.app.alert.AlertManager
 import com.gluview.app.alert.AlertWakeUp
 import com.gluview.app.alert.AlertWearables
@@ -57,6 +59,8 @@ class Libre2ActivationViewModelTest {
 
     @Before fun setUp() {
         store = ReadingStore(tmp.root)
+        // Parar a leitura desliga também o vigia do serviço, que usa o WorkManager.
+        if (!WorkManager.isInitialized()) WorkManager.initialize(store.context, Configuration.Builder().build())
         val (app, log, prefs) = Triple(store.context, store.logger, store.prefs)
         val noAlarm = object : AlertWakeUp {
             override fun at(atMs: Long, slot: WakeUpSlot) = Unit
@@ -134,7 +138,7 @@ class Libre2ActivationViewModelTest {
 
     @Test fun `a geracao do sensor e gravada junto com a sessao`() = runBlocking {
         store.prefs.saveLibre2Session("AA:BB:CC:DD:EE:05", "EU", "e008", "9d08", "", "", "", 1L, gen = 1, blueStartSec = 5L, euFramTimeSec = 7L)
-        assertEquals(listOf(1, 7L), listOf(store.prefs.libre2Gen.first(), store.prefs.libre2EuFramTimeSec.first()))
+        assertEquals(1 to 7L, store.prefs.libre2Gen.first() to store.prefs.libre2EuFramTimeSec.first())
         store.prefs.saveLibre2Session("AA:BB:CC:DD:EE:04", "BR", "e007", "2b0a", "00", "{}", "", 1L, 1L)
         assertEquals(2, store.prefs.libre2Gen.first())
     }
