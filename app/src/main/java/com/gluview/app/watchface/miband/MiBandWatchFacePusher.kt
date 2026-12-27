@@ -125,19 +125,7 @@ class MiBandWatchFacePusher internal constructor(
     /** Intervalo mínimo entre tentativas, conforme o horário atual (local, granularidade de
      *  minuto) esteja dentro do período especial configurado ou não. O período pode cruzar a
      *  meia-noite (ex.: 22:00–07:00) ou não (ex.: 00:30–06:30). */
-    private suspend fun currentIntervalMs(): Long {
-        val dayMin = prefs.miBandDayIntervalMin.first()
-        val nightMin = prefs.miBandNightIntervalMin.first()
-        val startMin = prefs.miBandNightStartMin.first()
-        val endMin = prefs.miBandNightEndMin.first()
-        val nowMin = java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.systemDefault()).let { it.hour * 60 + it.minute }
-        val inSpecialPeriod = when {
-            startMin == endMin -> false
-            startMin < endMin  -> nowMin in startMin until endMin
-            else                -> nowMin >= startMin || nowMin < endMin
-        }
-        return (if (inSpecialPeriod) nightMin else dayMin).coerceAtLeast(1) * 60_000L
-    }
+    private suspend fun currentIntervalMs(): Long = com.gluview.app.watchface.BandFaceInterval.currentMs(prefs, clock())
 
     /**
      * Botão manual: envia o visor padrão com a leitura atual, e ele passa a ser o da pulseira. Retorna false

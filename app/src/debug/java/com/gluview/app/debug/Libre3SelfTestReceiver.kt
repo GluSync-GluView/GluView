@@ -110,9 +110,7 @@ class Libre3SelfTestReceiver : BroadcastReceiver() {
                         val log: (String) -> Unit = { m -> Log.i(tag, "MIBAND $m"); lines.append(m).append(" | ") }
                         val ok = if (intent.getStringExtra("auth") == "1") {
                             // Botão "Testar conexão" da tela: só conecta e autentica (MiBandClient).
-                            kotlinx.coroutines.withTimeoutOrNull(25_000) {
-                                deps.miBandClient().connectAndAuthenticate(mac, unhex(key), log, profile.authFlags)
-                            } ?: false
+                            deps.miBandClient().connectAndAuthenticate(mac, unhex(key), log, profile.authFlags) ?: false
                         } else if (intent.getStringExtra("synthetic") == "1") {
                             // App de teste sem leituras: mesmo gerador e mesmo uploader, com leitura sintética.
                             val bin = com.gluview.app.watchface.miband.MiBandWatchFaceGenerator(context, profile).generate(

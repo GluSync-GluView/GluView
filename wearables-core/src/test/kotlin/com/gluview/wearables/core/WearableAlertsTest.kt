@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -65,7 +66,7 @@ class WearableAlertsTest {
         }
     }
 
-    @Test fun `manager entrega alerta, respeita soneca e desiste depois de 3 tentativas`() = runBlocking {
+    @Test fun `manager entrega alerta e respeita soneca`() = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         try {
             val t = FakeTransport()
@@ -80,13 +81,6 @@ class WearableAlertsTest {
             assertEquals(listOf("62"), t.sent.filterIsInstance<WearableCommand.Alert>().map { it.body })   // o 2º caiu na soneca
             assertTrue(t.sent.last() is WearableCommand.Find)
 
-            val flaky = FakeTransport(failFirst = 10)
-            val m2 = WearableDeviceManager(flaky, scope, ReconnectBackoff(5, 5))
-            m2.start()
-            m2.enqueue(WearableCommand.Alert(WearableAlertKind.URGENT_LOW, "Urgente", "48", VibrationStyle.CALL))
-            kotlinx.coroutines.delay(500)
-            assertEquals(3, flaky.failures)   // 1ª + 2 novas tentativas, e desiste
-
             // "Encontrar" que falha não fica tentando para sempre.
             val dead = FakeTransport(failFirst = 100)
             val m3 = WearableDeviceManager(dead, scope, ReconnectBackoff(5, 5))
@@ -95,6 +89,120 @@ class WearableAlertsTest {
             kotlinx.coroutines.delay(300)
             assertEquals(1, dead.failures)
         } finally { scope.cancel() }
+    }
+
+    /** Relógio e aparelho de mentira: o tempo só anda quando o teste manda. */
+    private class Bench(val scope: CoroutineScope) {
+        @Volatile var now = 1_000_000_000L
+        @Volatile var result = SendResult.FAILED
+        val tries = CopyOnWriteArrayList<WearableCommand.Alert>()
+        val phases = CopyOnWriteArrayList<AlertPhase>()
+        val transport = object : WearableTransport {
+            override val info = WearableDeviceInfo("x", "X", "fake", WearableCapabilities(canVibrate = true))
+            override val events = MutableSharedFlow<WearableEvent>(extraBufferCapacity = 8)
+            override suspend fun connect() = true
+            override suspend fun disconnect() {}
+            override suspend fun isConnected() = true
+            override suspend fun send(command: WearableCommand) = error("o gerente usa deliver")
+            override suspend fun deliver(command: WearableCommand): SendResult { tries += command as WearableCommand.Alert; return result }
+        }
+        // O recuo é contado na hora de mentira; retryNow e alerta novo é que acordam o laço.
+        val m = WearableDeviceManager(transport, scope, ReconnectBackoff(60_000, 60_000), nowMs = { now })
+        init {
+            scope.launch(Dispatchers.Unconfined) { m.events.collect { if (it is WearableEvent.AlertProgress) phases += it.phase } }
+            m.start()
+        }
+        fun alert(kind: WearableAlertKind, body: String) = m.enqueue(WearableCommand.Alert(kind, "t", body, VibrationStyle.TRIPLE))
+        suspend fun await(what: String, ok: () -> Boolean) =
+            withTimeoutOrNull(3_000) { while (!ok()) kotlinx.coroutines.delay(5); true } ?: error("esperava $what; tentativas=$tries fases=$phases")
+        fun close() = scope.cancel()
+    }
+    private fun bench() = Bench(CoroutineScope(Dispatchers.Default + SupervisorJob()))
+
+    @Test fun `pulseira longe por 5 minutos recebe o alerta ao voltar`() = runBlocking {
+        val b = bench()
+        try {
+            b.alert(WearableAlertKind.LOW, "62")
+            b.await("a 1ª tentativa") { b.phases == listOf(AlertPhase.RETRYING) }
+            repeat(5) { i ->
+                b.now += 60_000
+                b.m.retryNow()
+                b.await("a tentativa do minuto ${i + 1}") { b.phases.size == i + 2 }
+            }
+            assertEquals("continua tentando, muito além de 3 vezes", 6, b.tries.size)
+            b.result = SendResult.DELIVERED
+            b.now += 60_000
+            b.m.retryNow()
+            b.await("a entrega") { b.phases.last() == AlertPhase.DELIVERED }
+            assertEquals("o alerta guarda a hora em que aconteceu", 1_000_000_000L, b.tries.last().atMs)
+            assertEquals("62", b.tries.last().body)
+        } finally { b.close() }
+    }
+
+    @Test fun `alerta vence em vez de chegar tarde demais`() = runBlocking {
+        val b = bench()
+        try {
+            b.alert(WearableAlertKind.QUICK_DROP, "caindo")
+            b.await("a 1ª tentativa") { b.tries.size == 1 && b.phases.isNotEmpty() }
+            b.now += WearableCommand.Alert.SHORT_LIFE_MS
+            b.m.retryNow()
+            b.await("a desistência") { b.phases.last() == AlertPhase.GAVE_UP }
+            assertEquals(1, b.tries.size)
+        } finally { b.close() }
+    }
+
+    @Test fun `glicemia normal ou alerta mais novo tiram o que nao chegou`() = runBlocking {
+        val b = bench()
+        try {
+            b.alert(WearableAlertKind.LOW, "62")
+            b.await("a 1ª tentativa") { b.phases.size == 1 }
+            b.alert(WearableAlertKind.URGENT_LOW, "50") // mais novo: vai na hora e o de 62 sai
+            b.await("a do novo") { b.tries.size == 2 && b.phases.size == 3 }
+            assertEquals(listOf(AlertPhase.RETRYING, AlertPhase.DROPPED, AlertPhase.RETRYING), b.phases.toList())
+            b.alert(WearableAlertKind.STALE, "sem sinal") // outro assunto: os dois esperam
+            b.await("a do sem sinal") { b.phases.size == 4 }
+            b.m.dropAlerts { it.kind == WearableAlertKind.URGENT_LOW }
+            assertEquals(AlertPhase.DROPPED, b.phases.last())
+            b.result = SendResult.DELIVERED
+            b.now += 60_000
+            b.m.retryNow()
+            b.await("só o sem sinal") { b.phases.last() == AlertPhase.DELIVERED }
+            kotlinx.coroutines.delay(50)
+            assertEquals(listOf("62", "50", "sem sinal", "sem sinal"), b.tries.map { it.body })
+        } finally { b.close() }
+    }
+
+    @Test fun `chamada sem resposta toca 3 vezes, com um minuto entre elas`() = runBlocking {
+        val b = bench()
+        try {
+            b.result = SendResult.NO_ANSWER
+            b.alert(WearableAlertKind.URGENT_LOW, "48")
+            b.await("a 1ª chamada") { b.phases.size == 1 }
+            b.now += 30_000
+            b.m.retryNow()
+            kotlinx.coroutines.delay(80)
+            assertEquals("leitura nova não encurta o intervalo da chamada", 1, b.tries.size)
+            for (n in 2..3) {
+                b.now += WearableDeviceManager.CALL_GAP_MS
+                b.m.enqueue(WearableCommand.Ping) // só acorda o laço
+                b.await("a ${n}ª chamada") { b.phases.size == n }
+            }
+            assertEquals(listOf(AlertPhase.UNANSWERED, AlertPhase.UNANSWERED, AlertPhase.NO_ANSWER), b.phases.toList())
+        } finally { b.close() }
+    }
+
+    @Test fun `soneca no meio das tentativas cala o alerta pendente`() = runBlocking {
+        val b = bench()
+        try {
+            b.alert(WearableAlertKind.LOW, "62")
+            b.await("a 1ª tentativa") { b.phases.size == 1 }
+            b.m.snoozeUntil(b.now + 600_000)
+            assertEquals("sai da fila já", AlertPhase.DROPPED, b.phases.last())
+            b.now += 660_000 // a soneca acabou
+            b.m.retryNow()
+            kotlinx.coroutines.delay(80)
+            assertEquals("não toca depois da soneca", 1, b.tries.size)
+        } finally { b.close() }
     }
 
     @Test fun `soneca pedida no aparelho vira um evento so e silencia os alertas`() = runBlocking {

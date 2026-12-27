@@ -13,7 +13,7 @@ class ReconnectBackoff(
     private val factor: Double = 2.0,
     private val jitterRatio: Double = 0.0
 ) {
-    private var attempt = 0
+    @Volatile private var attempt = 0
 
     fun reset() { attempt = 0 }
     fun attempts(): Int = attempt

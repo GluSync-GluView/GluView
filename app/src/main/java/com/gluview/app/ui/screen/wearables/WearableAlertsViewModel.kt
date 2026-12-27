@@ -3,8 +3,15 @@ package com.gluview.app.ui.screen.wearables
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.util.TimeFormat
+import com.gluview.app.util.epochMsToTimeOfDay
+import com.gluview.app.util.formatDate
+import com.gluview.app.util.formatDateTime
+import com.gluview.app.wearables.hub.AlertDeliveryLog
+import com.gluview.app.wearables.hub.DeliveryStatus
 import com.gluview.app.wearables.hub.WearableFamily
 import com.gluview.app.wearables.hub.WearablesHub
+import com.gluview.wearables.core.AlertPhase
 import com.gluview.wearables.core.AlertRule
 import com.gluview.wearables.core.WearableAlertKind
 import com.gluview.wearables.core.WearableAlertSettings
@@ -23,8 +30,22 @@ data class WearableFamilyUi(
     val settings: WearableAlertSettings,
     val configured: Boolean,
     val busy: Boolean = false,
-    val result: String? = null
+    val result: String? = null,
+    val delivery: DeliveryNote? = null
 )
+
+/** O que a tela diz de um alerta que não chegou: qual, de que horas e se ainda há tentativa ([AlertPhase]). */
+data class DeliveryNote(val kind: WearableAlertKind, val time: String, val phase: AlertPhase, val pending: Boolean) {
+    companion object {
+        fun of(s: DeliveryStatus, nowMs: Long, format: TimeFormat): DeliveryNote? {
+            val pending = s.pending(nowMs)
+            val d = pending ?: s.lastFailure(nowMs) ?: return null
+            val today = formatDate(d.alertAtMs) == formatDate(nowMs)
+            return DeliveryNote(d.kind, if (today) epochMsToTimeOfDay(d.alertAtMs, format) else formatDateTime(d.alertAtMs, format),
+                d.phase, pending != null)
+        }
+    }
+}
 
 /** Avisos que o relógio Wear OS dá sozinho. [cloud] = há conta na nuvem (baixa e alta dependem dela). */
 data class WatchOwnAlarmsUi(val noSignal: Boolean = false, val lowHigh: Boolean = false, val cloud: Boolean = true)
@@ -35,6 +56,7 @@ data class WearableAlertsUi(val families: List<WearableFamilyUi>, val snoozeMinu
 @HiltViewModel
 class WearableAlertsViewModel @Inject constructor(
     private val hub: WearablesHub,
+    deliveries: AlertDeliveryLog,
     private val prefs: AppPreferences
 ) : ViewModel() {
     private val configured = MutableStateFlow<Map<WearableFamily, Boolean>>(emptyMap())
@@ -55,7 +77,13 @@ class WearableAlertsViewModel @Inject constructor(
         }, snooze)
     }
 
-    val ui: StateFlow<WearableAlertsUi> = combine(base, own) { b, o -> b.copy(own = o) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
+    private val notes = combine(deliveries.status, prefs.timeFormat) { s, format ->
+        s.mapValues { (_, d) -> DeliveryNote.of(d, System.currentTimeMillis(), TimeFormat.fromString(format)) }
+    }
+
+    val ui: StateFlow<WearableAlertsUi> = combine(base, own, notes) { b, o, n ->
+        b.copy(families = b.families.map { it.copy(delivery = n[it.family]) }, own = o)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
         WearableAlertsUi(WearableFamily.entries.map { WearableFamilyUi(it, WearableAlertSettings.defaults(it.supportsCall), false) }, 30))
 
     init { refreshConfigured() }

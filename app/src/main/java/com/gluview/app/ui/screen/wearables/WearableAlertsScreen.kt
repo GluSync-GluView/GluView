@@ -30,6 +30,7 @@ import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.wearables.hub.WearableFamily
+import com.gluview.wearables.core.AlertPhase
 import com.gluview.wearables.core.AlertRule
 import com.gluview.wearables.core.VibrationStyle
 import com.gluview.wearables.core.WearableAlertKind
@@ -98,6 +99,7 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
             SwitchRow(stringResource(R.string.wearable_alerts_enabled), f.settings.enabled, { actions.onEnabled(family, it) },
                 description = stringResource(R.string.wearable_alerts_enabled_desc))
             if (f.settings.enabled) {
+                f.delivery?.let { DeliveryLine(it) }
                 WearableAlertSettings.KINDS.forEach { kind ->
                     HorizontalDivider()
                     KindRow(family, kind, f.settings.ruleFor(kind)) { actions.onRule(family, kind, it) }
@@ -126,6 +128,19 @@ private fun FamilyCard(f: WearableFamilyUi, actions: WearableAlertsActions) {
             }
         }
     }
+}
+
+/** O alerta que ainda não chegou ao aparelho, ou a última falha de entrega. */
+@Composable
+private fun DeliveryLine(d: DeliveryNote) {
+    val text = when {
+        d.pending && d.phase == AlertPhase.UNANSWERED -> R.string.wearable_delivery_unanswered
+        d.pending -> R.string.wearable_delivery_retrying
+        d.phase == AlertPhase.NO_ANSWER -> R.string.wearable_delivery_no_answer
+        else -> R.string.wearable_delivery_failed
+    }
+    Text(stringResource(text, stringResource(kindLabel(d.kind)), d.time), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error)
 }
 
 /** O relógio avisa por conta própria quando o celular some, descarrega ou fica longe. */

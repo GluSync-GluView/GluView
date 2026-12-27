@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -41,6 +42,7 @@ class WearableDeviceManager(
     val events: SharedFlow<WearableEvent> = _events.asSharedFlow()
 
     private val running = AtomicBoolean(false)
+    @Volatile private var lastTryMs = 0L
     private var loopJob: Job? = null
     private var collectJob: Job? = null
 
@@ -62,13 +64,19 @@ class WearableDeviceManager(
     }
 
     fun enqueue(command: WearableCommand) {
-        queue.enqueue(command)
+        if (command is WearableCommand.Alert) {
+            backoff.reset() // alerta novo não paga pela espera do anterior
+            val now = nowMs()
+            queue.enqueue(if (command.atMs > 0L) command else command.copy(atMs = now)).forEach { progress(it, AlertPhase.DROPPED) }
+        } else queue.enqueue(command)
         wake.trySend(Unit)
     }
 
     /** Soneca vinda de fora (ex.: a pessoa silenciou no celular). */
     fun snoozeUntil(untilMs: Long) {
         _state.value = _state.value.copy(snoozedUntilMs = maxOf(_state.value.snoozedUntilMs, untilMs))
+        // O que esperava nova tentativa não pode tocar quando a soneca acabar.
+        if (isSnoozed()) dropAlerts { true }
     }
 
     /** A pessoa desfez a soneca no celular: volta a avisar. */
@@ -87,32 +95,81 @@ class WearableDeviceManager(
 
     fun isSnoozed(): Boolean = nowMs() < _state.value.snoozedUntilMs
 
+    /**
+     * Tira da fila os alertas que [isOver] diz que já não valem (a glicemia normalizou). O que está sendo mandado
+     * agora segue; se falhar, sai na próxima chamada.
+     */
+    fun dropAlerts(isOver: (WearableCommand.Alert) -> Boolean) = queue.removeAlerts(isOver).forEach { progress(it, AlertPhase.DROPPED) }
+
+    /**
+     * Há notícia do sensor (o celular está acordado): tenta já o alerta que ainda não chegou. A espera entre
+     * tentativas não anda com o celular dormindo, e sem isto a pulseira que voltou ficava sem o aviso.
+     */
+    fun retryNow() {
+        if (nowMs() - lastTryMs in 0 until MIN_RETRY_GAP_MS) return
+        if (queue.hurryAlerts()) wake.trySend(Unit)
+    }
+
     private suspend fun loop() {
         while (running.get() && scope.isActive) {
-            if (queue.isEmpty()) { wake.receive(); continue }
+            queue.removeAlerts { it.expiresAtMs <= nowMs() }.forEach { progress(it, AlertPhase.GAVE_UP) }
+            val wait = queue.waitMs(nowMs())
+            if (wait == null) { wake.receive(); continue }
+            if (wait > 0L) { withTimeoutOrNull(wait) { wake.receive() }; continue }
             if (!transport.isConnected()) {
                 val ok = runCatching { transport.connect() }.getOrDefault(false)
-                if (!ok) { backoff.waitNext(); continue }
+                if (!ok) { pause(); continue }
             }
-            backoff.reset()
-            val cmd = queue.poll() ?: continue
-            if ((cmd is WearableCommand.Vibrate || cmd is WearableCommand.Alert) && isSnoozed()) continue
+            val cmd = queue.poll(nowMs()) ?: continue
+            if ((cmd is WearableCommand.Vibrate || cmd is WearableCommand.Alert) && isSnoozed()) {
+                if (cmd is WearableCommand.Alert) progress(cmd, AlertPhase.DROPPED)
+                continue
+            }
             if (!transport.info.capabilities.canVibrate && cmd is WearableCommand.Vibrate) continue
             if (!transport.info.capabilities.canReportBattery && cmd is WearableCommand.RequestBattery) continue
-            val sent = runCatching { transport.send(cmd) }.getOrDefault(false)
-            if (!sent) {
+            lastTryMs = nowMs()
+            val result = runCatching { transport.deliver(cmd) }.getOrDefault(SendResult.FAILED)
+            if (result != SendResult.FAILED) backoff.reset()
+            if (cmd is WearableCommand.Alert) { settle(cmd, result); continue }
+            if (result == SendResult.FAILED) {
                 // reconecta no próximo ciclo; recoloca comandos que não são glicose obsoleta
-                // Alerta tenta no máximo 3 vezes: um aviso velho chegando muito depois engana.
-                when {
-                    cmd is WearableCommand.Alert -> if (cmd.attempt < 2) queue.enqueue(cmd.copy(attempt = cmd.attempt + 1))
-                    cmd is WearableCommand.Find -> Unit   // "achar a pulseira" é na hora; não insiste depois
-                    cmd !is WearableCommand.SendGlucose -> queue.enqueue(cmd)
-                }
+                // "achar a pulseira" é na hora; não insiste depois
+                if (cmd !is WearableCommand.Find && cmd !is WearableCommand.SendGlucose) queue.enqueue(cmd)
                 runCatching { transport.disconnect() }
                 // Falhou: espera o recuo antes de reconectar (antes reconectava e reenviava sem pausa).
-                backoff.waitNext()
+                pause()
             }
         }
+    }
+
+    /** O alerta que não chegou volta à fila, com espera cada vez maior, até chegar, vencer ou deixar de valer. */
+    private suspend fun settle(alert: WearableCommand.Alert, result: SendResult) {
+        when (result) {
+            SendResult.DELIVERED -> progress(alert, AlertPhase.DELIVERED)
+            SendResult.WAITING -> progress(alert, AlertPhase.WAITING)
+            SendResult.UNCONFIRMED -> progress(alert, AlertPhase.UNCONFIRMED)
+            SendResult.NO_ANSWER -> {
+                val times = alert.unanswered + 1
+                if (times >= MAX_CALLS) progress(alert, AlertPhase.NO_ANSWER)
+                else retry(alert.copy(unanswered = times, notBeforeMs = nowMs() + CALL_GAP_MS), AlertPhase.UNANSWERED)
+            }
+            SendResult.FAILED -> {
+                runCatching { transport.disconnect() }
+                retry(alert.copy(attempt = alert.attempt + 1, notBeforeMs = nowMs() + backoff.nextDelayMs()), AlertPhase.RETRYING)
+            }
+        }
+    }
+
+    private fun retry(alert: WearableCommand.Alert, phase: AlertPhase) {
+        progress(alert, phase)
+        if (isSnoozed() || !queue.requeue(alert)) progress(alert, AlertPhase.DROPPED)
+    }
+
+    /** Espera o recuo; comando novo na fila interrompe. */
+    private suspend fun pause() { withTimeoutOrNull(backoff.nextDelayMs()) { wake.receive() } }
+
+    private fun progress(a: WearableCommand.Alert, phase: AlertPhase) {
+        _events.tryEmit(WearableEvent.AlertProgress(info.id, a.kind, a.atMs, phase))
     }
 
     private fun handleEvent(e: WearableEvent) {
@@ -122,8 +179,16 @@ class WearableDeviceManager(
             is WearableEvent.Battery -> _state.value = _state.value.copy(battery = e.status)
             // Soneca pelo aparelho (ex.: recusou a "chamada" na pulseira): o evento segue adiante uma vez só.
             is WearableEvent.SnoozeRequested -> applySnooze(snoozeMinutes)
+            is WearableEvent.AlertProgress -> Unit
             is WearableEvent.Error -> _state.value = _state.value.copy(lastError = e.message)
         }
         _events.tryEmit(e)
+    }
+
+    companion object {
+        /** A "chamada" sem resposta toca de novo depois disto, até [MAX_CALLS] vezes no total. */
+        const val CALL_GAP_MS = 60_000L
+        const val MAX_CALLS = 3
+        private const val MIN_RETRY_GAP_MS = 20_000L
     }
 }

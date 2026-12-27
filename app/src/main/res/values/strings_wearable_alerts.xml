@@ -5,7 +5,7 @@
     <string name="wearable_alerts_nav_subtitle">Vibração de cada alerta na pulseira ou no relógio</string>
     <string name="wearable_alerts_intro">Os alertas do GluView também podem vibrar na pulseira ou no relógio, cada um com o padrão que você escolher. É sempre um aviso a mais: o alerta do celular continua igual. Se todos os tipos de alerta de uma faixa estiverem desligados no celular, ela também não vibra no pulso.</string>
     <string name="wearable_alerts_snooze_section">Soneca pelo pulso</string>
-    <string name="wearable_alerts_snooze_desc">Na Mi Band e na Amazfit, o alerta \"Chamada\" toca até você recusar. Recusar silencia os alertas (no celular também) por este tempo.</string>
+    <string name="wearable_alerts_snooze_desc">Na Mi Band e na Amazfit, o alerta \"Chamada\" toca por 30 segundos e, sem resposta, repete até 3 vezes. Recusar silencia os alertas (no celular também) por este tempo.</string>
     <string name="wearable_alerts_minutes">%1$d min</string>
     <string name="wearable_alerts_ready">Pareado</string>
     <string name="wearable_alerts_not_paired">Não pareado</string>
@@ -19,8 +19,13 @@
     <string name="wearable_alerts_find_ok">A pulseira está vibrando.</string>
     <string name="wearable_alerts_test_fail">Não chegou. Confira se o aparelho está perto, ligado e pareado.</string>
 
+    <string name="wearable_delivery_retrying">%1$s, %2$s: ainda não chegou. O GluView continua tentando.</string>
+    <string name="wearable_delivery_unanswered">%1$s, %2$s: tocou sem resposta e vai tocar de novo.</string>
+    <string name="wearable_delivery_failed">Última falha: %1$s, %2$s. O alerta não chegou.</string>
+    <string name="wearable_delivery_no_answer">Última falha: %1$s, %2$s. A chamada tocou 3 vezes sem resposta.</string>
+
     <string name="wearable_family_huami">Mi Band 4 a 7 e Amazfit</string>
-    <string name="wearable_family_huami_hint">Usa o pareamento da tela da Mi Band. Única com \"Chamada\": toca até você recusar no pulso.</string>
+    <string name="wearable_family_huami_hint">Usa o pareamento da tela da Mi Band. Única com \"Chamada\": toca por 30 segundos, até 3 vezes, e você pode recusar no pulso.</string>
     <string name="wearable_family_xiaomi">Mi Band 8 e Mi Band 9 Active</string>
     <string name="wearable_family_xiaomi_hint">Usa o pareamento da Xiaomi nova, na tela da Mi Band. Chega como notificação e vibra no padrão escolhido.</string>
     <string name="wearable_family_wearos">Relógio Wear OS</string>

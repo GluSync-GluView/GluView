@@ -9,8 +9,10 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.util.Log
+import com.gluview.app.wearables.HuamiBandLink
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -34,18 +36,27 @@ import kotlin.coroutines.resume
  */
 @Singleton
 class MiBandClient @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val link: HuamiBandLink
 ) {
     private val tag = "MiBandHuami"
 
-    @SuppressLint("MissingPermission")
+    private companion object { const val TIMEOUT_MS = 25_000L }
+
+    /**
+     * Teste de pareamento, na vez da pulseira ([HuamiBandLink]): antes disputava a conexão com um alerta ou um
+     * visor em andamento. null = não respondeu em [TIMEOUT_MS], contados só com a pulseira na mão.
+     */
     suspend fun connectAndAuthenticate(
         mac: String,
         key: ByteArray,
         log: (String) -> Unit,
         /** F7.2: byte de autenticação do modelo (Mi Band 4/5/6 e afins 0x00, o de sempre; Bip 0x08). */
         authFlags: Byte = 0x00
-    ): Boolean = suspendCancellableCoroutine { cont ->
+    ): Boolean? = link.alert { withTimeoutOrNull(TIMEOUT_MS) { authenticate(mac, key, log, authFlags) } }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun authenticate(mac: String, key: ByteArray, log: (String) -> Unit, authFlags: Byte): Boolean = suspendCancellableCoroutine { cont ->
         fun emit(msg: String) { Log.i(tag, msg); log(msg) }
 
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter

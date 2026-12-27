@@ -3,7 +3,7 @@ package com.gluview.wearables.core
 /**
  * Plano 21, F7.1 (pedido do Felipe, 22/11/2026): a vibração de cada tipo de alerta é configurável em
  * qualquer pulseira ou relógio. Um estilo é uma sequência [liga, pausa, liga, …] em ms; CALL é a "chamada"
- * das Huami (toca até a pessoa recusar — e recusar é a soneca pela pulseira); onde não existe, vira INSISTENT.
+ * das Huami (toca até a pessoa responder, por até 30 s — e recusar é a soneca pela pulseira); onde não existe, vira INSISTENT.
  */
 enum class VibrationStyle(val id: String, val segmentsMs: LongArray) {
     /** Só o texto, sem vibração a mais (a pulseira pode dar o toque curto dela de notificação). */

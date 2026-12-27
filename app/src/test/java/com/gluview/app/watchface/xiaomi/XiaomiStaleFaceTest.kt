@@ -2,6 +2,7 @@ package com.gluview.app.watchface.xiaomi
 
 import com.gluview.app.domain.model.GlucoseReading
 import com.gluview.app.domain.model.GlucoseZone
+import com.gluview.app.watchface.BandFaceInterval
 import com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher.Companion.isStale
 import com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher.Companion.needsStaleFace
 import com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher.FaceData
@@ -15,8 +16,8 @@ class XiaomiStaleFaceTest {
     private val now = 1_800_000_000_000L
     private val min = 60_000L
     private fun r(ageMin: Int) = GlucoseReading(120.0, "Flat", "→", "", GlucoseZone.NORMAL, 0, false, 0, now - ageMin * min)
-    private fun needs(ageMin: Int, shown: Long = 0L, lastTryMin: Int = 60) =
-        needsStaleFace(r(ageMin), now, 20, shown, now - lastTryMin * min, 5 * min)
+    private fun needs(ageMin: Int, shown: Long = 0L, lastTryMin: Int = 60, tried: Long = 0L) =
+        needsStaleFace(r(ageMin), now, 20, shown, tried, now - lastTryMin * min, 5 * min)
 
     @Test fun `leitura velha pede o visor sem numero uma vez`() {
         assertFalse(needs(19)); assertTrue(needs(20)); assertTrue(needs(600))
@@ -24,8 +25,26 @@ class XiaomiStaleFaceTest {
         assertTrue("outra medição que envelheceu", needs(25, shown = r(300).epochMs))
     }
 
-    @Test fun `envio que falhou tenta de novo no intervalo`() {
-        assertFalse(needs(30, lastTryMin = 4)); assertTrue(needs(30, lastTryMin = 5))
+    @Test fun `o sem sinal sai na hora e so repete no intervalo`() {
+        assertTrue("1ª tentativa, logo depois de um visor normal", needs(20, lastTryMin = 1))
+        val tried = r(30).epochMs
+        assertFalse(needs(30, lastTryMin = 4, tried = tried)); assertTrue(needs(30, lastTryMin = 5, tried = tried))
+    }
+
+    @Test fun `subida e queda rapidas tem duas setas`() {
+        assertEquals(90f to 2, XiaomiWatchfacePusher.arrowShape("↑↑"))
+        assertEquals(90f to 1, XiaomiWatchfacePusher.arrowShape("↑"))
+        assertEquals(-90f to 2, XiaomiWatchfacePusher.arrowShape("↓↓"))
+        assertEquals(-90f to 1, XiaomiWatchfacePusher.arrowShape("↓"))
+        assertEquals(null, XiaomiWatchfacePusher.arrowShape("?"))
+    }
+
+    @Test fun `o intervalo da noite vale para a Xiaomi`() {
+        fun at(h: Int, m: Int = 0) = BandFaceInterval.minutes(dayMin = 5, nightMin = 30, startMin = 22 * 60, endMin = 7 * 60, nowMin = h * 60 + m)
+        assertEquals(5, at(21, 59)); assertEquals(30, at(22)); assertEquals(30, at(3)); assertEquals(5, at(7))
+        assertEquals("sem cruzar a meia-noite", 30, BandFaceInterval.minutes(5, 30, 30, 390, 60))
+        assertEquals("período vazio", 5, BandFaceInterval.minutes(5, 30, 60, 60, 60))
+        assertEquals("nunca zero", 1, BandFaceInterval.minutes(0, 30, 60, 60, 0))
     }
 
     @Test fun `leitura ja marcada como velha`() {

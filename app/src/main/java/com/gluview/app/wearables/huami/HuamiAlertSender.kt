@@ -10,7 +10,9 @@ import com.polidea.rxandroidble2.RxBleConnection
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.reactivex.disposables.CompositeDisposable
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.rx2.await
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,8 +28,9 @@ import javax.inject.Singleton
  * Porte do comportamento do WatchDrip+ (GPLv3, MiBandService/AlertMessage/AlertLevelMessage):
  *  - texto do alerta pelo Alert Notification (0x2A46);
  *  - vibração no padrão escolhido pelo Immediate Alert (0x2A06): FF, liga (ms), pausa (ms), vezes;
- *  - "chamada" (CALL): categoria 3 no 0x2A46 — a pulseira toca até a pessoa recusar; recusar (evento 0x07
- *    em 0x0010) é a soneca pela pulseira; sem resposta, a chamada é encerrada (00 C0 00 03 03… em 0x0020).
+ *  - "chamada" (CALL): categoria 3 no 0x2A46 — a pulseira toca até a pessoa responder, por até 30 s; recusar
+ *    (evento 0x07 em 0x0010) é a soneca pela pulseira; sem resposta, a chamada é encerrada (00 C0 00 03 03… em
+ *    0x0020) e quem pediu decide se toca de novo ([CallResult.TIMEOUT]).
  * Conecta, autentica (flags do modelo), avisa e desconecta.
  */
 @Singleton
@@ -51,6 +54,14 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
         const val CATEGORY_CALL: Byte = 3
         const val EVENT_CALL_REJECT: Byte = 0x07
         const val EVENT_CALL_IGNORE: Byte = 0x09
+
+        /** Resposta da pessoa à chamada; [CallResult.NONE] = a conexão caiu antes ([dropped]). */
+        internal suspend fun awaitAnswer(events: ReceiveChannel<ByteArray>, dropped: Deferred<Unit>): CallResult {
+            while (true) {
+                val e = select<ByteArray?> { events.onReceive { it }; dropped.onAwait { null } } ?: return CallResult.NONE
+                when (e.firstOrNull()) { EVENT_CALL_REJECT -> return CallResult.REJECTED; EVENT_CALL_IGNORE -> return CallResult.IGNORED }
+            }
+        }
         val COMMAND_DISABLE_CALL = byteArrayOf(0x00, 0xc0.toByte(), 0x00, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00)
 
         /** AlertLevelMessage.getPeriodicVibrationMessage: FF + liga LE16 + pausa LE16 + vezes. */
@@ -74,18 +85,14 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
 
     suspend fun alert(mac: String, key: ByteArray, profile: HuamiProfile, title: String, body: String,
                       style: VibrationStyle, callTimeoutMs: Long = 30_000, log: (String) -> Unit = {}): Outcome =
-        session(mac, key, profile, log) { conn, events, maxWrite ->
+        session(mac, key, profile, log) { conn, events, maxWrite, dropped ->
             if (style == VibrationStyle.CALL) {
                 conn.writeCharacteristic(CH_NEW_ALERT, alertCommand(CATEGORY_CALL, "$title $body".trim(), maxWrite)).await()
                 log("Chamada enviada; esperando a pessoa responder…")
                 val ev = withTimeoutOrNull(callTimeoutMs) {
-                    var r: CallResult? = null
-                    while (r == null) {
-                        val e = events.receive()
-                        r = when (e.firstOrNull()) { EVENT_CALL_REJECT -> CallResult.REJECTED; EVENT_CALL_IGNORE -> CallResult.IGNORED; else -> null }
-                    }
-                    r
+                    awaitAnswer(events, dropped)
                 } ?: CallResult.TIMEOUT
+                if (ev == CallResult.NONE) { log("❌ a pulseira desconectou com a chamada tocando"); return@session Outcome(false) }
                 if (ev != CallResult.REJECTED) {
                     // Encerra a chamada na pulseira (sem resposta ou ignorada).
                     runCatching { conn.writeCharacteristic(CH_CHUNKED, COMMAND_DISABLE_CALL).await() }
@@ -103,17 +110,17 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
 
     /** "Achar a pulseira": vibra forte algumas vezes. */
     suspend fun find(mac: String, key: ByteArray, profile: HuamiProfile, log: (String) -> Unit = {}): Boolean =
-        session(mac, key, profile, log) { conn, _, _ ->
+        session(mac, key, profile, log) { conn, _, _, _ ->
             conn.writeCharacteristic(CH_ALERT_LEVEL, vibrationCommand(VibrationStyle.INSISTENT)).await()
             Outcome(true)
         }.ok
 
     private suspend fun session(mac: String, key: ByteArray, profile: HuamiProfile, log: (String) -> Unit,
-                                block: suspend (RxBleConnection, Channel<ByteArray>, Int) -> Outcome): Outcome =
+                                block: suspend (RxBleConnection, Channel<ByteArray>, Int, Deferred<Unit>) -> Outcome): Outcome =
         link.alert { connected(mac, key, profile, log, block) }
 
     private suspend fun connected(mac: String, key: ByteArray, profile: HuamiProfile, log: (String) -> Unit,
-                                  block: suspend (RxBleConnection, Channel<ByteArray>, Int) -> Outcome): Outcome {
+                                  block: suspend (RxBleConnection, Channel<ByteArray>, Int, Deferred<Unit>) -> Outcome): Outcome {
         fun emit(m: String) { Log.i(tag, m); log(m) }
         val device = try { rx.getBleDevice(mac) } catch (e: Exception) { emit("MAC inválido"); return Outcome(false) }
         val disposables = CompositeDisposable()
@@ -149,7 +156,7 @@ class HuamiAlertSender @Inject constructor(@ApplicationContext private val conte
             conn.writeCharacteristic(CH_AUTH, byteArrayOf((0x03 or c.toInt()).toByte(), a) + enc).await()
             val res = next() ?: run { emit("❌ sem confirmação da autenticação"); return Outcome(false) }
             if (res.size < 3 || res[2].toInt() != 0x01) { emit("❌ chave de autenticação recusada"); return Outcome(false) }
-            block(conn, eventCh, (mtu - 3).coerceAtLeast(20))
+            block(conn, eventCh, (mtu - 3).coerceAtLeast(20), dropped)
         } catch (e: Exception) {
             emit("❌ erro: ${e.message}")
             Outcome(false)

@@ -23,6 +23,7 @@ import com.gluview.app.util.personLabel
 import com.gluview.app.util.toGraphReading
 import com.gluview.app.R
 import com.gluview.app.util.withAppLanguage
+import com.gluview.app.watchface.BandFaceInterval
 import com.gluview.app.watchface.miband.MIBAND_GRAPH_HOURS
 import com.gluview.app.wearables.xiaomi.XiaomiBandClient
 import com.gluview.wearables.xiaomi.watchface.XiaomiWatchfaceBuilder
@@ -48,7 +49,7 @@ enum class XiaomiBandModel(val id: String, val label: String, val family: Family
 /**
  * Plano 21, F7.4 — glicemia com gráfico no visor da Xiaomi nova (Mi Band 8/9/9 Active), como o visor da
  * Mi Band 6: o fundo (valor, seta, variação, idade e o gráfico de 3 h) é desenhado no celular e o visor
- * inteiro é refeito e reenviado a cada leitura, respeitando o intervalo dia/noite da tela da Mi Band. A
+ * inteiro é refeito e reenviado a cada leitura, respeitando o intervalo de dia e o da noite da tela da Mi Band. A
  * hora vem de 4 dígitos que a própria pulseira atualiza. Dois ids alternados: instala o novo, ativa e apaga
  * o anterior (a pulseira não acumula visores).
  *
@@ -67,27 +68,42 @@ class XiaomiWatchfacePusher @Inject constructor(
     @Volatile private var lastAttemptMs = 0L
     /** Medição que a pulseira já mostra como velha (ver [maybeSendStale]). */
     @Volatile private var shownStaleMs = 0L
+    /** Medição cujo "sem sinal" já foi tentado: a 1ª tentativa sai na hora, as outras respeitam o intervalo. */
+    @Volatile private var triedStaleMs = 0L
 
     companion object {
         const val ID_A = "167210065"
         const val ID_B = "167210066"
         private const val STALE_GREY = 0xFFB0BEC5.toInt()
+        /** Distância entre as duas setas, em tamanhos de seta. */
+        private const val ARROW_STEP = 0.8f
 
         internal fun isStale(reading: GlucoseReading, nowMs: Long, noSignalMin: Int): Boolean =
             reading.isStale || reading.zone == GlucoseZone.STALE ||
                 (if (reading.epochMs > 0) nowMs - reading.epochMs else reading.minutesAgo * 60_000L) >= noSignalMin * 60_000L
 
-        /** Hora de trocar o número velho por "sem sinal": uma vez por medição, respeitando o intervalo entre tentativas. */
+        /**
+         * Hora de trocar o número velho por "sem sinal": uma vez por medição. A 1ª tentativa não espera o
+         * intervalo (à noite ele chega a 30 min, com o valor velho colorido no pulso); as outras, sim.
+         */
         internal fun needsStaleFace(
-            reading: GlucoseReading, nowMs: Long, noSignalMin: Int, shownStaleMs: Long, lastAttemptMs: Long, minIntervalMs: Long
-        ): Boolean = isStale(reading, nowMs, noSignalMin) && shownStaleMs != reading.epochMs && nowMs - lastAttemptMs >= minIntervalMs
+            reading: GlucoseReading, nowMs: Long, noSignalMin: Int, shownStaleMs: Long, triedStaleMs: Long,
+            lastAttemptMs: Long, minIntervalMs: Long
+        ): Boolean = isStale(reading, nowMs, noSignalMin) && shownStaleMs != reading.epochMs &&
+            (triedStaleMs != reading.epochMs || nowMs - lastAttemptMs >= minIntervalMs)
+
+        /** Inclinação da seta em graus e quantas desenhar; null = sem tendência. */
+        internal fun arrowShape(arrow: String): Pair<Float, Int>? = when (arrow) {
+            "↑↑" -> 90f to 2; "↑" -> 90f to 1; "↗" -> 45f to 1; "→" -> 0f to 1; "↘" -> -45f to 1; "↓" -> -90f to 1; "↓↓" -> -90f to 2
+            else -> null
+        }
     }
 
     suspend fun maybeAutoSend() {
         if (com.gluview.app.demo.DemoMode.active) return // Plano 24, P5: nada sai do aparelho na demonstração.
         if (!prefs.xiaomiBandFace.first()) return
         val now = System.currentTimeMillis()
-        val minMs = prefs.miBandDayIntervalMin.first().coerceAtLeast(1) * 60_000L
+        val minMs = BandFaceInterval.currentMs(prefs, now)
         if (!prefs.miBandUpdateEveryReading.first() && now - lastAttemptMs < minMs) return
         lastAttemptMs = now
         val ok = send { Log.d(tag, it) }
@@ -104,9 +120,10 @@ class XiaomiWatchfacePusher @Inject constructor(
         if (!prefs.xiaomiBandFace.first()) return
         val reading = repository.latest() ?: return
         val now = System.currentTimeMillis()
-        val minMs = prefs.miBandDayIntervalMin.first().coerceAtLeast(1) * 60_000L
-        if (!needsStaleFace(reading, now, prefs.sensorNoSignalMin.first(), shownStaleMs, lastAttemptMs, minMs)) return
+        val minMs = BandFaceInterval.currentMs(prefs, now)
+        if (!needsStaleFace(reading, now, prefs.sensorNoSignalMin.first(), shownStaleMs, triedStaleMs, lastAttemptMs, minMs)) return
         lastAttemptMs = now
+        triedStaleMs = reading.epochMs
         val ok = send { Log.d(tag, it) }
         Log.i(tag, "Visor sem sinal na Xiaomi: ${if (ok) "ok" else "falhou"}")
     }
@@ -204,11 +221,18 @@ class XiaomiWatchfacePusher @Inject constructor(
         p.color = if (d.stale) STALE_GREY else d.color
         p.textSize = if (tall) 64f else 52f
         val text = if (d.stale) "--" else d.value
+        val (deg, arrows) = arrowShape(d.arrow) ?: (0f to 0)
+        // Subida ou queda rápida: duas setas lado a lado, que podem pedir uma letra um pouco menor.
+        fun arrowsW() = p.textSize * 0.5f * (1f + ARROW_STEP * (arrows - 1).coerceAtLeast(0))
+        fun groupW() = p.measureText(text) + 8 + arrowsW()
+        while (groupW() > w - 4 && p.textSize > 24f) p.textSize -= 2f
         val tw = p.measureText(text)
         val arrowS = p.textSize * 0.5f
-        val groupW = tw + 8 + arrowS
-        c.drawText(text, cx - groupW / 2 + tw / 2, valueY, p)
-        if (!d.stale) drawArrow(c, cx - groupW / 2 + tw + 8 + arrowS / 2, valueY - p.textSize * 0.35f, arrowS, d.arrow, p)
+        val left = cx - groupW() / 2
+        c.drawText(text, left + tw / 2, valueY, p)
+        if (!d.stale) repeat(arrows) { n ->
+            drawArrow(c, left + tw + 8 + arrowS / 2 + n * arrowS * ARROW_STEP, valueY - p.textSize * 0.35f, arrowS, deg, p)
+        }
         p.color = STALE_GREY; p.textSize = if (tall) 22f else 18f
         // Com o nome a linha pode não caber: a letra encolhe até caber.
         while (p.measureText(d.detail) > w - 8 && p.textSize > 11f) p.textSize -= 1f
@@ -231,8 +255,7 @@ class XiaomiWatchfacePusher @Inject constructor(
 
     private fun argb(b: Bitmap): Argb { val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); return Argb(b.width, b.height, px) }
 
-    private fun drawArrow(c: Canvas, x: Float, y: Float, s: Float, arrow: String, p: Paint) {
-        val deg = when (arrow) { "↑", "↑↑" -> 90f; "↗" -> 45f; "→" -> 0f; "↘" -> -45f; "↓", "↓↓" -> -90f; else -> return }
+    private fun drawArrow(c: Canvas, x: Float, y: Float, s: Float, deg: Float, p: Paint) {
         c.save(); c.rotate(-deg, x, y)
         val path = Path().apply {
             moveTo(x - s / 2, y - s / 7); lineTo(x, y - s / 7); lineTo(x, y - s / 2.6f); lineTo(x + s / 2, y)

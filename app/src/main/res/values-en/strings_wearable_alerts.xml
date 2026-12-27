@@ -4,7 +4,7 @@
     <string name="wearable_alerts_nav_subtitle">Vibration of each alert on your band or watch</string>
     <string name="wearable_alerts_intro">GluView alerts can also vibrate on your band or watch, each with the pattern you choose. It is always an extra warning: the phone alert stays the same. If every alert type of a range is turned off on the phone, it does not vibrate on your wrist either.</string>
     <string name="wearable_alerts_snooze_section">Snooze from the wrist</string>
-    <string name="wearable_alerts_snooze_desc">On Mi Band and Amazfit, the \"Call\" alert rings until you decline it. Declining silences alerts (on the phone too) for this long.</string>
+    <string name="wearable_alerts_snooze_desc">On Mi Band and Amazfit, the \"Call\" alert rings for 30 seconds and, if nobody answers, repeats up to 3 times. Declining silences alerts (on the phone too) for this long.</string>
     <string name="wearable_alerts_minutes">%1$d min</string>
     <string name="wearable_alerts_ready">Paired</string>
     <string name="wearable_alerts_not_paired">Not paired</string>
@@ -18,8 +18,13 @@
     <string name="wearable_alerts_find_ok">The band is vibrating.</string>
     <string name="wearable_alerts_test_fail">It did not arrive. Check that the device is nearby, on and paired.</string>
 
+    <string name="wearable_delivery_retrying">%1$s, %2$s: not delivered yet. GluView keeps trying.</string>
+    <string name="wearable_delivery_unanswered">%1$s, %2$s: rang with no answer and will ring again.</string>
+    <string name="wearable_delivery_failed">Last failure: %1$s, %2$s. The alert did not arrive.</string>
+    <string name="wearable_delivery_no_answer">Last failure: %1$s, %2$s. The call rang 3 times with no answer.</string>
+
     <string name="wearable_family_huami">Mi Band 4 to 7 and Amazfit</string>
-    <string name="wearable_family_huami_hint">Uses the pairing from the Mi Band screen. The only one with \"Call\": it rings until you decline it on the wrist.</string>
+    <string name="wearable_family_huami_hint">Uses the pairing from the Mi Band screen. The only one with \"Call\": it rings for 30 seconds, up to 3 times, and you can decline it on the wrist.</string>
     <string name="wearable_family_xiaomi">Mi Band 8 and Mi Band 9 Active</string>
     <string name="wearable_family_xiaomi_hint">Uses the new Xiaomi pairing on the Mi Band screen. Arrives as a notification and vibrates with the chosen pattern.</string>
     <string name="wearable_family_wearos">Wear OS watch</string>

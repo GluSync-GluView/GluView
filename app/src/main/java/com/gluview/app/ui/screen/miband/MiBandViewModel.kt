@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 /** Resultado da última ação, resumido para a tela (o log técnico fica em "Ver detalhes"). */
@@ -200,11 +199,9 @@ class MiBandViewModel @Inject constructor(
         viewModelScope.launch {
             prefs.saveMiBandPairing(mac, keyStr)
             val keyBytes = parseHex(keyStr)
-            val ok = withTimeoutOrNull(25_000L) {
-                val profile = com.gluview.app.wearables.huami.HuamiLegacyModel.fromId(_model.value)
-                    ?.let { com.gluview.app.watchface.miband.HuamiProfile.of(it) } ?: com.gluview.app.watchface.miband.HuamiProfile.MI_BAND_6
-                client.connectAndAuthenticate(mac, keyBytes, { append(it) }, profile.authFlags)
-            }
+            val profile = com.gluview.app.wearables.huami.HuamiLegacyModel.fromId(_model.value)
+                ?.let { com.gluview.app.watchface.miband.HuamiProfile.of(it) } ?: com.gluview.app.watchface.miband.HuamiProfile.MI_BAND_6
+            val ok = client.connectAndAuthenticate(mac, keyBytes, { append(it) }, profile.authFlags)
             if (ok == null) {
                 append("⏱️ Tempo esgotado (25s). Confirme que a band está ligada, próxima e com Bluetooth ativo.")
             }
