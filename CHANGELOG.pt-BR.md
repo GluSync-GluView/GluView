@@ -73,6 +73,11 @@ português, inglês e espanhol, está em [`release-notes/`](release-notes) e nas
   perdeu. Tirar a permissão de Bluetooth não fecha mais o app, e a leitura volta sozinha quando você devolve a permissão
   (G6, G7, SmartGuide e MedLevensohn) ou religa o Bluetooth (Libre 3, G7 e leitores acoplados).
 - Trocar ou ativar um sensor: sair da tela no meio não deixa mais o app parado, sem leitura.
+- Ajuste fino do Sibionics: só aceita uma correção pequena (fator de 0,7 a 1,4), com leitura de menos de 10 minutos, sensor
+  com mais de 2 horas de uso e glicemia estável. Antes de gravar, mostra como 55, 70 e 180 vão aparecer. O valor do medidor
+  é lido na unidade que você escolheu. **Se você já usa um ajuste, confira em Ajustes avançados do sensor.**
+- Ajuste fino do Sibionics: restaurar o valor de fábrica passa a valer também na cópia da sua conta, e reinstalar o app com o
+  mesmo sensor traz o ajuste de volta e avisa você (sem teste de verdade).
 - SmartGuide: a ponta de dedo da calibração é lida na unidade que você escolheu, com vírgula ou ponto, e aparece em mg/dL e
   mmol/L para você conferir antes de enviar. Antes "6,5" virava 65 mg/dL. Se o sensor não confirmar, o app diz isso em vez
   de "aceita", e sair da tela não perde mais o resultado (sem teste de verdade).

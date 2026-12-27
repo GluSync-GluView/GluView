@@ -653,7 +653,6 @@
     <string name="sensorscan_fine_tune_title">Fine-tuning (optional)</string>
     <string name="sensorscan_fine_tune_desc">The sensor already shows the factory glucose value — no need to touch this. Only adjust it if, comparing with a fingerstick, you notice the value is consistently high or low. Changing this adjustment turns off the measurements made earlier in Calibration and smoothing for this sensor: only one correction applies.</string>
     <string name="sensorscan_waiting_reading">Waiting for a sensor reading…</string>
-    <string name="sensorscan_meter_glucose_example">E.g. 141</string>
     <string name="sensorscan_readjust">Readjust</string>
     <string name="sensorscan_adjust">Adjust</string>
     <string name="sensorscan_restore_factory">Restore factory value</string>
@@ -846,6 +845,8 @@
     <string name="setup_ready_title">Sensor connected</string>
     <string name="setup_ready_body">Your sensor is warming up. First readings arrive within %1$d minutes.</string>
     <string name="setup_ready_cta">Done</string>
+    <string name="setup_ready_fine_tune_title">Fine-tuning recovered</string>
+    <string name="setup_ready_fine_tune_body">This sensor already had the adjustment %1$s, saved in your account, and it applies to the readings again. To change it, open Advanced sensor settings › Fine-tuning.</string>
     <string name="setup_try_again">Try again</string>
     <string name="setup_advanced_link">Set up manually</string>
     <string name="setup_error_code_title">"This code isn't from a supported sensor"</string>
@@ -1136,13 +1137,17 @@
     <string name="sensorscan_camera_failed">Could not open the camera to read the code. Type the connection code and serial number in the fields.</string>
     <string name="sensorscan_no_saved_sensor">No sensor saved yet. Search and tap the sensor once first.</string>
     <string name="calibration_needs_reading">Calibration needs a sensor reading. Wait for the next one and try again.</string>
-    <string name="calibration_out_of_range">Use a meter value between 20 and 600 mg/dL.</string>
     <string name="calibration_factory_reading">Factory reading</string>
     <string name="calibration_adjusted_reading">Adjusted reading</string>
     <string name="calibration_factor">Factor</string>
     <string name="calibration_factor_factory">%1$s (factory)</string>
-    <string name="calibration_meter_label">Meter glucose</string>
     <string name="calibration_meter_help">A fingerstick value taken now.</string>
+    <string name="calibration_read_at">Measured at</string>
+    <string name="calibration_factor_unsafe">The adjustment in use is outside the safe limit (0.7 to 1.4): the glucose shown may be very wrong. Restore the factory value or adjust again.</string>
+    <string name="fine_tune_few_readings">Rejected: there are not enough readings yet to know whether glucose is stable. Try again in a few minutes.</string>
+    <string name="fine_tune_too_different">Rejected: the sensor measured %1$s and the difference from the meter is too large for a safe adjustment. Wash your hands and repeat the fingerstick. If it stays like this, the sensor may be faulty: go by the meter.</string>
+    <string name="fine_tune_confirm_title">Check the adjustment</string>
+    <string name="fine_tune_confirm_body">Meter: %1$s\nSensor at %2$s, factory value: %3$s\n\nWhat you see today and what you will see:\n%4$s\n\nIt applies to every reading from now on, including alarms and the bolus calculator.</string>
     <string name="libre2_keep_close">Keep the phone against the sensor.</string>
     <string name="libre2_where_to_tap">Hold the back of the phone, near the top, against the sensor for 2 to 3 seconds.</string>
     <string name="libre2_read_failed_title">Could not read the sensor</string>

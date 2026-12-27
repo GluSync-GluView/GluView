@@ -87,6 +87,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import com.gluview.app.ui.components.glucose.factorText
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
@@ -304,7 +305,7 @@ internal fun SensorSetupContent(
                 stringResource(R.string.setup_connecting_title), stringResource(R.string.setup_connecting_body), null)
             is SetupState.Ready -> ReadyStep(state.warmupMinutes, onDone, connectedOnly = state.connectedOnly,
                 measuringNoInterval = state.type == DataSourceType.MEDLEVENSOHN_SMART2, viaApp = state.type.isAppBridge,
-                eco = state.type.isSibionicsEco, noGlucose = state.noGlucose)
+                eco = state.type.isSibionicsEco, noGlucose = state.noGlucose, fineTune = state.fineTune)
             is SetupState.AppSource ->
                 if (state.type == DataSourceType.NOTIFICATION_APP)
                     NotificationAppStep(appBridge, onOpenNotificationAccess, onOpenAppInfo, onSelectApp,
@@ -674,7 +675,9 @@ private fun ColumnScope.ReadyStep(
     /** GS1 Eco: a glicemia só aparece depois do histórico inteiro. */
     eco: Boolean = false,
     /** A etiqueta não deixa calcular: não prometer glicemia. */
-    noGlucose: Boolean = false
+    noGlucose: Boolean = false,
+    /** Ajuste fino recuperado da conta: muda todas as leituras, então a pessoa precisa saber. */
+    fineTune: Double? = null
 ) {
     StepIcon(Icons.Default.CheckCircle, tone = Tone.Success)
     StepHeader(stringResource(R.string.setup_ready_title),
@@ -687,6 +690,10 @@ private fun ColumnScope.ReadyStep(
             measuringNoInterval -> stringResource(R.string.setup_ready_body_measuring)
             else -> stringResource(R.string.setup_ready_body_now)
         })
+    fineTune?.let {
+        GluCallout(stringResource(R.string.setup_ready_fine_tune_body, factorText(it)), tone = Tone.Info,
+            title = stringResource(R.string.setup_ready_fine_tune_title))
+    }
     Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.setup_ready_cta))
     }

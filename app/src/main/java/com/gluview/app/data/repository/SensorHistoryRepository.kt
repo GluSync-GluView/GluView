@@ -7,6 +7,8 @@ import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.SensorCalibrationRequestDto
 import com.gluview.app.data.remote.dto.SensorHistoryDto
 import com.gluview.app.data.remote.dto.SensorHistoryStartRequestDto
+import com.gluview.app.data.sibionics.SibionicsFineTune
+import com.gluview.app.data.sibionics.SibionicsQrParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -150,22 +152,44 @@ class SensorHistoryRepository @Inject constructor(
      * (ex.: após limpar dados/reinstalar), pra reconciliar mac/serial/customerId e recuperar
      * o fator de calibração sem precisar recalibrar do zero.
      */
-    suspend fun fetchActiveFromServer(): SensorHistoryDto? =
+    private suspend fun fetchActiveFromServer(): SensorHistoryDto? =
         runCatching { api.getActiveSensorHistory() }
             .getOrNull()
             ?.takeIf { it.isSuccessful }
             ?.body()
 
-    /** Espelha localmente um período já aberto no servidor (reconciliação pós-limpeza), sem
-     *  reabrir/fechar nada no GluSync — só sincroniza o lado local. */
-    suspend fun adoptFromServer(remote: SensorHistoryDto) {
+    /** Sensor que a conta ainda tem em uso e o ajuste fino que volta com ele, já dentro do limite. */
+    class ResumedSensor internal constructor(internal val remote: SensorHistoryDto, val fineTune: Double)
+
+    /**
+     * O sensor Sibionics [connectionCode], se é o que o servidor ainda tem em uso (app reinstalado com ele no braço).
+     * Só consulta: quem o faz valer aqui é [adopt].
+     */
+    suspend fun findSibionics(connectionCode: String): ResumedSensor? {
+        val remote = fetchActiveFromServer() ?: return null
+        val remoteCode = remote.customerId?.ifBlank { null } ?: remote.serial?.let(SibionicsQrParser::connectionCodeFrom)
+        return if (remoteCode == connectionCode) ResumedSensor(remote, SibionicsFineTune.restored(remote.calibrationFactor)) else null
+    }
+
+    /** O período do servidor passa a ser o aberto aqui também. Não usa a internet: a leitura fica parada até aqui. */
+    suspend fun adopt(resumed: ResumedSensor) {
+        val now = System.currentTimeMillis()
+        val remote = resumed.remote
+        dao.endOpenEntries(now)
         dao.insert(
             SensorHistoryEntity(
                 mac = remote.mac, serial = remote.serial, customerId = remote.customerId,
-                source = remote.source, startedAt = System.currentTimeMillis(),
+                source = remote.source,
+                // Com outra data a conferência não reconheceria o período e abriria um novo no servidor, sem o ajuste.
+                startedAt = runCatching { Instant.parse(remote.startedAt).toEpochMilli() }.getOrDefault(now),
                 syncedToCloud = true, calibrationFactor = remote.calibrationFactor, ownerEmail = owner()
             )
         )
+    }
+
+    /** Ajuste guardado por uma versão sem limite: o de fábrica passa a valer no servidor também. */
+    suspend fun correct(resumed: ResumedSensor) {
+        if (resumed.remote.calibrationFactor != null && resumed.remote.calibrationFactor != resumed.fineTune) updateCalibration(resumed.fineTune)
     }
 
     /** Reenvia ao GluSync entradas que ainda não sincronizaram (app esteve offline). */

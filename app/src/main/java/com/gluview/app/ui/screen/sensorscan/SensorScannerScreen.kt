@@ -50,7 +50,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.ui.screen.sensorsetup.isScannerCancelled
 import com.gluview.app.R
 import com.gluview.app.data.local.entity.SensorHistoryEntity
+import com.gluview.app.data.sibionics.FineTuneProposal
 import com.gluview.app.ui.components.glucose.CalibrationCard
+import com.gluview.app.ui.components.glucose.glucoseInBothUnits
 import com.gluview.app.ui.components.kit.AppDialog
 import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.Fact
@@ -69,7 +71,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import com.gluview.app.ui.components.kit.StatusBadge
 import com.gluview.app.ui.components.kit.Tone
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.formatDate
+import com.gluview.app.util.formatGlucose
+import com.gluview.app.util.formatGlucoseWithUnit
+import com.gluview.app.util.formatTime
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -174,6 +181,9 @@ fun SensorScannerScreen(
         if (allGranted) viewModel.startScan() else permLauncher.launch(blePerms)
     }
 
+    state.fineTuneProposal?.let {
+        FineTuneDialog(it, state.unit, state.timeFormat, onConfirm = viewModel::confirmFineTune, onDismiss = viewModel::dismissFineTune)
+    }
     if (state.showHelp) HelpDialog(onDismiss = viewModel::onDismissHelp)
     // Esquecer para o serviço e encerra o sensor no histórico: confirmação (L26).
     if (confirmForget) {
@@ -221,6 +231,24 @@ fun SensorScannerScreen(
                 if (enable) confirmReuseTransmitter = true else viewModel.onReuseTransmitterChange(false)
             }
         )
+    )
+}
+
+/** O ajuste muda todas as leituras dali em diante: a pessoa vê uma baixa, o limite e uma alta antes e depois. */
+@Composable
+internal fun FineTuneDialog(proposal: FineTuneProposal, unit: GlucoseUnit, timeFormat: TimeFormat, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val lines = proposal.examples.map { (now, after) ->
+        "${formatGlucose(now.toDouble(), unit)} → ${formatGlucoseWithUnit(after.toDouble(), unit)}"
+    }
+    ConfirmDialog(
+        title = stringResource(R.string.fine_tune_confirm_title),
+        message = stringResource(R.string.fine_tune_confirm_body, glucoseInBothUnits(proposal.meterMgDl, unit),
+            formatTime(proposal.reading.atMs, timeFormat), formatGlucoseWithUnit(Math.rint(proposal.reading.mgDl), unit),
+            lines.joinToString("\n")),
+        confirmLabel = stringResource(R.string.sensorscan_adjust),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = false
     )
 }
 
@@ -324,7 +352,11 @@ internal fun SensorScannerContent(
                 title = stringResource(R.string.sensorscan_fine_tune_title),
                 description = stringResource(R.string.sensorscan_fine_tune_desc),
                 rawMmol = state.lastRawMmol,
+                readAtMs = state.lastRawAtMs,
                 factor = state.calFactor,
+                unit = state.unit,
+                timeFormat = state.timeFormat,
+                refusal = state.fineTuneRefusal?.asString(),
                 onCalibrate = actions.onCalibrate,
                 onReset = actions.onResetCalibration
             )

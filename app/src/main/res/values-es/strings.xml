@@ -660,7 +660,6 @@
     <string name="sensorscan_fine_tune_title">Ajuste fino (opcional)</string>
     <string name="sensorscan_fine_tune_desc">El sensor ya muestra la glucosa de fábrica — no hace falta tocar nada aquí. Ajusta solo si, comparando con una punción en el dedo, notas que el valor está sistemáticamente alto o bajo. Cambiar este ajuste desactiva las mediciones hechas antes en Calibración y suavizado con este sensor: vale una sola corrección.</string>
     <string name="sensorscan_waiting_reading">Esperando una lectura del sensor…</string>
-    <string name="sensorscan_meter_glucose_example">Ej.: 141</string>
     <string name="sensorscan_readjust">Reajustar</string>
     <string name="sensorscan_adjust">Ajustar</string>
     <string name="sensorscan_restore_factory">Restaurar valor de fábrica</string>
@@ -853,6 +852,8 @@
     <string name="setup_ready_title">Sensor conectado</string>
     <string name="setup_ready_body">Tu sensor se está calentando. Las primeras mediciones llegan en hasta %1$d minutos.</string>
     <string name="setup_ready_cta">Listo</string>
+    <string name="setup_ready_fine_tune_title">Ajuste fino recuperado</string>
+    <string name="setup_ready_fine_tune_body">Este sensor ya tenía el ajuste %1$s, guardado en tu cuenta, y volvió a valer en las lecturas. Para cambiarlo, abre Ajustes avanzados del sensor › Ajuste fino.</string>
     <string name="setup_try_again">Intentar de nuevo</string>
     <string name="setup_advanced_link">Configurar manualmente</string>
     <string name="setup_error_code_title">Este código no es de un sensor compatible</string>
@@ -1143,13 +1144,17 @@
     <string name="sensorscan_camera_failed">No se pudo abrir la cámara para leer el código. Escribe el código de conexión y el número de serie en los campos.</string>
     <string name="sensorscan_no_saved_sensor">Todavía no hay ningún sensor guardado. Primero busca el sensor y tócalo una vez.</string>
     <string name="calibration_needs_reading">El ajuste necesita una lectura del sensor. Espera la próxima e inténtalo de nuevo.</string>
-    <string name="calibration_out_of_range">Usa un valor del glucómetro entre 20 y 600 mg/dL.</string>
     <string name="calibration_factory_reading">Lectura de fábrica</string>
     <string name="calibration_adjusted_reading">Lectura ajustada</string>
     <string name="calibration_factor">Factor</string>
     <string name="calibration_factor_factory">%1$s (fábrica)</string>
-    <string name="calibration_meter_label">Glucosa del glucómetro</string>
     <string name="calibration_meter_help">Valor de una punción en el dedo hecha ahora.</string>
+    <string name="calibration_read_at">Medida el</string>
+    <string name="calibration_factor_unsafe">El ajuste en uso está fuera del límite seguro (0,7 a 1,4): la glucosa mostrada puede estar muy equivocada. Restaura el valor de fábrica o ajusta de nuevo.</string>
+    <string name="fine_tune_few_readings">Rechazado: todavía faltan lecturas para saber si la glucosa está estable. Inténtalo de nuevo en unos minutos.</string>
+    <string name="fine_tune_too_different">Rechazado: el sensor midió %1$s y la diferencia con el glucómetro es demasiado grande para un ajuste seguro. Lávate las manos y repite la punción. Si sigue así, el sensor puede estar defectuoso: decide por el glucómetro.</string>
+    <string name="fine_tune_confirm_title">Revisa el ajuste</string>
+    <string name="fine_tune_confirm_body">Glucómetro: %1$s\nSensor a las %2$s, valor de fábrica: %3$s\n\nLo que aparece hoy y lo que pasará a aparecer:\n%4$s\n\nVale para todas las lecturas de ahora en adelante, incluso en las alarmas y en la calculadora de bolo.</string>
     <string name="libre2_keep_close">Mantén el teléfono apoyado en el sensor.</string>
     <string name="libre2_where_to_tap">Apoya la parte trasera del teléfono, cerca de la parte superior, en el sensor y mantenlo ahí de 2 a 3 segundos.</string>
     <string name="libre2_read_failed_title">No se pudo leer el sensor</string>

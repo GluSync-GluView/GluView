@@ -662,7 +662,6 @@
     <string name="sensorscan_fine_tune_title">Ajuste fino (opcional)</string>
     <string name="sensorscan_fine_tune_desc">O sensor já mostra a glicemia de fábrica — não precisa mexer aqui. Só ajuste se, comparando com a ponta de dedo, notar que o valor está sistematicamente alto ou baixo. Mudar este ajuste desliga as medidas de Calibração e suavização feitas antes neste sensor: vale uma correção só.</string>
     <string name="sensorscan_waiting_reading">Aguardando uma leitura do sensor…</string>
-    <string name="sensorscan_meter_glucose_example">Ex.: 141</string>
     <string name="sensorscan_readjust">Reajustar</string>
     <string name="sensorscan_adjust">Ajustar</string>
     <string name="sensorscan_restore_factory">Restaurar valor de fábrica</string>
@@ -855,6 +854,8 @@
     <string name="setup_ready_title">Sensor conectado</string>
     <string name="setup_ready_body">Seu sensor está aquecendo. As primeiras medições chegam em até %1$d minutos.</string>
     <string name="setup_ready_cta">Concluir</string>
+    <string name="setup_ready_fine_tune_title">Ajuste fino recuperado</string>
+    <string name="setup_ready_fine_tune_body">Este sensor já tinha o ajuste %1$s, guardado na sua conta, e ele voltou a valer nas leituras. Para mudar, abra Ajustes avançados do sensor › Ajuste fino.</string>
     <string name="setup_try_again">Tentar de novo</string>
     <string name="setup_advanced_link">Configurar manualmente</string>
     <string name="setup_error_code_title">Este código não é de um sensor compatível</string>
@@ -1145,13 +1146,17 @@
     <string name="sensorscan_camera_failed">Não foi possível abrir a câmera para ler o código. Digite o código de conexão e o número de série nos campos.</string>
     <string name="sensorscan_no_saved_sensor">Nenhum sensor salvo ainda. Busque e toque no sensor uma vez primeiro.</string>
     <string name="calibration_needs_reading">O ajuste precisa de uma leitura do sensor. Aguarde a próxima e tente de novo.</string>
-    <string name="calibration_out_of_range">Use um valor do medidor entre 20 e 600 mg/dL.</string>
     <string name="calibration_factory_reading">Leitura de fábrica</string>
     <string name="calibration_adjusted_reading">Leitura ajustada</string>
     <string name="calibration_factor">Fator</string>
     <string name="calibration_factor_factory">%1$s (fábrica)</string>
-    <string name="calibration_meter_label">Glicemia do medidor</string>
     <string name="calibration_meter_help">Valor de uma ponta de dedo feita agora.</string>
+    <string name="calibration_read_at">Medida em</string>
+    <string name="calibration_factor_unsafe">O ajuste em uso está fora do limite seguro (0,7 a 1,4): a glicemia mostrada pode estar muito errada. Restaure o valor de fábrica ou ajuste de novo.</string>
+    <string name="fine_tune_few_readings">Recusado: ainda faltam leituras para saber se a glicemia está estável. Tente de novo em alguns minutos.</string>
+    <string name="fine_tune_too_different">Recusado: o sensor mediu %1$s e a diferença para o medidor é grande demais para um ajuste seguro. Lave as mãos e repita a ponta de dedo. Se continuar assim, o sensor pode estar com defeito: decida pelo medidor.</string>
+    <string name="fine_tune_confirm_title">Confira o ajuste</string>
+    <string name="fine_tune_confirm_body">Medidor: %1$s\nSensor às %2$s, valor de fábrica: %3$s\n\nO que aparece hoje e o que passará a aparecer:\n%4$s\n\nVale para todas as leituras daqui em diante, inclusive nos alarmes e na calculadora de bolus.</string>
     <string name="libre2_keep_close">Mantenha o celular encostado no sensor.</string>
     <string name="libre2_where_to_tap">Encoste a parte de trás do celular, perto do topo, no sensor e segure por 2 a 3 segundos.</string>
     <string name="libre2_read_failed_title">Não foi possível ler o sensor</string>

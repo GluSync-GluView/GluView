@@ -10,14 +10,21 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.repository.SensorHistoryRepository
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SibionicsIdentityMatcher
+import com.gluview.app.data.sibionics.FineTuneProposal
+import com.gluview.app.data.sibionics.FineTuneRefusal
+import com.gluview.app.data.sibionics.FineTuneResult
 import com.gluview.app.data.sibionics.SibionicsBleManager
+import com.gluview.app.data.sibionics.SibionicsFineTuner
 import com.gluview.app.data.sibionics.SibionicsQrParser
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.service.GluSyncService
 import com.gluview.app.service.ServiceWatchdogWorker
 import com.gluview.app.service.restartReadingService
+import com.gluview.app.util.GlucoseUnit
+import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.UiText
+import com.gluview.app.util.formatGlucoseWithUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.NonCancellable
@@ -25,11 +32,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
+
+private const val MMOL_TO_MGDL = 18.0182
 
 data class FoundDevice(val name: String?, val mac: String, val rssi: Int)
 
@@ -48,8 +59,13 @@ data class SensorScanUiState(
     val scanError: UiText?         = null,
     // Calibração
     val lastRawMmol: Double        = 0.0,   // glicemia bruta do algoritmo (sem calibração)
+    val lastRawAtMs: Long          = 0L,    // hora em que ela foi medida
     val calFactor: Double          = 0.0,   // fator atual (0 = não calibrado)
     val calibrated: Boolean        = false, // pulso de UI após calibrar
+    val fineTuneProposal: FineTuneProposal? = null, // esperando a pessoa confirmar
+    val fineTuneRefusal: UiText?   = null,  // por que o último valor não pôde ser usado
+    val unit: GlucoseUnit          = GlucoseUnit.MG_DL,
+    val timeFormat: TimeFormat     = TimeFormat.H24,
     val showHelp: Boolean          = false,
     // Vieram da aba Sensor na 1.8.9 (o histórico de sensores fez o caminho contrário): só
     // aparecem com o Sibionics chinês (v1.1.2), o único que tem leitura confirmada e o GS2.
@@ -66,6 +82,7 @@ class SensorScanViewModel @Inject constructor(
     private val preferences: AppPreferences,
     private val statusHolder: SibionicsStatusHolder,
     private val sensorHistory: SensorHistoryRepository,
+    private val fineTuner: SibionicsFineTuner,
     private val alertManager: AlertManager,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
@@ -91,11 +108,17 @@ class SensorScanViewModel @Inject constructor(
                 _state.update { it.copy(savedMac = mac, savedSerial = serial, savedCustomerId = cid) }
             }
         }
-        // Observa a glicemia bruta (para calibrar) e o fator de calibração atual
+        // A leitura de fábrica vem do banco, com a hora dela: a da memória não dizia de quando era.
         viewModelScope.launch {
-            statusHolder.status.collect { st ->
-                _state.update { it.copy(lastRawMmol = st.lastRawMmol) }
-            }
+            combine(preferences.sibionicsMac, statusHolder.status.map { it.lastReadingMs }.distinctUntilChanged()) { _, _ -> }
+                .collect {
+                    val r = fineTuner.latest()
+                    _state.update { it.copy(lastRawMmol = (r?.mgDl ?: 0.0) / MMOL_TO_MGDL, lastRawAtMs = r?.atMs ?: 0L) }
+                }
+        }
+        viewModelScope.launch {
+            combine(preferences.glucoseUnit, preferences.timeFormat) { u, t -> GlucoseUnit.fromString(u) to TimeFormat.fromString(t) }
+                .collect { (unit, format) -> _state.update { it.copy(unit = unit, timeFormat = format) } }
         }
         viewModelScope.launch {
             preferences.sibionicsCalFactor.collect { f ->
@@ -209,9 +232,7 @@ class SensorScanViewModel @Inject constructor(
             // oldCode vazio pode ser sensor novo de verdade OU dado local perdido (limpeza de
             // dados/reinstalação) — nesse caso o GluSync ainda tem o sensor "aberto" com o
             // fator de calibração. Reconciliamos antes de decidir se é reset ou reconexão.
-            val resumed = (if (isNew && oldCode.isBlank()) sensorHistory.fetchActiveFromServer() else null)?.takeIf { remote ->
-                (remote.customerId?.ifBlank { null } ?: remote.serial?.let { SibionicsQrParser.connectionCodeFrom(it) }) == newCode
-            }
+            val resumed = if (isNew && oldCode.isBlank()) sensorHistory.findSibionics(newCode) else null
 
             // Com a leitura parada e numa gravação só: o app fechado no meio não deixa metade de cada sensor.
             var saved = false
@@ -219,16 +240,16 @@ class SensorScanViewModel @Inject constructor(
                 when {
                     !isNew          -> Unit
                     // MESMO sensor do servidor — restaura o fator de calibração em vez de zerar.
-                    resumed != null -> sensorHistory.adoptFromServer(resumed)
+                    resumed != null -> sensorHistory.adopt(resumed)
                     // Sensor NOVO de verdade → o período dele entra antes da configuração (ver SensorSetupCoordinator).
                     else            -> sensorHistory.startLocal(mac, serial, customerId, type.id)
                 }
                 // Sensor novo zera o estado do algoritmo e a âncora, para rastrear a deriva desde a
                 // ativação (índice ~1) e bater no Sugar Joy nativamente.
                 preferences.saveSibionicsSetup(mac, serial, customerId, radioName, type.id, newSensor = isNew,
-                    calFactor = resumed?.calibrationFactor ?: 1.0)
+                    calFactor = resumed?.fineTune ?: 1.0)
                 saved = true
-                android.util.Log.d("SIBIONICS_SCAN", "saveSensor: gravado (novo=$isNew, fatorDoServidor=${resumed?.calibrationFactor})")
+                android.util.Log.d("SIBIONICS_SCAN", "saveSensor: gravado (novo=$isNew, fatorDoServidor=${resumed?.fineTune})")
             }.isSuccess
 
             _state.update {
@@ -236,7 +257,9 @@ class SensorScanViewModel @Inject constructor(
                 else it.copy(scanError = UiText.Res(R.string.sensorscan_save_failed))
             }
             // Só com a leitura já religada; vai até o fim mesmo que a pessoa saia da tela.
-            if (saved && isNew) withContext(NonCancellable) { runCatching { sensorHistory.flushPending() } }
+            if (saved && isNew) withContext(NonCancellable) {
+                runCatching { sensorHistory.flushPending(); resumed?.let { sensorHistory.correct(it) } }
+            }
         }
     }
 
@@ -286,32 +309,33 @@ class SensorScanViewModel @Inject constructor(
     fun clearForgotten() { _state.update { it.copy(forgotten = false) } }
 
     /**
-     * Calibração OPCIONAL: ajusta o valor de fábrica. fator = glicemia_real / glicemia_de_fábrica.
-     * A glicemia exibida passa a ser glicemia_de_fábrica × fator. Sem calibrar, o fator é 1.0
-     * (valor de fábrica, como o Sugar Joy). Recalibrável ao longo da vida do sensor.
-     * @param refMgdl glicemia de referência (ponta de dedo / medidor), em mg/dL.
+     * Ajuste fino OPCIONAL: fator = ponta de dedo ÷ leitura de fábrica, e a glicemia exibida passa a ser a de
+     * fábrica × fator. Sem ele o fator é 1,0 (valor de fábrica, como o Sugar Joy). Aqui só calcula: quem grava é
+     * [confirmFineTune], depois de a pessoa ver o que muda, ou a tela mostra por que não dá.
      */
     fun calibrate(refMgdl: Int) {
-        val rawMmol = _state.value.lastRawMmol   // glicemia de fábrica (mmol/L), sem fator
-        if (rawMmol <= 0.0) {
-            _state.update { it.copy(scanError = UiText.Res(R.string.calibration_needs_reading)) }
-            return
-        }
-        if (refMgdl !in 20..600) {
-            _state.update { it.copy(scanError = UiText.Res(R.string.calibration_out_of_range)) }
-            return
-        }
-        val refMmol = refMgdl / 18.0182
-        val factor  = refMmol / rawMmol
         viewModelScope.launch {
-            preferences.saveSibionicsCalFactor(factor)
-            // Espelha no GluSync — cópia de segurança do fator, sobrevive a limpeza de dados
-            // local (ver auditoria 2026-07-05: perda do fator zerou a calibração no app).
-            sensorHistory.updateCalibration(factor)
-            android.util.Log.d("SIBIONICS_SCAN",
-                "calibrate: refMgdl=$refMgdl mmolFabrica=%.2f → fator=%.4f".format(rawMmol, factor))
-            _state.update { it.copy(calibrated = true) }
+            when (val r = fineTuner.evaluate(refMgdl)) {
+                is FineTuneResult.Ready -> _state.update { it.copy(fineTuneProposal = r.proposal, fineTuneRefusal = null) }
+                is FineTuneResult.Refused -> _state.update { it.copy(fineTuneProposal = null, fineTuneRefusal = refusalText(r, it.unit)) }
+            }
         }
+    }
+
+    fun confirmFineTune() {
+        val proposal = _state.value.fineTuneProposal ?: return
+        _state.update { it.copy(fineTuneProposal = null) }
+        viewModelScope.launch { fineTuner.apply(proposal); _state.update { it.copy(calibrated = true) } }
+    }
+
+    fun dismissFineTune() { _state.update { it.copy(fineTuneProposal = null) } }
+
+    private fun refusalText(r: FineTuneResult.Refused, unit: GlucoseUnit): UiText = when (r.reason) {
+        FineTuneRefusal.NO_RECENT_READING -> UiText.Res(R.string.cal_rej_nosensor)
+        FineTuneRefusal.WARMUP -> UiText.Res(R.string.cal_rej_warmup)
+        FineTuneRefusal.FEW_READINGS -> UiText.Res(R.string.fine_tune_few_readings)
+        FineTuneRefusal.FAST_CHANGE -> UiText.Res(R.string.cal_rej_fast)
+        FineTuneRefusal.TOO_DIFFERENT -> UiText.Res(R.string.fine_tune_too_different, formatGlucoseWithUnit(Math.rint(r.reading?.mgDl ?: 0.0), unit))
     }
 
     fun clearCalibrated() { _state.update { it.copy(calibrated = false) } }
@@ -319,8 +343,8 @@ class SensorScanViewModel @Inject constructor(
     /** Restaura o valor de fábrica (fator 1.0). */
     fun resetCalibration() {
         viewModelScope.launch {
-            preferences.saveSibionicsCalFactor(1.0)
-            _state.update { it.copy(calibrated = true) }
+            fineTuner.reset()
+            _state.update { it.copy(calibrated = true, fineTuneRefusal = null) }
         }
     }
 

@@ -73,6 +73,11 @@ English and Spanish, is in [`release-notes/`](release-notes) and in the
   missed. Losing the Bluetooth permission no longer closes the app, and readings come back on their own when you give the
   permission back (G6, G7, SmartGuide and MedLevensohn) or turn Bluetooth on again (Libre 3, G7 and attached readers).
 - Changing or activating a sensor: leaving the screen halfway no longer leaves the app stopped, with no readings.
+- Sibionics fine-tuning: it only accepts a small correction (factor from 0.7 to 1.4), with a reading less than 10 minutes old,
+  a sensor with more than 2 hours of use and stable glucose. Before saving, it shows how 55, 70 and 180 will appear. The meter
+  value is read in the unit you chose. **If you already use an adjustment, check it in Advanced sensor settings.**
+- Sibionics fine-tuning: restoring the factory value now also counts for the copy in your account, and reinstalling the app with
+  the same sensor brings the adjustment back and tells you (not tested for real).
 - SmartGuide: the calibration fingerstick is read in the unit you chose, with comma or point, and shown in mg/dL and mmol/L
   for you to check before sending. "6.5" used to become 65 mg/dL. If the sensor does not confirm, the app says so instead
   of "accepted", and leaving the screen no longer loses the result (not tested for real).

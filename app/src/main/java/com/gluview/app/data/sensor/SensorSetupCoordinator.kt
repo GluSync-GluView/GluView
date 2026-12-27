@@ -110,10 +110,11 @@ sealed interface SetupState {
     /**
      * Pronto — serviço reiniciado com o sensor novo. [connectedOnly] = a sessão abriu mas nenhuma leitura
      * chegou ainda (Smart 2.0 aquecendo, sem prazo conhecido): a tela não promete minutos. [noGlucose] = GS1 Eco com
-     * etiqueta sem a sensibilidade: lê os registros, mas nunca vai mostrar glicemia.
+     * etiqueta sem a sensibilidade: lê os registros, mas nunca vai mostrar glicemia. [fineTune] = ajuste fino
+     * que este sensor já tinha e voltou do servidor (null = nenhum).
      */
     data class Ready(val type: DataSourceType, val warmupMinutes: Int, val connectedOnly: Boolean = false,
-        val noGlucose: Boolean = false) : SetupState
+        val noGlucose: Boolean = false, val fineTune: Double? = null) : SetupState
 
     /** Falhas, cada uma com sua saída. [code] = a caixa já lida (tentar de novo não pede outra leitura, L19). */
     data class Failed(val reason: FailureReason, val type: DataSourceType?, val code: SensorCode? = null) : SetupState
@@ -602,9 +603,10 @@ class SensorSetupCoordinator @Inject constructor(
 
         currentCoroutineContext().ensureActive() // a pessoa saiu da tela: o sensor não muda mais
         _state.value = SetupState.Connecting(type, code)
-        val saved = applySensor(type, code, found)
+        val applied = applySensor(type, code, found)
         currentCoroutineContext().ensureActive()
-        _state.value = if (saved) SetupState.Ready(type, WARMUP_MINUTES) else SetupState.Failed(FailureReason.UNKNOWN, type, code)
+        _state.value = if (applied != null) SetupState.Ready(type, WARMUP_MINUTES, fineTune = applied.fineTune)
+            else SetupState.Failed(FailureReason.UNKNOWN, type, code)
     }
 
     /** O sensor desta caixa, se já está conectado ao GluView: conectado ele não anuncia, e a busca nunca o acharia. */
@@ -616,6 +618,9 @@ class SensorSetupCoordinator @Inject constructor(
         appLogger.usage(LOG, "Sensor da caixa já está conectado — usando o endereço salvo", mapOf("mac" to mac))
         return SensorDiscovery.Found(preferences.sibionicsBleName.first(), mac, status.rssi ?: 0)
     }
+
+    /** Sensor gravado. [fineTune] = ajuste fino que ele já tinha e voltou da conta. */
+    private class Applied(val fineTune: Double?)
 
     private suspend fun savedSibionicsCode(): String =
         preferences.sibionicsCustomerId.first().ifBlank { SibionicsQrParser.connectionCodeFrom(preferences.sibionicsSerial.first()) }.trim()
@@ -873,7 +878,7 @@ class SensorSetupCoordinator @Inject constructor(
     // ── Efeitos ────────────────────────────────────────────────────────────────
 
     /**
-     * Grava a configuração do sensor encontrado e reinicia o serviço para adotá-lo. False = não deu para gravar, e o
+     * Grava a configuração do sensor encontrado e reinicia o serviço para adotá-lo. Null = não deu para gravar, e o
      * sensor de antes continua.
      *
      * Espelha o que a tela antiga fazia ao salvar, com uma diferença: o endereço não vem de uma
@@ -882,24 +887,30 @@ class SensorSetupCoordinator @Inject constructor(
      *
      * Vai até o fim mesmo que a pessoa saia: metade gravada é um sensor lido com o estado do outro.
      */
-    private suspend fun applySensor(type: DataSourceType, code: SensorCode, found: SensorDiscovery.Found): Boolean = withContext(NonCancellable) {
+    private suspend fun applySensor(type: DataSourceType, code: SensorCode, found: SensorDiscovery.Found): Applied? = withContext(NonCancellable) {
+        val oldCode = savedSibionicsCode()
+        val isNewSensor = code.connectionCode.isNotBlank() && code.connectionCode != oldCode
+        // Sem sensor guardado aqui, este pode ser o que a conta já usava antes de reinstalar o app.
+        val resumed = if (isNewSensor && oldCode.isBlank()) sensorHistory.findSibionics(code.connectionCode) else null
         var saved = false
         restartService {
-            val isNewSensor = code.connectionCode.isNotBlank() && code.connectionCode != savedSibionicsCode()
             // O período novo entra antes da configuração: se o app fechar entre os dois, as leituras do sensor de antes
             // já são de outro período e não mudam de hora.
-            if (isNewSensor) sensorHistory.startLocal(found.mac, code.serial, code.connectionCode, type.id)
+            if (resumed != null) sensorHistory.adopt(resumed)
+            else if (isNewSensor) sensorHistory.startLocal(found.mac, code.serial, code.connectionCode, type.id)
             // Sensor físico diferente: o estado do algoritmo e a âncora de idade são do sensor
             // ANTERIOR e não podem ser herdados — reaproveitá-los data as leituras novas com a
             // idade do sensor velho e polui a calibração.
-            preferences.saveSibionicsSetup(found.mac, code.serial, code.connectionCode, found.name, type.id, newSensor = isNewSensor)
+            preferences.saveSibionicsSetup(found.mac, code.serial, code.connectionCode, found.name, type.id, newSensor = isNewSensor,
+                calFactor = resumed?.fineTune ?: 1.0)
             saved = true
             appLogger.usage(LOG, if (isNewSensor) "Sensor novo configurado" else "Mesmo sensor reconfigurado — estado preservado",
-                mapOf("mac" to found.mac, "nome" to found.name, "fonte" to type.id))
+                mapOf("mac" to found.mac, "nome" to found.name, "fonte" to type.id, "ajusteDoServidor" to (resumed?.fineTune ?: "nenhum")))
         }
+        if (!saved) return@withContext null
         // Só com a leitura já religada: uma internet lenta não pode deixar a pessoa sem glicemia.
-        if (saved) runCatching { sensorHistory.flushPending() }
-        saved
+        runCatching { sensorHistory.flushPending(); resumed?.let { sensorHistory.correct(it) } }
+        Applied(resumed?.fineTune?.takeIf { it != 1.0 })
     }
 
     private suspend fun restartService(whileStopped: suspend () -> Unit = {}) {

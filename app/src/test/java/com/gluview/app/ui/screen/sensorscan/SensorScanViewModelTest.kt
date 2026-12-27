@@ -5,6 +5,7 @@ import android.os.Looper
 import com.gluview.app.R
 import com.gluview.app.data.remote.dto.SensorHistoryDto
 import com.gluview.app.data.sensor.SetupRig
+import com.gluview.app.data.sibionics.SibionicsFineTuner
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.testing.silentAlerts
 import com.gluview.app.util.UiText
@@ -49,7 +50,8 @@ class SensorScanViewModelTest {
         runBlocking {
             if (code.isNotBlank()) prefs.saveSibionicsSetup(old, "", code, null, source.id, newSensor = true) else prefs.saveDataSource(source.id)
         }
-        vm = SensorScanViewModel(rig.ble, prefs, rig.status, rig.history, rig.store.silentAlerts(rig.status, scope), rig.store.context)
+        vm = SensorScanViewModel(rig.ble, prefs, rig.status, rig.history,
+            SibionicsFineTuner(prefs, rig.store.repo, rig.history, rig.store.logger), rig.store.silentAlerts(rig.status, scope), rig.store.context)
         pump("a tela abrir") { it.customerId == code && it.dataSource == source.id }
     }
     private fun pump(what: String, condition: (SensorScanUiState) -> Boolean) {
