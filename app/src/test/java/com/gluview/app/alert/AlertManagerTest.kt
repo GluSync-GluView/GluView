@@ -1245,7 +1245,7 @@ class AlertManagerTest {
     /** SIB-P8, L3D#9 e BRG-P8: o sensor só diz "caindo", e a queda de 3 por minuto passava calada. */
     @Test fun `queda rapida medida nas leituras toca, e o buraco de 2 horas nao`() {
         fun sensor(mgDl: Double) {
-            val r = run { repo.storeExternalReading(now, mgDl, "↓", 0, sensorMac = "AA:BB") }
+            val r = run { repo.storeExternalReading(now, mgDl, "↓", 0, makeCurrent = true, sensorMac = "AA:BB") }
             alerts.evaluate(r); scheduler.runCurrent()
         }
         turnOff(GlucoseZone.STALE)

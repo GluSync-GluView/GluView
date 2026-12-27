@@ -1,6 +1,7 @@
 package com.gluview.app.data.sibionics
 
 import androidx.annotation.StringRes
+import com.gluview.app.data.sensor.LongWait
 import com.gluview.app.data.sensor.retryUntilConnected
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
@@ -287,6 +288,7 @@ class SibionicsBleSource @Inject constructor(
     // ── SibionicsBleManager.Listener ───────────────────────────────────────────
 
     override fun onConnectionChanged(connected: Boolean) {
+        if (stopped) return // aviso que já estava a caminho quando a fonte parou
         statusHolder.onConnectionChanged(connected)
         if (connected) {
             synchronized(linkLock) {

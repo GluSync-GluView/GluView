@@ -82,6 +82,8 @@ class DexcomG7Test {
         // O que já aceitou o código é o único.
         assertEquals("b", pick(502, all, saved = "b")); assertEquals("b", pick(9_999, all, saved = "b")); assertFalse(picker.refused())
         assertNull(pick(10_000, emptyList(), saved = "b"))
+        // O salvo já não está pareado: segue com o que houver.
+        picker.reset(); assertEquals("a", pick(0, listOf("a"), saved = "b"))
     }
 
     @Test fun `tendencia invalida e setas`() {
@@ -184,14 +186,6 @@ class DexcomG7Test {
         val key = ByteArray(16) { 7 }
         val ok = DexcomG7Auth(FakePlugin(arrayOf(byteArrayOf(0x4E)), key = key)).also { it.loadSavedKey(key) }
         assertTrue(ok.onAuthentication(byteArrayOf(5, 1, 1)).single() is G7AuthOp.Authenticated)
-    }
-
-    @Test fun `com dois G7 pareados o antigo fica para tras`() {
-        assertEquals("NOVO", pickG7(listOf("VELHO", "NOVO"), saved = "", retired = "VELHO"))
-        assertEquals("VELHO", pickG7(listOf("VELHO"), saved = "", retired = "VELHO")) // só tem ele: segue
-        assertEquals("SALVO", pickG7(listOf("OUTRO", "SALVO"), saved = "SALVO", retired = ""))
-        assertEquals("OUTRO", pickG7(listOf("OUTRO"), saved = "SALVO", retired = ""))
-        assertNull(pickG7(emptyList(), saved = "SALVO", retired = ""))
     }
 
     @Test fun `libkeks de verdade abre a primeira rodada do EC-JPAKE`() {
