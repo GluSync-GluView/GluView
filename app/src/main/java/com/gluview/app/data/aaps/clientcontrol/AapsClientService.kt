@@ -2,6 +2,8 @@ package com.gluview.app.data.aaps.clientcontrol
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.gluview.app.data.datastore.OwnerItem
+import com.gluview.app.data.datastore.OwnerMove
 import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.util.AppLogger
 import dagger.Binds
@@ -61,20 +63,30 @@ class AapsPairingStore @Inject constructor(@ApplicationContext private val conte
 
     private val prefs: SharedPreferences by lazy { SecurePrefs.open(context, "gluview_aaps_client") }
 
-    fun current(): Pairing? {
-        val id = prefs.getString("clientId", null) ?: return null
-        val secret = prefs.getString("secretHex", null) ?: return null
-        return Pairing(id, AapsClientCrypto.hexToBytes(secret), prefs.getString("role", null), prefs.getString("name", null),
-            prefs.getLong("pairedAt", 0L), prefs.getBoolean("keyExchanged", false))
+    fun current(): Pairing? = read("")
+    fun save(p: Pairing) { prefs.edit().write("", p).apply() }
+    /** Só o pareamento de agora: o contador nunca volta, e o de quem usava antes espera a resposta. */
+    fun clear() { prefs.edit().write("", null).remove("sent").apply() }
+
+    /** Troca de conta: um registro nunca pode ir para o AndroidAPS pareado por outra pessoa. */
+    fun move(m: OwnerMove) {
+        val (inUse, aside) = m.of(OwnerItem.AAPS, current(), read(ASIDE))
+        prefs.edit().write("", inUse).write(ASIDE, aside).commit()
     }
 
-    fun save(p: Pairing) {
-        prefs.edit().putString("clientId", p.clientId).putString("secretHex", AapsClientCrypto.bytesToHex(p.secret))
-            .putString("role", p.role).putString("name", p.name).putLong("pairedAt", p.pairedAt)
-            .putBoolean("keyExchanged", p.keyExchanged).apply()
+    private fun read(prefix: String): Pairing? {
+        val id = prefs.getString("${prefix}clientId", null) ?: return null
+        val secret = prefs.getString("${prefix}secretHex", null) ?: return null
+        return Pairing(id, AapsClientCrypto.hexToBytes(secret), prefs.getString("${prefix}role", null), prefs.getString("${prefix}name", null),
+            prefs.getLong("${prefix}pairedAt", 0L), prefs.getBoolean("${prefix}keyExchanged", false))
     }
 
-    fun clear() { prefs.edit().clear().apply() }
+    private fun SharedPreferences.Editor.write(prefix: String, p: Pairing?) = apply {
+        if (p == null) { listOf("clientId", "secretHex", "role", "name", "pairedAt", "keyExchanged").forEach { remove(prefix + it) }; return@apply }
+        putString("${prefix}clientId", p.clientId).putString("${prefix}secretHex", AapsClientCrypto.bytesToHex(p.secret))
+        putString("${prefix}role", p.role).putString("${prefix}name", p.name).putLong("${prefix}pairedAt", p.pairedAt)
+        putBoolean("${prefix}keyExchanged", p.keyExchanged)
+    }
 
     /**
      * Contador estritamente crescente (o AAPS recusa um contador já visto). Usa o relógio como piso:
@@ -94,6 +106,8 @@ class AapsPairingStore @Inject constructor(@ApplicationContext private val conte
 
     fun wasSent(uuid: String): Boolean = uuid in sentUuids()
     private fun sentUuids(): Set<String> = prefs.getStringSet("sent", emptySet()) ?: emptySet()
+
+    private companion object { const val ASIDE = "prev_owner_" }
 }
 
 /** O caminho até o AAPS pareado: o que a fila de envio ([AapsSendCoordinator]) usa. */

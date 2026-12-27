@@ -32,6 +32,9 @@ data class FollowedPatient(
     val learned: List<String> = emptyList()
 )
 
+/** O espelho de quem usava este celular antes, à espera da resposta ou da volta dela (ver AccountHandover). */
+data class MirrorAside(val shared: List<SharedFollower>, val httpSecret: String, val patientName: String)
+
 data class MirrorSettings(
     /** Paciente: aceitar seguidores pelo espelho. */
     val shareEnabled: Boolean = false,
@@ -49,7 +52,8 @@ data class MirrorSettings(
     /** F2.4: endereço público opcional do paciente (DDNS, VPN, porta redirecionada no roteador). */
     val publicHost: String = "",
     /** F2.4: descobrir o IP público por STUN (servidores grátis do Google/Cloudflare) como tentativa extra. */
-    val stunEnabled: Boolean = true
+    val stunEnabled: Boolean = true,
+    val aside: MirrorAside? = null
 ) {
     companion object { const val DEFAULT_MIRROR_PORT = 17581 }
 }
@@ -96,11 +100,19 @@ class MirrorStore @Inject constructor(@ApplicationContext private val context: C
         private const val KEY = "settings_v1"
         private const val ALIVE = "alive_"
 
+        private fun List<SharedFollower>.asJson() = map { mapOf("id" to it.pairIdHex, "k" to it.keyB64, "label" to it.label, "at" to it.createdMs) }
+        private fun followers(list: Any?) = (list as? List<*>).orEmpty().mapNotNull { x ->
+            val o = x as? Map<*, *> ?: return@mapNotNull null
+            SharedFollower(o["id"] as? String ?: return@mapNotNull null, o["k"] as? String ?: return@mapNotNull null,
+                (o["label"] as? String).orEmpty(), (o["at"] as? Number)?.toLong() ?: 0L)
+        }
+
         fun encode(s: MirrorSettings): String = Json.write(mapOf(
             "shareEnabled" to s.shareEnabled, "sharePort" to s.sharePort, "patientName" to s.patientName,
             "httpEnabled" to s.httpEnabled, "httpOnWifi" to s.httpOnWifi, "httpPort" to s.httpPort,
             "httpSecret" to s.httpSecret, "publicHost" to s.publicHost, "stun" to s.stunEnabled,
-            "shared" to s.shared.map { mapOf("id" to it.pairIdHex, "k" to it.keyB64, "label" to it.label, "at" to it.createdMs) },
+            "shared" to s.shared.asJson(),
+            "aside" to s.aside?.let { mapOf("shared" to it.shared.asJson(), "secret" to it.httpSecret, "name" to it.patientName) },
             "followed" to s.followed.map { f ->
                 mapOf("id" to f.pairIdHex, "k" to f.keyB64, "name" to f.name, "host" to f.host, "port" to f.port,
                     "alerts" to f.alerts.enabled.map { it.name }, "repeat" to f.alerts.repeatMin,
@@ -125,11 +137,8 @@ class MirrorStore @Inject constructor(@ApplicationContext private val context: C
                 httpSecret = m.s("httpSecret") ?: "",
                 publicHost = m.s("publicHost").orEmpty(),
                 stunEnabled = m.b("stun") ?: d.stunEnabled,
-                shared = (m["shared"] as? List<*>).orEmpty().mapNotNull { x ->
-                    val o = x as? Map<*, *> ?: return@mapNotNull null
-                    SharedFollower(o.s("id") ?: return@mapNotNull null, o.s("k") ?: return@mapNotNull null,
-                        o.s("label").orEmpty(), (o["at"] as? Number)?.toLong() ?: 0L)
-                },
+                shared = followers(m["shared"]),
+                aside = (m["aside"] as? Map<*, *>)?.let { MirrorAside(followers(it["shared"]), it.s("secret").orEmpty(), it.s("name").orEmpty()) },
                 followed = (m["followed"] as? List<*>).orEmpty().mapNotNull { x ->
                     val o = x as? Map<*, *> ?: return@mapNotNull null
                     val def = FollowerAlertPrefs()

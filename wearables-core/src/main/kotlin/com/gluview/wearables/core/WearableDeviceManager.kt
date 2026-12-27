@@ -113,7 +113,7 @@ class WearableDeviceManager(
      */
     fun retryNow() {
         if (nowMs() - lastTryMs in 0 until MIN_RETRY_GAP_MS) return
-        if (queue.hurryAlerts()) wake.trySend(Unit)
+        if (queue.hurryAlerts(nowMs())) wake.trySend(Unit)
     }
 
     private suspend fun loop() {

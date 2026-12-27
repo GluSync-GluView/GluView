@@ -38,10 +38,14 @@ class WearableCommandQueue {
         return out
     }
 
-    /** Antecipa a nova tentativa dos que falharam. A chamada sem resposta espera o intervalo dela. */
+    /**
+     * Antecipa a nova tentativa dos que falharam. A chamada sem resposta espera o intervalo dela; vencido com o celular
+     * dormindo (o temporizador parado), sai agora.
+     */
     @Synchronized
-    fun hurryAlerts(): Boolean {
-        val late = high.filterIsInstance<WearableCommand.Alert>().filter { it.notBeforeMs > 0L && it.unanswered == 0 }
+    fun hurryAlerts(nowMs: Long): Boolean {
+        val late = high.filterIsInstance<WearableCommand.Alert>()
+            .filter { it.notBeforeMs > 0L && (it.unanswered == 0 || it.notBeforeMs <= nowMs) }
         late.forEach { a -> high.remove(a); high.addFirst(a.copy(notBeforeMs = 0L)) }
         return late.isNotEmpty()
     }

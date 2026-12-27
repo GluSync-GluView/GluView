@@ -890,54 +890,64 @@ class AppPreferences @Inject constructor(
     /**
      * Conta que entrou. O endereço da anterior continua guardado depois de sair; se agora é outra
      * pessoa, o Pushover e a lista de seguidores da anterior são esquecidos: iriam para a conta nova.
-     * Os envios, o perfil e a calculadora dela são desligados e esperam a resposta da pessoa ([PreviousOwner]).
+     * Os envios, o perfil e a calculadora dela são desligados e esperam a resposta da pessoa, ou a volta dela ([PreviousOwner]).
      * Alarmes e limites são deste celular e ficam como estão.
      */
-    suspend fun saveUserEmail(email: String) = changeAccount(email, mirrorShare = false, mirrorWeb = false)
+    suspend fun saveUserEmail(email: String) { changeAccount(email, mirrorShare = false, mirrorWeb = false) }
 
-    /** [mirrorShare] e [mirrorWeb]: o que o espelho tinha ligado (ver [com.gluview.app.data.repository.AccountHandover]). */
-    suspend fun changeAccount(email: String, mirrorShare: Boolean, mirrorWeb: Boolean) {
+    /**
+     * [mirrorShare] e [mirrorWeb]: o que o espelho tinha ligado (ver [com.gluview.app.data.repository.AccountHandover]).
+     * Devolve o que mudou de lugar; null = é a mesma pessoa, ou a primeira.
+     */
+    suspend fun changeAccount(email: String, mirrorShare: Boolean, mirrorWeb: Boolean): OwnerMove? {
         val before = userEmail.first()
         if (before.isNotEmpty() && !before.equals(email, ignoreCase = true)) saveSecret(SECRET_PUSHOVER, "")
-        dataStore.edit { it.changeOwner(email, mirrorShare, mirrorWeb) }
+        var move: OwnerMove? = null
+        dataStore.edit { move = it.changeOwner(email, mirrorShare, mirrorWeb) }
+        move?.let { moveSecrets(it) }
+        return move
+    }
+
+    /** As senhas dos serviços acompanham o endereço. Com o cofre fora do ar ficam onde estão, com o serviço desligado. */
+    private suspend fun moveSecrets(move: OwnerMove) {
+        withContext(Dispatchers.IO) {
+            if (securePrefs.lost) return@withContext
+            val edit = securePrefs.edit()
+            for ((item, name) in listOf(OwnerItem.DEXCOM_SHARE to SECURE_KEY_DEXCOM_UP_PASSWORD,
+                OwnerItem.NIGHTSCOUT to SECURE_KEY_OWN_NS_CREDENTIAL, OwnerItem.IFTTT to SECRET_IFTTT.name)) {
+                fun saved(key: String) = securePrefs.getString(key, "")?.takeIf { it.isNotEmpty() }
+                val aside = "prev_owner_$name"
+                val (inUse, waiting) = move.of(item, saved(name), saved(aside))
+                if (inUse == null) edit.remove(name) else edit.putString(name, inUse)
+                if (waiting == null) edit.remove(aside) else edit.putString(aside, waiting)
+            }
+            edit.commit()
+        }
+        secretEdits.update { it + 1 }
     }
 
     /** O que a pessoa anterior tinha ligado e ainda espera a escolha de quem entrou. */
-    data class PreviousOwnerItems(val email: String, val items: Set<OwnerItem>, val mirrorShare: Boolean, val mirrorWeb: Boolean)
+    data class PreviousOwnerItems(val email: String, val items: Set<OwnerItem>)
 
     val previousOwner: Flow<PreviousOwnerItems?> = dataStore.data.safeMap(null) { p ->
         PreviousOwner.pending(p).takeIf { it.isNotEmpty() }
-            ?.let { PreviousOwnerItems(p[PreviousOwner.EMAIL].orEmpty(), it, p[PreviousOwner.MIRROR_SHARE] == true, p[PreviousOwner.MIRROR_WEB] == true) }
+            ?.let { PreviousOwnerItems(p[PreviousOwner.EMAIL].orEmpty(), it) }
     }.distinctUntilChanged()
 
-    /** Religa [keep] e, do que mais foi perguntado ([asked]) e segue desligado, apaga os dados de acesso. */
-    suspend fun settlePreviousOwner(asked: Set<OwnerItem>, keep: Set<OwnerItem>) {
-        var forget = emptySet<OwnerItem>()
-        dataStore.edit {
-            PreviousOwner.settle(it, keep)
-            // A pessoa pode ter configurado o dela antes de responder: o que está ligado agora fica.
-            forget = buildSet {
-                if (it[KEY_DEXCOM_UP_ENABLED] != true) add(OwnerItem.DEXCOM_SHARE)
-                if (it[KEY_OWN_NS_ENABLED] != true) add(OwnerItem.NIGHTSCOUT)
-                if (it[KEY_IFTTT_ENABLED] != true) add(OwnerItem.IFTTT)
-                if (it[KEY_LOCAL_BROADCAST_ENABLED] != true) add(OwnerItem.BROADCAST)
-            }.intersect(asked) - keep
-            if (OwnerItem.DEXCOM_SHARE in forget) { it.remove(KEY_DEXCOM_UP_USER); it.remove(KEY_DEXCOM_UP_SERIAL) }
-            if (OwnerItem.NIGHTSCOUT in forget) it.remove(KEY_OWN_NS_URL)
-            if (OwnerItem.BROADCAST in forget) it.remove(KEY_LOCAL_BROADCAST_PACKAGES)
-        }
-        if (OwnerItem.IFTTT in forget) saveSecret(SECRET_IFTTT, "")
-        withContext(Dispatchers.IO) {
-            if (OwnerItem.DEXCOM_SHARE in forget) securePrefs.edit().remove(SECURE_KEY_DEXCOM_UP_PASSWORD).commit()
-            if (OwnerItem.NIGHTSCOUT in forget) securePrefs.edit().remove(SECURE_KEY_OWN_NS_CREDENTIAL).commit()
-        }
+    /** Religa [keep] e apaga o resto do que era da pessoa anterior, com os dados de acesso. */
+    suspend fun settlePreviousOwner(keep: Set<OwnerItem>): OwnerMove {
+        lateinit var move: OwnerMove
+        dataStore.edit { move = PreviousOwner.settle(it, keep) }
+        moveSecrets(move)
+        return move
     }
 
-    private fun MutablePreferences.changeOwner(email: String, mirrorShare: Boolean, mirrorWeb: Boolean) = let {
+    private fun MutablePreferences.changeOwner(email: String, mirrorShare: Boolean, mirrorWeb: Boolean): OwnerMove? = let {
         val previous = it[KEY_USER_EMAIL].orEmpty()
+        var move: OwnerMove? = null
         if (!previous.equals(email, ignoreCase = true)) {
             if (previous.isNotEmpty()) {
-                PreviousOwner.putAside(it, previous, mirrorShare, mirrorWeb)
+                move = PreviousOwner.swap(it, previous, email, mirrorShare, mirrorWeb)
                 forgetSession(it)
                 // O aceite dos termos é de cada pessoa: quem entra lê e aceita, e é isso que fica registrado na conta dela.
                 it.remove(KEY_TERMS_VERSION); it.remove(KEY_TERMS_ACCEPTED_AT)
@@ -952,6 +962,7 @@ class AppPreferences @Inject constructor(
             it.remove(KEY_ALERTS_UNSENT_AT)
         }
         it[KEY_USER_EMAIL] = email
+        move
     }
 
     /** Quando os alertas mudaram e a nuvem ainda não recebeu (0 = ela está em dia). */

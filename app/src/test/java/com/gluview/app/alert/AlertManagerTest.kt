@@ -26,12 +26,14 @@ import com.gluview.app.therapy.CalibrationManager
 import com.gluview.app.util.AppLogger
 import com.gluview.wearables.core.WearableAlertKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
@@ -185,6 +187,14 @@ class AlertManagerTest {
         repeat(3) { pass(1); arrive(48.0 - it) }
         assertSame("republicado em silêncio, o Android pararia o som", ringing, shown(alarm))
         assertTrue(text(notice)!!, text(notice)!!.startsWith("46 mg/dL"))
+    }
+
+    @Test fun `o prazo do despertador que acaba no meio da conferencia nao cala a baixa`() {
+        val r = reading(50.0); repo.updateReading(r)
+        // Quem espera desiste logo depois de começar; cortada no meio, a baixa constaria como avisada.
+        val receiver = scope.launch(start = CoroutineStart.UNDISPATCHED) { alerts.checkNow(r, warmingUp = false) }
+        receiver.cancel(); scheduler.runCurrent()
+        assertNotNull(shown(alarm))
     }
 
     // ── 1. Soneca ────────────────────────────────────────────────────────────

@@ -32,6 +32,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -240,9 +241,14 @@ class AlertManager internal constructor(
 
     /**
      * Confere tudo o que tem hora: fim da soneca e do silêncio noturno, repetição, ligação e "Sem sinal". Chamado pelo serviço a
-     * cada minuto e pelo despertador do Android ([AlertWakeUp]), que funciona com o celular dormindo.
+     * cada minuto e pelo despertador do Android ([AlertWakeUp]), que funciona com o celular dormindo. O despertador tem
+     * prazo, e quem espera pode desistir, mas a conferência vai até o fim: cortada depois de anotar a faixa e antes de
+     * avisar, a baixa constaria como avisada e não tocaria mais.
      */
-    suspend fun checkNow(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = clock()) {
+    suspend fun checkNow(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long = clock()) =
+        scope.async { check(latest, warmingUp, nowMs) }.await()
+
+    private suspend fun check(latest: GlucoseReading?, warmingUp: Boolean, nowMs: Long) {
         if (com.gluview.app.demo.DemoMode.isRuntime) return
         snoozeRestored.join()
         mutex.withLock {

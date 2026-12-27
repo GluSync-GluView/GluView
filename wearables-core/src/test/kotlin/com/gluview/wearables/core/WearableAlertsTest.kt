@@ -122,6 +122,19 @@ class WearableAlertsTest {
     }
     private fun bench() = Bench(CoroutineScope(Dispatchers.Default + SupervisorJob()))
 
+    @Test fun `segunda chamada sai com a noticia do sensor quando o celular dormiu na espera`() = runBlocking<Unit> {
+        val b = bench()
+        try {
+            b.result = SendResult.NO_ANSWER
+            b.alert(WearableAlertKind.URGENT_LOW, "50")
+            b.await("a 1ª chamada") { b.phases == listOf(AlertPhase.UNANSWERED) }
+            b.now += 30_000; b.m.retryNow(); kotlinx.coroutines.delay(100)
+            assertEquals("ainda no intervalo entre chamadas", 1, b.tries.size)
+            b.now += 30_000; b.m.retryNow()
+            b.await("a 2ª chamada") { b.tries.size == 2 }
+        } finally { b.close() }
+    }
+
     @Test fun `pulseira longe por 5 minutos recebe o alerta ao voltar`() = runBlocking {
         val b = bench()
         try {

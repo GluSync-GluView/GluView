@@ -652,7 +652,11 @@ class GluSyncService : LifecycleService() {
 
     private suspend fun poll() {
         lastPollUptimeMs = SystemClock.elapsedRealtime()
-        val reading = repository.fetchAndStore() ?: run {
+        val fetched = try { repository.fetchAndStore() } catch (e: kotlinx.coroutines.CancellationException) {
+            lastPollUptimeMs = 0L // o prazo do despertador cortou a consulta: ela não conta como feita
+            throw e
+        }
+        val reading = fetched ?: run {
             consecutiveErrors++
             serviceMonitor.recordError("Falha ao buscar dados")
             appLogger.error("POLL", "Falha ao buscar leitura", mapOf("consecutiveErrors" to consecutiveErrors))

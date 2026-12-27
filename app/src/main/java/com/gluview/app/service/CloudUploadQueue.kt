@@ -45,6 +45,8 @@ internal class CloudUploadQueue(
     private val startedAtMs = clock()
     /** Datas aceitas desde que o serviço subiu. */
     private val sent = HashSet<Long>()
+    /** Datas que o servidor já recusou: vão por último, para três delas não segurarem as outras até saírem da janela. */
+    private val refusedBefore = HashSet<Long>()
 
     /** Leitura de agora: vai primeiro, porque é a que quem acompanha está esperando; o que ficou para trás vai em seguida. */
     suspend fun live(dateMs: Long, sgvMgDl: Double, arrow: String, device: String) {
@@ -68,21 +70,26 @@ internal class CloudUploadQueue(
         // Guardado já na primeira vez: se o app fechar antes do próximo passo, ele volta sabendo desde quando conferir.
         val lateFrom = loadLateFrom().takeIf { it in 1..startedAt } ?: startedAtMs.also { saveLateFrom(it) }
         sent.removeAll { it < from }
+        refusedBefore.removeAll { it < from }
         val rows = readings(from).filter { it.dateMs in from..until }.sortedBy { it.dateMs }
         // A provisória fica fora de [sent]: se a mesma data vier confirmada depois, ela sobe como atrasada.
         val confirmedOnly = onlyConfirmed()
         val wanted = rows.filter { CloudUpload.wants(it, confirmedOnly) && it.dateMs !in sent }
         val pending = wanted.filter { it.dateMs > cursor }
         val late = wanted.filter { it.dateMs <= cursor && it.fetchedAt >= lateFrom }
-        val batch = (pending + late).take(MAX_PER_RUN)
+        val batch = (pending + late).sortedBy { it.dateMs in refusedBefore }.take(MAX_PER_RUN)
+        val held = batch.filter { it.dateMs in refusedBefore }.minOfOrNull { it.dateMs } ?: Long.MAX_VALUE
         if (batch.isNotEmpty()) onBatch(batch.size)
         val names = if (batch.isEmpty()) emptyMap() else sources()
         var refused = 0
         for (e in batch) {
             if (account() != owner) return false
             when (send(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), CloudUpload.device(e.sensorMac, names))) {
-                UploadResult.SENT -> { sent += e.dateMs; if (e.dateMs > cursor && refused == 0) advance(e.dateMs) }
-                UploadResult.REFUSED -> if (++refused >= MAX_REFUSED) return false
+                UploadResult.SENT -> {
+                    sent += e.dateMs; refusedBefore -= e.dateMs
+                    if (e.dateMs in (cursor + 1) until held && refused == 0) advance(e.dateMs)
+                }
+                UploadResult.REFUSED -> { refusedBefore += e.dateMs; if (++refused >= MAX_REFUSED) return false }
                 UploadResult.FAILED -> return false
             }
         }

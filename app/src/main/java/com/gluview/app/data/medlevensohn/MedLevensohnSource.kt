@@ -172,10 +172,13 @@ class MedLevensohnSource @Inject constructor(
         if (connected) {
             reconnectJob?.cancel(); reconnectJob = null
             scope?.launch { registerSensorPeriodIfNeeded() }
-        } else if (!stopped && !ended && reconnectJob?.isActive != true) {
+        } else if (!stopped && stillWanted && reconnectJob?.isActive != true) {
             startReconnect(skip = (++dropsWithoutReading - QUICK_DROPS).coerceIn(0, RECONNECT_SCHEDULE_MS.size))
         }
     }
+
+    /** O sensor que acabou só é procurado para cumprir o pedido de desparear ou limpar. */
+    private val stillWanted get() = !ended || ble.state.unpairPending || ble.state.clearPending
 
     override suspend fun checkLink() {
         if (stopped) return
@@ -233,7 +236,7 @@ class MedLevensohnSource @Inject constructor(
     override fun onRssi(rssi: Int) { statusHolder.onRssi(rssi) }
 
     override fun onBluetoothTurnedOn() {
-        if (stopped || ended || mac.isBlank()) return
+        if (stopped || !stillWanted || mac.isBlank()) return
         reconnectJob?.cancel(); reconnectJob = null
         ble.connect(mac)
     }

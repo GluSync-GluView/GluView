@@ -79,4 +79,13 @@ class SensorSetupBluetoothTest {
         setup.onNearbyChosen(choice.found.first { it.serial == "BBBB222222" })
         waitUntil("gravar o escolhido: ${setup.state.value}") { runBlocking { store.prefs.medLevensohnMac.first() } == "AA:BB:CC:DD:EE:22" }
     }
+
+    @Test fun `codigo do G7 recusado volta para digitar, e nao repete o mesmo`() {
+        @Suppress("UNCHECKED_CAST")
+        val state = SensorSetupCoordinator::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            .get(rig.setup) as kotlinx.coroutines.flow.MutableStateFlow<SetupState>
+        state.value = SetupState.Failed(FailureReason.WRONG_G7_CODE, DataSourceType.DEXCOM_G7, SensorCode(connectionCode = "1234", serial = ""))
+        assertEquals("não abre a câmera", false, rig.setup.retry())
+        assertEquals(SetupState.EnteringSerial(DataSourceType.DEXCOM_G7), rig.setup.state.value)
+    }
 }

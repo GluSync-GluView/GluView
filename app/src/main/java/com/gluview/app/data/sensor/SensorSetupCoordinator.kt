@@ -487,8 +487,8 @@ class SensorSetupCoordinator @Inject constructor(
         val code = s.code
         return when {
             type == null -> { _state.value = SetupState.ChoosingSensor; false }
-            // ID errado: volta para digitar (tentar de novo com o mesmo ID daria o mesmo erro).
-            s.reason == FailureReason.WRONG_TRANSMITTER_ID -> { _state.value = SetupState.EnteringSerial(type); false }
+            // ID ou código errado: volta para digitar (tentar de novo com o mesmo daria o mesmo erro).
+            s.reason == FailureReason.WRONG_TRANSMITTER_ID || s.reason == FailureReason.WRONG_G7_CODE -> { _state.value = SetupState.EnteringSerial(type); false }
             type == DataSourceType.DEXCOM_G7 -> { onDexcomG7Code(code?.connectionCode.orEmpty()); false }
             code != null && type == DataSourceType.ACCU_CHEK_SMARTGUIDE && pendingPin == null ->
                 { _state.value = SetupState.EnteringPin(type, code); false }

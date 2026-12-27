@@ -166,6 +166,16 @@ class QuietLinkTest {
         source.stop()
     }
 
+    @Test fun `Smart 2_0 encerrado volta a ser procurado para cumprir o pedido de desparear`() {
+        val source = smart2Source()
+        source.onNotice(MedLevNotice.SENSOR_ENDED); source.onConnectionChanged(false)
+        source.requestUnpair()
+        assertEquals(2, radio.connections(mac))
+        source.onConnectionChanged(false); Thread.sleep(500)
+        pass(60_000); checkUntil(source::checkLink, 3)
+        source.stop()
+    }
+
     @Test fun `Smart 2_0 que recusa e tentado cada vez mais devagar, com o aviso parado na tela`() {
         val source = smart2Source()
         fun refused() { source.onConnectionChanged(true); source.onNotice(MedLevNotice.ACTIVATION_REFUSED); source.onConnectionChanged(false) }

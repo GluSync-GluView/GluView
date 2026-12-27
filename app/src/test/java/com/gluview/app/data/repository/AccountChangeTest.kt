@@ -371,6 +371,51 @@ class AccountChangeTest {
         assertEquals("" to "", store.prefs.ownNsCredential() to store.prefs.dexcomUploadPassword())
     }
 
+    @Test fun `quem volta depois de outra pessoa encontra tudo ligado como deixou`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x"); store.prefs.clearSession()
+        assertEquals(true, enter("A@x"))
+        assertEquals(9, running().size)
+        assertEquals("nada para perguntar", null, store.prefs.previousOwner.first())
+        assertEquals("SEGREDO-A" to "https://ns-a.exemplo", store.prefs.ownNsCredential() to store.prefs.ownNsSettings.first().url)
+        assertEquals(listOf("conta-a", "SENHA-A", "CHAVE-IFTTT-A"),
+            listOf(store.prefs.dexcomUploadUsername.first(), store.prefs.dexcomUploadPassword(), store.prefs.iftttApiKey.first()))
+        assertEquals("cliente", pairing.current()?.clientId)
+        assertEquals("aa" to "senha-do-servidor", mirror.load().shared.single().pairIdHex to mirror.load().httpSecret)
+        assertEquals(80f, store.prefs.targetLowMgDl.first())
+    }
+
+    @Test fun `na volta, o que a outra pessoa ligou nao recebe nada de quem voltou`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x")
+        with(store.prefs) {
+            saveOwnNs(OwnNsSettings(enabled = true, url = "https://ns-b.exemplo"), "SEGREDO-B")
+            saveAapsIntegration(true); savePatientProfile(PatientProfile(displayName = "Pessoa B"))
+        }
+        pairing.save(AapsPairingStore.Pairing("cliente-b", ByteArray(4), null, null, 2L, true))
+        mirror.update { it.copy(shareEnabled = true, shared = listOf(SharedFollower("cc", "dd", "Filho", 2L))) }
+        enter("a@x")
+        assertEquals("https://ns-a.exemplo" to "SEGREDO-A", store.prefs.ownNsSettings.first().url to store.prefs.ownNsCredential())
+        assertEquals("cliente", pairing.current()?.clientId)
+        assertEquals(listOf("aa"), mirror.load().shared.map { it.pairIdHex })
+        assertEquals("Pessoa A", store.prefs.patientProfile.first().displayName)
+        assertEquals(9, running().size)
+        with(store.prefs.previousOwner.first()!!) {
+            assertEquals("b@x" to setOf(OwnerItem.NIGHTSCOUT, OwnerItem.AAPS, OwnerItem.MIRROR, OwnerItem.PROFILE), email to items)
+        }
+        handover.settle(setOf(OwnerItem.NIGHTSCOUT, OwnerItem.AAPS))
+        assertEquals("o que já está ligado fica", "https://ns-a.exemplo" to "cliente", store.prefs.ownNsSettings.first().url to pairing.current()?.clientId)
+    }
+
+    @Test fun `terceira pessoa so ve o que era de quem saiu por ultimo, com o endereco certo`() = runBlocking {
+        enter("a@x"); everythingOn(); enter("b@x")
+        store.prefs.saveOwnNs(OwnNsSettings(enabled = true, url = "https://ns-b.exemplo"), "SEGREDO-B")
+        enter("c@x")
+        assertEquals("b@x" to setOf(OwnerItem.NIGHTSCOUT), store.prefs.previousOwner.first()!!.let { it.email to it.items })
+        assertEquals("" to "", store.prefs.ownNsSettings.first().url to store.prefs.ownNsCredential())
+        assertEquals("o espelho e o AndroidAPS da primeira não sobram", null to null, mirror.load().aside to pairing.current())
+        handover.settle(setOf(OwnerItem.NIGHTSCOUT))
+        assertEquals("https://ns-b.exemplo" to "SEGREDO-B", store.prefs.ownNsSettings.first().url to store.prefs.ownNsCredential())
+    }
+
     @Test fun `os desenhos de visor recomecam sem o numero da conta anterior e nao se repetem na volta`() = runBlocking {
         val ids = mutableListOf<String?>()
         var library = emptyList<WatchfaceProjectDto>()

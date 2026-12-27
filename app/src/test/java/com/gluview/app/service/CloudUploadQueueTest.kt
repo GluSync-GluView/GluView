@@ -148,6 +148,19 @@ class CloudUploadQueueTest {
         assertEquals(CloudUploadQueue.MAX_REFUSED, asked); assertEquals(0, sent.size)
     }
 
+    @Test fun `tres leituras sempre recusadas nao seguram as que vem depois, e o cursor espera por elas`() = runBlocking {
+        val bad = (28..30L).map { now - it * min }.onEach { row(it) }
+        (1..20L).forEach { row(now - it * min) }
+        rejected = { it in bad }; queue.flush()
+        assertEquals("na primeira vez para nelas", 0, sent.size)
+        queue.flush()
+        assertEquals((1..20L).map { now - it * min }.sorted(), sent)
+        assertTrue("o cursor não passa por cima do que falta", cursor < bad.min())
+        rejected = { false }; queue.flush()
+        assertEquals(bad.toSet(), sent.drop(20).toSet()); assertEquals(23, sent.size)
+        queue.flush(); assertEquals(23, sent.size); assertEquals(now - min, cursor)
+    }
+
     @Test fun `atrasada gravada pouco antes de o app fechar sobe quando ele volta`() = runBlocking {
         row(now); live(now); queue.flush()
         now += min; val old = now - 30 * min; row(old, savedAt = now) // o app fecha antes de mandar
