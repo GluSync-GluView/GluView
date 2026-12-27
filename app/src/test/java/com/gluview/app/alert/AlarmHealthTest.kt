@@ -1,5 +1,6 @@
 package com.gluview.app.alert
 
+import com.gluview.app.data.datastore.SettingsRecovery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +24,8 @@ class AlarmHealthTest {
             AlarmIssue.NOTIFICATIONS_OFF to ok.copy(notificationsEnabled = false),
             AlarmIssue.LOUD_CHANNEL_OFF to ch(AlarmChannel.ALARM, ChannelSound.BLOCKED),
             AlarmIssue.URGENT_LOW_OFF to ok.copy(urgentLowEnabled = false),
+            AlarmIssue.SETTINGS_RESTORED to ok.copy(settingsRecovery = SettingsRecovery.RESTORED),
+            AlarmIssue.SETTINGS_LOST to ok.copy(settingsRecovery = SettingsRecovery.LOST),
             AlarmIssue.SERVICE_STOPPED to ok.copy(serviceRunning = false),
             AlarmIssue.ALARM_VOLUME_LOW to ok.copy(alarmVolume = 0f),
             AlarmIssue.DND_BLOCKING to ok.copy(urgentLowDnd = DndOutcome.SUPPRESSED),
@@ -71,7 +74,10 @@ class AlarmHealthTest {
         assertEquals("outro bloqueio continua avisando", AlarmIssue.LOUD_CHANNEL_OFF, AlarmHealth.homeNotice(blocked, true))
         val muted = issues(ok.copy(urgentLowEnabled = false, notificationsEnabled = false))
         assertEquals(AlarmIssue.NOTIFICATIONS_OFF, AlarmHealth.homeNotice(muted, true))
-        assertEquals(listOf(AlarmIssue.URGENT_LOW_OFF), AlarmIssue.entries.filter(AlarmHealth::canAcknowledge))
+        assertEquals(listOf(AlarmIssue.URGENT_LOW_OFF, AlarmIssue.SETTINGS_RESTORED, AlarmIssue.SETTINGS_LOST),
+            AlarmIssue.entries.filter(AlarmHealth::canAcknowledge))
+        val lost = issues(ok.copy(settingsRecovery = SettingsRecovery.LOST))
+        assertEquals("a ciência da urgente baixa não cala os ajustes perdidos", AlarmIssue.SETTINGS_LOST, AlarmHealth.homeNotice(lost, true))
     }
 
     @Test fun `volume no primeiro passo conta como baixo e dois passos nao`() {

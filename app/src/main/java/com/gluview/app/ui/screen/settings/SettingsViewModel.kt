@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.datastore.InvalidBackup
 import com.gluview.app.data.remote.dto.AccessRequestFeatures
 import com.gluview.app.data.repository.AccessRequestRepository
 import com.gluview.app.data.repository.AppConfigRepository
@@ -195,11 +196,12 @@ class SettingsViewModel @Inject constructor(
                     email              = arr[1] as String,
                     pollingInterval    = arr[2] as Int,
                     glucoseUnit        = GlucoseUnit.fromString(arr[3] as String),
-                    themeMode          = ThemeMode.valueOf(arr[4] as String),
+                    themeMode          = runCatching { ThemeMode.valueOf(arr[4] as String) }.getOrDefault(ThemeMode.SYSTEM),
                     dataRetentionDays  = arr[5] as Int,
                     timeFormat         = TimeFormat.fromString(arr[6] as String)
                 )
-            }.collect { _state.value = it }
+            // Os ajustes mudam junto com a importação: a mensagem dela não pode sumir por isso.
+            }.collect { s -> _state.update { s.copy(backupMsg = it.backupMsg) } }
         }
     }
 
@@ -374,7 +376,8 @@ class SettingsViewModel @Inject constructor(
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             }.onFailure {
-                _state.value = _state.value.copy(backupMsg = text(R.string.settings_backup_export_failed))
+                val failed = text(R.string.settings_backup_export_failed)
+                _state.update { it.copy(backupMsg = failed) }
             }
         }
     }
@@ -386,21 +389,30 @@ class SettingsViewModel @Inject constructor(
                 withContext(Dispatchers.IO) {
                     val json = context.contentResolver.openInputStream(uri)
                         ?.bufferedReader()?.use { it.readText() } ?: error("empty file")
-                    preferences.fromJsonString(json)
+                    // Primeiro confere tudo; o diário entra inteiro ou não entra; os ajustes por último.
+                    preferences.checkBackup(json)
                     org.json.JSONObject(json).optJSONObject("diary")?.let {
                         diaryBackup.import(it)
                         diarySync.requestSync()
                     }
+                    preferences.fromJsonString(json)
                 }
-                _state.value = _state.value.copy(backupMsg = text(R.string.settings_backup_restored))
-            }.onFailure {
-                _state.value = _state.value.copy(backupMsg = text(R.string.settings_backup_import_failed))
+                val done = text(R.string.settings_backup_restored)
+                _state.update { it.copy(backupMsg = done) }
+            }.onFailure { e ->
+                val why = text(when ((e as? InvalidBackup)?.part) {
+                    InvalidBackup.Part.LIMITS -> R.string.settings_backup_invalid_limits
+                    InvalidBackup.Part.ALERTS -> R.string.settings_backup_invalid_alerts
+                    InvalidBackup.Part.PROFILE -> R.string.settings_backup_invalid_profile
+                    InvalidBackup.Part.FILE, null -> R.string.settings_backup_import_failed
+                })
+                _state.update { it.copy(backupMsg = why) }
             }
         }
     }
 
     fun clearBackupMsg() {
-        _state.value = _state.value.copy(backupMsg = null)
+        _state.update { it.copy(backupMsg = null) }
     }
 
     // ── Modo Debug/Admin — gerador de dados sintéticos ─────────────────────────

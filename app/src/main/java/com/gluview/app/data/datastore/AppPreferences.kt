@@ -30,6 +30,9 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Minutos de repetição, previsão e ligação. Um zero guardado por engano faria o alarme repetir sem parar. */
+private val ALERT_MINUTES = 1..30
+
 @Singleton
 class AppPreferences @Inject constructor(
     private val dataStore: DataStore<Preferences>,
@@ -93,16 +96,15 @@ class AppPreferences @Inject constructor(
     val timeFormat: Flow<String>      = dataStore.data.safeMap("H24") { it[KEY_TIME_FORMAT] ?: "H24" }
 
     // ── Faixas ────────────────────────────────────────────────────────────────
-    val urgentLowThreshold: Flow<Float>  = dataStore.data.safeMap(55f)  { it[KEY_THRESHOLD_URGENT_LOW]  ?: 55f }
-    val lowThreshold: Flow<Float>        = dataStore.data.safeMap(70f)  { it[KEY_THRESHOLD_LOW]         ?: 70f }
-    val highThreshold: Flow<Float>       = dataStore.data.safeMap(180f) { it[KEY_THRESHOLD_HIGH]        ?: 180f }
-    val urgentHighThreshold: Flow<Float> = dataStore.data.safeMap(250f) { it[KEY_THRESHOLD_URGENT_HIGH] ?: 250f }
-
     /** Os 4 limites juntos: a regra única de zona do app (L2, ver [GlucoseThresholds]). */
-    val glucoseThresholds: Flow<GlucoseThresholds> =
-        combine(urgentLowThreshold, lowThreshold, highThreshold, urgentHighThreshold) { ul, l, h, uh ->
-            GlucoseThresholds(ul, l, h, uh)
-        }
+    val glucoseThresholds: Flow<GlucoseThresholds> = dataStore.data.safeMap(GlucoseThresholds.DEFAULT, ::limits)
+    val urgentLowThreshold: Flow<Float>  = glucoseThresholds.map { it.urgentLow }
+    val lowThreshold: Flow<Float>        = glucoseThresholds.map { it.low }
+    val highThreshold: Flow<Float>       = glucoseThresholds.map { it.high }
+    val urgentHighThreshold: Flow<Float> = glucoseThresholds.map { it.urgentHigh }
+
+    private fun limits(p: Preferences) = GlucoseThresholds.stored(
+        p[KEY_THRESHOLD_URGENT_LOW], p[KEY_THRESHOLD_LOW], p[KEY_THRESHOLD_HIGH], p[KEY_THRESHOLD_URGENT_HIGH])
 
     // ── Plano 24 — Perfil do paciente (independente dos limites de alerta) ────
     val targetLowMgDl: Flow<Float> = dataStore.data.safeMap(70f) { it[KEY_TARGET_LOW] ?: 70f }
@@ -114,12 +116,15 @@ class AppPreferences @Inject constructor(
     val patientProfile: Flow<PatientProfile> = dataStore.data.safeMap(
         PatientProfile()
     ) { p ->
+        val low = p[KEY_TARGET_LOW] ?: PatientProfile.DEFAULT_TARGET_LOW
+        val high = p[KEY_TARGET_HIGH] ?: PatientProfile.DEFAULT_TARGET_HIGH
+        val valid = PatientProfile.isValidTargetRange(low, high)
         PatientProfile(
             displayName = p[KEY_PROFILE_DISPLAY_NAME] ?: "",
             diabetesType = DiabetesType.fromKey(p[KEY_PROFILE_DIABETES_TYPE]),
             diagnosisYear = p[KEY_PROFILE_DIAGNOSIS_YEAR],
-            targetLowMgDl = p[KEY_TARGET_LOW] ?: PatientProfile.DEFAULT_TARGET_LOW,
-            targetHighMgDl = p[KEY_TARGET_HIGH] ?: PatientProfile.DEFAULT_TARGET_HIGH,
+            targetLowMgDl = if (valid) low else PatientProfile.DEFAULT_TARGET_LOW,
+            targetHighMgDl = if (valid) high else PatientProfile.DEFAULT_TARGET_HIGH,
             wakeTimeMin = p[KEY_PROFILE_WAKE_MIN] ?: PatientProfile.DEFAULT_WAKE_MIN,
             breakfastTimeMin = p[KEY_PROFILE_BREAKFAST_MIN] ?: PatientProfile.DEFAULT_BREAKFAST_MIN,
             lunchTimeMin = p[KEY_PROFILE_LUNCH_MIN] ?: PatientProfile.DEFAULT_LUNCH_MIN,
@@ -318,7 +323,7 @@ class AppPreferences @Inject constructor(
 
     // ── S13 — Alert toggles ───────────────────────────────────────────────────
     suspend fun isAlertEnabled(zone: GlucoseZone, type: AlertType): Boolean =
-        dataStore.data.first()[alertKey(zone, type)] ?: defaultAlertEnabled(zone, type)
+        dataStore.data.safeMap(defaultAlertEnabled(zone, type)) { it[alertKey(zone, type)] ?: defaultAlertEnabled(zone, type) }.first()
 
     suspend fun setAlertEnabled(zone: GlucoseZone, type: AlertType, enabled: Boolean) =
         dataStore.edit {
@@ -326,6 +331,15 @@ class AppPreferences @Inject constructor(
             // A ciência vale para o alerta desligado de agora: religou, o próximo desligamento avisa de novo.
             if (enabled && zone == GlucoseZone.URGENT_LOW && type in AlarmHealth.PHONE_ALERT_TYPES) it.remove(KEY_URGENT_LOW_OFF_ACK)
         }
+
+    /** O arquivo de ajustes estragou e a pessoa ainda não conferiu o que voltou; null = nada a conferir. Não vai no backup. */
+    val settingsRecovery: Flow<SettingsRecovery?> = dataStore.data.safeMap(null) { p ->
+        SettingsRecovery.entries.firstOrNull { it.name == p[SettingsCopy.RECOVERY] }
+    }
+    suspend fun clearSettingsRecovery() = dataStore.edit { it.remove(SettingsCopy.RECOVERY) }
+
+    /** Mantém a cópia dos ajustes que [SettingsCopy] devolve se o arquivo estragar. Não termina. */
+    suspend fun keepCopy(copy: SettingsCopy) = copy.follow(dataStore)
 
     /** A pessoa deu ciência, na Home, de que a urgente baixa está sem alerta. Não vai no backup. */
     val urgentLowOffAcknowledged: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_URGENT_LOW_OFF_ACK] ?: false }
@@ -349,9 +363,9 @@ class AppPreferences @Inject constructor(
 
     // ── S14 — Preditivo + re-alarme ───────────────────────────────────────────
     val predictiveEnabled: Flow<Boolean> = dataStore.data.safeMap(true)  { it[KEY_PREDICTIVE_ENABLED] ?: true }
-    val predictiveMinutes: Flow<Int>     = dataStore.data.safeMap(15)    { it[KEY_PREDICTIVE_MINUTES] ?: 15 }
+    val predictiveMinutes: Flow<Int>     = dataStore.data.safeMap(15)    { (it[KEY_PREDICTIVE_MINUTES] ?: 15).coerceIn(ALERT_MINUTES) }
     val reAlarmEnabled: Flow<Boolean>    = dataStore.data.safeMap(false) { it[KEY_REALARM_ENABLED] ?: false }
-    val reAlarmInterval: Flow<Int>       = dataStore.data.safeMap(5)     { it[KEY_REALARM_INTERVAL] ?: 5 }
+    val reAlarmInterval: Flow<Int>       = dataStore.data.safeMap(5)     { (it[KEY_REALARM_INTERVAL] ?: 5).coerceIn(ALERT_MINUTES) }
     /** Acabou a soneca e a glicemia segue fora da faixa: o alerta da faixa toca de novo. */
     val alertAfterSnooze: Flow<Boolean>  = dataStore.data.safeMap(true)  { it[KEY_ALERT_AFTER_SNOOZE] ?: true }
     suspend fun saveAlertAfterSnooze(enabled: Boolean) = dataStore.edit { it[KEY_ALERT_AFTER_SNOOZE] = enabled }
@@ -362,13 +376,13 @@ class AppPreferences @Inject constructor(
     // ── S15 — TTS + silêncio noturno ──────────────────────────────────────────
     val ttsEnabled: Flow<Boolean>         = dataStore.data.safeMap(false) { it[KEY_TTS_ENABLED] ?: false }
     val quietPeriodEnabled: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_QUIET_PERIOD_ENABLED] ?: false }
-    val quietStartHour: Flow<Int>         = dataStore.data.safeMap(23)   { it[KEY_QUIET_START_HOUR] ?: 23 }
-    val quietEndHour: Flow<Int>           = dataStore.data.safeMap(7)    { it[KEY_QUIET_END_HOUR] ?: 7 }
+    val quietStartHour: Flow<Int>         = dataStore.data.safeMap(23)   { (it[KEY_QUIET_START_HOUR] ?: 23).coerceIn(0, 23) }
+    val quietEndHour: Flow<Int>           = dataStore.data.safeMap(7)    { (it[KEY_QUIET_END_HOUR] ?: 7).coerceIn(0, 23) }
 
     // ── S16 — Alerta por ligação ──────────────────────────────────────────────
     val callAlertEnabled: Flow<Boolean>   = dataStore.data.safeMap(false) { it[KEY_CALL_ALERT_ENABLED] ?: false }
     val callAlertPhone: Flow<String>      = dataStore.data.safeMap("") { it[KEY_CALL_ALERT_PHONE] ?: "" }
-    val callAlertDelay: Flow<Int>         = dataStore.data.safeMap(5)    { it[KEY_CALL_ALERT_DELAY] ?: 5 }
+    val callAlertDelay: Flow<Int>         = dataStore.data.safeMap(5)    { (it[KEY_CALL_ALERT_DELAY] ?: 5).coerceIn(ALERT_MINUTES) }
 
     // ── S17 — SMS emergência ──────────────────────────────────────────────────
     val smsAlertEnabled: Flow<Boolean>    = dataStore.data.safeMap(false) { it[KEY_SMS_ALERT_ENABLED] ?: false }
@@ -812,7 +826,7 @@ class AppPreferences @Inject constructor(
         // Pair e não "to": aqui dentro o "to" é o das preferências.
         val limits = listOf(Pair(KEY_THRESHOLD_URGENT_LOW, dto.urgentLow), Pair(KEY_THRESHOLD_LOW, dto.low),
             Pair(KEY_THRESHOLD_HIGH, dto.high), Pair(KEY_THRESHOLD_URGENT_HIGH, dto.urgentHigh))
-        val inOrder = dto.urgentLow > 0 && dto.urgentLow < dto.low && dto.low < dto.high && dto.high < dto.urgentHigh
+        val inOrder = dto.urgentLow < dto.low && dto.high < dto.urgentHigh && GlucoseThresholds(dto.urgentLow, dto.low, dto.high, dto.urgentHigh).isValid
         if (inOrder && limits.none { (key, _) -> it.contains(key) }) limits.forEach { (key, value) -> it[key] = value }
         for (zone in zones) {
             val on = dto.zoneToggles["${zone.name.lowercase()}_pushover"] ?: continue
@@ -1544,10 +1558,11 @@ class AppPreferences @Inject constructor(
         o.put("glucose_display_mode",      p[KEY_GLUCOSE_DISPLAY_MODE]  ?: "CONFIRMED_ONLY")
         o.put("time_format",               p[KEY_TIME_FORMAT]           ?: "H24")
         // Faixas
-        o.put("threshold_urgent_low",      p[KEY_THRESHOLD_URGENT_LOW]  ?: 55f)
-        o.put("threshold_low",             p[KEY_THRESHOLD_LOW]         ?: 70f)
-        o.put("threshold_high",            p[KEY_THRESHOLD_HIGH]        ?: 180f)
-        o.put("threshold_urgent_high",     p[KEY_THRESHOLD_URGENT_HIGH] ?: 250f)
+        val limits = limits(p)
+        o.put("threshold_urgent_low",      limits.urgentLow)
+        o.put("threshold_low",             limits.low)
+        o.put("threshold_high",            limits.high)
+        o.put("threshold_urgent_high",     limits.urgentHigh)
         // Preditivo + re-alarme
         o.put("predictive_enabled",        p[KEY_PREDICTIVE_ENABLED]    ?: true)
         o.put("predictive_minutes",        p[KEY_PREDICTIVE_MINUTES]    ?: 15)
@@ -1616,96 +1631,103 @@ class AppPreferences @Inject constructor(
         return o.toString(2)
     }
 
+    /** Confere o backup inteiro sem gravar nada. Lança [InvalidBackup] ou o erro do JSON se algo nele não serve. */
+    suspend fun checkBackup(json: String) = applyBackup(dataStore.data.first().toMutablePreferences(), JSONObject(json))
+
+    /** Tudo ou nada: com um valor que não serve, nenhum ajuste muda. */
     suspend fun fromJsonString(json: String) {
         val o = JSONObject(json)
-        dataStore.edit { p ->
-            // O endereço do servidor é um só. O do arquivo não é aceito: um backup antigo deixaria o app
-            // sem conta, e um adulterado mandaria o acesso e as glicemias para outro lugar.
-            if (o.has("polling_interval_minutes"))  p[KEY_POLLING_INTERVAL]      = o.getInt("polling_interval_minutes")
-            if (o.has("glucose_unit"))              p[KEY_GLUCOSE_UNIT]          = o.getString("glucose_unit")
-            if (o.has("theme_mode"))                p[KEY_THEME_MODE]            = o.getString("theme_mode")
-            if (o.has("graph_theme_mode"))           p[KEY_GRAPH_THEME]           = o.getString("graph_theme_mode")
-            if (o.has("glucose_display_mode"))      p[KEY_GLUCOSE_DISPLAY_MODE]  = o.getString("glucose_display_mode")
-            if (o.has("time_format"))               p[KEY_TIME_FORMAT]           = o.getString("time_format")
-            if (o.has("threshold_urgent_low"))      p[KEY_THRESHOLD_URGENT_LOW]  = o.getDouble("threshold_urgent_low").toFloat()
-            if (o.has("threshold_low"))             p[KEY_THRESHOLD_LOW]         = o.getDouble("threshold_low").toFloat()
-            if (o.has("threshold_high"))            p[KEY_THRESHOLD_HIGH]        = o.getDouble("threshold_high").toFloat()
-            if (o.has("threshold_urgent_high"))     p[KEY_THRESHOLD_URGENT_HIGH] = o.getDouble("threshold_urgent_high").toFloat()
-            if (o.has("predictive_enabled"))        p[KEY_PREDICTIVE_ENABLED]    = o.getBoolean("predictive_enabled")
-            if (o.has("predictive_minutes"))        p[KEY_PREDICTIVE_MINUTES]    = o.getInt("predictive_minutes")
-            if (o.has("realarm_enabled"))           p[KEY_REALARM_ENABLED]       = o.getBoolean("realarm_enabled")
-            if (o.has("realarm_interval"))          p[KEY_REALARM_INTERVAL]      = o.getInt("realarm_interval")
-            if (o.has("alert_after_snooze"))        p[KEY_ALERT_AFTER_SNOOZE]    = o.getBoolean("alert_after_snooze")
-            if (o.has("keep_low_alarm_no_signal"))  p[KEY_KEEP_LOW_NO_SIGNAL]    = o.getBoolean("keep_low_alarm_no_signal")
-            if (o.has("tts_enabled"))               p[KEY_TTS_ENABLED]           = o.getBoolean("tts_enabled")
-            if (o.has("quiet_period_enabled"))      p[KEY_QUIET_PERIOD_ENABLED]  = o.getBoolean("quiet_period_enabled")
-            if (o.has("quiet_start_hour"))          p[KEY_QUIET_START_HOUR]      = o.getInt("quiet_start_hour")
-            if (o.has("quiet_end_hour"))            p[KEY_QUIET_END_HOUR]        = o.getInt("quiet_end_hour")
-            if (o.has("call_alert_enabled"))        p[KEY_CALL_ALERT_ENABLED]    = o.getBoolean("call_alert_enabled")
-            if (o.has("call_alert_phone"))          p[KEY_CALL_ALERT_PHONE]      = o.getString("call_alert_phone")
-            if (o.has("call_alert_delay"))          p[KEY_CALL_ALERT_DELAY]      = o.getInt("call_alert_delay")
-            if (o.has("sms_alert_enabled"))         p[KEY_SMS_ALERT_ENABLED]     = o.getBoolean("sms_alert_enabled")
-            if (o.has("sms_contact"))               p[KEY_SMS_CONTACT]           = o.getString("sms_contact")
-            if (o.has("sms_message"))               p[KEY_SMS_MESSAGE]           = o.getString("sms_message")
-            // Guardar menos dias que hoje apagaria leituras que podem existir só aqui: espera os 7 dias.
-            if (o.has("data_retention_days")) o.getInt("data_retention_days").takeIf { it == -1 || it > 0 }
-                ?.takeIf { it != (p[KEY_DATA_RETENTION_DAYS] ?: 100) }?.let { applyRetention(p, it) }
-            if (o.has("home_graph_hours"))          p[KEY_HOME_GRAPH_HOURS]      = o.getInt("home_graph_hours")
-            if (o.has("chart_range_hours"))         p[KEY_CHART_RANGE_HOURS]     = o.getInt("chart_range_hours")
-            if (o.has("widget_graph_hours"))        p[KEY_WIDGET_GRAPH_HOURS]    = o.getInt("widget_graph_hours")
-            if (o.has("notif_graph_hours"))         p[KEY_NOTIF_GRAPH_HOURS]     = o.getInt("notif_graph_hours")
-            if (o.has("logs_enabled"))              p[KEY_LOGS_ENABLED]          = o.getBoolean("logs_enabled")
-            if (o.has("auto_show_graph"))           p[KEY_AUTO_SHOW_GRAPH]       = o.getBoolean("auto_show_graph")
-            if (o.has("auto_graph_hours"))          p[KEY_AUTO_GRAPH_HOURS]      = o.getInt("auto_graph_hours")
-            if (o.has("auto_graph_theme"))          p[KEY_AUTO_GRAPH_THEME]      = o.getString("auto_graph_theme")
-            if (o.has("smart_meal_prompt"))         p[KEY_SMART_MEAL_PROMPT]     = o.getBoolean("smart_meal_prompt")
-            if (o.has("notif_quick_add"))           p[KEY_NOTIF_QUICK_ADD]       = o.getBoolean("notif_quick_add")
-            if (o.has("notif_live_update"))         p[KEY_NOTIF_LIVE_UPDATE]     = o.getBoolean("notif_live_update")
-            if (o.has("home_show_stats"))           p[KEY_HOME_SHOW_STATS]       = o.getBoolean("home_show_stats")
-            if (o.has("home_show_diary"))           p[KEY_HOME_SHOW_DIARY]       = o.getBoolean("home_show_diary")
-            // Perfil terapêutico vai no backup; a chave dos recursos de dose e o aceite do aviso NÃO
-            // (no outro celular a pessoa lê o aviso e liga de novo).
-            if (o.has("therapy_profile")) com.gluview.therapy.ProfileCodec.decode(o.getString("therapy_profile"))
-                ?.let { p[KEY_THERAPY_PROFILE] = com.gluview.therapy.ProfileCodec.encode(it) }
-            // Suavização vai no backup; calibração não (é por sensor, e o sensor é outro).
-            if (o.has("smoothing_method")) p[KEY_SMOOTHING] = o.getString("smoothing_method")
-            // Janela flutuante: volta DESLIGADA no outro celular (a permissão de sobrepor não vem
-            // junto no backup; quem quiser liga de novo e concede ali).
-            if (o.has("floating_config")) p[KEY_FLOATING_CONFIG] =
-                com.gluview.app.overlay.FloatingConfig.decode(o.getString("floating_config")).copy(enabled = false).encode()
-            // Modo cabeceira: "abrir sozinho" volta desligado (depende da permissão de sobrepor) e a
-            // fonte volta a automática (o par do espelho é deste celular).
-            if (o.has("bedside_config")) p[KEY_BEDSIDE_CONFIG] = com.gluview.app.bedside.BedsideConfig
-                .decode(o.getString("bedside_config")).copy(autoOpenOnCharge = false, returnAfterRestart = false,
-                    source = com.gluview.app.bedside.BedsideConfig.SOURCE_AUTO).encode()
-            if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
-            if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()
-            if (o.has("profile_display_name")) p[KEY_PROFILE_DISPLAY_NAME] = o.getString("profile_display_name")
-            if (o.has("report_patient_name")) p[KEY_REPORT_PATIENT_NAME] = o.getString("report_patient_name")
-            if (o.has("profile_diabetes_type")) p[KEY_PROFILE_DIABETES_TYPE] = o.getString("profile_diabetes_type")
-            if (o.has("profile_diagnosis_year")) p[KEY_PROFILE_DIAGNOSIS_YEAR] = o.getInt("profile_diagnosis_year")
-            if (o.has("profile_wake_min")) p[KEY_PROFILE_WAKE_MIN] = o.getInt("profile_wake_min")
-            if (o.has("profile_breakfast_min")) p[KEY_PROFILE_BREAKFAST_MIN] = o.getInt("profile_breakfast_min")
-            if (o.has("profile_lunch_min")) p[KEY_PROFILE_LUNCH_MIN] = o.getInt("profile_lunch_min")
-            if (o.has("profile_dinner_min")) p[KEY_PROFILE_DINNER_MIN] = o.getInt("profile_dinner_min")
-            if (o.has("profile_bed_min")) p[KEY_PROFILE_BED_MIN] = o.getInt("profile_bed_min")
-            if (o.has("profile_post_meal_hours")) p[KEY_PROFILE_POST_MEAL_HOURS] = o.getInt("profile_post_meal_hours")
-            if (o.has("calendar_color_by_mean")) p[KEY_CALENDAR_COLOR_BY_MEAN] = o.getBoolean("calendar_color_by_mean")
-            // Toggles de alerta
-            if (o.has("alert_toggles")) {
-                val at = o.getJSONObject("alert_toggles")
-                val alertZones = listOf(GlucoseZone.URGENT_LOW, GlucoseZone.LOW, GlucoseZone.HIGH,
-                    GlucoseZone.URGENT_HIGH, GlucoseZone.STALE, GlucoseZone.QUICK_DROP)
-                for (zone in alertZones) {
-                    for (type in AlertType.entries) {
-                        val key = "alert_${type.name.lowercase()}_${zone.name.lowercase()}"
-                        if (at.has(key)) p[alertKey(zone, type)] = at.getBoolean(key)
-                    }
+        dataStore.edit { applyBackup(it, o) }
+    }
+
+    private fun applyBackup(p: MutablePreferences, o: JSONObject) {
+        // O endereço do servidor é um só. O do arquivo não é aceito: um backup antigo deixaria o app
+        // sem conta, e um adulterado mandaria o acesso e as glicemias para outro lugar.
+        if (o.has("polling_interval_minutes"))  p[KEY_POLLING_INTERVAL]      = o.getInt("polling_interval_minutes")
+        if (o.has("glucose_unit"))              p[KEY_GLUCOSE_UNIT]          = o.getString("glucose_unit")
+        if (o.has("theme_mode"))                p[KEY_THEME_MODE]            = o.getString("theme_mode")
+        if (o.has("graph_theme_mode"))           p[KEY_GRAPH_THEME]           = o.getString("graph_theme_mode")
+        if (o.has("glucose_display_mode"))      p[KEY_GLUCOSE_DISPLAY_MODE]  = o.getString("glucose_display_mode")
+        if (o.has("time_format"))               p[KEY_TIME_FORMAT]           = o.getString("time_format")
+        if (o.has("threshold_urgent_low"))      p[KEY_THRESHOLD_URGENT_LOW]  = o.getDouble("threshold_urgent_low").toFloat()
+        if (o.has("threshold_low"))             p[KEY_THRESHOLD_LOW]         = o.getDouble("threshold_low").toFloat()
+        if (o.has("threshold_high"))            p[KEY_THRESHOLD_HIGH]        = o.getDouble("threshold_high").toFloat()
+        if (o.has("threshold_urgent_high"))     p[KEY_THRESHOLD_URGENT_HIGH] = o.getDouble("threshold_urgent_high").toFloat()
+        if (o.has("predictive_enabled"))        p[KEY_PREDICTIVE_ENABLED]    = o.getBoolean("predictive_enabled")
+        if (o.has("predictive_minutes"))        p[KEY_PREDICTIVE_MINUTES]    = o.getInt("predictive_minutes")
+        if (o.has("realarm_enabled"))           p[KEY_REALARM_ENABLED]       = o.getBoolean("realarm_enabled")
+        if (o.has("realarm_interval"))          p[KEY_REALARM_INTERVAL]      = o.getInt("realarm_interval")
+        if (o.has("alert_after_snooze"))        p[KEY_ALERT_AFTER_SNOOZE]    = o.getBoolean("alert_after_snooze")
+        if (o.has("keep_low_alarm_no_signal"))  p[KEY_KEEP_LOW_NO_SIGNAL]    = o.getBoolean("keep_low_alarm_no_signal")
+        if (o.has("tts_enabled"))               p[KEY_TTS_ENABLED]           = o.getBoolean("tts_enabled")
+        if (o.has("quiet_period_enabled"))      p[KEY_QUIET_PERIOD_ENABLED]  = o.getBoolean("quiet_period_enabled")
+        if (o.has("quiet_start_hour"))          p[KEY_QUIET_START_HOUR]      = o.getInt("quiet_start_hour")
+        if (o.has("quiet_end_hour"))            p[KEY_QUIET_END_HOUR]        = o.getInt("quiet_end_hour")
+        if (o.has("call_alert_enabled"))        p[KEY_CALL_ALERT_ENABLED]    = o.getBoolean("call_alert_enabled")
+        if (o.has("call_alert_phone"))          p[KEY_CALL_ALERT_PHONE]      = o.getString("call_alert_phone")
+        if (o.has("call_alert_delay"))          p[KEY_CALL_ALERT_DELAY]      = o.getInt("call_alert_delay")
+        if (o.has("sms_alert_enabled"))         p[KEY_SMS_ALERT_ENABLED]     = o.getBoolean("sms_alert_enabled")
+        if (o.has("sms_contact"))               p[KEY_SMS_CONTACT]           = o.getString("sms_contact")
+        if (o.has("sms_message"))               p[KEY_SMS_MESSAGE]           = o.getString("sms_message")
+        // Guardar menos dias que hoje apagaria leituras que podem existir só aqui: espera os 7 dias.
+        if (o.has("data_retention_days")) o.getInt("data_retention_days").takeIf { it == -1 || it > 0 }
+            ?.takeIf { it != (p[KEY_DATA_RETENTION_DAYS] ?: 100) }?.let { applyRetention(p, it) }
+        if (o.has("home_graph_hours"))          p[KEY_HOME_GRAPH_HOURS]      = o.getInt("home_graph_hours")
+        if (o.has("chart_range_hours"))         p[KEY_CHART_RANGE_HOURS]     = o.getInt("chart_range_hours")
+        if (o.has("widget_graph_hours"))        p[KEY_WIDGET_GRAPH_HOURS]    = o.getInt("widget_graph_hours")
+        if (o.has("notif_graph_hours"))         p[KEY_NOTIF_GRAPH_HOURS]     = o.getInt("notif_graph_hours")
+        if (o.has("logs_enabled"))              p[KEY_LOGS_ENABLED]          = o.getBoolean("logs_enabled")
+        if (o.has("auto_show_graph"))           p[KEY_AUTO_SHOW_GRAPH]       = o.getBoolean("auto_show_graph")
+        if (o.has("auto_graph_hours"))          p[KEY_AUTO_GRAPH_HOURS]      = o.getInt("auto_graph_hours")
+        if (o.has("auto_graph_theme"))          p[KEY_AUTO_GRAPH_THEME]      = o.getString("auto_graph_theme")
+        if (o.has("smart_meal_prompt"))         p[KEY_SMART_MEAL_PROMPT]     = o.getBoolean("smart_meal_prompt")
+        if (o.has("notif_quick_add"))           p[KEY_NOTIF_QUICK_ADD]       = o.getBoolean("notif_quick_add")
+        if (o.has("notif_live_update"))         p[KEY_NOTIF_LIVE_UPDATE]     = o.getBoolean("notif_live_update")
+        if (o.has("home_show_stats"))           p[KEY_HOME_SHOW_STATS]       = o.getBoolean("home_show_stats")
+        if (o.has("home_show_diary"))           p[KEY_HOME_SHOW_DIARY]       = o.getBoolean("home_show_diary")
+        // Perfil terapêutico vai no backup; a chave dos recursos de dose e o aceite do aviso NÃO
+        // (no outro celular a pessoa lê o aviso e liga de novo).
+        if (o.has("therapy_profile")) com.gluview.therapy.ProfileCodec.decode(o.getString("therapy_profile"))
+            ?.let { p[KEY_THERAPY_PROFILE] = com.gluview.therapy.ProfileCodec.encode(it) }
+        // Suavização vai no backup; calibração não (é por sensor, e o sensor é outro).
+        if (o.has("smoothing_method")) p[KEY_SMOOTHING] = o.getString("smoothing_method")
+        // Janela flutuante: volta DESLIGADA no outro celular (a permissão de sobrepor não vem
+        // junto no backup; quem quiser liga de novo e concede ali).
+        if (o.has("floating_config")) p[KEY_FLOATING_CONFIG] =
+            com.gluview.app.overlay.FloatingConfig.decode(o.getString("floating_config")).copy(enabled = false).encode()
+        // Modo cabeceira: "abrir sozinho" volta desligado (depende da permissão de sobrepor) e a
+        // fonte volta a automática (o par do espelho é deste celular).
+        if (o.has("bedside_config")) p[KEY_BEDSIDE_CONFIG] = com.gluview.app.bedside.BedsideConfig
+            .decode(o.getString("bedside_config")).copy(autoOpenOnCharge = false, returnAfterRestart = false,
+                source = com.gluview.app.bedside.BedsideConfig.SOURCE_AUTO).encode()
+        if (o.has("profile_target_low")) p[KEY_TARGET_LOW] = o.getDouble("profile_target_low").toFloat()
+        if (o.has("profile_target_high")) p[KEY_TARGET_HIGH] = o.getDouble("profile_target_high").toFloat()
+        if (o.has("profile_display_name")) p[KEY_PROFILE_DISPLAY_NAME] = o.getString("profile_display_name")
+        if (o.has("report_patient_name")) p[KEY_REPORT_PATIENT_NAME] = o.getString("report_patient_name")
+        if (o.has("profile_diabetes_type")) p[KEY_PROFILE_DIABETES_TYPE] = o.getString("profile_diabetes_type")
+        if (o.has("profile_diagnosis_year")) p[KEY_PROFILE_DIAGNOSIS_YEAR] = o.getInt("profile_diagnosis_year")
+        if (o.has("profile_wake_min")) p[KEY_PROFILE_WAKE_MIN] = o.getInt("profile_wake_min")
+        if (o.has("profile_breakfast_min")) p[KEY_PROFILE_BREAKFAST_MIN] = o.getInt("profile_breakfast_min")
+        if (o.has("profile_lunch_min")) p[KEY_PROFILE_LUNCH_MIN] = o.getInt("profile_lunch_min")
+        if (o.has("profile_dinner_min")) p[KEY_PROFILE_DINNER_MIN] = o.getInt("profile_dinner_min")
+        if (o.has("profile_bed_min")) p[KEY_PROFILE_BED_MIN] = o.getInt("profile_bed_min")
+        if (o.has("profile_post_meal_hours")) p[KEY_PROFILE_POST_MEAL_HOURS] = o.getInt("profile_post_meal_hours")
+        if (o.has("calendar_color_by_mean")) p[KEY_CALENDAR_COLOR_BY_MEAN] = o.getBoolean("calendar_color_by_mean")
+        // Toggles de alerta
+        if (o.has("alert_toggles")) {
+            val at = o.getJSONObject("alert_toggles")
+            val alertZones = listOf(GlucoseZone.URGENT_LOW, GlucoseZone.LOW, GlucoseZone.HIGH,
+                GlucoseZone.URGENT_HIGH, GlucoseZone.STALE, GlucoseZone.QUICK_DROP)
+            for (zone in alertZones) {
+                for (type in AlertType.entries) {
+                    val key = "alert_${type.name.lowercase()}_${zone.name.lowercase()}"
+                    if (at.has(key)) p[alertKey(zone, type)] = at.getBoolean(key)
                 }
-                // Alertas vindos de outro ajuste: a ciência dada aqui não vale para eles.
-                p.remove(KEY_URGENT_LOW_OFF_ACK)
             }
+            // Alertas vindos de outro ajuste: a ciência dada aqui não vale para eles.
+            p.remove(KEY_URGENT_LOW_OFF_ACK)
         }
+        SettingsBackupCheck.requireValid(o, p[KEY_THRESHOLD_URGENT_LOW], p[KEY_THRESHOLD_LOW], p[KEY_THRESHOLD_HIGH], p[KEY_THRESHOLD_URGENT_HIGH])
     }
 
     // ── Android Auto — gráfico ────────────────────────────────────────────────

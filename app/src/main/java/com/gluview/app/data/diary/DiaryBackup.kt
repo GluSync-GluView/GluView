@@ -1,6 +1,8 @@
 package com.gluview.app.data.diary
 
+import androidx.room.withTransaction
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.local.AppDatabase
 import com.gluview.app.data.local.dao.DiaryCatalogDao
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.dao.ReminderDao
@@ -29,7 +31,8 @@ class DiaryBackup @Inject constructor(
     private val catalog: DiaryCatalogDao,
     private val reminders: ReminderDao,
     private val scheduler: ReminderScheduler,
-    private val preferences: AppPreferences
+    private val preferences: AppPreferences,
+    private val db: AppDatabase
 ) {
     suspend fun export(): JSONObject {
         val owner = preferences.userEmail.first()
@@ -54,9 +57,16 @@ class DiaryBackup @Inject constructor(
                 .put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)) } })
     }
 
-    /** Devolve quantos registros do diário entraram ou foram atualizados. */
+    /** Devolve quantos registros do diário entraram ou foram atualizados. Com um item estragado no arquivo, nada entra. */
     suspend fun import(o: JSONObject, now: Long = System.currentTimeMillis()): Int {
         val owner = preferences.userEmail.first()
+        val toSchedule = mutableListOf<ReminderEntity>()
+        val count = db.withTransaction { importRows(o, owner, now, toSchedule) }
+        toSchedule.forEach { scheduler.schedule(it, now) }
+        return count
+    }
+
+    private suspend fun importRows(o: JSONObject, owner: String, now: Long, toSchedule: MutableList<ReminderEntity>): Int {
         var count = 0
         o.optJSONArray("entries")?.forEachObject { j ->
             val incoming = entryFrom(j, owner) ?: return@forEachObject
@@ -100,7 +110,7 @@ class DiaryBackup @Inject constructor(
                 createdAt = j.optLong("createdAt", now), updatedAt = j.optLong("updatedAt", now))
             if (local == null || r.updatedAt > local.updatedAt) {
                 val id = reminders.upsert(r)
-                scheduler.schedule(r.copy(id = if (r.id == 0L) id else r.id), now)
+                toSchedule += r.copy(id = if (r.id == 0L) id else r.id)
             }
         }
         return count

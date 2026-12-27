@@ -1009,6 +1009,9 @@
     <string name="settings_backup_export_failed">Could not export the backup.</string>
     <string name="settings_backup_restored">Settings restored.</string>
     <string name="settings_backup_import_failed">Could not import: the file is not a valid GluView backup.</string>
+    <string name="settings_backup_invalid_limits">The backup was not imported: the glucose limits in the file are outside the accepted range. Nothing changed.</string>
+    <string name="settings_backup_invalid_alerts">The backup was not imported: the alert times in the file are not valid. Nothing changed.</string>
+    <string name="settings_backup_invalid_profile">The backup was not imported: the profile data in the file is not valid. Nothing changed.</string>
     <string name="common_on">On</string>
     <string name="common_off">Off</string>
     <string name="alertsettings_zones_desc">Choose how each zone alerts you.</string>
@@ -2699,6 +2702,10 @@
     <string name="alarm_health_sms_body">You turned on the SMS for lows, but Android does not let GluView send messages. Allow “SMS” in the app permissions.</string>
     <string name="alarm_health_sms_failed_title">The alert text message was not sent</string>
     <string name="alarm_health_sms_failed_body">The last text message to your family member was not sent. Check the phone signal, credit and SIM card. This warning goes away once a message is sent.</string>
+    <string name="alarm_health_settings_restored_title">Check your limits and alerts</string>
+    <string name="alarm_health_settings_restored_body">The settings file was damaged and the app used the last copy. A recent change may have been lost. Make sure your limits, alerts and sensor are as you left them.</string>
+    <string name="alarm_health_settings_lost_title">Settings are back to default</string>
+    <string name="alarm_health_settings_lost_body">The settings file was damaged and there was no copy. Limits, alerts and sensor are back to factory defaults. Set them up again; saved readings are still on the phone.</string>
     <string name="alertsettings_number_required">Without a number, nothing is sent.</string>
     <string name="search_kw_alarm_health">not ringing, no sound, volume, mute, blocked, battery, test</string>
 

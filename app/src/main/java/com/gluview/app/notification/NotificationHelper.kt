@@ -18,6 +18,7 @@ import androidx.car.app.notification.CarNotificationManager
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.gluview.app.data.datastore.SettingsRecovery
 import com.gluview.app.MainActivity
 import com.gluview.app.R
 import com.gluview.app.util.inAppLanguage
@@ -77,6 +78,7 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_STALE_BESIDE_DND          = 19
         const val NOTIF_ID_SERVICE_STOPPED      = 20 // o Android não deixou o serviço rodar
         const val NOTIF_ID_STORAGE_FAILURE      = 21 // o banco recusou uma leitura (celular sem espaço)
+        const val NOTIF_ID_SETTINGS_RECOVERY    = 22 // o arquivo de ajustes estragou
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
@@ -624,6 +626,26 @@ class NotificationHelper @Inject constructor(
     }
 
     fun cancelStorageFailure() = manager.cancel(NOTIF_ID_STORAGE_FAILURE)
+
+    /** O arquivo de ajustes estragou: os limites e alertas em uso podem não ser os que a pessoa escolheu. null = já conferiu. */
+    fun showSettingsRecovery(recovery: SettingsRecovery?) {
+        if (recovery == null) { manager.cancel(NOTIF_ID_SETTINGS_RECOVERY); return }
+        val open = PendingIntent.getActivity(
+            context, NOTIF_ID_SETTINGS_RECOVERY,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val restored = recovery == SettingsRecovery.RESTORED
+        val text = res.getString(if (restored) R.string.alarm_health_settings_restored_body else R.string.alarm_health_settings_lost_body)
+        manager.notify(NOTIF_ID_SETTINGS_RECOVERY, NotificationCompat.Builder(context, CHANNEL_SENSOR)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(res.getString(if (restored) R.string.alarm_health_settings_restored_title else R.string.alarm_health_settings_lost_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .build())
+    }
 
     /**
      * Aviso de saúde do sensor (Frente B), estilo "bateria fraca". É só informativo —

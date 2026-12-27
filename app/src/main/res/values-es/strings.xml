@@ -1016,6 +1016,9 @@
     <string name="settings_backup_export_failed">No se pudo exportar la copia de seguridad.</string>
     <string name="settings_backup_restored">Configuración restaurada.</string>
     <string name="settings_backup_import_failed">No se pudo importar: el archivo no es una copia de seguridad válida de GluView.</string>
+    <string name="settings_backup_invalid_limits">La copia no se importó: los límites de glucosa del archivo están fuera del rango aceptado. No cambió nada.</string>
+    <string name="settings_backup_invalid_alerts">La copia no se importó: los tiempos de las alertas del archivo no son válidos. No cambió nada.</string>
+    <string name="settings_backup_invalid_profile">La copia no se importó: los datos del perfil del archivo no son válidos. No cambió nada.</string>
     <string name="common_on">Activado</string>
     <string name="common_off">Desactivado</string>
     <string name="alertsettings_zones_desc">Elige cómo te avisa cada zona.</string>
@@ -2707,6 +2710,10 @@
     <string name="alarm_health_sms_body">Activaste el SMS en la baja, pero Android no deja que GluView envíe mensajes. Permite “SMS” en los permisos de la app.</string>
     <string name="alarm_health_sms_failed_title">El SMS de alerta no salió</string>
     <string name="alarm_health_sms_failed_body">El último SMS al familiar no se envió. Revisa la señal, el saldo y la SIM del teléfono. Este aviso desaparece cuando salga un SMS.</string>
+    <string name="alarm_health_settings_restored_title">Revisa los límites y las alertas</string>
+    <string name="alarm_health_settings_restored_body">El archivo de ajustes se dañó y la app usó la última copia. Un cambio reciente puede haberse perdido. Comprueba que los límites, las alertas y el sensor estén como los dejaste.</string>
+    <string name="alarm_health_settings_lost_title">Los ajustes volvieron a los valores iniciales</string>
+    <string name="alarm_health_settings_lost_body">El archivo de ajustes se dañó y no había copia. Los límites, las alertas y el sensor volvieron a los valores de fábrica. Configúralos de nuevo; las lecturas guardadas siguen en el teléfono.</string>
     <string name="alertsettings_number_required">Sin un número, no se envía nada.</string>
     <string name="search_kw_alarm_health">no suena, sin sonido, volumen, silencio, bloqueada, batería, prueba</string>
 

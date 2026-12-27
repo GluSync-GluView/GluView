@@ -116,6 +116,11 @@ class AlertSettingsViewModel @Inject constructor(
         viewModelScope.launch { delay(1_500); refreshAlarmHealth() }
     }
 
+    /** A pessoa conferiu os ajustes que voltaram depois de o arquivo estragar. */
+    fun acknowledgeSettings() {
+        viewModelScope.launch { prefs.clearSettingsRecovery(); refreshAlarmHealth() }
+    }
+
     fun clearSilence() {
         alertManager.clearSilence()
         viewModelScope.launch { delay(300); refreshAlarmHealth() }

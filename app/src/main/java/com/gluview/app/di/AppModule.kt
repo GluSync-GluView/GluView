@@ -2,9 +2,12 @@ package com.gluview.app.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.gluview.app.data.datastore.SettingsCopy
 import com.gluview.app.demo.DemoMode
 import dagger.Module
 import dagger.Provides
@@ -19,7 +22,16 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+    fun provideSettingsCopy(@ApplicationContext context: Context): SettingsCopy =
+        SettingsCopy(PreferenceDataStoreFactory.create(corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }) {
+            context.preferencesDataStoreFile(DemoMode.prefsName + "_copy")
+        })
+
+    @Provides
+    @Singleton
+    fun provideDataStore(@ApplicationContext context: Context, copy: SettingsCopy): DataStore<Preferences> =
         // Mesmo arquivo de sempre ("gluview_prefs"); na demonstração (P5), um arquivo próprio.
-        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(DemoMode.prefsName) }
+        PreferenceDataStoreFactory.create(corruptionHandler = ReplaceFileCorruptionHandler { copy.restore() }) {
+            context.preferencesDataStoreFile(DemoMode.prefsName)
+        }
 }

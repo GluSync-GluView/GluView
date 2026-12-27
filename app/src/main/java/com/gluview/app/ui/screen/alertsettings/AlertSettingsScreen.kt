@@ -203,6 +203,7 @@ fun AlertSettingsScreen(
                 when (issue) {
                     com.gluview.app.alert.AlarmIssue.SERVICE_STOPPED -> viewModel.restartService()
                     com.gluview.app.alert.AlarmIssue.SILENCED -> viewModel.clearSilence()
+                    in com.gluview.app.alert.AlarmHealth.SETTINGS_CAME_BACK -> viewModel.acknowledgeSettings()
                     else -> openAlarmIssueSetting(context, issue, viewModel::channelId, viewModel.channelWith(
                         if (issue == com.gluview.app.alert.AlarmIssue.CHANNEL_SILENT) com.gluview.app.alert.ChannelSound.SILENT
                         else com.gluview.app.alert.ChannelSound.BLOCKED))

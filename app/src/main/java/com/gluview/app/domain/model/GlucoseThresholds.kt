@@ -43,7 +43,23 @@ data class GlucoseThresholds(
         else -> "normal"
     }
 
+    /** Cada limite dentro do que serve para um alarme, e a faixa boa sem se inverter. */
+    val isValid: Boolean get() = urgentLow in URGENT_LOW_RANGE && low in LOW_RANGE && high in HIGH_RANGE && urgentHigh in URGENT_HIGH_RANGE &&
+        urgentLow < high && low < high && low < urgentHigh
+
     companion object {
+        private val URGENT_LOW_RANGE = 30f..90f
+        private val LOW_RANGE = 40f..120f
+        private val HIGH_RANGE = 100f..400f
+        private val URGENT_HIGH_RANGE = 120f..500f
+
+        /** Os limites guardados no celular. O que não serve para um alarme (um "Baixo" em 0 nunca tocaria) volta ao padrão. */
+        fun stored(urgentLow: Float?, low: Float?, high: Float?, urgentHigh: Float?): GlucoseThresholds {
+            fun pick(value: Float?, range: ClosedFloatingPointRange<Float>, default: Float) = value?.takeIf { it in range } ?: default
+            return GlucoseThresholds(pick(urgentLow, URGENT_LOW_RANGE, DEFAULT.urgentLow), pick(low, LOW_RANGE, DEFAULT.low),
+                pick(high, HIGH_RANGE, DEFAULT.high), pick(urgentHigh, URGENT_HIGH_RANGE, DEFAULT.urgentHigh)).takeIf { it.isValid } ?: DEFAULT
+        }
+
         /** Seta de queda rápida (`DoubleDown`). */
         const val FAST_DROP_ARROW = "↓↓"
         val DEFAULT = GlucoseThresholds()

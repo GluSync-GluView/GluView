@@ -10,6 +10,7 @@ import com.gluview.app.util.RxErrorHandlers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -39,6 +40,7 @@ class GluViewApplication : Application() {
     @Inject lateinit var wearDaySync: com.gluview.app.wear.WearDaySync
     @Inject lateinit var preferences: com.gluview.app.data.datastore.AppPreferences
     @Inject lateinit var notificationHelper: com.gluview.app.notification.NotificationHelper
+    @Inject lateinit var settingsCopy: com.gluview.app.data.datastore.SettingsCopy
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Inject lateinit var demoSeeder: com.gluview.app.demo.DemoSeeder
@@ -63,6 +65,7 @@ class GluViewApplication : Application() {
             appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }
             return
         }
+        guardSettings()
         // Plano OTA (E6/E7): a checagem de versão nova vive aqui, fora do ciclo do GluSyncService e
         // do logout (KEEP: reabrir o app não reinicia o relógio). E o processo novo, depois de uma
         // atualização, reconcilia o marcador gravado antes da instalação.
@@ -80,6 +83,26 @@ class GluViewApplication : Application() {
         // Depois de atualizar o app (ou o processo reiniciar), os widgets ficavam em branco até chegar
         // uma leitura nova — redesenha já com a última guardada (ou "Sem sinal").
         appScope.launch { runCatching { com.gluview.app.widget.WidgetUpdater.from(this@GluViewApplication).refreshFromLatest() } }
+    }
+
+    /**
+     * Mantém a cópia dos ajustes e avisa se o arquivo deles estragou. Fica aqui, e não no serviço: sem sensor configurado
+     * ele nem sobe. Segue o interruptor "Avisar sobre o sensor".
+     */
+    private fun guardSettings() {
+        appScope.launch {
+            runCatching { preferences.keepCopy(settingsCopy) }.onFailure { Log.w("PREFS", "A cópia dos ajustes parou", it) }
+        }
+        appScope.launch {
+            runCatching {
+                combine(preferences.settingsRecovery, preferences.sensorWarnEnabled) { r, warn -> r.takeIf { warn } }
+                    .distinctUntilChanged()
+                    .collect {
+                        if (it != null) notificationHelper.createChannels()
+                        notificationHelper.showSettingsRecovery(it)
+                    }
+            }
+        }
     }
 
     /**

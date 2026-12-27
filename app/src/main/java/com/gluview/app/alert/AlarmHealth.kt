@@ -1,5 +1,7 @@
 package com.gluview.app.alert
 
+import com.gluview.app.data.datastore.SettingsRecovery
+
 /** Quanto o problema atrapalha. A ordem é a de exibição. */
 enum class AlarmSeverity { CRITICAL, HIGH, MEDIUM, INFO }
 
@@ -15,6 +17,10 @@ enum class AlarmIssue(val severity: AlarmSeverity) {
     LOUD_CHANNEL_OFF(AlarmSeverity.CRITICAL),
     /** A faixa urgente baixa não tem nenhum tipo de alerta ligado. */
     URGENT_LOW_OFF(AlarmSeverity.CRITICAL),
+    /** O arquivo de ajustes estragou e voltou a última cópia: os limites e alertas podem não ser os de agora. */
+    SETTINGS_RESTORED(AlarmSeverity.CRITICAL),
+    /** O arquivo de ajustes estragou e não havia cópia: limites, alertas e sensor voltaram ao padrão de fábrica. */
+    SETTINGS_LOST(AlarmSeverity.CRITICAL),
     /** O serviço que lê o sensor e dispara os alertas está parado. */
     SERVICE_STOPPED(AlarmSeverity.HIGH),
     /** Volume de alarme do celular em zero ou quase. */
@@ -54,6 +60,8 @@ data class AlarmHealthState(
     val typesInUse: Set<AlertType> = setOf(AlertType.NOTIFICATION, AlertType.ALARM, AlertType.DND),
     /** A urgente baixa tem notificação, alarme ou “ignora o Não perturbe”. */
     val urgentLowEnabled: Boolean = true,
+    /** O arquivo de ajustes estragou e a pessoa ainda não conferiu o que voltou. */
+    val settingsRecovery: SettingsRecovery? = null,
     val serviceRunning: Boolean = true,
     /** O serviço deveria estar rodando (app configurado). */
     val serviceExpected: Boolean = true,
@@ -92,6 +100,11 @@ object AlarmHealth {
             if (used(*AlarmChannel.entries.toTypedArray()).any { it == ChannelSound.SILENT }) add(AlarmIssue.CHANNEL_SILENT)
         }
         if (!s.urgentLowEnabled) add(AlarmIssue.URGENT_LOW_OFF)
+        when (s.settingsRecovery) {
+            SettingsRecovery.RESTORED -> add(AlarmIssue.SETTINGS_RESTORED)
+            SettingsRecovery.LOST -> add(AlarmIssue.SETTINGS_LOST)
+            null -> Unit
+        }
         if (s.serviceExpected && !s.serviceRunning) add(AlarmIssue.SERVICE_STOPPED)
         if (s.alarmVolume != null && s.alarmVolume < MIN_ALARM_VOLUME) add(AlarmIssue.ALARM_VOLUME_LOW)
         if (s.urgentLowEnabled && s.urgentLowDnd in DND_BLOCKED) add(AlarmIssue.DND_BLOCKING)
@@ -111,16 +124,18 @@ object AlarmHealth {
      * continuam, e a lista em Configurar alertas mostra todos.
      */
     fun homeNotice(issues: List<AlarmIssue>, urgentLowOffAcknowledged: Boolean = false): AlarmIssue? = issues.firstOrNull {
-        (it.severity == AlarmSeverity.CRITICAL || it in FAMILY_WARNING_BROKEN) && !(urgentLowOffAcknowledged && canAcknowledge(it))
+        (it.severity == AlarmSeverity.CRITICAL || it in FAMILY_WARNING_BROKEN) && !(urgentLowOffAcknowledged && it == AlarmIssue.URGENT_LOW_OFF)
     }
 
     private val FAMILY_WARNING_BROKEN = setOf(AlarmIssue.CALL_NOT_ALLOWED, AlarmIssue.SMS_NOT_ALLOWED, AlarmIssue.SMS_FAILED)
 
     /**
-     * Só a urgente baixa sem alerta aceita ciência: é uma escolha feita no próprio app. Os outros
-     * críticos são bloqueios do Android, que calam alertas que a pessoa deixou ligados.
+     * Aceitam ciência a urgente baixa sem alerta, que é uma escolha feita no próprio app, e os ajustes que voltaram, que
+     * só a pessoa pode conferir. Os outros críticos são bloqueios do Android, que calam alertas que ela deixou ligados.
      */
-    fun canAcknowledge(issue: AlarmIssue): Boolean = issue == AlarmIssue.URGENT_LOW_OFF
+    fun canAcknowledge(issue: AlarmIssue): Boolean = issue == AlarmIssue.URGENT_LOW_OFF || issue in SETTINGS_CAME_BACK
+
+    val SETTINGS_CAME_BACK = setOf(AlarmIssue.SETTINGS_RESTORED, AlarmIssue.SETTINGS_LOST)
 
     private val DND_BLOCKED = setOf(DndOutcome.SUPPRESSED, DndOutcome.VIBRATE_ONLY,
         DndOutcome.BYPASS_UNAVAILABLE, DndOutcome.TOTAL_SILENCE_BLOCKED)

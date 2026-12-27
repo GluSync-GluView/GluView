@@ -45,6 +45,7 @@ class AlarmHealthReader @Inject constructor(
             channels = AlarmChannel.entries.associateWith { notificationHelper.channelSound(it) },
             typesInUse = used,
             urgentLowEnabled = AlarmHealth.PHONE_ALERT_TYPES.any { toggles[GlucoseZone.URGENT_LOW to it] == true },
+            settingsRecovery = preferences.settingsRecovery.first(),
             serviceRunning = serviceMonitor.serviceRunning.value,
             serviceExpected = preferences.isConfigured.first(),
             alarmVolume = alarmVolume(),

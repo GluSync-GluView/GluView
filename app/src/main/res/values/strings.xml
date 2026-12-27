@@ -1018,6 +1018,9 @@
     <string name="settings_backup_export_failed">Não foi possível exportar o backup.</string>
     <string name="settings_backup_restored">Configurações restauradas.</string>
     <string name="settings_backup_import_failed">Não foi possível importar: o arquivo não é um backup do GluView válido.</string>
+    <string name="settings_backup_invalid_limits">O backup não foi importado: os limites de glicemia do arquivo estão fora da faixa aceita. Nada mudou.</string>
+    <string name="settings_backup_invalid_alerts">O backup não foi importado: os tempos dos alertas no arquivo não são válidos. Nada mudou.</string>
+    <string name="settings_backup_invalid_profile">O backup não foi importado: os dados do perfil no arquivo não são válidos. Nada mudou.</string>
     <string name="common_on">Ligado</string>
     <string name="common_off">Desligado</string>
     <string name="alertsettings_zones_desc">Escolha como cada zona avisa você.</string>
@@ -2711,6 +2714,10 @@
     <string name="alarm_health_sms_body">Você ligou o SMS na baixa, mas o Android não deixa o GluView mandar mensagens. Libere “SMS” nas permissões do app.</string>
     <string name="alarm_health_sms_failed_title">O SMS de alerta não saiu</string>
     <string name="alarm_health_sms_failed_body">O último SMS para o familiar não foi enviado. Confira o sinal, o crédito e o chip do celular. Este aviso some quando um SMS sair.</string>
+    <string name="alarm_health_settings_restored_title">Confira os limites e os alertas</string>
+    <string name="alarm_health_settings_restored_body">O arquivo de ajustes estragou e o app usou a última cópia. Uma mudança recente pode ter se perdido. Veja se os limites, os alertas e o sensor estão como você deixou.</string>
+    <string name="alarm_health_settings_lost_title">Os ajustes voltaram ao padrão</string>
+    <string name="alarm_health_settings_lost_body">O arquivo de ajustes estragou e não havia cópia. Limites, alertas e sensor voltaram ao padrão de fábrica. Configure de novo; as leituras guardadas continuam no celular.</string>
     <string name="alertsettings_number_required">Sem um número, nada é enviado.</string>
     <string name="search_kw_alarm_health">não toca, sem som, volume, mudo, bloqueado, bateria, teste, testar</string>
 

@@ -101,9 +101,9 @@ class HomeViewModel @Inject constructor(
      * A ciência dada ou desfeita relê na hora, sem esperar os 10 s.
      */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val alarmIssue: StateFlow<com.gluview.app.alert.AlarmIssue?> = preferences.urgentLowOffAcknowledged
+    val alarmIssue: StateFlow<com.gluview.app.alert.AlarmIssue?> = combine(preferences.urgentLowOffAcknowledged, preferences.settingsRecovery) { ack, r -> ack to r }
         .distinctUntilChanged()
-        .flatMapLatest { acknowledged ->
+        .flatMapLatest { (acknowledged, _) ->
             flow {
                 while (true) {
                     emit(runCatching { com.gluview.app.alert.AlarmHealth.homeNotice(alarmHealth.issues(), acknowledged) }.getOrNull())
@@ -112,9 +112,13 @@ class HomeViewModel @Inject constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** "Estou ciente" no aviso da urgente baixa sem alerta: ele sai da Home até o alerta ser religado. */
+    /** "Estou ciente": a urgente baixa sem alerta sai da Home até o alerta ser religado, e o aviso dos ajustes que voltaram some de vez. */
     fun acknowledgeAlarmIssue(issue: com.gluview.app.alert.AlarmIssue) {
-        if (com.gluview.app.alert.AlarmHealth.canAcknowledge(issue)) viewModelScope.launch { preferences.acknowledgeUrgentLowOff() }
+        if (!com.gluview.app.alert.AlarmHealth.canAcknowledge(issue)) return
+        viewModelScope.launch {
+            if (issue in com.gluview.app.alert.AlarmHealth.SETTINGS_CAME_BACK) preferences.clearSettingsRecovery()
+            else preferences.acknowledgeUrgentLowOff()
+        }
     }
 
     /** Último estado do AndroidAPS (null = integração desligada ou nada chegou). Só para mostrar. */
