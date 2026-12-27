@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,11 +27,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -45,7 +45,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.therapy.TherapyRepository
 import com.gluview.app.therapy.TherapySnapshot
 import com.gluview.app.ui.components.glucose.doseBlocksText
-import com.gluview.app.ui.components.kit.ConfirmDialog
+import com.gluview.app.ui.components.kit.CheckboxRow
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.GluSection
@@ -53,6 +53,11 @@ import com.gluview.app.ui.components.kit.Page
 import com.gluview.app.ui.components.kit.RowGroup
 import com.gluview.app.ui.components.kit.SwitchRow
 import com.gluview.app.ui.components.kit.Tone
+import com.gluview.app.ui.screen.diary.DecimalField
+import com.gluview.app.ui.screen.diary.MAX_CARBS_G
+import com.gluview.app.ui.screen.diary.MAX_INSULIN_U
+import com.gluview.app.ui.screen.diary.parseDoseInput
+import com.gluview.app.ui.screen.diary.rangeError
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.therapy.BolusCalculator
@@ -96,9 +101,14 @@ class BolusViewModel @Inject constructor(
     fun accept() { viewModelScope.launch { preferences.saveDoseIntroAccepted(System.currentTimeMillis()); preferences.saveDoseFeatures(true) } }
     fun disable() { viewModelScope.launch { preferences.saveDoseFeatures(false) } }
 
+    private var recording = false
     fun record(carbs: Double, units: Double) {
         val p = profile.value ?: return
-        viewModelScope.launch { therapy.record(p, carbs, units); _saved.value = true; _snap.value = therapy.snapshot() }
+        if (recording) return
+        recording = true
+        viewModelScope.launch {
+            try { therapy.record(p, carbs, units); _saved.value = true; _snap.value = therapy.snapshot() } finally { recording = false }
+        }
     }
     fun clearSaved() { _saved.value = false }
 }
@@ -195,7 +205,9 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
     var useCob by remember { mutableStateOf(false) }
     var useTrend by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<BolusResult?>(null) }
-    val carbs = carbsText.replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 500.0) ?: 0.0
+    // null = não é um número possível: contar como zero daria uma dose como se não houvesse comida.
+    val typed = if (carbsText.isBlank()) 0.0 else parseDoseInput(carbsText)?.takeIf { it <= MAX_CARBS_G }
+    val carbs = typed ?: 0.0
     val r = BolusCalculator.calculate(BolusInput(carbs, s.glucose, useBg, useIob, useCob, useTrend, s.blocks, s.fingerstick,
         s.trustedSensor),
         p, s.doses, s.carbs, s.nowMs, s.minuteOfDay)
@@ -211,9 +223,8 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
             Text(stringResource(R.string.bolus_iob_cob, fmt(r.iob, 2), fmt(r.cob, 0)), style = MaterialTheme.typography.bodyMedium)
         }
     }
-    OutlinedTextField(carbsText, { carbsText = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5) },
-        label = { Text(stringResource(R.string.bolus_carbs)) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+    DecimalField(carbsText, { carbsText = it.take(6) }, stringResource(R.string.bolus_carbs),
+        error = rangeError(carbsText, typed, 0.0, MAX_CARBS_G, "g"))
     GluCard {
         RowGroup(listOf(
             { SwitchRow(stringResource(R.string.bolus_use_bg), useBg, { useBg = it }) },
@@ -221,6 +232,10 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
             { SwitchRow(stringResource(R.string.bolus_use_cob), useCob, { useCob = it }) },
             { SwitchRow(stringResource(R.string.bolus_use_trend), useTrend, { useTrend = it }) }
         ))
+    }
+    if (typed == null) {
+        GluCallout(stringResource(R.string.bolus_carbs_wrong), tone = Tone.Danger)
+        return
     }
     GluSection(stringResource(R.string.bolus_parts)) {
         GluCard {
@@ -246,9 +261,43 @@ private fun Calculator(p: TherapyProfile, s: TherapySnapshot, unit: GlucoseUnit,
     PredictionCard(p, s, unit)
 
     confirm?.let { c ->
-        ConfirmDialog(stringResource(R.string.bolus_record), stringResource(R.string.bolus_record_confirm, fmt(c.suggestedUnits, 2), fmt(carbs, 0)),
-            stringResource(R.string.bolus_record_ok), { onRecord(carbs, c.suggestedUnits); confirm = null; carbsText = "" }, { confirm = null }, destructive = false)
+        RecordDialog(c.suggestedUnits, carbs, p.effectiveMaxBolus, onDismiss = { confirm = null }) { applied ->
+            // O segundo toque do toque duplo ainda acha a janela na tela.
+            if (confirm != null) { confirm = null; carbsText = ""; onRecord(carbs, applied) }
+        }
     }
+}
+
+/** Vai para o diário o que a pessoa APLICOU, que pode não ser a sugestão: é esse número que conta como insulina ativa. */
+@Composable
+private fun RecordDialog(suggested: Double, carbs: Double, max: Double, onDismiss: () -> Unit, onRecord: (Double) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    var text by remember { mutableStateOf(ScheduleDraft.valueText(suggested, locale)) }
+    var checked by remember { mutableStateOf(false) }
+    val units = parseDoseInput(text)?.takeIf { it <= MAX_INSULIN_U }
+    val above = units != null && units > max
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bolus_record)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(stringResource(R.string.bolus_record_confirm, ScheduleDraft.valueText(suggested, locale), ScheduleDraft.valueText(carbs, locale)))
+                DecimalField(text, { text = it.take(6); checked = false }, stringResource(R.string.bolus_applied),
+                    error = rangeError(text, units, 0.0, MAX_INSULIN_U, "U"))
+                if (above) {
+                    Text(stringResource(R.string.dose_above_limit_body, ScheduleDraft.valueText(units!!, locale), ScheduleDraft.valueText(max, locale)),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    CheckboxRow(stringResource(R.string.dose_above_limit_ok), checked, { checked = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { units?.let(onRecord) }, enabled = units != null && (units > 0.0 || carbs > 0.0) && (!above || checked)) {
+                Text(stringResource(R.string.bolus_record_ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
+    )
 }
 
 @Composable
@@ -265,6 +314,7 @@ private fun warningText(w: BolusWarning) = when (w) {
     BolusWarning.NO_GLUCOSE -> R.string.bolus_w_no_glucose
     BolusWarning.LOW_GLUCOSE_NO_INSULIN -> R.string.bolus_w_low
     BolusWarning.LOW_BEFORE_CALIBRATION -> R.string.bolus_w_low_sensor
+    BolusWarning.FALLING_FAST -> R.string.bolus_w_falling
     BolusWarning.CAPPED_AT_MAX -> R.string.bolus_w_capped
     BolusWarning.MORE_CARBS_SUGGESTED -> R.string.bolus_w_carbs
     BolusWarning.HIGH_IOB -> R.string.bolus_w_high_iob

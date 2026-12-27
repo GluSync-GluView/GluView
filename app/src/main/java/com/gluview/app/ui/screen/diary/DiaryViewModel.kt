@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.aaps.clientcontrol.AapsOutbox
 import com.gluview.app.data.aaps.clientcontrol.AapsSendCoordinator
+import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.diary.DaySummary
 import com.gluview.app.data.diary.DiaryCloudSync
 import com.gluview.app.data.diary.DiaryRepository
@@ -34,8 +35,12 @@ class DiaryViewModel @Inject constructor(
     private val cloud: DiaryCloudSync,
     private val healthRecords: com.gluview.app.data.local.dao.HealthRecordDao,
     private val patterns: com.gluview.app.data.health.HealthPatterns,
-    private val aapsSend: AapsSendCoordinator
+    private val aapsSend: AapsSendCoordinator,
+    preferences: AppPreferences
 ) : ViewModel() {
+
+    val rapidLimit: StateFlow<Double> = preferences.therapyProfile.map(::rapidLimitOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, rapidLimitOf(null))
 
     /** Registros por enviar ao AndroidAPS, ou por conferir nele. */
     val aapsOutbox: StateFlow<AapsOutbox> = aapsSend.outbox.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AapsOutbox())

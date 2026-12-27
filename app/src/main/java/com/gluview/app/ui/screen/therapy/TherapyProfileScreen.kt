@@ -54,8 +54,9 @@ import kotlin.math.roundToInt
 
 @HiltViewModel
 class TherapyProfileViewModel @Inject constructor(private val preferences: AppPreferences) : ViewModel() {
-    suspend fun load(): Pair<TherapyProfile, GlucoseUnit> =
-        (preferences.therapyProfile.first() ?: TherapyProfile()) to GlucoseUnit.fromString(preferences.glucoseUnit.first())
+    /** O perfil salvo (null = nenhum) e a unidade. */
+    suspend fun load(): Pair<TherapyProfile?, GlucoseUnit> =
+        preferences.therapyProfile.first() to GlucoseUnit.fromString(preferences.glucoseUnit.first())
     fun save(p: TherapyProfile) { viewModelScope.launch { preferences.saveTherapyProfile(p) } }
 }
 
@@ -69,9 +70,10 @@ fun TherapyProfileScreen(onBack: () -> Unit, vm: TherapyProfileViewModel = hiltV
     var draft by remember { mutableStateOf<TherapyProfile?>(null) }
     var unit by remember { mutableStateOf(GlucoseUnit.MG_DL) }
     var savedMsg by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.load().let { (p, u) -> unit = u; draft = p } }
+    var isNew by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.load().let { (p, u) -> unit = u; isNew = p == null; draft = p ?: TherapyProfile() } }
     val p = draft ?: return
-    TherapyProfileContent(p, unit, savedMsg, onBack, onChange = { draft = it; savedMsg = false }, onSave = { vm.save(p); savedMsg = true })
+    TherapyProfileContent(p, unit, savedMsg, onBack, onChange = { draft = it; savedMsg = false }, onSave = { vm.save(p); savedMsg = true }, isNew = isNew)
 }
 
 /** Sem ViewModel: o harness visual (auditoria 28, A7) passa o perfil fixo. */
@@ -82,18 +84,24 @@ internal fun TherapyProfileContent(
     savedMsg: Boolean,
     onBack: () -> Unit,
     onChange: (TherapyProfile) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    /** Nenhum perfil salvo: sensibilidade, relação, alvo e bolus máximo abrem em branco e são da pessoa. */
+    isNew: Boolean = false
 ) {
     val problems = p.problems()
     val mmol = unit == GlucoseUnit.MMOL_L
     val gluFactor = if (mmol) 18.0 else 1.0
     val locale = LocalConfiguration.current.locales[0]
     // O texto dos campos vive aqui, separado do perfil: o perfil só recebe o que está completo.
-    val isf = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.isf, gluFactor, locale)) }
-    val ic = remember { mutableStateOf(ScheduleDraft.of(p.ic, 1.0, locale)) }
-    val low = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.targetLow, gluFactor, locale)) }
-    val high = remember(gluFactor) { mutableStateOf(ScheduleDraft.of(p.targetHigh, gluFactor, locale)) }
-    val complete = listOf(isf, ic, low, high).all { it.value.schedule != null }
+    fun draftOf(s: Schedule, factor: Double) = mutableStateOf(if (isNew) ScheduleDraft.BLANK else ScheduleDraft.of(s, factor, locale))
+    val isf = remember(gluFactor) { draftOf(p.isf, gluFactor) }
+    val ic = remember { draftOf(p.ic, 1.0) }
+    val low = remember(gluFactor) { draftOf(p.targetLow, gluFactor) }
+    val high = remember(gluFactor) { draftOf(p.targetHigh, gluFactor) }
+    var maxChosen by remember { mutableStateOf(!isNew) }
+    val rows = listOf(isf, ic, low, high)
+    val complete = maxChosen && rows.all { it.value.schedule != null }
+    val untouched = isNew && rows.all { it.value.schedule != null || it.value.rows.any { row -> row.valueText.isEmpty() } }
 
     Page(title = stringResource(R.string.therapy_profile_title), onBack = onBack) {
         Text(stringResource(R.string.therapy_profile_intro), style = MaterialTheme.typography.bodyMedium,
@@ -113,8 +121,9 @@ internal fun TherapyProfileContent(
                         { "${fmt(it.toDouble())} h" }, { onChange(p.copy(diaHours = it.toDouble())) })
                     SliderRow(stringResource(R.string.therapy_absorption), p.carbAbsorptionMin.toFloat(), 60f..480f, 15f,
                         { "${it.roundToInt()} min" }, { onChange(p.copy(carbAbsorptionMin = it.roundToInt())) })
-                    SliderRow(stringResource(R.string.therapy_max_bolus), p.maxBolus.toFloat().coerceAtMost(p.person.maxBolus.toFloat()),
-                        0.5f..p.person.maxBolus.toFloat(), 0.5f, { "${fmt(it.toDouble())} U" }, { onChange(p.copy(maxBolus = it.toDouble())) })
+                    SliderRow(stringResource(R.string.therapy_max_bolus), if (maxChosen) p.maxBolus.toFloat().coerceAtMost(p.person.maxBolus.toFloat()) else 0.5f,
+                        0.5f..p.person.maxBolus.toFloat(), 0.5f, { if (maxChosen) "${fmt(it.toDouble())} U" else "—" },
+                        { maxChosen = true; onChange(p.copy(maxBolus = it.toDouble())) })
                 }
             }
             Text(stringResource(R.string.therapy_pen_step), style = MaterialTheme.typography.titleSmall)
@@ -122,13 +131,17 @@ internal fun TherapyProfileContent(
             Text(stringResource(R.string.therapy_concentration), style = MaterialTheme.typography.titleSmall)
             ChipRow(listOf(1, 2, 5), p.concentration, { "U${it * 100}" }) { onChange(p.copy(concentration = it)) }
         }
-        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), isf, gluFactor) { onChange(p.copy(isf = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_ic), ic, 1.0) { onChange(p.copy(ic = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), low, gluFactor) { onChange(p.copy(targetLow = it)) }
-        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), high, gluFactor) { onChange(p.copy(targetHigh = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_isf, unit.label), isf, gluFactor, isNew) { onChange(p.copy(isf = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_ic), ic, 1.0, isNew) { onChange(p.copy(ic = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_low, unit.label), low, gluFactor, isNew) { onChange(p.copy(targetLow = it)) }
+        ScheduleEditor(stringResource(R.string.therapy_target_high, unit.label), high, gluFactor, isNew) { onChange(p.copy(targetHigh = it)) }
 
-        problems.forEach { GluCallout(stringResource(problemText(it)), tone = Tone.Danger) }
-        if (!complete) GluCallout(stringResource(R.string.therapy_p_incomplete), tone = Tone.Danger)
+        // Num perfil novo, o que falta não é erro: os problemas só fazem sentido com tudo preenchido.
+        if (!complete && untouched) GluCallout(stringResource(R.string.therapy_p_blank), tone = Tone.Info)
+        else {
+            problems.forEach { GluCallout(stringResource(problemText(it)), tone = Tone.Danger) }
+            if (!complete) GluCallout(stringResource(R.string.therapy_p_incomplete), tone = Tone.Danger)
+        }
         Button(onClick = onSave, enabled = problems.isEmpty() && complete, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.therapy_save))
         }
@@ -152,7 +165,7 @@ private fun <T> ChipRow(items: List<T>, selected: T, label: @Composable (T) -> S
  * horários completos ([ScheduleDraft]).
  */
 @Composable
-private fun ScheduleEditor(title: String, state: MutableState<ScheduleDraft>, factor: Double, onChange: (Schedule) -> Unit) {
+private fun ScheduleEditor(title: String, state: MutableState<ScheduleDraft>, factor: Double, isNew: Boolean, onChange: (Schedule) -> Unit) {
     val draft = state.value
     fun edit(new: ScheduleDraft) { state.value = new; new.schedule?.let(onChange) }
     GluSection(title) {
@@ -163,7 +176,7 @@ private fun ScheduleEditor(title: String, state: MutableState<ScheduleDraft>, fa
                         OutlinedTextField(row.timeText, { edit(draft.withTime(i, it)) }, enabled = i > 0, singleLine = true,
                             isError = draft.isTimeWrong(i), label = { Text(stringResource(R.string.therapy_from)) }, modifier = Modifier.width(110.dp))
                         OutlinedTextField(row.valueText, { edit(draft.withValue(i, it, factor)) }, singleLine = true,
-                            isError = draft.isValueWrong(i), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            isError = draft.isValueWrong(i) && !(isNew && row.valueText.isEmpty()), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             label = { Text(stringResource(R.string.therapy_value)) }, modifier = Modifier.weight(1f))
                         if (i > 0) TextButton(onClick = { edit(draft.without(i)) }) { Text("✕") }
                     }

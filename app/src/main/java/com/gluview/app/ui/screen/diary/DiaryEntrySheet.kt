@@ -38,6 +38,7 @@ import com.gluview.app.data.local.entity.InsulinEntity
 import com.gluview.app.data.local.entity.MedicationEntity
 import com.gluview.app.ui.components.kit.AppModalBottomSheet
 import com.gluview.app.ui.components.kit.ChoiceChips
+import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.theme.Spacing
 import com.gluview.app.util.DiaryText
@@ -59,7 +60,9 @@ internal fun DiaryEntrySheet(
     timeFormat: TimeFormat,
     onDismiss: () -> Unit,
     onSave: (EventLogEntity) -> Unit,
-    onManageCatalog: () -> Unit
+    onManageCatalog: () -> Unit,
+    /** Dose de rápida acima disto pede confirmação ([rapidLimitOf]). */
+    rapidLimit: Double = rapidLimitOf(null)
 ) {
     val context = LocalContext.current
     val text = remember(context, unit) { DiaryText(context, unit) }
@@ -85,13 +88,20 @@ internal fun DiaryEntrySheet(
     val insulinKind = InsulinKind.entries.firstOrNull { it.key == subtype } ?: InsulinKind.RAPID.takeIf { !isNew }
     var urineLevel by remember { mutableStateOf(if (type == DiaryType.KETONE && KetoneMethod.of(initial.subtype) == KetoneMethod.URINE) initial.value.roundToInt() else 0) }
 
-    val parsed = parseDecimalInput(valueText)
+    val glucoseRange = fingerstickRange(unit)
+    val parsed = when (type) {
+        DiaryType.INSULIN -> parseDoseInput(valueText)?.takeIf { it > 0 && it <= MAX_INSULIN_U }
+        DiaryType.FINGERSTICK -> parseDoseInput(valueText)?.takeIf { it in glucoseRange }
+        else -> parseDecimalInput(valueText)
+    }
+    var askLimit by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val needsValue = type in setOf(DiaryType.INSULIN, DiaryType.FINGERSTICK, DiaryType.EXERCISE) ||
         (type == DiaryType.KETONE && KetoneMethod.of(subtype) == KetoneMethod.BLOOD)
     val valid = when (type) {
         DiaryType.NOTE -> notes.isNotBlank()
         DiaryType.MEDICATION -> itemName.isNotBlank()
-        DiaryType.INSULIN -> insulinKind != null && parsed != null && parsed > 0
+        DiaryType.INSULIN -> insulinKind != null && parsed != null
         DiaryType.KETONE -> KetoneMethod.of(subtype) == KetoneMethod.URINE || (parsed != null && parsed >= 0)
         else -> !needsValue || (parsed != null && parsed > 0)
     }
@@ -133,11 +143,13 @@ internal fun DiaryEntrySheet(
                         Text(stringResource(R.string.diary_choose_insulin), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DecimalField(valueText, { valueText = it }, stringResource(R.string.diary_field_units), placeholder = "4")
+                    DecimalField(valueText, { valueText = it }, stringResource(R.string.diary_field_units), placeholder = "4",
+                        error = rangeError(valueText, parsed, 0.01, MAX_INSULIN_U, "U"))
                 }
                 DiaryType.FINGERSTICK -> {
                     DecimalField(valueText, { valueText = it }, stringResource(R.string.diary_field_glucose, unit.label),
-                        placeholder = if (unit == GlucoseUnit.MG_DL) "120" else "6,7")
+                        placeholder = if (unit == GlucoseUnit.MG_DL) "120" else "6,7",
+                        error = rangeError(valueText, parsed, glucoseRange.start, glucoseRange.endInclusive, unit.label))
                     Text(stringResource(R.string.diary_fingerstick_hint), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -202,23 +214,32 @@ internal fun DiaryEntrySheet(
             )
             DateTimeRow(at, timeFormat, { at = it })
 
-            Button(
-                enabled = valid,
-                onClick = {
-                    val v = when {
-                        type == DiaryType.KETONE && KetoneMethod.of(subtype) == KetoneMethod.URINE -> urineLevel.toDouble()
-                        type == DiaryType.FINGERSTICK && unit == GlucoseUnit.MMOL_L -> (parsed ?: 0.0) * 18.0
-                        else -> parsed ?: 0.0
-                    }
-                    onSave(initial.copy(
-                        occurredAt = at, notes = notes.trim(), value = v, subtype = subtype,
-                        itemName = itemName.trim(), unit = itemUnit.trim(),
-                        // Mudou o horário: a glicemia do momento é recalculada.
-                        sgvAtEvent = if (at != initial.occurredAt) 0.0 else initial.sgvAtEvent
-                    ))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.settings_save)) }
+            fun save() {
+                // O segundo toque chega antes de a folha fechar.
+                if (saving) return
+                saving = true
+                val v = when {
+                    type == DiaryType.KETONE && KetoneMethod.of(subtype) == KetoneMethod.URINE -> urineLevel.toDouble()
+                    type == DiaryType.FINGERSTICK && unit == GlucoseUnit.MMOL_L -> (parsed ?: 0.0) * 18.0
+                    else -> parsed ?: 0.0
+                }
+                onSave(initial.copy(
+                    occurredAt = at, notes = notes.trim(), value = v, subtype = subtype,
+                    itemName = itemName.trim(), unit = itemUnit.trim(),
+                    // Mudou o horário: a glicemia do momento é recalculada.
+                    sgvAtEvent = if (at != initial.occurredAt) 0.0 else initial.sgvAtEvent
+                ))
+            }
+            val aboveLimit = type == DiaryType.INSULIN && insulinKind == InsulinKind.RAPID && parsed != null && parsed > rapidLimit
+            Button(enabled = valid && !saving, onClick = { if (aboveLimit) askLimit = true else save() }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_save))
+            }
+            if (askLimit && parsed != null) ConfirmDialog(
+                title = stringResource(R.string.dose_above_limit_title),
+                message = stringResource(R.string.dose_above_limit_body, text.amount(parsed), text.amount(rapidLimit)),
+                confirmLabel = stringResource(R.string.dose_above_limit_ok),
+                onConfirm = { askLimit = false; save() }, onDismiss = { askLimit = false }, destructive = false
+            )
         }
     }
 }

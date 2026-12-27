@@ -103,6 +103,7 @@
     <string name="diary_meal_no_items">Busque os alimentos abaixo ou informe só o carboidrato.</string>
     <string name="diary_meal_remove_item">Remover %1$s</string>
     <string name="diary_meal_extra">Carboidrato avulso (g)</string>
+    <string name="diary_meal_save_failed">A refeição não foi salva. Veja se há espaço livre no celular e toque em Salvar de novo.</string>
     <string name="diary_meal_extra_item">Carboidrato avulso</string>
     <string name="diary_meal_add_food">Adicionar alimento</string>
     <string name="diary_meal_search">Buscar alimento</string>

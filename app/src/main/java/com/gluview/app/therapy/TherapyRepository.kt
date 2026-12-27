@@ -76,7 +76,8 @@ class TherapyRepository @Inject constructor(
         val recent = all.filter { it.sensorMac == last?.sensorMac && it.measuredForDose && it.rangeMark == null }
             .takeIf { it.lastOrNull() == last }.orEmpty()
         val current = last?.asCurrent(nowMs, deltaOver(recent, 15))
-        val finger = events.filter { it.type == DiaryType.FINGERSTICK.key && it.value > 0.0 && it.occurredAt <= nowMs + 60_000L }
+        // Acima do que um aparelho mede é número digitado na unidade errada: não pode dizer que uma baixa passou.
+        val finger = events.filter { it.type == DiaryType.FINGERSTICK.key && it.value > 0.0 && it.value <= MAX_FINGERSTICK_MGDL && it.occurredAt <= nowMs + 60_000L }
             .maxByOrNull { it.occurredAt }
             ?.let { CurrentGlucose(it.value, ((nowMs - it.occurredAt) / 60_000L).toInt().coerceAtLeast(0)) }
         // Trocou de sensor logo depois de uma baixa: quem a viu foi o de antes, e o novo, aquecendo ou em teste, não a desmente.
@@ -114,19 +115,23 @@ class TherapyRepository @Inject constructor(
         return (series.last().second - series.first().second) * minutes * 60_000.0 / (last.dateMs - before.dateMs)
     }
 
-    /** Registra o que a pessoa confirmou: carbo (refeição) e/ou insulina rápida. */
-    suspend fun record(profile: TherapyProfile, carbsG: Double, units: Double, atMs: Long = System.currentTimeMillis()) {
-        if (carbsG > 0.0) diary.save(EventLogEntity(occurredAt = atMs, type = DiaryType.MEAL.key, value = carbsG,
-            unit = "g", notes = NOTE))
-        if (units > 0.0) diary.save(EventLogEntity(occurredAt = atMs, type = DiaryType.INSULIN.key, value = units,
-            subtype = InsulinKind.RAPID.key, itemName = profile.insulin.label, unit = "U", notes = NOTE))
-    }
+    /**
+     * Registra o que a pessoa confirmou: carbo (refeição) e/ou a insulina rápida que ela APLICOU. Os dois juntos: só
+     * o carbo gravado deixaria a dose fora da insulina ativa.
+     */
+    suspend fun record(profile: TherapyProfile, carbsG: Double, units: Double, atMs: Long = System.currentTimeMillis()) =
+        diary.saveTogether(listOf(
+            EventLogEntity(occurredAt = atMs, type = DiaryType.MEAL.key, value = carbsG, unit = "g", notes = NOTE),
+            EventLogEntity(occurredAt = atMs, type = DiaryType.INSULIN.key, value = units,
+                subtype = InsulinKind.RAPID.key, itemName = profile.insulin.label, unit = "U", notes = NOTE)
+        ).filter { it.value > 0.0 })
 
     companion object {
         /** DIA máximo (10 h) + absorção máxima (8 h) com folga. */
         const val WINDOW_MS = 12 * 3_600_000L
         /** Até onde uma baixa ainda conta, com folga para a variação dos 15 min anteriores. */
         private const val GLUCOSE_WINDOW_MS = (BolusCalculator.LOW_RECALL_MIN + 25) * 60_000L
+        const val MAX_FINGERSTICK_MGDL = 600.0
         const val NOTE = "Calculadora de bolus"
     }
 }

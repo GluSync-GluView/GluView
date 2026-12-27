@@ -14,6 +14,10 @@ interface EventLogDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: EventLogEntity): Long
 
+    /** Todos ou nenhum: o Room grava a lista numa transação. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(events: List<EventLogEntity>)
+
     @Update
     suspend fun update(event: EventLogEntity)
 

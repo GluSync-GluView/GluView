@@ -25,13 +25,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.gluview.app.R
+import com.gluview.app.therapy.TherapyRepository
+import com.gluview.app.ui.screen.therapy.ScheduleDraft
 import com.gluview.app.ui.theme.Spacing
+import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.TimeFormat
 import com.gluview.app.util.formatDate
 import com.gluview.app.util.formatTime
+import com.gluview.therapy.PersonType
+import com.gluview.therapy.TherapyProfile
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -42,7 +48,33 @@ import java.util.Locale
 /** Número digitado com vírgula ou ponto decimal ("4,5" ou "4.5"); null se não for número. */
 internal fun parseDecimalInput(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
 
-/** Campo numérico (vírgula ou ponto). */
+/**
+ * Número que entra em conta de dose (insulina, carboidrato, ponta de dedo): até duas casas, e o texto ambíguo
+ * ("1,5,0", "1.000") não vale, como no perfil terapêutico.
+ */
+internal fun parseDoseInput(text: String): Double? = ScheduleDraft.parseValue(text)
+
+// Fora destas faixas é vírgula esquecida ou unidade trocada.
+internal const val MAX_CARBS_G = 500.0
+internal const val MAX_INSULIN_U = 300.0
+
+/** 20 a 600 mg/dL, na unidade da pessoa. */
+internal fun fingerstickRange(unit: GlucoseUnit): ClosedFloatingPointRange<Double> =
+    if (unit == GlucoseUnit.MMOL_L) 1.1..33.3 else 20.0..TherapyRepository.MAX_FINGERSTICK_MGDL
+
+/** Acima disto a dose de insulina rápida pede confirmação; sem perfil, vale o maior limite que o app aceita num perfil. */
+internal fun rapidLimitOf(profile: TherapyProfile?): Double =
+    profile?.takeIf { it.problems().isEmpty() }?.effectiveMaxBolus ?: PersonType.entries.maxOf { it.maxBolus }
+
+/** O aviso embaixo do campo, ou null com o texto certo ou ainda vazio. */
+@Composable
+internal fun rangeError(text: String, value: Double?, from: Double, to: Double, unitLabel: String): String? {
+    if (text.isBlank() || value != null) return null
+    val locale = LocalConfiguration.current.locales[0]
+    return stringResource(R.string.number_range_error, ScheduleDraft.valueText(from, locale), ScheduleDraft.valueText(to, locale), unitLabel)
+}
+
+/** Campo numérico (vírgula ou ponto). [error] = o que há de errado com o número, embaixo do campo. */
 @Composable
 internal fun DecimalField(
     value: String,
@@ -50,7 +82,7 @@ internal fun DecimalField(
     label: String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    isError: Boolean = false
+    error: String? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -59,7 +91,8 @@ internal fun DecimalField(
         placeholder = placeholder?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
-        isError = isError,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
         modifier = modifier.fillMaxWidth()
     )
 }

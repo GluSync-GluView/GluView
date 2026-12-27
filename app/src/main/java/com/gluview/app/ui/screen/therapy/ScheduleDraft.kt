@@ -48,6 +48,9 @@ data class ScheduleDraft(val rows: List<Row>) {
         private val NUMBER = Regex("^[0-9]{1,4}([.,][0-9]{1,2})?$")
         private val TIME = Regex("^([0-9]{1,2}):([0-9]{2})$")
 
+        /** Perfil novo: nada escrito. Um exemplo já preenchido seria salvo como se fosse do médico. */
+        val BLANK = ScheduleDraft(listOf(Row(timeText(0), 0, "", null)))
+
         /** [factor] = quantos mg/dL vale 1 na unidade mostrada (18 em mmol/L, 1 nos outros casos). */
         fun of(schedule: Schedule, factor: Double, locale: Locale) =
             ScheduleDraft(schedule.blocks.map { Row(timeText(it.startMin), it.startMin, valueText(it.value / factor, locale), it.value) })

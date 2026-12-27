@@ -104,15 +104,28 @@ class DiaryRepository @Inject constructor(
         if (existing == null && toSave.type == DiaryType.FINGERSTICK.key && sgv > 0 && toSave.value > 0) {
             recordFingerstickPair(toSave.occurredAt, toSave.value, sgv)
         }
-        syncScheduler.requestSync()
-        wearDaySync.request()
-        if (toSave.type == DiaryType.MEAL.key || toSave.type == DiaryType.FINGERSTICK.key) healthScheduler.requestSync()
         val saved = dao.getByUuid(toSave.uuid) ?: toSave
+        requestSyncs(listOf(saved))
         val before = found?.takeIf { !it.deleted }
         runCatching {
             aapsSend.get().onSaved(saved, before, doseChanged = before != null && DiaryTreatmentMapper.needsNewIdentifier(before, original))
         }
         saved
+    }
+
+    /** Registros NOVOS que só fazem sentido juntos (a refeição e a insulina dela): entram os dois ou nenhum. */
+    suspend fun saveTogether(entries: List<EventLogEntity>, now: Long = System.currentTimeMillis()) = withContext(NonCancellable) {
+        val owner = owner()
+        dao.insertAll(entries.map { it.copy(ownerEmail = owner, sgvAtEvent = sensorAt(it.occurredAt), updatedAt = now, dirty = true) })
+        val saved = entries.mapNotNull { dao.getByUuid(it.uuid) }
+        requestSyncs(saved)
+        saved.forEach { e -> runCatching { aapsSend.get().onSaved(e, before = null, doseChanged = false) } }
+    }
+
+    private fun requestSyncs(saved: List<EventLogEntity>) {
+        syncScheduler.requestSync()
+        wearDaySync.request()
+        if (saved.any { it.type == DiaryType.MEAL.key || it.type == DiaryType.FINGERSTICK.key }) healthScheduler.requestSync()
     }
 
     /** Apaga. O que já foi à nuvem vira "apagado pendente" até a nuvem saber; o resto sai na hora. */

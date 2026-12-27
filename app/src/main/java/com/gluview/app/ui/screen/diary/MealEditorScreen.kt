@@ -118,6 +118,8 @@ internal fun MealEditorContent(
                     val t = draft.totals
                     Text(stringResource(R.string.diary_meal_total, text.amount(t.carbsG), text.amount(t.kcal)),
                         style = MaterialTheme.typography.titleMedium)
+                    if (draft.saveFailed) Text(stringResource(R.string.diary_meal_save_failed),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Button(onClick = { vm.save(if (asFavorite) favoriteName else "") }, enabled = draft.canSave && (!asFavorite || favoriteName.isNotBlank()),
                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_save)) }
                 }
@@ -179,7 +181,8 @@ internal fun MealEditorContent(
                         }
                     }
                     DecimalField(draft.extraCarbsText, vm::setExtraCarbs, stringResource(R.string.diary_meal_extra),
-                        placeholder = stringResource(R.string.eventlog_example_meal))
+                        placeholder = stringResource(R.string.eventlog_example_meal),
+                        error = rangeError(draft.extraCarbsText, draft.typedCarbs, 0.0, MAX_CARBS_G, "g"))
                 }
             }
 

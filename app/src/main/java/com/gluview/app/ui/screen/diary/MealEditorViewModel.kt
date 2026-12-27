@@ -16,13 +16,16 @@ import com.gluview.app.data.diary.round1
 import com.gluview.app.data.local.entity.EventLogEntity
 import com.gluview.app.data.local.entity.FoodEntity
 import com.gluview.app.data.local.entity.MealFavoriteEntity
+import com.gluview.app.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -35,18 +38,24 @@ data class MealDraft(
     val extraCarbsText: String = "",
     val notes: String = "",
     val sgvAtEvent: Double = 0.0,
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    val saving: Boolean = false,
+    /** A última tentativa de salvar falhou e nada foi gravado: o rascunho continua na tela. */
+    val saveFailed: Boolean = false
 ) {
-    val extraCarbs: Double get() = parseDecimalInput(extraCarbsText)?.takeIf { it > 0 } ?: 0.0
+    /** null = o que está escrito não é um número possível: salvar o trocaria por zero sem avisar. */
+    val typedCarbs: Double? get() = if (extraCarbsText.isBlank()) 0.0 else parseDoseInput(extraCarbsText)?.takeIf { it <= MAX_CARBS_G }
+    val extraCarbs: Double get() = typedCarbs ?: 0.0
     val totals: MealTotals get() = MealTotals.of(items).let { it.copy(carbsG = round1(it.carbsG + extraCarbs)) }
-    val canSave: Boolean get() = items.isNotEmpty() || extraCarbs > 0
+    val canSave: Boolean get() = !saving && typedCarbs != null && (items.isNotEmpty() || extraCarbs > 0)
 }
 
 @HiltViewModel
 class MealEditorViewModel @Inject constructor(
     savedState: SavedStateHandle,
     private val diary: DiaryRepository,
-    private val foods: FoodRepository
+    private val foods: FoodRepository,
+    private val logger: AppLogger
 ) : ViewModel(), MealEditorActions {
 
     private val editUuid: String? = savedState.get<String>("uuid")?.takeIf { it.isNotBlank() }
@@ -65,6 +74,9 @@ class MealEditorViewModel @Inject constructor(
 
     private val _saved = MutableStateFlow(false)
     val saved: StateFlow<Boolean> = _saved.asStateFlow()
+
+    /** Um só por tela: tentar de novo depois de uma falha grava por cima, não cria outra refeição. */
+    private val newMeal = EventLogEntity(type = DiaryType.MEAL.key)
 
     /** Nome do item de carboidrato avulso (texto do idioma, posto pela tela). */
     var extraLabel: String = ""
@@ -107,18 +119,27 @@ class MealEditorViewModel @Inject constructor(
     override fun save(favoriteName: String) {
         val d = _draft.value
         if (!d.canSave) return
+        // Antes da corrotina: cada toque em Salvar criaria outra refeição, com o carboidrato em dobro.
+        _draft.value = d.copy(saving = true, saveFailed = false)
         viewModelScope.launch {
             val allItems = d.items + if (d.extraCarbs > 0) listOf(MealItem("", extraLabel, 0.0, d.extraCarbs)) else emptyList()
             val t = d.totals
-            val base = d.uuid?.let { diary.getByUuid(it) } ?: EventLogEntity(type = DiaryType.MEAL.key)
-            diary.save(base.copy(
-                occurredAt = d.occurredAt, value = t.carbsG, kcal = round1(t.kcal), proteinG = round1(t.proteinG),
-                fatG = round1(t.fatG), itemsJson = MealItem.encode(allItems), notes = d.notes.trim(),
-                sgvAtEvent = d.sgvAtEvent
-            ))
-            foods.markUsed(d.items)
-            if (favoriteName.isNotBlank()) foods.saveFavorite(favoriteName, allItems, t.carbsG, round1(t.kcal))
-            _saved.value = true
+            try {
+                val base = d.uuid?.let { diary.getByUuid(it) } ?: newMeal
+                diary.save(base.copy(
+                    occurredAt = d.occurredAt, value = t.carbsG, kcal = round1(t.kcal), proteinG = round1(t.proteinG),
+                    fatG = round1(t.fatG), itemsJson = MealItem.encode(allItems), notes = d.notes.trim(),
+                    sgvAtEvent = d.sgvAtEvent
+                ))
+                foods.markUsed(d.items)
+                if (favoriteName.isNotBlank()) foods.saveFavorite(favoriteName, allItems, t.carbsG, round1(t.kcal))
+                _saved.value = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("DIARY", "A refeição não foi salva", mapOf("erro" to (e.message ?: ""), "tipo" to e.javaClass.name))
+                _draft.update { it.copy(saving = false, saveFailed = true) }
+            }
         }
     }
 

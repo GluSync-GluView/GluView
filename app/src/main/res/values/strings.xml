@@ -2103,7 +2103,14 @@
     <string name="bolus_carbs_needed">Faltam cerca de %1$s g de carboidrato para não cair.</string>
     <string name="bolus_always_check">Sugestão — confira antes de aplicar.</string>
     <string name="bolus_record">Registrar no diário</string>
-    <string name="bolus_record_confirm">Registrar %1$s U de insulina rápida e %2$s g de carboidrato agora? O GluView só anota: quem aplica é você.</string>
+    <string name="bolus_record_confirm">A calculadora sugeriu %1$s U com %2$s g de carboidrato. Escreva quanto você aplicou: é esse número que fica no diário e conta na próxima dose. O GluView só anota: quem aplica é você.</string>
+    <string name="bolus_applied">Insulina aplicada (U)</string>
+    <string name="bolus_carbs_wrong">Confira o carboidrato. A dose só aparece com um número certo.</string>
+    <string name="bolus_w_falling">A glicemia está caindo rápido e pode ficar baixa em poucos minutos. Meça de novo antes de aplicar.</string>
+    <string name="number_range_error">Confira o número: vale de %1$s a %2$s %3$s, com até duas casas.</string>
+    <string name="dose_above_limit_title">Dose acima do limite</string>
+    <string name="dose_above_limit_body">%1$s U passam do limite de %2$s U. Confira se não falta uma vírgula.</string>
+    <string name="dose_above_limit_ok">Conferi, a dose foi essa</string>
     <string name="bolus_record_ok">Registrar</string>
     <string name="bolus_w_profile">O perfil tem um problema: a calculadora não sugere dose.</string>
     <string name="bolus_w_no_glucose">Sem glicemia: só o carboidrato entra na conta.</string>
@@ -2167,6 +2174,7 @@
     <string name="therapy_p_max">Bolus máximo precisa ser maior que zero.</string>
     <string name="therapy_p_conc">Concentração inválida.</string>
     <string name="therapy_p_incomplete">Há um valor ou horário incompleto ou repetido, marcado em vermelho. Corrija para poder salvar.</string>
+    <string name="therapy_p_blank">Preencha sensibilidade, relação de carboidrato, alvos e bolus máximo com os valores combinados com o seu médico. Sem isso não dá para salvar.</string>
     <!-- Plano 21, F3: calibração com glicemia capilar e suavização -->
     <string name="cal_title">Calibração e suavização</string>
     <string name="cal_subtitle">Ponta de dedo e curva mais lisa</string>

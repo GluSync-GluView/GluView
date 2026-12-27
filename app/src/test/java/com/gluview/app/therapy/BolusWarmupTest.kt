@@ -7,14 +7,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.Lifecycle
@@ -55,10 +61,13 @@ import com.gluview.therapy.GlucoseBlock
 import com.gluview.therapy.Schedule
 import com.gluview.therapy.TherapyProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -408,6 +417,72 @@ class BolusWarmupTest {
         val snap = runBlocking { therapy.snapshot(now) }
         assertEquals(3.0, snap.iob!!, 0.01)
         assertEquals("a refeição marcada para depois ainda não conta", 0.0, snap.cob!!, 0.0)
+    }
+
+    /** A calculadora com 220 mg/dL (sugere 2 U); devolve o que ela mandou gravar. */
+    private fun recording(p: TherapyProfile = profile): MutableList<Pair<Double, Double>> {
+        val recorded = mutableListOf<Pair<Double, Double>>()
+        val snap = TherapySnapshot(now, 600, emptyList(), emptyList(), com.gluview.therapy.CurrentGlucose(220.0, 1), 0.0, null, null, emptySet())
+        compose.setContent {
+            GluViewTheme { BolusContent(false, true, true, p, snap, GlucoseUnit.MG_DL, false, {}, {}, {}, { c, u -> recorded += c to u }, {}, {}) }
+        }
+        return recorded
+    }
+    private fun carbs(text: String) = compose.onNodeWithText(context.getString(R.string.bolus_carbs)).performScrollTo().run { performTextClearance(); performTextInput(text) }
+    private fun openRecord() = compose.onNode(hasText(context.getString(R.string.bolus_record)) and hasClickAction()).performScrollTo().performClick()
+    private val applied get() = compose.onNode(hasSetTextAction() and hasText(context.getString(R.string.bolus_applied)))
+    private val confirmButton get() = compose.onNodeWithText(context.getString(R.string.bolus_record_ok))
+
+    @Test fun `grava a dose que a pessoa aplicou, nao a sugerida, e o toque duplo grava uma vez`() {
+        val recorded = recording()
+        carbs("30"); count(sugestao(fmt(5.0)), 1); openRecord()
+        applied.assertTextContains("5"); applied.performTextClearance(); confirmButton.assertIsNotEnabled()
+        applied.performTextInput("1,5,0"); confirmButton.assertIsNotEnabled()
+        applied.performTextClearance(); applied.performTextInput("6,5")
+        // As duas chamadas antes de a tela redesenhar, como num aparelho lento.
+        val tap = confirmButton.fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        compose.runOnUiThread { tap(); tap() }
+        compose.waitForIdle()
+        assertEquals(listOf(30.0 to 6.5), recorded.toList())
+        count(context.getString(R.string.bolus_record_ok), 0)
+    }
+
+    @Test fun `dose acima do maximo do perfil pede para conferir`() {
+        val recorded = recording(); openRecord()
+        applied.performTextClearance(); applied.performTextInput("25") // esqueceu a vírgula de 2,5
+        confirmButton.assertIsNotEnabled()
+        count(context.getString(R.string.dose_above_limit_body, "25", "10"), 1)
+        compose.onNodeWithText(context.getString(R.string.dose_above_limit_ok)).performClick()
+        confirmButton.assertIsEnabled().performClick()
+        assertEquals(listOf(0.0 to 25.0), recorded.toList())
+    }
+
+    @Test fun `carboidrato que nao e numero nao vira zero`() {
+        recording()
+        for (wrong in listOf("1,5,0", "1.000", "900")) {
+            carbs(wrong)
+            count(context.getString(R.string.bolus_carbs_wrong), 1); count(sugestao(fmt(2.0)), 0)
+            compose.onAllNodes(hasText(context.getString(R.string.bolus_record)) and hasClickAction()).assertCountEquals(0)
+        }
+        carbs("12,5"); count(context.getString(R.string.bolus_carbs_wrong), 0); count(sugestao(fmt(3.0)), 1)
+    }
+
+    @Test fun `refeicao e insulina sao gravadas juntas mesmo se a tela fechar no meio`() = runBlocking {
+        val job = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { therapy.record(profile, 45.0, 4.5, now) }
+        job.cancelAndJoin()
+        val rows = db.eventLogDao().getAll(preferences.userEmail.first())
+        assertEquals(setOf("meal" to 45.0, "insulin" to 4.5), rows.map { it.type to it.value }.toSet())
+        assertEquals(4.5, therapy.snapshot(now).iob!!, 0.05)
+        therapy.record(profile, 0.0, 1.0, now)
+        assertEquals("sem carboidrato não cria refeição vazia", 3, db.eventLogDao().getAll(preferences.userEmail.first()).size)
+    }
+
+    @Test fun `ponta de dedo impossivel nao diz que a baixa passou`() {
+        sensorAt(20, 60.0)
+        event(DiaryType.FINGERSTICK, 1710.0, agoMin = 2) // 95 digitado com a unidade em mmol/L
+        assertEquals(null, runBlocking { therapy.snapshot(now) }.fingerstick)
+        event(DiaryType.FINGERSTICK, 110.0, agoMin = 1)
+        assertEquals(110.0, runBlocking { therapy.snapshot(now) }.fingerstick!!.mgDl, 0.0)
     }
 
     @Test fun `insulina anotada a mao nao trava a calculadora`() {

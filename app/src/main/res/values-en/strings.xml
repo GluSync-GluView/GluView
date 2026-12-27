@@ -2093,7 +2093,14 @@
     <string name="bolus_carbs_needed">About %1$s g of carbs are needed to avoid going low.</string>
     <string name="bolus_always_check">Suggestion — check before injecting.</string>
     <string name="bolus_record">Save to diary</string>
-    <string name="bolus_record_confirm">Save %1$s U of rapid insulin and %2$s g of carbs now? GluView only records: you are the one who injects.</string>
+    <string name="bolus_record_confirm">The calculator suggested %1$s U with %2$s g of carbs. Enter how much you injected: that is the number kept in the diary and counted in the next dose. GluView only records: you are the one who injects.</string>
+    <string name="bolus_applied">Insulin injected (U)</string>
+    <string name="bolus_carbs_wrong">Check the carbs. The dose only appears with a valid number.</string>
+    <string name="bolus_w_falling">Glucose is falling fast and may go low within minutes. Measure again before injecting.</string>
+    <string name="number_range_error">Check the number: from %1$s to %2$s %3$s, with up to two decimals.</string>
+    <string name="dose_above_limit_title">Dose above the limit</string>
+    <string name="dose_above_limit_body">%1$s U is above the limit of %2$s U. Check for a missing decimal point.</string>
+    <string name="dose_above_limit_ok">I checked, that was the dose</string>
     <string name="bolus_record_ok">Save</string>
     <string name="bolus_w_profile">The profile has a problem: the calculator does not suggest a dose.</string>
     <string name="bolus_w_no_glucose">No glucose: only the carbs are counted.</string>
@@ -2157,6 +2164,7 @@
     <string name="therapy_p_max">Maximum bolus must be greater than zero.</string>
     <string name="therapy_p_conc">Invalid concentration.</string>
     <string name="therapy_p_incomplete">A value or time marked in red is incomplete or repeated. Fix it to be able to save.</string>
+    <string name="therapy_p_blank">Fill in sensitivity, carb ratio, targets and maximum bolus with the values agreed with your doctor. You cannot save without them.</string>
     <!-- Plan 21, F3: fingerstick calibration and smoothing -->
     <string name="cal_title">Calibration and smoothing</string>
     <string name="cal_subtitle">Fingerstick and a smoother curve</string>

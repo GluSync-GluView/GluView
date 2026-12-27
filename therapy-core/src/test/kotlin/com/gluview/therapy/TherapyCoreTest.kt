@@ -124,6 +124,24 @@ class BolusCalculatorTest {
         assertTrue(BolusWarning.MORE_CARBS_SUGGESTED in r.warnings)
     }
 
+    @Test fun semGlicemiaNaContaNaoDizQuantoCarboFalta() {
+        val active = listOf(Dose(now, 3.0))
+        fun needed(g: CurrentGlucose?, blocks: Set<GlucoseBlock> = emptySet(), useBg: Boolean = true) = BolusCalculator.calculate(
+            BolusInput(0.0, g, useBgCorrection = useBg, blocks = blocks), p, active, emptyList(), now, 600)
+        assertTrue(needed(CurrentGlucose(110.0, 1)).carbsNeededG > 10.0)
+        val blind = listOf(needed(null), needed(CurrentGlucose(110.0, 20)), needed(CurrentGlucose(110.0, 1), warming),
+            needed(CurrentGlucose(110.0, 1), useBg = false))
+        for (r in blind) { assertEquals(0.0, r.carbsNeededG, 0.0); assertFalse(BolusWarning.MORE_CARBS_SUGGESTED in r.warnings) }
+    }
+
+    @Test fun quedaRapidaPertoDaBaixaAvisa() {
+        fun warns(mgDl: Double, delta15: Double?, blocks: Set<GlucoseBlock> = emptySet()) = BolusWarning.FALLING_FAST in BolusCalculator.calculate(
+            BolusInput(30.0, CurrentGlucose(mgDl, 1, delta15), blocks = blocks), p, emptyList(), emptyList(), now, 600).warnings
+        assertTrue(warns(71.0, -45.0)); assertTrue(warns(100.0, -30.0))
+        assertFalse("devagar", warns(100.0, -15.0)); assertFalse("estável", warns(75.0, 0.0)); assertFalse(warns(75.0, null)); assertFalse(warns(75.0, 20.0))
+        assertFalse("já baixa: o aviso é o outro", warns(70.0, -45.0)); assertFalse("fora da conta", warns(80.0, -45.0, warming))
+    }
+
     @Test fun glicemiaVelhaOuAusenteOuAquecendoSemCorrecao() {
         assertEquals(setOf(GlucoseBlock.OLD), calc(0.0, 250.0, age = 20).blocks)
         assertEquals(0.0, calc(0.0, 250.0, age = 20).suggestedUnits, 0.0)

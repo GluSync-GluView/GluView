@@ -77,12 +77,21 @@ class QuickAddViewModel @Inject constructor(
     val timeFormat: StateFlow<TimeFormat> = preferences.timeFormat.map { TimeFormat.fromString(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, TimeFormat.H24)
 
-    fun save(entry: EventLogEntity, onSaved: () -> Unit) {
-        viewModelScope.launch { diary.save(entry); onSaved() }
+    val rapidLimit: StateFlow<Double> = preferences.therapyProfile.map(::rapidLimitOf)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, rapidLimitOf(null))
+
+    /** Cada toque criaria um registro novo: enquanto um está sendo gravado, os outros não contam. */
+    private var saving = false
+    private fun once(work: suspend () -> Unit) {
+        if (saving) return
+        saving = true
+        viewModelScope.launch { try { work() } finally { saving = false } }
     }
 
+    fun save(entry: EventLogEntity, onSaved: () -> Unit) = once { diary.save(entry); onSaved() }
+
     fun saveFavorite(f: MealFavoriteEntity, at: Long, onSaved: () -> Unit) {
-        viewModelScope.launch {
+        once {
             val items = MealItem.decode(f.itemsJson)
             diary.save(EventLogEntity(type = DiaryType.MEAL.key, occurredAt = at, value = f.carbsG, kcal = f.kcal,
                 itemsJson = f.itemsJson, notes = f.name))
@@ -114,6 +123,7 @@ fun QuickAddFlow(
     val favorites by vm.favorites.collectAsState()
     val unit by vm.unit.collectAsState()
     val timeFormat by vm.timeFormat.collectAsState()
+    val rapidLimit by vm.rapidLimit.collectAsState()
 
     when (val t = type) {
         null -> TypeChooserSheet(onPick = { type = it }, onDismiss = onDone)
@@ -127,7 +137,7 @@ fun QuickAddFlow(
         else -> DiaryEntrySheet(
             initial = remember(t) { newEntry(t) }, insulins = insulins, medications = medications, unit = unit,
             timeFormat = timeFormat, onDismiss = onDone, onSave = { vm.save(it, onDone) },
-            onManageCatalog = onOpenCatalog
+            onManageCatalog = onOpenCatalog, rapidLimit = rapidLimit
         )
     }
 }
@@ -170,7 +180,7 @@ private fun QuickMealSheet(
     var carbs by remember { mutableStateOf("") }
     var kcal by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    val c = parseDecimalInput(carbs)?.takeIf { it > 0 }
+    val c = parseDoseInput(carbs)?.takeIf { it > 0 && it <= MAX_CARBS_G }
 
     AppModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg).padding(bottom = Spacing.xl),
@@ -186,7 +196,8 @@ private fun QuickMealSheet(
                     }
                 }
             }
-            DecimalField(carbs, { carbs = it }, stringResource(R.string.diary_meal_extra), placeholder = stringResource(R.string.eventlog_example_meal))
+            DecimalField(carbs, { carbs = it }, stringResource(R.string.diary_meal_extra), placeholder = stringResource(R.string.eventlog_example_meal),
+                error = rangeError(carbs, c, 0.01, MAX_CARBS_G, "g"))
             DecimalField(kcal, { kcal = it }, stringResource(R.string.quick_add_kcal))
             OutlinedTextField(notes, { notes = it }, label = { Text(stringResource(R.string.eventlog_notes_optional)) },
                 maxLines = 3, modifier = Modifier.fillMaxWidth())

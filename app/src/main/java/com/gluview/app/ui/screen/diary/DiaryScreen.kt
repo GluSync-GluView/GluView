@@ -159,6 +159,7 @@ fun DiaryScreen(
     val message by vm.message.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
     val aapsOutbox by vm.aapsOutbox.collectAsState()
+    val rapidLimit by vm.rapidLimit.collectAsState()
     var editing by remember { mutableStateOf<EventLogEntity?>(null) }
     var deleting by remember { mutableStateOf<EventLogEntity?>(null) }
     // Plano 25, L1.5: registro vindo do AndroidAPS só se vê (mudar ou apagar é no AAPS).
@@ -212,7 +213,8 @@ fun DiaryScreen(
             timeFormat = appearance.timeFormat,
             onDismiss = { editing = null },
             onSave = { vm.save(it); editing = null },
-            onManageCatalog = { editing = null; onCatalog() }
+            onManageCatalog = { editing = null; onCatalog() },
+            rapidLimit = rapidLimit
         )
     }
     deleting?.let { entry ->

@@ -4,9 +4,12 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.gluview.app.ui.theme.GluViewTheme
@@ -38,11 +42,11 @@ class TherapyProfileScreenTest {
     private var savedMsg by mutableStateOf(false)
     private var stored: TherapyProfile? = null
 
-    private fun open(p: TherapyProfile, unit: GlucoseUnit) {
+    private fun open(p: TherapyProfile, unit: GlucoseUnit, isNew: Boolean = false) {
         profile = p
         compose.setContent {
             GluViewTheme {
-                TherapyProfileContent(profile, unit, savedMsg, onBack = {}, onChange = { profile = it; savedMsg = false }, onSave = { stored = profile; savedMsg = true })
+                TherapyProfileContent(profile, unit, savedMsg, onBack = {}, onChange = { profile = it; savedMsg = false }, onSave = { stored = profile; savedMsg = true }, isNew = isNew)
             }
         }
     }
@@ -113,6 +117,20 @@ class TherapyProfileScreenTest {
         val p = TherapyProfile(isf = Schedule(listOf(Block(0, 47.0), Block(420, 38.5))), ic = Schedule.single(7.5))
         open(p, GlucoseUnit.MMOL_L)
         save().performClick(); assertEquals(p, stored)
+    }
+
+    @Test fun `perfil novo abre em branco e so salva com tudo preenchido pela pessoa`() {
+        open(TherapyProfile(), GlucoseUnit.MG_DL, isNew = true)
+        listOf("50", "10", "100", "120", "10,0 U").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        save().assertIsNotEnabled()
+        compose.onNodeWithText("Preencha sensibilidade", substring = true).assertExists()
+        type(0, "150"); type(1, "30"); type(2, "110"); type(3, "130")
+        save().assertIsNotEnabled() // falta o bolus máximo
+        compose.onNode(hasContentDescription("Bolus máximo")).performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }
+        save().assertIsEnabled().performClick()
+        assertEquals(listOf(150.0, 30.0, 110.0, 130.0), listOf(stored!!.isf, stored!!.ic, stored!!.targetLow, stored!!.targetHigh).map { it.at(0) })
+        assertEquals(4.0, stored!!.maxBolus, 0.0)
     }
 
     @Test fun `fora do limite de seguranca nao salva`() {

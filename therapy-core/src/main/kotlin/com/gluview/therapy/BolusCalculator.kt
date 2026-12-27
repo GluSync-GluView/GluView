@@ -37,6 +37,8 @@ enum class BolusWarning {
     PROFILE_INVALID, NO_GLUCOSE, LOW_GLUCOSE_NO_INSULIN,
     /** A baixa só aparece no valor do sensor sem a calibração. */
     LOW_BEFORE_CALIBRATION,
+    /** Ainda acima da baixa, mas no ritmo de agora chega nela em 15 min. */
+    FALLING_FAST,
     CAPPED_AT_MAX, MORE_CARBS_SUGGESTED, HIGH_IOB, ROUNDED_DOWN
 }
 
@@ -130,6 +132,7 @@ object BolusCalculator {
             w += BolusWarning.LOW_GLUCOSE_NO_INSULIN
             if (g != null && g.mgDl > LOW_MGDL && g.lowestMgDl <= LOW_MGDL) w += BolusWarning.LOW_BEFORE_CALIBRATION
         }
+        if (glucoseUsable && !low && g!!.lowestMgDl + (g.delta15MinMgDl ?: 0.0) <= LOW_MGDL) w += BolusWarning.FALLING_FAST
         val max = profile.effectiveMaxBolus
         if (units > max) { units = max; w += BolusWarning.CAPPED_AT_MAX }
         val rounded = floor(units / profile.penStep + 1e-9) * profile.penStep
@@ -138,7 +141,8 @@ object BolusCalculator {
         // de comer e aplicar, a insulina ativa é "coberta" pela refeição e não falta nada (antes a
         // tela pedia "faltam 45 g" à toa). Isso só mexe no aviso, nunca soma insulina.
         val rawWithCob = if (input.useCob) raw else raw + cob / ic
-        val carbsNeeded = if (rawWithCob < 0.0) -rawWithCob * ic else 0.0
+        // Sem a glicemia na conta, "faltam X g" sairia só da insulina ativa, igual para quem está em 60 ou em 300.
+        val carbsNeeded = if (rawWithCob < 0.0 && glucoseUsable && input.useBgCorrection) -rawWithCob * ic else 0.0
         if (carbsNeeded >= 1.0) w += BolusWarning.MORE_CARBS_SUGGESTED
         if (iob > profile.effectiveMaxBolus) w += BolusWarning.HIGH_IOB
 

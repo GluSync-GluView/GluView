@@ -102,6 +102,7 @@
     <string name="diary_meal_no_items">Search foods below or just enter the carbs.</string>
     <string name="diary_meal_remove_item">Remove %1$s</string>
     <string name="diary_meal_extra">Extra carbs (g)</string>
+    <string name="diary_meal_save_failed">The meal was not saved. Check for free space on the phone and tap Save again.</string>
     <string name="diary_meal_extra_item">Extra carbs</string>
     <string name="diary_meal_add_food">Add food</string>
     <string name="diary_meal_search">Search food</string>

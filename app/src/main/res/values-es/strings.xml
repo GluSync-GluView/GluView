@@ -2100,7 +2100,14 @@
     <string name="bolus_carbs_needed">Faltan unos %1$s g de carbohidratos para no bajar.</string>
     <string name="bolus_always_check">Sugerencia — revisa antes de aplicar.</string>
     <string name="bolus_record">Registrar en el diario</string>
-    <string name="bolus_record_confirm">¿Registrar %1$s U de insulina rápida y %2$s g de carbohidratos ahora? GluView solo lo anota: quien aplica eres tú.</string>
+    <string name="bolus_record_confirm">La calculadora sugirió %1$s U con %2$s g de carbohidratos. Escribe cuánto te aplicaste: ese número queda en el diario y cuenta en la próxima dosis. GluView solo lo anota: quien aplica eres tú.</string>
+    <string name="bolus_applied">Insulina aplicada (U)</string>
+    <string name="bolus_carbs_wrong">Revisa los carbohidratos. La dosis solo aparece con un número correcto.</string>
+    <string name="bolus_w_falling">La glucosa está bajando rápido y puede quedar baja en pocos minutos. Mide de nuevo antes de aplicar.</string>
+    <string name="number_range_error">Revisa el número: vale de %1$s a %2$s %3$s, con hasta dos decimales.</string>
+    <string name="dose_above_limit_title">Dosis por encima del límite</string>
+    <string name="dose_above_limit_body">%1$s U superan el límite de %2$s U. Revisa si falta una coma.</string>
+    <string name="dose_above_limit_ok">Lo revisé, esa fue la dosis</string>
     <string name="bolus_record_ok">Registrar</string>
     <string name="bolus_w_profile">El perfil tiene un problema: la calculadora no sugiere dosis.</string>
     <string name="bolus_w_no_glucose">Sin glucosa: solo los carbohidratos entran en el cálculo.</string>
@@ -2164,6 +2171,7 @@
     <string name="therapy_p_max">El bolo máximo debe ser mayor que cero.</string>
     <string name="therapy_p_conc">Concentración no válida.</string>
     <string name="therapy_p_incomplete">Hay un valor u horario incompleto o repetido, marcado en rojo. Corrígelo para poder guardar.</string>
+    <string name="therapy_p_blank">Completa sensibilidad, relación de carbohidratos, objetivos y bolo máximo con los valores acordados con tu médico. Sin eso no se puede guardar.</string>
     <!-- Plano 21, F3: calibração com glicemia capilar e suavização -->
     <string name="cal_title">Calibración y suavizado</string>
     <string name="cal_subtitle">Punción en el dedo y curva más suave</string>
