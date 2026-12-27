@@ -13,15 +13,9 @@ import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.datastore.InvalidBackup
-import com.gluview.app.data.remote.dto.AccessRequestFeatures
-import com.gluview.app.data.repository.AccessRequestRepository
-import com.gluview.app.data.repository.AppConfigRepository
-import com.gluview.app.data.repository.CloudAccessRepository
 import com.gluview.app.data.sensor.BluetoothAccess
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.repository.AuthRepository
-import com.gluview.app.data.repository.CaregiverRepository
-import com.gluview.app.data.repository.DebugRepository
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.service.GapBackfillWorker
 import com.gluview.app.service.GluSyncService
@@ -29,7 +23,6 @@ import com.gluview.app.service.ServiceWatchdogWorker
 import com.gluview.app.service.restartReadingService
 import com.gluview.app.ui.theme.ThemeMode
 import com.gluview.app.util.ExportFiles
-import com.gluview.app.util.JwtClaims
 import com.gluview.app.util.GlucoseUnit
 import com.gluview.app.util.GraphTheme
 import com.gluview.app.util.TimeFormat
@@ -60,12 +53,7 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     private val preferences: AppPreferences,
     private val authRepository: AuthRepository,
-    private val debugRepository: DebugRepository,
-    private val caregiverRepository: CaregiverRepository,
     private val glucoseRepository: GlucoseRepository,
-    private val accessRequestRepository: AccessRequestRepository,
-    private val appConfigRepository: AppConfigRepository,
-    private val cloudAccess: CloudAccessRepository,
     private val accuChekBle: com.gluview.app.data.accuchek.AccuChekBleManager,
     private val medLevSource: com.gluview.app.data.medlevensohn.MedLevensohnSource,
     ecoSource: com.gluview.app.data.sibionics.SibionicsEcoSource,
@@ -423,13 +411,6 @@ class SettingsViewModel @Inject constructor(
         _state.update { it.copy(backupMsg = null) }
     }
 
-    // ── Modo Debug/Admin — gerador de dados sintéticos ─────────────────────────
-    // isAdmin lê a claim "admin" do access token já salvo (a mesma que o servidor exige nas rotas
-    // de admin) — sem chamada de rede extra e sem e-mail fixo no código público.
-    val isAdmin: StateFlow<Boolean> = preferences.accessToken
-        .map { JwtClaims.isAdmin(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     // ── Modo Seguidor — esconde seções específicas de paciente/sensor ──────────
     val isFollowerOnly: StateFlow<Boolean> = preferences.isFollowerOnly
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -447,140 +428,6 @@ class SettingsViewModel @Inject constructor(
     val pendingRetentionChangeAtMs: StateFlow<Long> = preferences.pendingRetentionChangeAtMs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
-    // ── Nome de exibição — cadastro já coletava, faltava editar depois. Sem nome, o
-    // seguidor via o e-mail do paciente no seletor em vez de um nome (CaregiverLinkViewDto
-    // .otherPartyName já prefere nome sobre e-mail; só faltava ter como preencher).
-    private val _displayName = MutableStateFlow("")
-    val displayName: StateFlow<String> = _displayName.asStateFlow()
-
-    private val _displayNameSaving = MutableStateFlow(false)
-    val displayNameSaving: StateFlow<Boolean> = _displayNameSaving.asStateFlow()
-
-    private val _displayNameSaved = MutableStateFlow(false)
-    val displayNameSaved: StateFlow<Boolean> = _displayNameSaved.asStateFlow()
-
-    private val _displayNameMessage = MutableStateFlow<String?>(null)
-    val displayNameMessage: StateFlow<String?> = _displayNameMessage.asStateFlow()
-
-    /** L6: o nome não carregou — salvar mandaria o campo vazio e apagaria o nome no servidor. */
-    private val _displayNameLoadFailed = MutableStateFlow(false)
-    val displayNameLoadFailed: StateFlow<Boolean> = _displayNameLoadFailed.asStateFlow()
-
-    init { loadDisplayName() }
-
-    fun loadDisplayName() {
-        viewModelScope.launch {
-            if (!preferences.localOnlyMode.first()) {
-                runCatching { caregiverRepository.me() }
-                    .onSuccess { _displayName.value = it.displayName ?: ""; _displayNameLoadFailed.value = false }
-                    .onFailure { _displayNameLoadFailed.value = true }
-            }
-        }
-    }
-
-    fun onDisplayNameChange(name: String) { _displayName.value = name; _displayNameSaved.value = false }
-
-    fun saveDisplayName() {
-        if (_displayNameLoadFailed.value) return
-        viewModelScope.launch {
-            _displayNameSaving.value = true
-            runCatching { caregiverRepository.updateDisplayName(_displayName.value) }
-                .onSuccess { ok ->
-                    _displayNameMessage.value = if (ok)
-                        context.getString(com.gluview.app.R.string.settings_display_name_saved)
-                    else
-                        context.getString(com.gluview.app.R.string.settings_display_name_error)
-                    _displayNameSaved.value = ok
-                }
-                .onFailure { _displayNameMessage.value = context.getString(com.gluview.app.R.string.settings_display_name_error) }
-            _displayNameSaving.value = false
-        }
-    }
-
-    fun clearDisplayNameMessage() { _displayNameMessage.value = null }
-
-    // ── Conta — troca de senha (mesmo par forgot/reset que a tela de login já usa; aqui o
-    // e-mail já é conhecido, então pula direto pro "enviar código") ───────────────────────────
-    private val _passwordCodeSent = MutableStateFlow(false)
-    val passwordCodeSent: StateFlow<Boolean> = _passwordCodeSent.asStateFlow()
-
-    private val _passwordCode = MutableStateFlow("")
-    val passwordCode: StateFlow<String> = _passwordCode.asStateFlow()
-
-    private val _newAccountPassword = MutableStateFlow("")
-    val newAccountPassword: StateFlow<String> = _newAccountPassword.asStateFlow()
-
-    private val _passwordChangeLoading = MutableStateFlow(false)
-    val passwordChangeLoading: StateFlow<Boolean> = _passwordChangeLoading.asStateFlow()
-
-    private val _accountMessage = MutableStateFlow<String?>(null)
-    val accountMessage: StateFlow<String?> = _accountMessage.asStateFlow()
-
-    // ── ADR-0030 — nuvem e acompanhamento (liberação por pedido) ───────────────
-    val cloudSyncState: StateFlow<String> = preferences.cloudSyncState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
-
-    private val _cloudSyncRequesting = MutableStateFlow(false)
-    val cloudSyncRequesting: StateFlow<Boolean> = _cloudSyncRequesting.asStateFlow()
-
-    /** Ao abrir a tela: reconsulta se a última consulta tem mais de 1 min (concessão recente aparece). */
-    fun refreshCloudSync() {
-        viewModelScope.launch { runCatching { cloudAccess.refreshIfStale(maxAgeMs = 60_000L) } }
-    }
-
-    fun requestCloudSync() {
-        viewModelScope.launch {
-            _cloudSyncRequesting.value = true
-            val result = cloudAccess.request()
-            _accountMessage.value = context.getString(
-                if (result.isSuccess) com.gluview.app.R.string.settings_cloud_requested
-                else com.gluview.app.R.string.settings_cloud_request_error)
-            if (result.isFailure) runCatching { cloudAccess.refresh() } // ex.: pedido já existia
-            _cloudSyncRequesting.value = false
-        }
-    }
-
-    fun requestPasswordChangeCode() {
-        viewModelScope.launch {
-            _passwordChangeLoading.value = true
-            val result = authRepository.forgotPassword(_state.value.email)
-            _accountMessage.value = if (result.isSuccess)
-                context.getString(com.gluview.app.R.string.settings_password_code_sent)
-            else
-                result.exceptionOrNull()?.message ?: context.getString(com.gluview.app.R.string.settings_password_change_error)
-            if (result.isSuccess) _passwordCodeSent.value = true
-            _passwordChangeLoading.value = false
-        }
-    }
-
-    fun onPasswordCodeChange(v: String) { if (v.length <= 6) _passwordCode.value = v }
-    fun onNewAccountPasswordChange(v: String) { _newAccountPassword.value = v }
-
-    fun confirmPasswordChange() {
-        viewModelScope.launch {
-            _passwordChangeLoading.value = true
-            val result = authRepository.resetPassword(_state.value.email, _passwordCode.value, _newAccountPassword.value)
-            _accountMessage.value = if (result.isSuccess)
-                context.getString(com.gluview.app.R.string.settings_password_changed)
-            else
-                result.exceptionOrNull()?.message ?: context.getString(com.gluview.app.R.string.settings_password_change_error)
-            if (result.isSuccess) {
-                _passwordCodeSent.value = false
-                _passwordCode.value = ""
-                _newAccountPassword.value = ""
-            }
-            _passwordChangeLoading.value = false
-        }
-    }
-
-    fun cancelPasswordChange() {
-        _passwordCodeSent.value = false
-        _passwordCode.value = ""
-        _newAccountPassword.value = ""
-    }
-
-    fun clearAccountMessage() { _accountMessage.value = null }
-
     // ── Idioma ────────────────────────────────────────────────────────────────
     val appLanguage: StateFlow<String> = preferences.appLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "pt")
@@ -591,43 +438,4 @@ class SettingsViewModel @Inject constructor(
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
         }
     }
-
-    private val _debugSeedEnabled = MutableStateFlow(false)
-    val debugSeedEnabled: StateFlow<Boolean> = _debugSeedEnabled.asStateFlow()
-
-    private val _debugBusy = MutableStateFlow(false)
-    val debugBusy: StateFlow<Boolean> = _debugBusy.asStateFlow()
-
-    private val _debugMessage = MutableStateFlow<String?>(null)
-    val debugMessage: StateFlow<String?> = _debugMessage.asStateFlow()
-
-    /** Chamado pela tela ao entrar (se admin) — reflete o interruptor com o estado real do servidor. */
-    fun refreshDebugStatus() {
-        viewModelScope.launch {
-            runCatching { debugRepository.isContinuousEnabled() }
-                .onSuccess { _debugSeedEnabled.value = it }
-        }
-    }
-
-    fun onDebugBackfillClick() {
-        viewModelScope.launch {
-            _debugBusy.value = true
-            runCatching { debugRepository.backfillToday() }
-                .onSuccess { count -> _debugMessage.value = "Geradas $count leituras de hoje." }
-                .onFailure { e -> _debugMessage.value = "Erro: ${e.message}" }
-            _debugBusy.value = false
-        }
-    }
-
-    fun onDebugSeedToggle(enabled: Boolean) {
-        viewModelScope.launch {
-            _debugBusy.value = true
-            runCatching { debugRepository.setContinuousEnabled(enabled) }
-                .onSuccess { _debugSeedEnabled.value = enabled }
-                .onFailure { e -> _debugMessage.value = "Erro: ${e.message}" }
-            _debugBusy.value = false
-        }
-    }
-
-    fun clearDebugMessage() { _debugMessage.value = null }
 }

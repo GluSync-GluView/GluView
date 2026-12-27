@@ -81,9 +81,10 @@ fun AccountSettingsScreen(
     onBack: () -> Unit,
     onPasskeys: () -> Unit,
     onMyAccessRequests: () -> Unit,
-    viewModel: SettingsViewModel = hiltViewModel()
+    viewModel: AccountSettingsViewModel = hiltViewModel(),
+    settings: SettingsViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val email by viewModel.email.collectAsState()
     val displayName        by viewModel.displayName.collectAsState()
     val displayNameSaving  by viewModel.displayNameSaving.collectAsState()
     val displayNameSaved   by viewModel.displayNameSaved.collectAsState()
@@ -94,10 +95,10 @@ fun AccountSettingsScreen(
     val newAccountPassword    by viewModel.newAccountPassword.collectAsState()
     val passwordChangeLoading by viewModel.passwordChangeLoading.collectAsState()
     val accountMessage  by viewModel.accountMessage.collectAsState()
-    val passkeysEnabled by viewModel.passkeysEnabled.collectAsState()
+    val passkeysEnabled by settings.passkeysEnabled.collectAsState()
     val cloudSyncState      by viewModel.cloudSyncState.collectAsState()
     val cloudSyncRequesting by viewModel.cloudSyncRequesting.collectAsState()
-    val isFollowerOnly      by viewModel.isFollowerOnly.collectAsState()
+    val isFollowerOnly      by settings.isFollowerOnly.collectAsState()
     LaunchedEffect(Unit) { viewModel.refreshCloudSync() }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -115,13 +116,13 @@ fun AccountSettingsScreen(
     }
 
     AccountContent(
-        ui = AccountUi(state.email, displayName, displayNameSaving, displayNameSaved, passwordCodeSent,
+        ui = AccountUi(email, displayName, displayNameSaving, displayNameSaved, passwordCodeSent,
             passwordCode, newAccountPassword, passwordChangeLoading, passkeysEnabled, displayNameLoadFailed,
             cloudSyncState, cloudSyncRequesting, isFollowerOnly),
         actions = AccountActions(viewModel::onDisplayNameChange, viewModel::saveDisplayName,
             viewModel::requestPasswordChangeCode, viewModel::onPasswordCodeChange, viewModel::onNewAccountPasswordChange,
             viewModel::confirmPasswordChange, viewModel::cancelPasswordChange,
-            viewModel::onPasskeysEnabledChange, onPasskeys, onMyAccessRequests,
+            settings::onPasskeysEnabledChange, onPasskeys, onMyAccessRequests,
             viewModel::requestCloudSync),
         onBack = onBack,
         snackbarHostState = snackbarHostState,

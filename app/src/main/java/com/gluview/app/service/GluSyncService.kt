@@ -21,7 +21,6 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.AlertLogDao
 import com.gluview.app.data.local.dao.EventLogDao
 import com.gluview.app.data.local.entity.AlertLogEntity
-import com.gluview.app.data.repository.CaregiverRepository
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.sibionics.oracle.OracleLog
 import com.gluview.app.util.AppLogger
@@ -97,8 +96,6 @@ class GluSyncService : LifecycleService() {
         const val ACTION_RECONNECT_ACTIVE_SENSOR = "com.gluview.app.action.RECONNECT_ACTIVE_SENSOR"
         /** Bem antes de o celular ligar: a primeira consulta sai na hora. */
         private const val NEVER_POLLED = -365L * 24 * 60 * 60 * 1000
-        /** Margem de antecedência pra renovar o access token (validade 1h) antes de expirar. */
-        private val TOKEN_REFRESH_MARGIN_MS = TimeUnit.MINUTES.toMillis(15)
     }
 
     @Inject lateinit var repository: GlucoseRepository
@@ -139,7 +136,8 @@ class GluSyncService : LifecycleService() {
     @Volatile private var lastWearDayMs = 0L
     @Inject lateinit var networkMonitor: NetworkMonitor
     @Inject lateinit var tokenRefresher: TokenRefresher
-    @Inject lateinit var caregiverRepository: CaregiverRepository
+    @Inject lateinit var caregiverInvites: CaregiverInviteWatch
+    @Inject lateinit var sessionRenewal: SessionRenewal
     @Inject lateinit var followed: FollowedPatientMonitor
     @Inject lateinit var heartbeat: SourceHeartbeat
 
@@ -450,9 +448,11 @@ class GluSyncService : LifecycleService() {
             }
         }
         // F6 — Acompanhamento: convite recebido/aceito vira notificação + badge do sino.
-        startCaregiverInviteWatch()
+        caregiverWatchJob?.cancel()
+        caregiverWatchJob = lifecycleScope.launch { caregiverInvites.run() }
         // Renova o access token ANTES de expirar — evita o negotiate 401 permanente do SignalR.
-        startTokenProactiveRefresh()
+        tokenRefreshJob?.cancel()
+        tokenRefreshJob = lifecycleScope.launch { sessionRenewal.run() }
         // Mantém notificação/widgets/visor da Mi Band vivos mesmo sem leitura nova (sensor
         // desconectado) — ver startVisualRefreshTick.
         startVisualRefreshTick()
@@ -1086,94 +1086,6 @@ class GluSyncService : LifecycleService() {
 
     // Regra única de zona (GlucoseThresholds — a mesma do AlertEngine.ClassifyZone do GluSync),
     // com os limites do usuário; antes 55/70/180/250 fixos (L2).
-    // ── Renovação proativa do access token ──────────────────────────────────────
-    // O access token dura 1h; se expirar sem nenhuma chamada REST no meio tempo (comum no modo
-    // BLE puro), o SignalR passa a falhar com negotiate 401 pra sempre (ver TokenRefresher.kt).
-    // Loop PRÓPRIO (não acoplado ao callback de leitura do sensor) — se o BLE parar de entregar
-    // leituras (ex.: sensor com falha de decodificação), essa checagem continua rodando do
-    // mesmo jeito, então nunca fica "presa" esperando um evento que não vem.
-    private fun startTokenProactiveRefresh() {
-        tokenRefreshJob?.cancel()
-        tokenRefreshJob = lifecycleScope.launch {
-            while (true) {
-                if (preferences.hasAccount.first() && !preferences.localOnlyMode.first()) {
-                    runCatching { maybeRefreshTokenProactively() }
-                        .onFailure { e ->
-                            appLogger.error("AUTH", "Falha na checagem de renovação proativa", mapOf("erro" to (e.message ?: "?")))
-                        }
-                }
-                delay(TimeUnit.MINUTES.toMillis(5))
-            }
-        }
-    }
-
-    private suspend fun maybeRefreshTokenProactively() {
-        val expiresAt = preferences.accessTokenExpiresAtMs.first()
-        if (expiresAt <= 0L) return // desconhecido (sessão de antes desta chave existir) — nada a antecipar
-        val now = System.currentTimeMillis()
-        if (expiresAt - now > TOKEN_REFRESH_MARGIN_MS) return
-        if (tokenRefresher.refresh()) {
-            appLogger.usage("AUTH", "Token renovado proativamente", mapOf("faltavamMs" to (expiresAt - now)))
-        }
-    }
-
-    // ── F6 — Acompanhamento: observa convites/aceites e notifica localmente ────
-    // Decisão de projeto: alerta/decisão fica no GluView (local), não no GluSync — por isso
-    // isso é um poll periódico do próprio app, sem depender de push do servidor.
-
-    private fun startCaregiverInviteWatch() {
-        caregiverWatchJob?.cancel()
-        caregiverWatchJob = lifecycleScope.launch {
-            while (true) {
-                if (preferences.hasAccount.first() && !preferences.localOnlyMode.first()) {
-                    runCatching { checkCaregiverInvites() }
-                        .onFailure { e ->
-                            appLogger.error("CAREGIVER", "Falha ao checar convites", mapOf("erro" to (e.message ?: "?")))
-                        }
-                }
-                delay(TimeUnit.MINUTES.toMillis(5))
-            }
-        }
-    }
-
-    private suspend fun checkCaregiverInvites() {
-        val myId = caregiverRepository.me().id
-        val links = caregiverRepository.links()
-        val notifiedReceived = preferences.notifiedInvitesReceived.first()
-        val notifiedAccepted = preferences.notifiedInvitesAccepted.first()
-        val res = withAppLanguage(preferences.appLanguage.first())
-
-        for (link in links) {
-            val iAmFollower = link.iAmFollower(myId)
-            val otherName = link.otherPartyName(myId)
-
-            // Convite recebido: alguém me convidou e eu ainda não respondi nem fui avisado.
-            if (link.status == "pending" && link.initiatedBy != myId && link.id !in notifiedReceived) {
-                // Quem convida para eu SEGUIR é o paciente (quer compartilhar); senão, pede para me seguir.
-                val message = res.getString(
-                    if (iAmFollower) com.gluview.app.R.string.notif_caregiver_invite_share
-                    else com.gluview.app.R.string.notif_caregiver_invite_follow,
-                    otherName
-                )
-                val title = res.getString(com.gluview.app.R.string.notif_caregiver_invite_title)
-                alertLogDao.insert(AlertLogEntity(kind = "caregiver_invite", title = title, message = message))
-                notificationHelper.showCaregiverNotification(title, message, NotificationHelper.NOTIF_ID_CAREGIVER_INVITE)
-                preferences.markInviteReceivedNotified(link.id)
-                appLogger.usage("CAREGIVER", "Convite recebido notificado", mapOf("linkId" to link.id))
-            }
-
-            // Convite aceito: SÓ quando aceito (não em recusa/revogação) — e só quem convidou é avisado.
-            if (link.status == "accepted" && link.initiatedBy == myId && link.id !in notifiedAccepted) {
-                val message = res.getString(com.gluview.app.R.string.notif_caregiver_accepted_text, otherName)
-                val title = res.getString(com.gluview.app.R.string.notif_caregiver_accepted_title)
-                alertLogDao.insert(AlertLogEntity(kind = "caregiver_accepted", title = title, message = message))
-                notificationHelper.showCaregiverNotification(title, message, NotificationHelper.NOTIF_ID_CAREGIVER_ACCEPTED)
-                preferences.markInviteAcceptedNotified(link.id)
-                appLogger.usage("CAREGIVER", "Convite aceito notificado", mapOf("linkId" to link.id))
-            }
-        }
-    }
-
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     override fun onDestroy() {

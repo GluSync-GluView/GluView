@@ -95,16 +95,17 @@ fun SettingsScreen(
     onNavigateRoute: (String) -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     updatesViewModel: UpdatesViewModel = hiltViewModel(),
-    donationEntryViewModel: DonationEntryViewModel = hiltViewModel()
+    donationEntryViewModel: DonationEntryViewModel = hiltViewModel(),
+    adminData: AdminDataViewModel = hiltViewModel()
 ) {
     val updatesUi by updatesViewModel.ui.collectAsState()
     val donationsEnabled by donationEntryViewModel.enabled.collectAsState()
-    val isAdmin           by viewModel.isAdmin.collectAsState()
+    val isAdmin           by adminData.isAdmin.collectAsState()
     val isFollowerOnly    by viewModel.isFollowerOnly.collectAsState()
     val isLocalOnly       by viewModel.isLocalOnly.collectAsState()
-    val debugSeedEnabled  by viewModel.debugSeedEnabled.collectAsState()
-    val debugBusy         by viewModel.debugBusy.collectAsState()
-    val debugMessage      by viewModel.debugMessage.collectAsState()
+    val debugSeedEnabled  by adminData.debugSeedEnabled.collectAsState()
+    val debugBusy         by adminData.debugBusy.collectAsState()
+    val debugMessage      by adminData.debugMessage.collectAsState()
     val confirmLogoutTitle = stringResource(R.string.settings_confirm_logout_title)
     val confirmLogoutSubtitle = stringResource(R.string.settings_confirm_logout_subtitle)
     val cancelLabel = stringResource(R.string.settings_cancel)
@@ -122,12 +123,12 @@ fun SettingsScreen(
 
     // Modo Debug/Admin — busca o estado real (ligado/desligado) assim que a conta admin abre a tela.
     LaunchedEffect(isAdmin) {
-        if (isAdmin) viewModel.refreshDebugStatus()
+        if (isAdmin) adminData.refreshDebugStatus()
     }
     LaunchedEffect(debugMessage) {
         debugMessage?.let {
             snackbarHostState.showSnackbar(it)
-            viewModel.clearDebugMessage()
+            adminData.clearDebugMessage()
         }
     }
     // S33 — tenta autenticação biométrica antes de mostrar o diálogo de logout.
@@ -174,8 +175,8 @@ fun SettingsScreen(
             onOwnNightscout, onAapsSettings),
         updateAvailableName = updatesUi.available?.versionName,
         showDonate = donationsEnabled,
-        onDebugSeedToggle = viewModel::onDebugSeedToggle,
-        onDebugBackfill = viewModel::onDebugBackfillClick,
+        onDebugSeedToggle = adminData::onDebugSeedToggle,
+        onDebugBackfill = adminData::onDebugBackfillClick,
         // Na demonstração, "Sair da conta" = sair da demonstração (a conta fictícia não existe).
         onLogout = { if (com.gluview.app.demo.DemoMode.isRuntime) demoDialog = true else tryLogout() },
         onBack = onBack,
