@@ -16,6 +16,9 @@ import com.gluview.app.data.sibionics.SibionicsEcoSource
 import com.gluview.app.data.sibionics.SibionicsStatusHolder
 import com.gluview.app.testing.ReadingStore
 import com.gluview.app.testing.ReadingStore.Companion.waitUntil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import java.io.File
 
 /** O assistente de sensor de verdade, com o Bluetooth e a nuvem de mentira. */
@@ -44,7 +47,12 @@ internal class SetupRig(folder: File) {
     }
 
     fun close() {
-        setup.cancel(); ecoDb.close(); store.close()
+        setup.cancel()
+        // O reinício do serviço vai até o fim mesmo cancelado: sem esperar, ele acabava no meio do teste seguinte.
+        val scope = SensorSetupCoordinator::class.java.getDeclaredField("scope").run { isAccessible = true; get(setup) as CoroutineScope }
+        scope.coroutineContext.job.cancelChildren()
+        waitUntil("assistente terminar", timeoutMs = 10_000) { scope.coroutineContext.job.children.none() }
+        ecoDb.close(); store.close()
         // É um por processo, e o banco dele fecha no fim do teste: o próximo que precisar abre o seu.
         if (ownWorkManager) for (name in listOf("sDelegatedInstance", "sDefaultInstance"))
             Class.forName("androidx.work.impl.WorkManagerImpl").getDeclaredField(name).run { isAccessible = true; set(null, null) }
