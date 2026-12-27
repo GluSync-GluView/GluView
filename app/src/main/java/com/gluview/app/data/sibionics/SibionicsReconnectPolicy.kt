@@ -15,6 +15,14 @@ internal object SibionicsReconnectPolicy {
     const val HANDSHAKE_MS = 20_000L
 
     /**
+     * Nestas o app larga a espera do Android e tenta na hora; nas outras só confere que ela continua aberta. A espera
+     * gasta menos e funciona com o celular dormindo, mas em alguns aparelhos não vê o sensor que está ali.
+     */
+    const val CONNECT_NOW_EVERY_ATTEMPTS = 5
+
+    fun connectsNowAt(attempt: Int): Boolean = attempt == 1 || attempt % CONNECT_NOW_EVERY_ATTEMPTS == 0
+
+    /**
      * Tentativas de reconexão no endereço memorizado antes de procurar o sensor pela
      * IDENTIDADE da embalagem. Cobre os primeiros minutos: falha rápida por sensor
      * longe/Bluetooth ocupado se resolve sozinha nesse intervalo, sem custo de scan.

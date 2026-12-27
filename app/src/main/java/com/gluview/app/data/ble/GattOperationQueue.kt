@@ -1,10 +1,10 @@
 package com.gluview.app.data.ble
 
 /**
- * Uma operação GATT por vez: o Android recusa a segunda enquanto a primeira não terminou. Genérica, mas por
- * enquanto só o Sibionics Eco usa; os outros sensores continuam como estão.
+ * Uma operação GATT por vez: o Android recusa a segunda enquanto a primeira não terminou. Usada pelos Sibionics; os
+ * outros sensores têm a conversa deles.
  *
- * Sem trava: chamar tudo da mesma thread (a do gerenciador do sensor).
+ * Sem trava: chamar tudo da mesma thread, ou sempre com a trava do gerenciador do sensor.
  */
 internal class GattOperationQueue(
     private val timer: Timer,

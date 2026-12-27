@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -36,11 +37,10 @@ import javax.inject.Singleton
  *   - [DataSourceType.SIBIONICS_NACIONAL] → [SibionicsV110Protocol] (v1.1.0, sem auth)
  *   - [DataSourceType.SIBIONICS_CHINES]   → [SibionicsV112Protocol] (v1.1.2, Sugar Joy/LT25xx)
  *
- * ## Reconexão automática — Tiered Backoff
- *   • Fase 1 (0–5 min):   5 × 1 min  — detecção rápida de reconexão
- *   • Fase 2 (5–20 min):  3 × 5 min  — BLE e bateria estabilizam
- *   • Fase 3 (20–60 min): 4 × 10 min — conserva bateria
- * Após 60 min sem reconectar: notifica o usuário e para de tentar.
+ * ## Reconexão automática (ver [SibionicsReconnectPolicy])
+ * Quando a conexão cai, o Android fica esperando o sensor voltar, o que funciona com o celular dormindo. Além disso, de
+ * tempos em tempos o app tenta na hora, porque em alguns aparelhos a espera não vê o sensor que está ali. Não desiste
+ * nunca; depois de cerca de 1 h sem conseguir, avisa.
  *
  * ## Logs gerados (app_usage.jsonl / app_error.jsonl)
  * - Cada pacote BLE recebido (hex + tamanho)
@@ -83,8 +83,14 @@ class SibionicsBleSource @Inject constructor(
      * pela principal. Sem ela podiam sobrar duas agendas, e a esquecida derrubava a conexão a cada tentativa.
      */
     private val linkLock = Any()
-    /** Conectado segundo o Bluetooth. O status da tela não serve: uma leitura atrasada da fila também o liga. */
-    private var linkUp = false
+
+    /** NOW = tentativa que acaba em cerca de 30 s; WAITING = o Android espera o sensor aparecer; UP = glicemia ligada. */
+    private enum class Link { DOWN, NOW, WAITING, UP }
+    /** Segundo o Bluetooth. O status da tela não serve: uma leitura atrasada da fila também o liga. */
+    private var link = Link.DOWN
+    /** Esta conexão já deu leitura. */
+    @Volatile private var useful = false
+    private val pause = LongWait()
 
     @Volatile private var currentMac: String? = null
     @Volatile private var stopped = false
@@ -107,7 +113,7 @@ class SibionicsBleSource @Inject constructor(
 
     override fun start(dataSourceType: DataSourceType) {
         if (scope != null) return
-        synchronized(linkLock) { stopped = false; linkUp = false }
+        synchronized(linkLock) { stopped = false; link = Link.DOWN; useful = false }
         refusal = null
         stranger = null
         val s = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -162,7 +168,7 @@ class SibionicsBleSource @Inject constructor(
                 mapOf("fonte" to dataSourceType.label, "mac" to mac, "serial" to serial,
                       "temCustomerId" to customerId.isNotBlank()))
 
-            protocol = when (dataSourceType) {
+            val created = when (dataSourceType) {
                 // A biblioteca lê só 8 caracteres: o código de conexão, não o começo do serial.
                 DataSourceType.SIBIONICS_NACIONAL -> {
                     sensorCode = V110_STATE + sensorId
@@ -218,7 +224,13 @@ class SibionicsBleSource @Inject constructor(
                 else -> null
             }
 
-            if (protocol == null) {
+            // Parou enquanto isto era preparado: nada fica aberto, nem toma o lugar da fonte que começou depois.
+            fun over() = stopped || !s.isActive
+            synchronized(protocolLock) {
+                if (over()) { created?.release(); return@launch }
+                protocol = created
+            }
+            if (created == null) {
                 appLogger.error(LOG, "Protocolo indisponível (biblioteca ausente ou código do sensor recusado)",
                     mapOf("fonte" to dataSourceType.label, "serial" to serial))
                 refusal?.let { warnRefused(it) }
@@ -226,9 +238,12 @@ class SibionicsBleSource @Inject constructor(
             }
 
             appLogger.usage(LOG, "Protocolo criado — conectando ao sensor",
-                mapOf("protocolo" to protocol!!::class.simpleName.orEmpty()))
-            ble.setListener(this@SibionicsBleSource)
-            ble.connect(mac)
+                mapOf("protocolo" to created::class.simpleName.orEmpty()))
+            synchronized(linkLock) {
+                if (over()) return@launch
+                ble.setListener(this@SibionicsBleSource)
+                open(mac, wait = false)
+            }
         }
 
         s.launch { warningLoop() }
@@ -275,7 +290,8 @@ class SibionicsBleSource @Inject constructor(
         statusHolder.onConnectionChanged(connected)
         if (connected) {
             synchronized(linkLock) {
-                linkUp = true
+                link = Link.UP
+                useful = false
                 reconnectJob?.cancel()
                 reconnectJob = null
             }
@@ -287,12 +303,17 @@ class SibionicsBleSource @Inject constructor(
                 verifyConnectedIdentity()
             }
         } else synchronized(linkLock) {
-            linkUp = false
+            // Volta a esperar já, sem depender de temporizador. Menos quando a conexão não deu leitura nenhuma, ou quando
+            // foi a própria espera que falhou: abrir outra em seguida seria um laço, e a agenda cuida disso.
+            val waitNow = link == Link.NOW || link == Link.UP && useful
+            link = Link.DOWN
+            useful = false
             val mac = currentMac
             if (!stopped && mac != null) {
-                appLogger.error(LOG, "Conexão perdida — agendando reconexão")
+                appLogger.error(LOG, "Conexão perdida", mapOf("esperaJa" to waitNow))
                 // Cada tentativa que falha também cai aqui: a agenda em andamento continua de onde está.
                 if (reconnectJob?.isActive != true) startReconnect(mac)
+                if (waitNow) open(mac, wait = true)
             }
         }
     }
@@ -313,9 +334,15 @@ class SibionicsBleSource @Inject constructor(
         synchronized(linkLock) {
             reconnectJob?.cancel()
             reconnectJob = null
-            linkUp = false // o rádio caiu: o que houvesse antes não vale mais
-            ble.connect(mac)
+            open(mac, wait = false) // o rádio caiu: o que houvesse antes não vale mais
         }
+    }
+
+    /** A conexão muda cai aqui, e a tentativa que passou da hora com o celular dormindo é feita. */
+    override suspend fun checkLink() {
+        if (stopped) return
+        ble.checkLink()
+        pause.wakeIfDue()
     }
 
     override fun onReady() {
@@ -335,6 +362,7 @@ class SibionicsBleSource @Inject constructor(
             val p = protocol ?: return null
             val decoded = step(p)
             if (decoded.isNotEmpty()) {
+                useful = true
                 queued.incrementAndGet()
                 packets?.trySend(Packet(decoded, System.currentTimeMillis(), p.sensorStartMs, currentMac.orEmpty()))
             }
@@ -374,15 +402,29 @@ class SibionicsBleSource @Inject constructor(
         appLogger.usage(LOG, "Leituras prontas para persistir", mapOf("n" to readings.size))
     }
 
-    // ── Reconexão com tiered backoff ───────────────────────────────────────────
+    // ── Reconexão ──────────────────────────────────────────────────────────────
 
-    /** Abre a conexão, a não ser que já haja uma: o gerente fecha a anterior ao abrir outra. True = já havia. */
-    internal fun connectIfDown(mac: String): Boolean = synchronized(linkLock) {
-        if (!linkUp && !stopped) ble.connect(mac)
-        linkUp
+    /** Chamar com [linkLock] travado. Se nem deu para começar, a agenda tenta de novo. */
+    private fun open(mac: String, wait: Boolean) {
+        useful = false
+        link = when {
+            !ble.connect(mac, wait) -> Link.DOWN
+            wait -> Link.WAITING
+            else -> Link.NOW
+        }
+        if (link == Link.DOWN && reconnectJob?.isActive != true) startReconnect(mac)
     }
 
-    private fun isLinkUp(): Boolean = synchronized(linkLock) { linkUp }
+    /**
+     * Tenta na hora, a não ser que já haja conexão: o gerente fecha a anterior ao abrir outra. Com [keepWaiting], a espera
+     * que já está aberta também fica. True = já havia conexão.
+     */
+    internal fun connectIfDown(mac: String, keepWaiting: Boolean = false): Boolean = synchronized(linkLock) {
+        if (link != Link.UP && !stopped && !(keepWaiting && link == Link.WAITING)) open(mac, wait = false)
+        link == Link.UP
+    }
+
+    private fun isLinkUp(): Boolean = synchronized(linkLock) { link == Link.UP }
 
     /** Chamar com [linkLock] travado. */
     private fun startReconnect(mac: String) {
@@ -395,14 +437,14 @@ class SibionicsBleSource @Inject constructor(
                     mapOf("mac" to mac, "tentativas" to SibionicsReconnectPolicy.SCHEDULE_MS.size))
                 if (preferences.sensorWarnEnabled.first())
                     warn(R.string.sensor_warn_disconnected_title, R.string.sibionics_warn_disconnected_body)
-            }) { n ->
+            }, pause = pause) { n ->
                 val target = currentMac ?: return@retryUntilConnected true
                 appLogger.usage(LOG, "Tentativa de reconexão BLE", mapOf("tentativa" to n, "mac" to target))
 
-                if (connectIfDown(target)) return@retryUntilConnected true
+                if (connectIfDown(target, keepWaiting = !SibionicsReconnectPolicy.connectsNowAt(n))) return@retryUntilConnected true
 
                 // Janela para o handshake GATT completar antes da próxima espera
-                delay(SibionicsReconnectPolicy.HANDSHAKE_MS)
+                pause.wait(SibionicsReconnectPolicy.HANDSHAKE_MS)
 
                 // Auto-cura: se o endereço memorizado não conecta há várias tentativas, ele pode
                 // não ser mais o sensor certo (troca de sensor em que o endereço antigo ficou
@@ -417,7 +459,7 @@ class SibionicsBleSource @Inject constructor(
                         currentMac = novoMac
                         preferences.saveSibionicsMac(novoMac)
                         connectIfDown(novoMac)
-                        delay(SibionicsReconnectPolicy.HANDSHAKE_MS)
+                        pause.wait(SibionicsReconnectPolicy.HANDSHAKE_MS)
                     }
                 }
                 false // conectou = [onConnectionChanged] cancela esta agenda
@@ -482,7 +524,8 @@ class SibionicsBleSource @Inject constructor(
             return null
         }
         appLogger.usage(LOG, "Reconexão falhou repetidamente — procurando o sensor da embalagem")
-        val found = runCatching { discovery.findSensor(code, SibionicsIdentityMatcher(), onlyIfFree = true) }
+        val found = runCatching { discovery.findSensor(code, SibionicsIdentityMatcher(), onlyIfFree = true,
+            knownName = preferences.sibionicsBleName.first()) }
             .onFailure { e ->
                 appLogger.error(LOG, "Falha na redescoberta do sensor",
                     mapOf("erro" to (e.message ?: e::class.simpleName.orEmpty())))

@@ -71,9 +71,9 @@ class SibionicsV112Protocol internal constructor(
     // Equivalente ao mCurrentInsertIndex do SugarJoy+ (l). -1 = ainda não semeado.
     @Volatile private var lastIndex: Int = -1
 
-    // Último mgdl efetivamente exibível (mmol>0) desta conexão — base da classificação
-    // confirmed/provisório (ver Reading.confirmed). null = ainda nenhum valor válido nesta sessão.
-    // Reseta a cada reconexão (nova instância deste protocolo), igual ao lastIndex.
+    // Último mgdl efetivamente exibível (mmol>0) — base da classificação confirmed/provisório (ver
+    // Reading.confirmed). null = ainda nenhum valor válido. Dura enquanto a fonte estiver ligada: a
+    // reconexão usa esta mesma instância, e o primeiro minuto da volta é comparado com o último de antes.
     private var lastMgdl: Int? = null
 
     /** Último índice efetivamente alimentado ao algoritmo (para persistência). */

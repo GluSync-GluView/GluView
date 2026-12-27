@@ -8,6 +8,10 @@ import android.app.NotificationManager
 import android.app.Notification
 import android.app.Application
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.BluetoothLeScanner
+import android.os.Looper
+import android.os.PowerManager
+import java.time.Duration
 import com.gluview.app.data.sensor.FakeRadio
 import com.gluview.app.data.sensor.SensorCode
 import com.gluview.app.data.sensor.SensorDiscovery
@@ -177,10 +181,115 @@ class SibionicsLinkTest {
         assertEquals(9_000L, holder.status.value.sensorStartMs)
     }
 
+    // ── A conversa com o sensor ──────────────────────────────────────────────
+
+    private val calls = mutableListOf<String>()
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun sensor() = FakeSensor(mac, listOf(FakeSensor.service(SibionicsBleManager.SERVICE_UUID,
+        notify = listOf(SibionicsBleManager.NOTIFY_UUID), write = listOf(SibionicsBleManager.WRITE_UUID))))
+    private fun listen() {
+        calls.clear()
+        ble.setListener(object : SibionicsBleManager.Listener {
+            override fun onConnectionChanged(connected: Boolean) { calls += if (connected) "conectou" else "caiu" }
+            override fun onPacket(raw: ByteArray) { calls += "pacote" }
+            override fun onRssi(rssi: Int) {}
+            override fun onReady() { calls += "pronto" }
+        })
+    }
+
+    @Test @Config(shadows = [FakeSensor.Gatt::class])
+    fun `conexao aberta e muda por 5 minutos e derrubada, e cada pacote renova o prazo`() {
+        val s = sensor(); listen()
+        assertTrue(ble.connect(mac)); s.accept()
+        assertEquals("só conta como conectado com os avisos ligados", listOf("conectou", "pronto"), calls)
+        pass(4 * 60_000L); assertTrue(s.send(SibionicsBleManager.NOTIFY_UUID, byteArrayOf(1)))
+        pass(4 * 60_000L); ble.checkLink(); assertTrue(s.isOpen)
+        pass(60_000L); ble.checkLink()
+        assertFalse(s.isOpen); assertEquals(listOf("conectou", "pronto", "pacote", "caiu"), calls)
+        ble.checkLink(); assertEquals("uma vez só", 4, calls.size)
+    }
+
+    @Test @Config(shadows = [FakeSensor.Gatt::class])
+    fun `operacao sem resposta ou recusada pelo Android derruba a conexao, e o comando espera a vez`() {
+        val s = sensor(); listen()
+        s.answers = false
+        ble.connect(mac); s.accept()
+        pass(9_000L); assertTrue(s.isOpen)
+        pass(1_000L); assertFalse(s.isOpen); assertEquals(listOf("caiu"), calls)
+
+        listen(); s.answers = true
+        ble.connect(mac); s.accept()
+        ble.writeCommand(byteArrayOf(1)); ble.writeCommand(byteArrayOf(2))
+        assertEquals("o segundo só vai depois da resposta do primeiro", 1, s.written.size)
+        s.settle(); assertEquals(listOf(1, 2), s.written.map { it.second.single().toInt() })
+        s.refuses = true
+        ble.writeCommand(byteArrayOf(3)); pass(0)
+        assertFalse(s.isOpen); assertEquals("caiu", calls.last())
+    }
+
+    @Test @Config(shadows = [FakeSensor.Gatt::class])
+    fun `sensor que recusa ligar os avisos segue, e so conta como conectado quando mandar pacote`() {
+        val s = sensor(); listen()
+        s.status = 3
+        ble.connect(mac); s.accept()
+        assertEquals(listOf("pronto"), calls); assertTrue(s.isOpen)
+        pass(5 * 60_000L); ble.checkLink()
+        assertFalse("não mandou nada", s.isOpen); assertEquals(listOf("pronto", "caiu"), calls)
+    }
+
+    @Test @Config(shadows = [FakeSensor.Gatt::class])
+    fun `aviso atrasado da conexao anterior nao derruba a atual`() {
+        val s = sensor(); listen()
+        ble.connect(mac); s.accept()
+        val old = s.link()
+        ble.connect(mac); s.accept(); calls.clear()
+        s.drop(old)
+        assertTrue(s.isOpen); assertTrue("$calls", calls.isEmpty())
+        s.drop(); assertEquals(listOf("caiu"), calls)
+    }
+
+    @Test fun `tentativa que nao acha o sensor deixa o Android esperando, e a espera que falha nao vira laco`() {
+        runBlocking { store.prefs.saveSibionicsSensor(mac, "SERIAL") }
+        source.start(DataSourceType.SIBIONICS_GS3)
+        waitUntil("a primeira conexão") { radio.connections(mac) == 1 }
+        source.onConnectionChanged(false)
+        assertEquals("esperando, sem depender de temporizador", 2, radio.connections(mac))
+        assertFalse(source.connectIfDown(mac, keepWaiting = true))
+        assertEquals("a espera fica", 2, radio.connections(mac))
+        source.onConnectionChanged(false)
+        assertEquals("ela mesma falhou: agora é com a agenda", 2, radio.connections(mac))
+        assertFalse(source.connectIfDown(mac, keepWaiting = true))
+        assertEquals(3, radio.connections(mac))
+    }
+
+    @Test fun `com o celular dormindo quem faz a tentativa e a conferencia`() {
+        startConnected()
+        source.onConnectionChanged(false) // sem nenhuma leitura: só a agenda tenta de novo
+        waitUntil("a agenda") { schedules() == 1 }
+        Thread.sleep(200)
+        runBlocking { source.checkLink() }
+        assertEquals("ainda não passou 1 min", 1, radio.connections(mac))
+        pass(60_000L) // o relógio anda, e os temporizadores das corrotinas não
+        runBlocking { source.checkLink() }
+        waitUntil("a tentativa") { radio.connections(mac) == 2 }
+    }
+
+    @Test fun `com a tela apagada a busca vai com filtro, senao o Android nao entrega nada`() {
+        fun filters(): List<String?>? {
+            ble.stopScan(); ble.startScan(knownName = "LT25081A2B") { _, _, _ -> }
+            val scanner = store.context.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.bluetoothLeScanner
+            return shadowOf(scanner as BluetoothLeScanner).activeScans.single().scanFilters()?.map { it.deviceName ?: it.serviceUuid?.toString() }
+        }
+        val screen = shadowOf(store.context.getSystemService(PowerManager::class.java))
+        screen.turnScreenOn(true)
+        assertTrue("acesa, sem filtro: há sensor que não anuncia o serviço", filters().isNullOrEmpty())
+        screen.turnScreenOn(false)
+        assertEquals(listOf(SibionicsBleManager.SERVICE_UUID.toString(), "LT25081A2B"), filters())
+    }
+
     @Test @Config(shadows = [FakeSensor.Gatt::class])
     fun `sensor que nao e o da caixa avisa uma vez, e a leitura continua`() {
-        val sensor = FakeSensor(mac, listOf(FakeSensor.service(SibionicsBleManager.SERVICE_UUID,
-            notify = listOf(SibionicsBleManager.NOTIFY_UUID), write = listOf(SibionicsBleManager.WRITE_UUID))))
+        val sensor = sensor()
         fun name(n: String) = shadowOf(BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac)).setName(n)
         runBlocking { store.prefs.saveSibionicsSetup(mac, "", "1A2B3C4D", null, DataSourceType.SIBIONICS_CHINES.id, newSensor = true) }
         // Sem a biblioteca da China aqui o protocolo não abre: a conferência do nome não depende dele.

@@ -16,6 +16,12 @@ class SibionicsReconnectTest {
         assertEquals(60L, SibionicsReconnectPolicy.SCHEDULE_MS.sumOf { it + SibionicsReconnectPolicy.HANDSHAKE_MS } / 60_000)
     }
 
+    @Test fun `tenta na hora na primeira e a cada cinco, e nas outras deixa o Android esperando`() {
+        assertEquals(listOf(1, 5, 10, 15, 20), (1..20).filter { SibionicsReconnectPolicy.connectsNowAt(it) })
+        assertTrue("procurar pela caixa vem depois de tentar o endereço de sempre",
+            (1..100).filter { SibionicsReconnectPolicy.rescansAt(it) }.all { SibionicsReconnectPolicy.connectsNowAt(it) })
+    }
+
     @Test fun `so o chines procura de novo pela caixa, na quinta tentativa e depois de vez em quando`() {
         assertEquals(listOf(5, 20, 40, 60), (1..60).filter { SibionicsReconnectPolicy.rescansAt(it) })
         assertTrue(SibionicsReconnectPolicy.rescansByBox(DataSourceType.SIBIONICS_CHINES))
