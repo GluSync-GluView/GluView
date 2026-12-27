@@ -43,6 +43,9 @@ class WearableDeviceManager(
 
     private val running = AtomicBoolean(false)
     @Volatile private var lastTryMs = 0L
+    /** O alerta que está sendo mandado agora, e se ele deixou de valer no meio do envio. */
+    @Volatile private var sending: WearableCommand.Alert? = null
+    @Volatile private var dropSending = false
     private var loopJob: Job? = null
     private var collectJob: Job? = null
 
@@ -96,10 +99,13 @@ class WearableDeviceManager(
     fun isSnoozed(): Boolean = nowMs() < _state.value.snoozedUntilMs
 
     /**
-     * Tira da fila os alertas que [isOver] diz que já não valem (a glicemia normalizou). O que está sendo mandado
-     * agora segue; se falhar, sai na próxima chamada.
+     * Tira da fila os alertas que [isOver] diz que já não valem (a glicemia normalizou, a pessoa desligou o aparelho).
+     * O que está sendo mandado agora termina, mas não é tentado de novo.
      */
-    fun dropAlerts(isOver: (WearableCommand.Alert) -> Boolean) = queue.removeAlerts(isOver).forEach { progress(it, AlertPhase.DROPPED) }
+    fun dropAlerts(isOver: (WearableCommand.Alert) -> Boolean) {
+        sending?.let { if (isOver(it)) dropSending = true }
+        queue.removeAlerts(isOver).forEach { progress(it, AlertPhase.DROPPED) }
+    }
 
     /**
      * Há notícia do sensor (o celular está acordado): tenta já o alerta que ainda não chegou. A espera entre
@@ -128,7 +134,10 @@ class WearableDeviceManager(
             if (!transport.info.capabilities.canVibrate && cmd is WearableCommand.Vibrate) continue
             if (!transport.info.capabilities.canReportBattery && cmd is WearableCommand.RequestBattery) continue
             lastTryMs = nowMs()
+            dropSending = false
+            sending = cmd as? WearableCommand.Alert
             val result = runCatching { transport.deliver(cmd) }.getOrDefault(SendResult.FAILED)
+            sending = null
             if (result != SendResult.FAILED) backoff.reset()
             if (cmd is WearableCommand.Alert) { settle(cmd, result); continue }
             if (result == SendResult.FAILED) {
@@ -162,7 +171,7 @@ class WearableDeviceManager(
 
     private fun retry(alert: WearableCommand.Alert, phase: AlertPhase) {
         progress(alert, phase)
-        if (isSnoozed() || !queue.requeue(alert)) progress(alert, AlertPhase.DROPPED)
+        if (dropSending || isSnoozed() || !queue.requeue(alert)) progress(alert, AlertPhase.DROPPED)
     }
 
     /** Espera o recuo; comando novo na fila interrompe. */

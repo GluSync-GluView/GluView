@@ -95,6 +95,7 @@ class WearableAlertsTest {
     private class Bench(val scope: CoroutineScope) {
         @Volatile var now = 1_000_000_000L
         @Volatile var result = SendResult.FAILED
+        @Volatile var duringSend: () -> Unit = {}
         val tries = CopyOnWriteArrayList<WearableCommand.Alert>()
         val phases = CopyOnWriteArrayList<AlertPhase>()
         val transport = object : WearableTransport {
@@ -104,7 +105,9 @@ class WearableAlertsTest {
             override suspend fun disconnect() {}
             override suspend fun isConnected() = true
             override suspend fun send(command: WearableCommand) = error("o gerente usa deliver")
-            override suspend fun deliver(command: WearableCommand): SendResult { tries += command as WearableCommand.Alert; return result }
+            override suspend fun deliver(command: WearableCommand): SendResult {
+                tries += command as WearableCommand.Alert; duringSend(); return result
+            }
         }
         // O recuo é contado na hora de mentira; retryNow e alerta novo é que acordam o laço.
         val m = WearableDeviceManager(transport, scope, ReconnectBackoff(60_000, 60_000), nowMs = { now })
@@ -188,6 +191,19 @@ class WearableAlertsTest {
                 b.await("a ${n}ª chamada") { b.phases.size == n }
             }
             assertEquals(listOf(AlertPhase.UNANSWERED, AlertPhase.UNANSWERED, AlertPhase.NO_ANSWER), b.phases.toList())
+        } finally { b.close() }
+    }
+
+    @Test fun `alerta desligado durante o envio nao e tentado de novo`() = runBlocking {
+        val b = bench()
+        try {
+            b.duringSend = { b.m.dropAlerts { true } }
+            b.alert(WearableAlertKind.LOW, "62")
+            b.await("o descarte") { b.phases.lastOrNull() == AlertPhase.DROPPED }
+            b.now += 60_000
+            b.m.retryNow()
+            kotlinx.coroutines.delay(80)
+            assertEquals(1, b.tries.size)
         } finally { b.close() }
     }
 
