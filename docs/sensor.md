@@ -36,7 +36,7 @@ Each sensor appears on the list with an honest label:
 | Smart 2.0 Medlevensohn | Not tested with a real sensor |
 | Dexcom G6 | Not tested with a real sensor: asks for the transmitter ID (6 characters) |
 | Dexcom G7 | Not tested with a real sensor: requires the G7 already paired by the official Dexcom app on the same phone and the 4-digit pairing code |
-| MiaoMiao, Bubble and Atom readers (with a Libre sensor) | Not tested with a real sensor |
+| MiaoMiao, Bubble and Atom readers (with a Libre sensor) | Coming soon — never tested with a real reader |
 | Official sensor app (notification) | In testing: reads the number the manufacturer's app shows; see [below](#through-the-sensors-official-app) |
 | Juggluco / xDrip+ (broadcast) | Not tested with a real sensor: receives the reading these apps broadcast on the phone |
 
