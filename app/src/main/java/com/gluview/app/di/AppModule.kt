@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.gluview.app.data.datastore.SettingsCopy
+import com.gluview.app.data.datastore.SureDataStore
 import com.gluview.app.demo.DemoMode
 import dagger.Module
 import dagger.Provides
@@ -31,7 +32,7 @@ object AppModule {
     @Singleton
     fun provideDataStore(@ApplicationContext context: Context, copy: SettingsCopy): DataStore<Preferences> =
         // Mesmo arquivo de sempre ("gluview_prefs"); na demonstração (P5), um arquivo próprio.
-        PreferenceDataStoreFactory.create(corruptionHandler = ReplaceFileCorruptionHandler { copy.restore() }) {
+        SureDataStore(PreferenceDataStoreFactory.create(corruptionHandler = ReplaceFileCorruptionHandler { copy.restore() }) {
             context.preferencesDataStoreFile(DemoMode.prefsName)
-        }
+        })
 }

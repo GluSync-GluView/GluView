@@ -51,7 +51,8 @@ class SettingsSafetyTest {
     private inner class Run {
         private val scope = CoroutineScope(Dispatchers.IO + Job())
         val copy = SettingsCopy(PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { emptyPreferences() }, scope = scope) { saved })
-        val main: DataStore<Preferences> = PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { copy.restore() }, scope = scope) { file }
+        val main: DataStore<Preferences> =
+            SureDataStore(PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { copy.restore() }, scope = scope) { file })
         val prefs = AppPreferences(main, store.context)
         fun follow() = scope.launch { copy.follow(main, everyMs = 0) }
         fun stop() = runBlocking { scope.coroutineContext.job.cancelAndJoin() }
@@ -61,12 +62,13 @@ class SettingsSafetyTest {
 
     private fun configure() {
         val run = Run()
-        run.follow()
         runBlocking {
             run.prefs.saveThresholds(60f, 80f, 170f, 240f)
             run.prefs.saveDataSource(DataSourceType.LIBRE3.id)
             run.prefs.setAlertEnabled(GlucoseZone.LOW, AlertType.ALARM, true)
         }
+        // Depois de o arquivo existir: no Windows, ler enquanto ele nasce dá erro (no Android a troca é de uma vez só).
+        run.follow()
         waitUntil("a cópia") { saved.exists() && saved.length() == file.length() }
         run.stop()
     }
@@ -115,8 +117,8 @@ class SettingsSafetyTest {
 
     @Test fun `instalacao nova nao avisa nada`() {
         val run = Run()
-        run.follow()
         runBlocking { run.prefs.saveDataSource(DataSourceType.LIBRE3.id) }
+        run.follow()
         waitUntil("a cópia") { saved.exists() }
         assertNull(runBlocking { run.prefs.settingsRecovery.first() })
         run.stop()
