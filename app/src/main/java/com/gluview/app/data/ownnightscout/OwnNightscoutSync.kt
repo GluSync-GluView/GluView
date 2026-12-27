@@ -214,12 +214,12 @@ class OwnNightscoutSync(
             linkDao.clear()
             store.saveDiaryUrl(cfg.baseUrl)
         }
+        if (commit) linkDao.deleteOlderThan(now - LINK_KEEP_MS)
         val live = eventDao.getLiveForExport(store.owner(), now - OwnNsDiaryPlanner.WINDOW_MS)
         val links = if (sameServer || commit) linkDao.getAll() else emptyList()
         val liveUuids = live.mapTo(HashSet()) { it.uuid }
-        val aliveOutside = links.filter { it.uuid !in liveUuids }
-            .filter { l -> eventDao.getByUuid(l.uuid)?.let { !it.deleted && it.source != EventLogEntity.SOURCE_AAPS } == true }
-            .mapTo(HashSet()) { it.uuid }
+        val aliveOutside = links.map { it.uuid }.filter { it !in liveUuids }.chunked(500)
+            .flatMapTo(HashSet()) { eventDao.getAliveUuids(it) }
         return OwnNsDiaryPlanner.plan(live, links, isAlive = { it in aliveOutside })
     }
 
@@ -312,6 +312,8 @@ class OwnNightscoutSync(
 
     companion object {
         const val LOG = "OWN_NS"
+        /** Passado isto, o registro lá não é mais editado nem apagado por aqui, e a ligação com ele sai da lista. */
+        const val LINK_KEEP_MS = 4 * OwnNsDiaryPlanner.WINDOW_MS
     }
 }
 

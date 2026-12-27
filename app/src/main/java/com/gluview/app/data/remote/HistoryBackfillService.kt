@@ -1,9 +1,8 @@
 package com.gluview.app.data.remote
 
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.repository.GlucoseRepository
-import com.gluview.app.data.sibionics.EcoGlucoseEngine
-import com.gluview.app.data.sibionics.GlucoseDisplayMode
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.util.AppLogger
 import kotlinx.coroutines.CoroutineScope
@@ -17,14 +16,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Backfill único do histórico local ao logar numa conta nova — migração de banco (troca de provedor,
+ * Backfill do histórico local ao logar numa conta nova — migração de banco (troca de provedor,
  * 2026-07-23): a nuvem nasce vazia, mas o Room local ainda tem o histórico do sensor (retenção
- * local de até 100 dias). Sobe tudo de uma vez, em lotes, via
+ * local de até 100 dias). Sobe tudo, um pedaço de cada vez, via
  * [GlucoseRepository.sendReadingsToCloud] — mesmo caminho REST (`/glucose/entries`, upsert
  * idempotente) já usado e testado pelo [com.gluview.app.service.GapBackfillWorker]. Diferente
  * dele (que só cobre 15 dias — vida útil do sensor — rodando à noite por diff contra a nuvem),
- * este cobre TODO o histórico local retido, uma única vez por conta: no login ou, se a nuvem ainda
- * não estava liberada, quando ela for ([com.gluview.app.data.repository.CloudAccessRepository]).
+ * este cobre TODO o histórico local retido, uma vez por conta: no login ou, se a nuvem ainda
+ * não estava liberada, quando ela for ([com.gluview.app.data.repository.CloudAccessRepository]). Se
+ * a liberação for suspensa e voltar, sobe o que foi medido nesse meio tempo.
  *
  * Só sobe o que chegou por uma fonte deste celular. O que o modo nuvem guardou é cópia do GluSync, em versões
  * antigas com a hora da consulta no lugar da hora da medição.
@@ -55,31 +55,37 @@ class HistoryBackfillService @Inject constructor(
         if (!preferences.cloudUploadAllowed.first()) return
         // No modo nuvem não há o que mandar, e também não está feito: quem passar a usar um sensor ainda envia.
         if (!DataSourceType.fromId(preferences.dataSource.first()).isLocalSensor) return
-        if (email in preferences.historyBackfillDoneEmails.first()) return
-
-        val onlyConfirmed = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY
-        val readings = glucoseRepository.getRecentReadings(0L)
-            .filter { !EcoGlucoseEngine.cameFromCloud(it.sensorMac) && !it.isStale && it.sgvMgDl > 0 && !(onlyConfirmed && it.confirmed == false) }
-            .sortedBy { it.dateMs }
-        if (readings.isEmpty()) {
-            preferences.markHistoryBackfillDone(email)
-            return
+        val stoppedAt = preferences.cloudStoppedAtMs.first()
+        val (whose, until) = preferences.historyBackfillProgress.first()
+        var from = when {
+            whose == email -> until // parou no meio
+            email !in preferences.historyBackfillDoneEmails.first() -> 0L
+            stoppedAt > 0L -> stoppedAt - MARGIN_MS
+            else -> return
         }
 
-        for (chunk in readings.chunked(BATCH_SIZE)) {
+        var sent = 0
+        while (true) {
             if (preferences.userEmail.first() != email) return // trocou de conta no meio
-            val ok = glucoseRepository.sendReadingsToCloud(chunk)
-            if (!ok) {
-                appLogger.error(TAG, "Falha ao enviar lote — tentando de novo na próxima consulta da liberação", mapOf("qtd" to chunk.size))
+            val page = glucoseRepository.getReadingsPage(from, CloudUpload.BATCH)
+            if (page.isEmpty()) break
+            val readings = glucoseRepository.uploadable(page)
+            if (!glucoseRepository.sendReadingsToCloud(readings)) {
+                appLogger.error(TAG, "Falha ao enviar o histórico — continua daqui na próxima consulta da liberação",
+                    mapOf("desde" to from, "qtd" to readings.size))
                 return
             }
+            sent += readings.size
+            from = page.last().dateMs + 1
+            preferences.saveHistoryBackfillProgress(email, from)
         }
         preferences.markHistoryBackfillDone(email)
-        appLogger.usage(TAG, "Histórico local enviado ao GluSync", mapOf("qtd" to readings.size))
+        appLogger.usage(TAG, "Histórico local enviado ao GluSync", mapOf("qtd" to sent))
     }
 
     private companion object {
         const val TAG = "BACKFILL"
-        const val BATCH_SIZE = 4000 // margem sob o cap de 5000/requisição do servidor (MaxBatchSize)
+        /** A fila ao vivo cobre as últimas 24 h, mas só a partir de onde parou. */
+        const val MARGIN_MS = 24 * 3_600_000L
     }
 }

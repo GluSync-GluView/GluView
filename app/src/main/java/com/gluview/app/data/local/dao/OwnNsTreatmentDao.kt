@@ -18,6 +18,9 @@ interface OwnNsTreatmentDao {
     @Query("DELETE FROM own_ns_treatment WHERE uuid = :uuid")
     suspend fun delete(uuid: String)
 
+    @Query("DELETE FROM own_ns_treatment WHERE occurredAt < :beforeMs")
+    suspend fun deleteOlderThan(beforeMs: Long)
+
     @Query("DELETE FROM own_ns_treatment")
     suspend fun clear()
 }

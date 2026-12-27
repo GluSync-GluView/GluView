@@ -1,8 +1,8 @@
 package com.gluview.app.service
 
 import com.gluview.app.data.local.entity.GlucoseEntity
-import com.gluview.app.data.local.entity.unreliable
-import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.data.remote.UploadResult
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.util.ArrowMapper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -14,21 +14,27 @@ import java.util.concurrent.TimeUnit
  * que tinham falhado antes dela, e o buraco ficava na nuvem até a conferência da noite.
  *
  * O sensor também entrega leituras atrasadas (o celular ficou longe dele): elas entram no banco com data
- * anterior ao cursor e vão pela lista de [sent].
+ * anterior ao cursor e vão pela lista de [sent]. [loadLateFrom] guarda até que gravação elas já foram conferidas, para o app
+ * que fecha antes de mandá-las não as esquecer.
  *
  * No modo "Precisas a cada 5min" ([onlyConfirmed]) a provisória do Sibionics, que só repete o valor anterior,
  * não sobe e o cursor passa por ela: na nuvem, um minuto antes da precisa, ela fazia uma variação comum de
  * 5 minutos parecer queda ou subida rápida para quem acompanha. A que o algoritmo do sensor avisou não ser confiável
  * também não sobe, em nenhum modo.
  *
- * Janela de 24 h e [MAX_PER_RUN] por vez; para na 1ª falha. Mandar de novo não duplica: o servidor junta pela data.
+ * Janela de 24 h e [MAX_PER_RUN] por vez. Para na 1ª falha de conexão; a leitura que o servidor recusa fica para depois e
+ * as outras seguem, até [MAX_REFUSED]. Mandar de novo não duplica: o servidor junta pela data.
  */
 internal class CloudUploadQueue(
     private val readings: suspend (fromMs: Long) -> List<GlucoseEntity>,
-    /** `unproven`: glicemia em teste (GS1 Eco). Sobe marcada, para nenhum celular usá-la em dose. */
-    private val send: suspend (dateMs: Long, sgvMgDl: Double, arrow: String, unproven: Boolean) -> Boolean,
+    /** `device`: o nome da origem (ver [CloudUpload.device]). */
+    private val send: suspend (dateMs: Long, sgvMgDl: Double, arrow: String, device: String) -> UploadResult,
+    /** Endereço → fonte dos sensores deste celular. */
+    private val sources: suspend () -> Map<String, String>,
     private val loadCursor: suspend () -> Long,
     private val saveCursor: suspend (Long) -> Unit,
+    private val loadLateFrom: suspend () -> Long,
+    private val saveLateFrom: suspend (Long) -> Unit,
     private val onlyConfirmed: suspend () -> Boolean,
     private val onBatch: (Int) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis
@@ -39,10 +45,10 @@ internal class CloudUploadQueue(
     private val sent = HashSet<Long>()
 
     /** Leitura de agora: vai primeiro, porque é a que quem acompanha está esperando; o que ficou para trás vai em seguida. */
-    suspend fun live(dateMs: Long, sgvMgDl: Double, arrow: String, unproven: Boolean) {
+    suspend fun live(dateMs: Long, sgvMgDl: Double, arrow: String, device: String) {
         mutex.withLock {
             if (dateMs <= cursor() || dateMs in sent) return
-            if (!send(dateMs, sgvMgDl, arrow, unproven)) return
+            if (send(dateMs, sgvMgDl, arrow, device) != UploadResult.SENT) return
             sent += dateMs
             if (sendBacklog(until = dateMs - 1)) advance(dateMs)
         }
@@ -54,23 +60,30 @@ internal class CloudUploadQueue(
     /** true = não sobrou nada até [until]. */
     private suspend fun sendBacklog(until: Long): Boolean {
         val cursor = cursor()
-        val from = clock() - WINDOW_MS
+        val startedAt = clock()
+        val from = startedAt - WINDOW_MS
+        val lateFrom = loadLateFrom().takeIf { it in 1..startedAt } ?: startedAtMs
         sent.removeAll { it < from }
         val rows = readings(from).filter { it.dateMs in from..until }.sortedBy { it.dateMs }
         // A provisória fica fora de [sent]: se a mesma data vier confirmada depois, ela sobe como atrasada.
         val confirmedOnly = onlyConfirmed()
-        val wanted = rows.filter { !it.unreliable && (!confirmedOnly || it.confirmed != false) }
-        val pending = wanted.filter { it.dateMs > cursor && it.dateMs !in sent }
-        val late = wanted.filter { it.dateMs <= cursor && !EcoGlucoseEngine.cameFromCloud(it.sensorMac) && it.fetchedAt >= startedAtMs && it.dateMs !in sent }
+        val wanted = rows.filter { CloudUpload.wants(it, confirmedOnly) && it.dateMs !in sent }
+        val pending = wanted.filter { it.dateMs > cursor }
+        val late = wanted.filter { it.dateMs <= cursor && it.fetchedAt >= lateFrom }
         val batch = (pending + late).take(MAX_PER_RUN)
         if (batch.isNotEmpty()) onBatch(batch.size)
+        val names = if (batch.isEmpty()) emptyMap() else sources()
+        var refused = 0
         for (e in batch) {
-            if (!send(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), EcoGlucoseEngine.isEcoSensor(e.sensorMac))) return false
-            sent += e.dateMs
-            if (e.dateMs > cursor) advance(e.dateMs)
+            when (send(e.dateMs, e.sgvMgDl, ArrowMapper.toAssetName(e.arrow), CloudUpload.device(e.sensorMac, names))) {
+                UploadResult.SENT -> { sent += e.dateMs; if (e.dateMs > cursor && refused == 0) advance(e.dateMs) }
+                UploadResult.REFUSED -> if (++refused >= MAX_REFUSED) return false
+                UploadResult.FAILED -> return false
+            }
         }
-        if (batch.size < pending.size + late.size) return false
+        if (refused > 0 || batch.size < pending.size + late.size) return false
         rows.lastOrNull()?.let { advance(it.dateMs) }
+        if (late.isNotEmpty() || startedAt - lateFrom >= LATE_STEP_MS) saveLateFrom(startedAt)
         return true
     }
 
@@ -89,6 +102,9 @@ internal class CloudUploadQueue(
 
     companion object {
         const val MAX_PER_RUN = 300
+        const val MAX_REFUSED = 3
+        /** De quanto em quanto tempo guardar até onde as atrasadas foram conferidas. */
+        private const val LATE_STEP_MS = 10 * 60_000L
         val WINDOW_MS = TimeUnit.HOURS.toMillis(24)
     }
 }

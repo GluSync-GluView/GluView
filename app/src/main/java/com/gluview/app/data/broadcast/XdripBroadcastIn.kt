@@ -7,6 +7,7 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.notificationsource.AppBridgeStatusHolder
 import com.gluview.app.data.notificationsource.AppBridgeWriter
 import com.gluview.app.data.notificationsource.NotificationReadingGate
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.util.AppLogger
@@ -107,7 +108,7 @@ class XdripBroadcastSource @Inject constructor(
             appLogger.usage(LOG, "Leitura repetida pelo broadcast", mapOf("mgdl" to reading.mgDl, "horaMs" to reading.atMs))
             return
         }
-        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "xdrip:${reading.sourceDesc ?: "?"}", reading.mark)
+        val current = writer.store(reading.mgDl, reading.atMs, reading.trend, "${CloudUpload.FROM_XDRIP}${reading.sourceDesc ?: "?"}", reading.mark)
         lastAtMs = maxOf(lastAtMs, reading.atMs)
         status.onReading(reading.atMs, null, null)
         appLogger.usage(LOG, "Leitura pelo broadcast gravada", mapOf("mgdl" to reading.mgDl, "origem" to (reading.sourceDesc ?: "?"), "atual" to current))

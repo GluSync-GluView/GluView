@@ -1,7 +1,11 @@
 package com.gluview.app.service
 
-import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.data.local.entity.GlucoseEntity
+import com.gluview.app.data.remote.UploadResult
+import com.gluview.app.data.repository.CloudUpload
+import com.gluview.app.data.sibionics.EcoGlucoseEngine
+import com.gluview.app.data.source.DataSourceType
+import com.gluview.app.domain.model.ReadingQuality
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,18 +19,32 @@ class CloudUploadQueueTest {
     private val db = mutableListOf<GlucoseEntity>()
     private val sent = mutableListOf<Long>()
     private val marked = mutableListOf<Long>()
+    private val devices = mutableMapOf<Long, String>()
     private var refuse: (Long) -> Boolean = { false }
+    private var rejected: (Long) -> Boolean = { false }
+    private var asked = 0
+    private var lateFrom = 0L
     private var onlyConfirmed = false
 
-    private val queue = CloudUploadQueue(
+    private fun newQueue() = CloudUploadQueue(
         readings = { from -> db.filter { it.dateMs >= from } },
-        send = { ms, _, _, unproven -> if (refuse(ms)) false else { sent += ms; if (unproven) marked += ms; true } },
-        loadCursor = { cursor }, saveCursor = { cursor = it }, onlyConfirmed = { onlyConfirmed }, clock = { now })
+        send = { ms, _, _, device ->
+            asked++
+            when {
+                refuse(ms) -> UploadResult.FAILED
+                rejected(ms) -> UploadResult.REFUSED
+                else -> { sent += ms; devices[ms] = device; if (device == EcoGlucoseEngine.DEVICE) marked += ms; UploadResult.SENT }
+            }
+        },
+        sources = { mapOf("AA" to DataSourceType.LIBRE3.id) },
+        loadCursor = { cursor }, saveCursor = { cursor = it }, loadLateFrom = { lateFrom }, saveLateFrom = { lateFrom = it },
+        onlyConfirmed = { onlyConfirmed }, clock = { now })
+    private val queue = newQueue()
 
     private fun row(ms: Long, savedAt: Long = ms, mac: String? = "AA", confirmed: Boolean? = null) =
         GlucoseEntity(dateMs = ms, sgvMgDl = 110.0, direction = "Flat", arrow = "→", status = "", delta = 0, isStale = false,
             minutesAgo = 0, fetchedAt = savedAt, sensorMac = mac, confirmed = confirmed).also { db += it }
-    private suspend fun live(ms: Long) = queue.live(ms, 110.0, "Flat", unproven = false)
+    private suspend fun live(ms: Long) = queue.live(ms, 110.0, "Flat", "GluView-Libre3")
 
     @Test fun `a que falhou vai junto com a proxima, e a de agora vai primeiro`() = runBlocking {
         val a = now; row(a); refuse = { true }; live(a)
@@ -99,12 +117,41 @@ class CloudUploadQueueTest {
         val eco = "2FNN4KKV1DG74N"
         val a = now - 2 * min; val b = now - min
         row(a, mac = eco); row(b); row(now, mac = eco)
-        queue.live(now, 110.0, "Flat", unproven = true)
+        queue.live(now, 110.0, "Flat", EcoGlucoseEngine.DEVICE)
         assertEquals(listOf(now, a, b), sent); assertEquals(listOf(now, a), marked)
         // A do Eco de outro celular veio do GluSync: não volta para ele.
         val old = now - 30 * min
         now += min; row(old, savedAt = now, mac = "GluView-Eco"); queue.flush()
         assertEquals(3, sent.size)
+    }
+
+    @Test fun `uma leitura recusada nao para as outras, e volta a ser tentada`() = runBlocking {
+        val all = (1..6L).map { now - it * min }.onEach { row(it) }.sorted()
+        rejected = { it == all[1] }; queue.flush()
+        assertEquals(all - all[1], sent); assertEquals("não passa pela recusada", all[0], cursor)
+        rejected = { false }; queue.flush()
+        assertEquals(all.toSet(), sent.toSet()); assertEquals(6, sent.size); assertEquals(all.last(), cursor)
+    }
+
+    @Test fun `servidor que recusa tudo nao recebe a fila inteira a cada leitura`() = runBlocking {
+        (1..50L).forEach { row(now - it * min) }
+        rejected = { true }; queue.flush()
+        assertEquals(CloudUploadQueue.MAX_REFUSED, asked); assertEquals(0, sent.size)
+    }
+
+    @Test fun `atrasada gravada pouco antes de o app fechar sobe quando ele volta`() = runBlocking {
+        row(now); live(now); queue.flush()
+        now += min; val old = now - 30 * min; row(old, savedAt = now) // o app fecha antes de mandar
+        now += 60 * min; newQueue().flush()
+        assertEquals(old, sent.last()); val size = sent.size
+        now += min; newQueue().flush()
+        assertEquals("só uma vez", size, sent.size)
+    }
+
+    @Test fun `cada leitura sobe com o nome do sensor que a mediu`() = runBlocking {
+        row(now - 4 * min); row(now - 3 * min, mac = "ZZ"); row(now - 2 * min, mac = "app:com.outro"); row(now - min, mac = "xdrip:G7")
+        queue.flush()
+        assertEquals(listOf("GluView-Libre3", CloudUpload.UNKNOWN_DEVICE, "GluView-NotifApp", "GluView-xDripIn"), sent.map { devices[it] })
     }
 
     @Test fun `cursor no futuro volta para a janela, e so vai o que tem ate 24 h`() = runBlocking {

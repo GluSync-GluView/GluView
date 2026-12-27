@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -398,6 +399,8 @@ class AlertSettingsViewModel @Inject constructor(
     // ── Sincronização com GluSync ─────────────────────────────────────────────
 
     private var syncJob: Job? = null
+    /** Uma mudança ainda não foi aceita pelo GluSync. */
+    private var unsent = false
 
     /**
      * L24: espera 800 ms sem mudança antes de enviar (antes cada passo do arraste de um slider era
@@ -405,10 +408,14 @@ class AlertSettingsViewModel @Inject constructor(
      */
     private fun syncToServer() {
         if (!isGluSyncConnected.value) return
+        unsent = true
         syncJob?.cancel()
         syncJob = viewModelScope.launch {
             delay(SYNC_DEBOUNCE_MS)
-            alertPrefsRepo.syncToServer().onFailure { err ->
+            val result = alertPrefsRepo.syncToServer()
+            ensureActive() // cancelado por outra mudança ou pela saída da tela: não conta como enviado nem como erro
+            unsent = false
+            result.onFailure { err ->
                 _syncError.value = err.message ?: err.javaClass.simpleName
                 delay(4_000)
                 _syncError.value = null
@@ -416,9 +423,9 @@ class AlertSettingsViewModel @Inject constructor(
         }
     }
 
-    /** Saiu da tela com um envio esperando o debounce: envia mesmo assim (fora do viewModelScope). */
+    /** Saiu da tela com um envio por terminar: envia mesmo assim. O viewModelScope já foi cancelado quando isto roda. */
     override fun onCleared() {
-        if (syncJob?.isActive == true) {
+        if (unsent) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { alertPrefsRepo.syncToServer() }
         }
         super.onCleared()

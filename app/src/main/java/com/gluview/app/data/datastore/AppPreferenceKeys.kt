@@ -383,6 +383,10 @@ abstract class AppPreferenceKeys internal constructor() {
     // Migração de banco (2026-07-23) — e-mails de conta que já receberam o backfill único do
     // histórico local (evita repetir a cada login futuro).
     val KEY_HISTORY_BACKFILL_DONE_EMAILS = stringPreferencesKey("history_backfill_done_emails")
+    val KEY_HISTORY_BACKFILL_EMAIL = stringPreferencesKey("history_backfill_email")
+    val KEY_HISTORY_BACKFILL_UNTIL = longPreferencesKey("history_backfill_until_ms")
+    val KEY_CLOUD_STOPPED_AT = longPreferencesKey("cloud_stopped_at_ms")
+    val KEY_WS_LATE_FROM_MS = longPreferencesKey("ws_late_from_ms")
     // Política de rede do envio ao GluSync: permite dados móveis? com que intervalo (min)
     // de reenvio em lote enquanto em dados móveis (por Wi-Fi o envio é sempre ao vivo).
     val KEY_UPLOAD_OVER_MOBILE_DATA    = booleanPreferencesKey("upload_over_mobile_data")
@@ -413,6 +417,7 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_NOTIFY_FOLLOWERS_IDS_JSON = stringPreferencesKey("notify_followers_ids_json")
     /** Entrou uma conta que este celular ainda não conhecia: falta ler os avisos dela antes de enviar os daqui. */
     val KEY_ACCOUNT_ALERTS_PENDING = booleanPreferencesKey("account_alerts_pending")
+    val KEY_ALERTS_UNSENT_AT = longPreferencesKey("alerts_unsent_at_ms")
 
     // ── Plano 24 — Perfil do paciente + Calendário ────────────────────────
     val KEY_TARGET_LOW                = floatPreferencesKey("profile_target_low")

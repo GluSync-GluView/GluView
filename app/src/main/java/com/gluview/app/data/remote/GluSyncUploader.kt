@@ -7,6 +7,7 @@ import com.google.gson.annotations.SerializedName
 import com.microsoft.signalr.HubConnection
 import com.microsoft.signalr.HubConnectionBuilder
 import com.microsoft.signalr.HubConnectionState
+import com.microsoft.signalr.HubException
 import io.reactivex.rxjava3.core.Single
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,9 @@ import java.util.concurrent.TimeoutException
 import com.gluview.app.data.repository.CloudAccessRepository
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** REFUSED: o servidor respondeu e não quis esta leitura. FAILED: nem deu para perguntar, ou a conta não pode enviar. */
+enum class UploadResult { SENT, REFUSED, FAILED }
 
 /**
  * Envia leituras de glicemia ao GluSync via WebSocket (SignalR — hub `ws/live`, método
@@ -55,12 +59,12 @@ class GluSyncUploader @Inject constructor(
         sgvMgDl: Double,
         direction: String,
         device: String
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): UploadResult = withContext(Dispatchers.IO) {
         val baseUrl = preferences.baseUrl.first().trimEnd('/')
         val token = preferences.accessToken.first()
         if (baseUrl.isBlank() || token.isBlank()) {
             appLogger.usage(LOG, "Envio ignorado — sem servidor/login configurado")
-            return@withContext false
+            return@withContext UploadResult.FAILED
         }
         mutex.withLock {
             attemptUpload(baseUrl, dateMs, sgvMgDl, direction, device, allowRefresh = true)
@@ -81,7 +85,7 @@ class GluSyncUploader @Inject constructor(
         direction: String,
         device: String,
         allowRefresh: Boolean
-    ): Boolean {
+    ): UploadResult {
         try {
             val conn = ensureConnected(baseUrl)
             val ok = conn.invoke(
@@ -90,12 +94,17 @@ class GluSyncUploader @Inject constructor(
                 Entry(dateMs, sgvMgDl, direction, device)
             ).timeout(SEND_TIMEOUT_S, TimeUnit.SECONDS).blockingGet() // sem prazo, a queda da rede segurava os envios por minutos
             appLogger.usage(LOG, "Leitura enviada ao GluSync", mapOf("sgv" to sgvMgDl, "ok" to (ok ?: false)))
-            return ok ?: false
+            return if (ok == true) UploadResult.SENT else UploadResult.FAILED // false = o servidor não reconheceu a sessão
         } catch (e: Exception) {
             val message = e.message ?: "desconhecido"
-            runCatching { hub?.stop() }
-            hub = null
-            if (allowRefresh && tokenRefresher.isAuthFailure(message) && tokenRefresher.refresh()) {
+            val refused = e is HubException || e.cause is HubException
+            val signedOut = tokenRefresher.isAuthFailure(message)
+            // A conexão que trouxe uma recusa está boa; a que falhou, ou que tem o acesso vencido, é trocada.
+            if (!refused || signedOut) {
+                runCatching { hub?.stop() }
+                hub = null
+            }
+            if (allowRefresh && signedOut && tokenRefresher.refresh()) {
                 appLogger.usage(LOG, "Token renovado — reenviando")
                 return attemptUpload(baseUrl, dateMs, sgvMgDl, direction, device, allowRefresh = false)
             }
@@ -104,10 +113,10 @@ class GluSyncUploader @Inject constructor(
             if (message.contains("feature_not_entitled")) {
                 appLogger.usage(LOG, "Envio à nuvem não liberado para esta conta")
                 cloudAccess.markNotEntitled()
-                return false
+                return UploadResult.FAILED
             }
-            appLogger.error(LOG, "Falha ao enviar leitura", mapOf("erro" to message))
-            return false
+            appLogger.error(LOG, "Falha ao enviar leitura", mapOf("erro" to message, "recusada" to refused, "data" to dateMs))
+            return if (refused && !signedOut) UploadResult.REFUSED else UploadResult.FAILED
         }
     }
 

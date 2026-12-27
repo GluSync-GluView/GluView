@@ -2,6 +2,7 @@ package com.gluview.app.data.notificationsource
 
 import com.gluview.app.BuildConfig
 import com.gluview.app.data.datastore.AppPreferences
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.source.GlucoseSource
 import com.gluview.app.util.AppLogger
@@ -109,7 +110,7 @@ class NotificationAppSource @Inject constructor(
             return
         }
         loggedOnce.remove("travado:${event.pkg}")
-        val current = writer.store(parsed.mgDl, decision.atMs, parsed.trend, "app:${event.pkg}", parsed.mark)
+        val current = writer.store(parsed.mgDl, decision.atMs, parsed.trend, "${CloudUpload.FROM_NOTIFICATION}${event.pkg}", parsed.mark)
         status.onReading(decision.atMs, parsed.iobUnits, parsed.cobGrams)
         appLogger.usage(LOG, "Leitura pela notificação gravada",
             mapOf("app" to event.pkg, "mgdl" to parsed.mgDl, "atual" to current, "seta" to (parsed.trend ?: "calculada")))

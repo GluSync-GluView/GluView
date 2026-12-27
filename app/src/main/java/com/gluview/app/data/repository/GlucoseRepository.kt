@@ -6,12 +6,12 @@ import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.GlucoseDao
 import com.gluview.app.data.local.entity.DayStats
 import com.gluview.app.data.local.entity.GlucoseEntity
-import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.remote.GluSyncApi
 import com.gluview.app.data.remote.dto.GlucoseEntryDto
 import com.gluview.app.data.sibionics.EcoGlucoseEngine
 import com.gluview.app.domain.model.ReadingQuality
 import com.gluview.app.data.sibionics.GlucoseDisplayMode
+import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.util.FUTURE_TOLERANCE_MS
 import com.gluview.app.util.isFromFuture
 import com.gluview.app.util.recentInstantOf
@@ -465,23 +465,48 @@ class GlucoseRepository @Inject constructor(
         return dao.getLatestAtOrBefore(owner, now + 60_000L)
     }
 
-    // GapBackfillWorker (validador noturno) — reenvia leituras locais que faltam no GluSync,
-    // preservando o horário real de cada uma (o servidor grava o Date informado, não "agora").
+    /** Até [limit] leituras desta conta a partir de [fromMs], da mais antiga para a mais nova. */
+    suspend fun getReadingsPage(fromMs: Long, limit: Int): List<GlucoseEntity> =
+        dao.getPage(preferences.userEmail.first(), fromMs, limit)
+
+    /** Entre [readings], as que podem subir para o GluSync (ver [CloudUpload.wants]). */
+    suspend fun uploadable(readings: List<GlucoseEntity>): List<GlucoseEntity> {
+        val confirmedOnly = GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY
+        return readings.filter { CloudUpload.wants(it, confirmedOnly) }
+    }
+
+    /** Endereço → fonte dos sensores deste celular. Os que não têm histórico (Libre, Dexcom) só são reconhecidos enquanto em uso. */
+    suspend fun sensorSources(): Map<String, String> {
+        val source = preferences.dataSource.first()
+        val inUse = if (!DataSourceType.fromId(source).isLocalSensor) null
+            else dao.getLatestAtOrBefore(preferences.userEmail.first(), System.currentTimeMillis())?.sensorMac
+        return buildMap {
+            inUse?.let { put(it, source) }
+            dao.sensorSources().forEach { put(it.mac, it.source) }
+        }
+    }
+
+    /**
+     * Manda leituras gravadas para o GluSync, em lotes e com o horário real de cada uma (o servidor grava a data informada,
+     * não "agora"). As que não podem subir ficam de fora. False = parou no meio; mandar tudo de novo não duplica.
+     */
     suspend fun sendReadingsToCloud(readings: List<GlucoseEntity>): Boolean {
-        val reliable = readings.filterNot { it.unreliable }
-        if (reliable.isEmpty()) return true
+        val wanted = uploadable(readings)
+        if (wanted.isEmpty()) return true
         // ADR-0030 — sem a nuvem liberada, nada sai do aparelho (o lote fica para depois).
         if (!preferences.cloudUploadAllowed.first()) return false
-        val entries = reliable.map {
-            GlucoseEntryDto(date = it.dateMs, sgv = it.sgvMgDl, direction = it.direction,
-                device = if (EcoGlucoseEngine.isEcoSensor(it.sensorMac)) EcoGlucoseEngine.DEVICE else "GluView-Backfill")
+        val sources = sensorSources()
+        return wanted.chunked(CloudUpload.BATCH).all { batch ->
+            val entries = batch.map {
+                GlucoseEntryDto(date = it.dateMs, sgv = it.sgvMgDl, direction = it.direction, device = CloudUpload.device(it.sensorMac, sources))
+            }
+            runCatching {
+                val response = api.postEntries(entries)
+                // 403 do controle de acesso: a liberação foi revogada — para de tentar até reconsultar.
+                if (response.code() == 403) preferences.saveCloudSyncState(CloudAccessRepository.STATE_REVOKED)
+                response.isSuccessful
+            }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
         }
-        return runCatching {
-            val response = api.postEntries(entries)
-            // 403 do controle de acesso: a liberação foi revogada — para de tentar até reconsultar.
-            if (response.code() == 403) preferences.saveCloudSyncState(CloudAccessRepository.STATE_REVOKED)
-            response.isSuccessful
-        }.getOrDefault(false)
     }
 
     private fun Double.roundToInt(): Int = Math.round(this).toInt()

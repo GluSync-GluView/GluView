@@ -218,6 +218,16 @@ class OwnNightscoutSyncTest {
         assertTrue(ns.treatments.isEmpty())
     }
 
+    @Test fun `registro antigo sai da lista de ligacoes sem ser apagado la`() = runBlocking {
+        val day = 24 * 3_600_000L
+        addDiary("ref-1", now - 20 * day); sync.syncDiary(now)
+        sync.syncDiary(now + 40 * day)
+        assertEquals("fora da janela, mas ainda existe aqui", 1, db.ownNsTreatmentDao().getAll().size)
+        sync.syncDiary(now + 110 * day)
+        assertEquals(0, db.ownNsTreatmentDao().getAll().size)
+        assertEquals(1, ns.treatments.size); assertEquals(0, ns.requestCount("DELETE"))
+    }
+
     @Test fun `servidor que nao devolve id apaga procurando pelo identifier`() = runBlocking {
         ns.returnIds = false
         addDiary("ref-1", now - 60_000)

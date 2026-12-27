@@ -9,7 +9,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.gluview.app.data.datastore.AppPreferences
-import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.data.repository.StatsRepository
@@ -59,8 +58,8 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     companion object {
         const val WORK_NAME = "gap_backfill"
 
-        // Alvo do projeto é "pelo menos a cada 5 min"; usamos o mesmo valor como limiar do buraco.
-        private val GAP_THRESHOLD_MS = TimeUnit.MINUTES.toMillis(5)
+        // Alvo do projeto é "pelo menos a cada 5 min". Com folga: de cinco em cinco, uma leitura que atrasa segundos não é buraco.
+        private val GAP_THRESHOLD_MS = TimeUnit.MINUTES.toMillis(6)
 
         // Vida útil máxima do FreeStyle Libre 2 Plus (14 dias) + 1 dia de folga — cobre qualquer
         // histórico/trend que o sensor consiga entregar, do início ao fim do seu uso. Roda 1x/dia,
@@ -70,6 +69,18 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
 
         // Não cobra os últimos minutos: pode ser só o upload ao vivo ainda em trânsito.
         private val EDGE_GRACE_MS = TimeUnit.MINUTES.toMillis(15)
+
+        /** Os intervalos de [windowStart] a [windowEnd] sem nenhuma leitura na nuvem por mais que o limiar. */
+        internal fun findGaps(windowStart: Long, windowEnd: Long, cloudTimestamps: List<Long>): List<Pair<Long, Long>> {
+            val gaps = mutableListOf<Pair<Long, Long>>()
+            var cursor = windowStart
+            for (t in cloudTimestamps) {
+                if (t - cursor > GAP_THRESHOLD_MS) gaps += cursor to t
+                if (t > cursor) cursor = t
+            }
+            if (windowEnd - cursor > GAP_THRESHOLD_MS) gaps += cursor to windowEnd
+            return gaps
+        }
 
         fun schedule(context: Context) {
             val zone = ZoneId.of("America/Sao_Paulo")
@@ -112,6 +123,10 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 logger.usage(TAG, "Sem reenvio: dados vêm da nuvem", mapOf("fonte" to source.id))
                 return Result.success()
             }
+            if (prefs.localOnlyMode.first() || !prefs.cloudUploadAllowed.first()) {
+                logger.usage(TAG, "Sem reenvio: a nuvem não está liberada")
+                return Result.success()
+            }
             val now          = System.currentTimeMillis()
             val windowStart  = now - LOOKBACK
             val windowEnd    = now - EDGE_GRACE_MS
@@ -121,12 +136,11 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
 
             val gaps = findGaps(windowStart, windowEnd, cloudTimestamps)
             if (gaps.isEmpty()) {
-                logger.usage(TAG, "Sem buracos nas últimas 26h")
+                logger.usage(TAG, "Sem buracos nos últimos ${TimeUnit.MILLISECONDS.toDays(LOOKBACK)} dias")
                 return Result.success()
             }
 
-            // Leitura marcada como velha não é medição nova, e a que o sensor não garante não sai daqui: nunca sobem.
-            val local = glucoseRepo.getRecentReadings(windowStart).filter { !it.isStale && it.sgvMgDl > 0 && !it.unreliable }
+            val local = glucoseRepo.uploadable(glucoseRepo.getRecentReadings(windowStart))
             var gapsBackfilled = 0
             var gapsSemDadoLocal = 0
             for ((gapStart, gapEnd) in gaps) {
@@ -157,17 +171,5 @@ class GapBackfillWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
             logger.error(TAG, "Erro inesperado na verificação", mapOf("erro" to (e.message ?: "desconhecido")))
             Result.retry()
         }
-    }
-
-    /** Varre [windowStart, windowEnd] e retorna os intervalos sem nenhuma leitura na nuvem por mais que o limiar. */
-    private fun findGaps(windowStart: Long, windowEnd: Long, cloudTimestamps: List<Long>): List<Pair<Long, Long>> {
-        val gaps = mutableListOf<Pair<Long, Long>>()
-        var cursor = windowStart
-        for (t in cloudTimestamps) {
-            if (t - cursor > GAP_THRESHOLD_MS) gaps += cursor to t
-            if (t > cursor) cursor = t
-        }
-        if (windowEnd - cursor > GAP_THRESHOLD_MS) gaps += cursor to windowEnd
-        return gaps
     }
 }

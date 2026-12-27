@@ -5,6 +5,8 @@ import com.gluview.app.data.local.entity.DayStats
 import com.gluview.app.data.local.entity.GlucoseEntity
 import kotlinx.coroutines.flow.Flow
 
+data class SensorSource(val mac: String, val source: String)
+
 @Dao
 interface GlucoseDao {
 
@@ -51,11 +53,18 @@ interface GlucoseDao {
     @Query("DELETE FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :fromMs AND dateMs < :toMs")
     suspend fun deleteBetween(owner: String, fromMs: Long, toMs: Long)
 
+    @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs >= :fromMs ORDER BY dateMs ASC LIMIT :limit")
+    suspend fun getPage(owner: String, fromMs: Long, limit: Int): List<GlucoseEntity>
+
     // Retenção local (ReadingPruner): conta pela DATA DA MEDIÇÃO (dateMs), não pelo fetchedAt — assim
     // backfill de leituras antigas não estoura a janela local. Só da conta de agora: é a única que dá
     // para conferir na nuvem antes de apagar.
     @Query("SELECT * FROM glucose_readings WHERE ownerEmail = :owner AND dateMs < :cutoffMs ORDER BY dateMs ASC LIMIT :limit")
     suspend fun getOldest(owner: String, cutoffMs: Long, limit: Int): List<GlucoseEntity>
+
+    /** De que fonte é cada sensor que este celular já usou, do mais antigo para o mais novo. */
+    @Query("SELECT mac, source FROM sensor_history ORDER BY startedAt ASC")
+    suspend fun sensorSources(): List<SensorSource>
 
     @Query("DELETE FROM glucose_readings WHERE ownerEmail = :owner AND dateMs IN (:dates)")
     suspend fun deleteReadings(owner: String, dates: List<Long>)

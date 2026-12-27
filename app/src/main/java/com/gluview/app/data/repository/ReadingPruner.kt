@@ -76,7 +76,7 @@ internal class ReadingPruner(
 
     /** Medida por um sensor neste celular; o resto pode ser cópia da nuvem, e reenviar cópia inventaria medição. */
     private fun isOwnMeasurement(row: GlucoseEntity): Boolean =
-        !EcoGlucoseEngine.cameFromCloud(row.sensorMac) && row.confirmed != false && !row.isStale && row.sgvMgDl > 0 && !row.unreliable
+        CloudUpload.wants(row, confirmedOnly = true)
 
     private sealed interface Answer {
         class Copy(val copy: CloudCopy) : Answer

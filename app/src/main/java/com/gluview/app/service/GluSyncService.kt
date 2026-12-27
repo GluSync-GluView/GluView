@@ -35,7 +35,10 @@ import com.gluview.app.util.WallClock
 import com.gluview.app.util.applyDisplayMode
 import com.gluview.app.util.toGraphReading
 import com.gluview.app.data.remote.GluSyncUploader
+import com.gluview.app.data.remote.UploadResult
+import com.gluview.app.data.repository.AlertPreferencesRepository
 import com.gluview.app.data.repository.CloudAccessRepository
+import com.gluview.app.data.repository.CloudUpload
 import com.gluview.app.data.repository.TermsRepository
 import com.gluview.app.data.remote.auth.TokenRefresher
 import com.gluview.app.data.remote.dto.NovaMedicaoDto
@@ -111,6 +114,7 @@ class GluSyncService : LifecycleService() {
     @Inject lateinit var sensorHistory: SensorHistoryRepository
     @Inject lateinit var gluSyncUploader: GluSyncUploader
     @Inject lateinit var cloudAccess: CloudAccessRepository
+    @Inject lateinit var alertPreferences: AlertPreferencesRepository
     @Inject lateinit var termsRepository: TermsRepository
     @Inject lateinit var miBandPusher: MiBandWatchFacePusher
     @Inject lateinit var xiaomiFacePusher: com.gluview.app.watchface.xiaomi.XiaomiWatchfacePusher
@@ -156,7 +160,7 @@ class GluSyncService : LifecycleService() {
     // Fonte de sensor local ativa (Sibionics ou Libre 2); null quando a fonte é GluSync (nuvem).
     @Volatile private var activeSource: GlucoseSource? = null
     // Tag "device" enviada ao GluSync — derivada da fonte ativa.
-    @Volatile private var uploadDevice = "GluView-Sibionics"
+    @Volatile private var uploadDevice = CloudUpload.UNKNOWN_DEVICE
     @Volatile private var hubConnection: HubConnection? = null
     /** Servidor e conta da [hubConnection]: outra conta não reaproveita a conexão. */
     @Volatile private var hubFor = ""
@@ -488,6 +492,7 @@ class GluSyncService : LifecycleService() {
                 runCatching { maybeCleanup() }
                 // Em paralelo: a consulta da nuvem pode demorar, e o "Sem sinal" abaixo não espera por ela.
                 launch { heartbeat.beat() }
+                launch { alertPreferences.retryUnsent() }
                 // Auditoria 28 (S0): sem leitura nova há N min → alerta "Sem sinal" de Ajustes › Alertas,
                 // para qualquer fonte. Depois de reiniciar o processo a leitura em memória ainda é nula:
                 // usa a mais nova do banco, senão um sensor morto antes do reinício nunca alarmaria.
@@ -541,13 +546,7 @@ class GluSyncService : LifecycleService() {
         pollingJob?.cancel()
         stopSignalR()
         activeSource = sensor
-        uploadDevice = when {
-            source == DataSourceType.LIBRE2_PLUS -> "GluView-Libre2"
-            // Plano 27, bloco A: o número veio de outro app no celular (notificação ou broadcast).
-            source == DataSourceType.NOTIFICATION_APP -> "GluView-NotifApp"
-            source == DataSourceType.XDRIP_BROADCAST_IN -> "GluView-xDripIn"
-            else -> "GluView-Sibionics"
-        }
+        uploadDevice = CloudUpload.device(source)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForegroundSafely(
                 notificationHelper.buildPersistentNotification(
@@ -808,8 +807,11 @@ class GluSyncService : LifecycleService() {
     private val uploads = CloudUploadQueue(
         readings = { repository.getRecentReadings(it) },
         send = ::uploadAndTrack,
+        sources = { repository.sensorSources() },
         loadCursor = { preferences.wsLastUploadedMs.first() },
         saveCursor = { preferences.saveWsLastUploadedMs(it) },
+        loadLateFrom = { preferences.wsLateFromMs.first() },
+        saveLateFrom = { preferences.saveWsLateFromMs(it) },
         onlyConfirmed = { GlucoseDisplayMode.fromId(preferences.glucoseDisplayMode.first()) == GlucoseDisplayMode.CONFIRMED_ONLY },
         onBatch = { appLogger.usage("WS_UP", "Reenvio em lote", mapOf("qtd" to it)) }
     )
@@ -825,7 +827,7 @@ class GluSyncService : LifecycleService() {
         if (reading.isStale) return
         if (!networkMonitor.isWifi()) return
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        uploads.live(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven)
+        uploads.live(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), deviceOf(reading))
     }
 
     /**
@@ -833,15 +835,18 @@ class GluSyncService : LifecycleService() {
      * gravação persistente (>1h). Ponto único usado pelos 3 caminhos de envio (ao vivo,
      * reenvio em lote e prévia por dados móveis).
      */
-    private suspend fun uploadAndTrack(dateMs: Long, sgvMgDl: Double, arrow: String, unproven: Boolean): Boolean {
+    private suspend fun uploadAndTrack(dateMs: Long, sgvMgDl: Double, arrow: String, device: String): UploadResult {
         // ADR-0030 — conta sem a nuvem liberada: as leituras ficam só no aparelho. Não é falha
         // (não conta para o alerta de erro de gravação) e o cursor não avança: se a liberação
         // vier depois, o reenvio em lote manda o que estiver dentro da janela dele.
-        if (!preferences.cloudUploadAllowed.first()) return false
-        val ok = gluSyncUploader.uploadReading(dateMs, sgvMgDl, arrow, if (unproven) EcoGlucoseEngine.DEVICE else uploadDevice)
-        recordUploadResult(ok)
-        return ok
+        if (!preferences.cloudUploadAllowed.first()) return UploadResult.FAILED
+        val result = gluSyncUploader.uploadReading(dateMs, sgvMgDl, arrow, device)
+        recordUploadResult(result == UploadResult.SENT)
+        return result
     }
+
+    /** Glicemia em teste (GS1 Eco) sobe marcada, para nenhum celular usá-la em dose. */
+    private fun deviceOf(reading: GlucoseReading) = if (reading.unproven) EcoGlucoseEngine.DEVICE else uploadDevice
 
     private fun recordUploadResult(ok: Boolean) {
         if (ok) {
@@ -910,7 +915,7 @@ class GluSyncService : LifecycleService() {
         val reading = repository.currentReading.value ?: return
         if (reading.isStale) return
         val dateMs = reading.epochMs.takeIf { it > 0 } ?: System.currentTimeMillis()
-        uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), reading.unproven)
+        uploadAndTrack(dateMs, reading.sgvMgDl, ArrowMapper.toAssetName(reading.arrow), deviceOf(reading))
     }
 
     /**

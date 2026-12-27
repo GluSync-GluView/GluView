@@ -1,6 +1,7 @@
 package com.gluview.app.data.repository
 
 import android.app.Application
+import androidx.room.withTransaction
 import com.gluview.app.alert.AlertType
 import com.gluview.app.data.local.entity.GlucoseEntity
 import com.gluview.app.data.remote.HistoryBackfillService
@@ -198,6 +199,69 @@ class AccountChangeTest {
         backfill.backfillIfNeeded("a@x"); waitUntil("envio do histórico") { posts.isNotEmpty() }
         backfill.backfillIfNeeded("a@x"); Thread.sleep(300)
         assertEquals("só o do sensor, uma vez", listOf(listOf(3_000L, 7_000L)), posts)
+    }
+
+    @Test fun `nuvem suspensa e liberada de novo recebe o que foi medido nesse meio tempo`() = runBlocking {
+        val posts = mutableListOf<List<Long>>()
+        store.cloud = { name, body ->
+            check(name == "postEntries") { name }
+            posts.add((body as List<*>).map { (it as GlucoseEntryDto).date }); Response.success(Unit)
+        }
+        val backfill = HistoryBackfillService(store.prefs, store.repo, store.logger)
+        suspend fun run() { backfill.backfillIfNeeded("a@x"); Thread.sleep(300) }
+        suspend fun add(ms: Long) = store.db.glucoseDao().insertIfNotExists(GlucoseEntity(dateMs = ms, sgvMgDl = 100.0, direction = "Flat",
+            arrow = "→", status = "", delta = 0, isStale = false, minutesAgo = 0, ownerEmail = "a@x", sensorMac = "AA"))
+        val day = 24 * 3_600_000L; val stop = System.currentTimeMillis() - 20 * day
+        store.prefs.saveUserEmail("a@x"); store.prefs.saveDataSource(DataSourceType.LIBRE3.id)
+        store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_APPROVED)
+        add(stop - 5 * day); add(stop - day / 2); run()
+        assertEquals(listOf(listOf(stop - 5 * day, stop - day / 2)), posts)
+
+        store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_REVOKED, stop)
+        store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_PENDING) // outra consulta não muda a data da suspensão
+        add(stop + 3 * day); add(stop + 19 * day); run()
+        assertEquals("suspensa: nada sai", 1, posts.size)
+        store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_APPROVED); run()
+        assertEquals("com um dia de folga, sem repetir o resto", listOf(stop - day / 2, stop + 3 * day, stop + 19 * day), posts.last())
+        run(); assertEquals("uma vez só", 2, posts.size)
+    }
+
+    @Test fun `historico grande vai em lotes que o servidor aceita, e continua de onde parou`() = runBlocking {
+        val posts = mutableListOf<List<GlucoseEntryDto>>(); var accept = 1
+        store.cloud = { name, body ->
+            check(name == "postEntries") { name }
+            if (accept-- <= 0) Response.error<Any>(500, "".toResponseBody())
+            else { posts.add((body as List<*>).map { it as GlucoseEntryDto }); Response.success(Unit) }
+        }
+        val backfill = HistoryBackfillService(store.prefs, store.repo, store.logger)
+        store.prefs.saveUserEmail("a@x"); store.prefs.saveDataSource(DataSourceType.DEXCOM_G7.id)
+        store.prefs.saveCloudSyncState(CloudAccessRepository.STATE_APPROVED)
+        val total = CloudUpload.BATCH + 10; val t0 = System.currentTimeMillis() - total * 60_000L
+        store.db.withTransaction { repeat(total) { i ->
+            store.db.glucoseDao().insertIfNotExists(GlucoseEntity(dateMs = t0 + i * 60_000L, sgvMgDl = 100.0, direction = "Flat", arrow = "→",
+                status = "", delta = 0, isStale = false, minutesAgo = 0, ownerEmail = "a@x", sensorMac = "AA"))
+        } }
+        backfill.backfillIfNeeded("a@x"); waitUntil("segundo lote recusado", 15_000) { accept < 0 }
+        Thread.sleep(300); accept = 5
+        backfill.backfillIfNeeded("a@x"); waitUntil("resto do histórico", 15_000) { posts.size == 2 }
+        assertEquals(listOf(CloudUpload.BATCH, 10), posts.map { it.size })
+        assertEquals(total, posts.flatten().distinctBy { it.date }.size)
+        assertEquals("o sensor em uso tem nome", setOf("GluView-DexcomG7"), posts.flatten().map { it.device }.toSet())
+    }
+
+    @Test fun `alerta mudado sem rede chega a nuvem depois`() = runBlocking {
+        store.prefs.saveBaseUrl(GluSyncConstants.BASE_URL); store.prefs.saveTokens("acesso", "renovacao", Long.MAX_VALUE)
+        store.prefs.saveUserEmail("a@x"); alerts.adoptFromAccount().getOrThrow()
+        val works = store.cloud; val now = System.currentTimeMillis()
+        store.cloud = { _, _ -> throw java.io.IOException("sem rede") }
+        store.prefs.saveThresholds(60f, 85f, 200f, 300f)
+        assertTrue(alerts.syncToServer().isFailure)
+        alerts.retryUnsent(now) // continua sem rede
+        store.cloud = works
+        alerts.retryUnsent(now + 60_000); assertEquals("espera entre as tentativas", 0, sent.size)
+        alerts.retryUnsent(now + 16 * 60_000)
+        assertEquals(85f, sent.single().low)
+        alerts.retryUnsent(now + 60 * 60_000); assertEquals("já chegou", 1, sent.size)
     }
 
     // ── Entrada por passkey ──

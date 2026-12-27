@@ -20,6 +20,10 @@ interface EventLogDao {
     @Delete
     suspend fun delete(event: EventLogEntity)
 
+    /** Entre [uuids], os registros que ainda existem (os do AndroidAPS não contam: não são exportados). */
+    @Query("SELECT uuid FROM event_log WHERE uuid IN (:uuids) AND deleted = 0 AND source != 'aaps'")
+    suspend fun getAliveUuids(uuids: List<String>): List<String>
+
     @Query("SELECT * FROM event_log WHERE uuid = :uuid LIMIT 1")
     suspend fun getByUuid(uuid: String): EventLogEntity?
 

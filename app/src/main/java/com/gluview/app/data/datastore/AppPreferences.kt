@@ -207,6 +207,7 @@ class AppPreferences @Inject constructor(
     val cloudUploadAllowed: Flow<Boolean> = cloudSyncState.map { it == "approved" }
     val cloudSyncCheckedAtMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_CLOUD_SYNC_CHECKED_AT] ?: 0L }
     suspend fun saveCloudSyncState(state: String, checkedAtMs: Long = System.currentTimeMillis()) = dataStore.edit {
+        if (it[KEY_CLOUD_SYNC_STATE] == "approved" && state != "approved" && KEY_CLOUD_STOPPED_AT !in it) it[KEY_CLOUD_STOPPED_AT] = checkedAtMs
         it[KEY_CLOUD_SYNC_STATE] = state
         it[KEY_CLOUD_SYNC_CHECKED_AT] = checkedAtMs
     }
@@ -714,6 +715,15 @@ class AppPreferences @Inject constructor(
     val historyBackfillDoneEmails: Flow<Set<String>> = dataStore.data.safeMap(emptySet()) {
         (it[KEY_HISTORY_BACKFILL_DONE_EMAILS] ?: "").split(',').filter(String::isNotBlank).toSet()
     }
+    /** Desde quando a nuvem desta conta está suspensa (0 = não esteve desde o último envio do histórico). */
+    val cloudStoppedAtMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_CLOUD_STOPPED_AT] ?: 0L }
+    /** Envio do histórico pela metade: até que data as leituras já subiram, e de quem. */
+    val historyBackfillProgress: Flow<Pair<String, Long>> = dataStore.data.safeMap("" to 0L) {
+        (it[KEY_HISTORY_BACKFILL_EMAIL] ?: "") to (it[KEY_HISTORY_BACKFILL_UNTIL] ?: 0L)
+    }
+    /** Leituras gravadas antes disto já foram conferidas pela fila de envio, mesmo as que chegaram atrasadas (0 = nunca). */
+    val wsLateFromMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_WS_LATE_FROM_MS] ?: 0L }
+    suspend fun saveWsLateFromMs(ms: Long) = dataStore.edit { it[KEY_WS_LATE_FROM_MS] = ms }
     /** Permite enviar leituras ao GluSync usando dados móveis (default: permite). */
     val uploadOverMobileData: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_UPLOAD_OVER_MOBILE_DATA] ?: true }
     /** Intervalo (min) de reenvio em lote enquanto em dados móveis. */
@@ -781,9 +791,16 @@ class AppPreferences @Inject constructor(
                 GlucoseZone.entries.forEach { zone -> it.remove(alertKey(zone, AlertType.PUSHOVER)) }
             }
             it[KEY_ACCOUNT_ALERTS_PENDING] = true
+            it.remove(KEY_ALERTS_UNSENT_AT)
         }
         it[KEY_USER_EMAIL] = email
     }
+
+    /** Quando os alertas mudaram e a nuvem ainda não recebeu (0 = ela está em dia). */
+    val alertsUnsentAtMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_ALERTS_UNSENT_AT] ?: 0L }
+    suspend fun saveAlertsUnsentAt(ms: Long) = dataStore.edit { it[KEY_ALERTS_UNSENT_AT] = ms }
+    /** A nuvem recebeu o que valia em [sentAtMs]; se algo mudou durante o envio, continua por enviar. */
+    suspend fun clearAlertsUnsent(sentAtMs: Long) = dataStore.edit { if (it[KEY_ALERTS_UNSENT_AT] == sentAtMs) it.remove(KEY_ALERTS_UNSENT_AT) }
 
     val accountAlertsPending: Flow<Boolean> = dataStore.data.safeMap(false) { it[KEY_ACCOUNT_ALERTS_PENDING] ?: false }
 
@@ -992,6 +1009,15 @@ class AppPreferences @Inject constructor(
         val cur = (it[KEY_HISTORY_BACKFILL_DONE_EMAILS] ?: "").split(',').filter(String::isNotBlank).toMutableSet()
         cur += email
         it[KEY_HISTORY_BACKFILL_DONE_EMAILS] = cur.joinToString(",")
+        it.remove(KEY_HISTORY_BACKFILL_EMAIL)
+        it.remove(KEY_HISTORY_BACKFILL_UNTIL)
+        // Suspensa de novo durante o envio: a data nova continua valendo.
+        if (it[KEY_CLOUD_SYNC_STATE] == "approved") it.remove(KEY_CLOUD_STOPPED_AT)
+    }
+
+    suspend fun saveHistoryBackfillProgress(email: String, untilMs: Long) = dataStore.edit {
+        it[KEY_HISTORY_BACKFILL_EMAIL] = email
+        it[KEY_HISTORY_BACKFILL_UNTIL] = untilMs
     }
 
     suspend fun saveUploadNetworkPolicy(overMobileData: Boolean, mobileIntervalMin: Int) = dataStore.edit {
@@ -1494,6 +1520,7 @@ class AppPreferences @Inject constructor(
             it.remove(KEY_ACTIVE_FOLLOWED_PATIENT_NAME)
             it.remove(KEY_LOCAL_ONLY_MODE)
             it.remove(KEY_CLOUD_SYNC_STATE)
+            it.remove(KEY_CLOUD_STOPPED_AT)
             it.remove(KEY_DIARY_CLOUD_BLOCKED_UNTIL)
             it.remove(KEY_DIARY_LAST_PULL_MS)
             it.remove(KEY_DIARY_LAST_FULL_PULL_MS)
