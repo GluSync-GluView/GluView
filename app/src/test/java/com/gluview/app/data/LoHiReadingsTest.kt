@@ -49,8 +49,9 @@ class LoHiReadingsTest {
     @After fun tearDown() = store.close()
 
     private val current get() = store.repo.currentReading.value
-    private fun shown() = buildPersistentNotificationContent(store.context, current!!, emptyList(), GlucoseUnit.MG_DL, TimeFormat.H24,
-        hipo = 70f, hiper = 180f, hours = 3).sgvArrowText
+    private fun notification() = buildPersistentNotificationContent(store.context, current!!, emptyList(), GlucoseUnit.MG_DL, TimeFormat.H24,
+        hipo = 70f, hiper = 180f, hours = 3)
+    private fun shown() = notification().sgvArrowText
     private fun saved() = runBlocking { store.repo.getRecentReadings(0L) }.sortedBy { it.dateMs }
 
     private fun assertLo(arrow: String) {
@@ -59,6 +60,8 @@ class LoHiReadingsTest {
         assertEquals("39 não foi medido: sem variação", 0, current!!.delta)
         assertEquals(arrow, current!!.arrow)
         assertTrue("mostrou: ${shown()}", shown()!!.startsWith("LO"))
+        assertTrue("\"0 mg/dL\" pareceria a glicemia: ${notification().detailText}", "mg/dL" !in notification().detailText.orEmpty())
+        assertEquals("LO mg/dL $arrow".trim(), notification().text)
         assertEquals(SensorRangeMark.LO.code, saved().last().rangeMark)
         assertEquals("depois de reiniciar continua LO", SensorRangeMark.LO, runBlocking { store.repo.getLatestOnce() }!!.rangeMark)
         assertEquals(SensorRangeMark.LO, saved().last().toGraphReading().mark)

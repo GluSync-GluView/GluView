@@ -234,7 +234,7 @@ private fun subline(state: BedsideUiState, stale: Boolean): String {
     }
     val ageText = if (age == null || age <= 0) stringResource(R.string.home_age_now)
         else stringResource(R.string.home_age_minutes_ago, age.toInt())
-    val delta = state.delta?.takeIf { state.valueMgDl != null }?.let { d ->
+    val delta = state.delta?.takeIf { state.valueMgDl != null && state.mark == null }?.let { d ->
         "${with(state.unit) { state.valueMgDl!!.deltaToDisplay(d) }} ${state.unit.label}"
     }
     return listOfNotNull(ageText, delta).joinToString(" · ")

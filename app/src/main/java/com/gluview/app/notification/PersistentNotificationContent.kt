@@ -65,7 +65,8 @@ fun buildPersistentNotificationContent(
     val person = reading.personLabel()
     return with(unit) {
         val value = reading.valueText()
-        val delta = reading.sgvMgDl.deltaToDisplay(reading.delta)
+        // "LO"/"HI" não tem variação, e "0 mg/dL" ao lado dele pareceria a glicemia.
+        val delta = if (reading.rangeMark == null) reading.sgvMgDl.deltaToDisplay(reading.delta) else null
         if (reading.isStale) PersistentNotificationContent(
             text = listOfNotNull(person, noSignal).joinToString(" · "),
             sgvArrowText = noSignal,
@@ -73,9 +74,9 @@ fun buildPersistentNotificationContent(
                 .joinToString(" · ").ifEmpty { null },
             graph = graph, dots = dots
         ) else PersistentNotificationContent(
-            text = listOfNotNull(person, "$value ${unit.label} ${reading.arrow}  $delta").joinToString(" · "),
+            text = listOfNotNull(person, "$value ${unit.label} ${reading.arrow}  ${delta.orEmpty()}".trimEnd()).joinToString(" · "),
             sgvArrowText = "$value ${reading.arrow}",
-            detailText = listOfNotNull(person, "$delta ${unit.label}", time).joinToString(" · "),
+            detailText = listOfNotNull(person, delta?.let { "$it ${unit.label}" }, time).joinToString(" · "),
             graph = graph, dots = dots
         )
     }

@@ -136,7 +136,8 @@ class GluViewDreamService : DreamService() {
 
         with(unit) {
             tvSgv.text = reading.valueText()
-            tvArrowDelta.text = "${reading.arrow}  ${reading.sgvMgDl.deltaToDisplay(reading.delta)} ${unit.label}"
+            tvArrowDelta.text = if (reading.rangeMark != null) reading.arrow
+                else "${reading.arrow}  ${reading.sgvMgDl.deltaToDisplay(reading.delta)} ${unit.label}"
         }
         // Mesma paleta de texto por zona do app (antes #FFA726 para baixo/alto, fora da paleta).
         tvSgv.setTextColor(GlucoseZoneColors.text(reading.zone, dark = true).toArgb())
