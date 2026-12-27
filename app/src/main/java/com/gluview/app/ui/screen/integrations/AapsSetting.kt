@@ -54,6 +54,8 @@ class AapsSettingViewModel @Inject constructor(
     fun setEnabled(on: Boolean) { viewModelScope.launch { integration.setEnabled(on) } }
     fun lastSentMs(): Long = broadcaster.lastSentAtMs
     val held: StateFlow<Set<GlucoseBlock>> = broadcaster.blocked
+    val stillFeeding: StateFlow<Boolean> = integration.stillFeeding.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    fun stopFeeding() { viewModelScope.launch { integration.stopFeeding() } }
 }
 
 /** O AAPS está usando a leitura que o GluView mandou? (L1.2) */
@@ -76,10 +78,12 @@ internal fun AapsSetting(vm: AapsSettingViewModel = hiltViewModel()) {
     val status by vm.status.collectAsState()
     val installed by vm.installed.collectAsState()
     val held by vm.held.collectAsState()
+    val stillFeeding by vm.stillFeeding.collectAsState()
     LifecycleResumeEffect(Unit) { vm.refresh(); onPauseOrDispose {} }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
-    AapsSettingContent(enabled, installed, status, aapsFeed(status, vm.lastSentMs()), now, vm::setEnabled, held = held)
+    AapsSettingContent(enabled, installed, status, aapsFeed(status, vm.lastSentMs()), now, vm::setEnabled, held = held,
+        stillFeeding = stillFeeding, onStopFeeding = vm::stopFeeding)
 }
 
 /**
@@ -105,11 +109,16 @@ internal fun AapsSettingContent(
     onEnabled: (Boolean) -> Unit,
     /** Por que a última glicemia não foi para o AndroidAPS (vazio = foi). */
     held: Set<GlucoseBlock> = emptySet(),
+    /** Integração desligada, mas a glicemia continua indo para o AndroidAPS. */
+    stillFeeding: Boolean = false,
+    onStopFeeding: () -> Unit = {},
     pairingAvailable: Boolean = com.gluview.app.data.aaps.clientcontrol.AapsClientControl.available
 ) {
     GluSection(stringResource(R.string.aaps_setting_connect), description = stringResource(R.string.aaps_desc)) {
         if (!installed) GluCallout(stringResource(R.string.aaps_not_installed), tone = Tone.Info)
         if (enabled) GlucoseHeldCallout(held)
+        if (stillFeeding) GluCallout(stringResource(R.string.aaps_still_feeding), tone = Tone.Warning,
+            actionLabel = stringResource(R.string.aaps_stop_feeding), onAction = onStopFeeding)
         GluCard {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SwitchRow(stringResource(R.string.aaps_switch), enabled, onEnabled)

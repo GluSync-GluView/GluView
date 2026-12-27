@@ -79,6 +79,7 @@ class NotificationHelper @Inject constructor(
         const val NOTIF_ID_SERVICE_STOPPED      = 20 // o Android não deixou o serviço rodar
         const val NOTIF_ID_STORAGE_FAILURE      = 21 // o banco recusou uma leitura (celular sem espaço)
         const val NOTIF_ID_SETTINGS_RECOVERY    = 22 // o arquivo de ajustes estragou
+        const val NOTIF_ID_AAPS_QUEUE           = 30 // registro do diário por enviar ao AndroidAPS
 
         private const val REQUEST_CODE_ERROR = 100
         private const val REQUEST_CODE_QUICK_ADD = 101
@@ -626,6 +627,27 @@ class NotificationHelper @Inject constructor(
     }
 
     fun cancelStorageFailure() = manager.cancel(NOTIF_ID_STORAGE_FAILURE)
+
+    /** [count] registros do diário por enviar ao AndroidAPS (o relógio registrou com o app fechado). Sem som. */
+    fun showAapsQueue(count: Int) {
+        val open = PendingIntent.getActivity(
+            context, NOTIF_ID_AAPS_QUEUE,
+            Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = res.resources.getQuantityString(R.plurals.aaps_queue_notif_body, count, count)
+        manager.notify(NOTIF_ID_AAPS_QUEUE, NotificationCompat.Builder(context, CHANNEL_SENSOR)
+            .setSmallIcon(R.drawable.ic_glucose)
+            .setContentTitle(res.getString(R.string.aaps_queue_notif_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build())
+    }
+
+    fun cancelAapsQueue() = manager.cancel(NOTIF_ID_AAPS_QUEUE)
 
     /** O arquivo de ajustes estragou: os limites e alertas em uso podem não ser os que a pessoa escolheu. null = já conferiu. */
     fun showSettingsRecovery(recovery: SettingsRecovery?) {

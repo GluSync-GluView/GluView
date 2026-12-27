@@ -27,6 +27,9 @@ interface EventLogDao {
     @Query("SELECT * FROM event_log WHERE uuid = :uuid LIMIT 1")
     suspend fun getByUuid(uuid: String): EventLogEntity?
 
+    @Query("SELECT * FROM event_log WHERE id = :id")
+    suspend fun getById(id: Long): EventLogEntity?
+
     @Query("SELECT * FROM event_log WHERE ownerEmail = :owner AND deleted = 0 ORDER BY occurredAt DESC LIMIT 200")
     fun observeRecent(owner: String): Flow<List<EventLogEntity>>
 

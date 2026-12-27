@@ -10,11 +10,13 @@ import com.gluview.app.data.local.entity.InsulinEntity
 import com.gluview.app.data.local.entity.MedicationEntity
 import com.gluview.app.data.local.entity.unreliable
 import com.gluview.app.data.repository.GlucoseRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -73,7 +75,8 @@ class DiaryRepository @Inject constructor(
      * Grava (novo ou edição, casando pelo uuid). Preenche a glicemia do sensor no horário quando
      * não veio, e a ponta de dedo também alimenta a comparação com o sensor (Diagnóstico).
      */
-    suspend fun save(original: EventLogEntity, now: Long = System.currentTimeMillis()): EventLogEntity {
+    suspend fun save(original: EventLogEntity, now: Long = System.currentTimeMillis()): EventLogEntity = withContext(NonCancellable) {
+        // NonCancellable: fechar a tela no meio deixaria o registro no diário e fora da fila do AndroidAPS.
         val owner = owner()
         val found = dao.getByUuid(original.uuid)
         // Plano 25, L1.7 — o AndroidAPS lê carbo e insulina rápida do GluSync pelo uuid e, para um
@@ -105,9 +108,11 @@ class DiaryRepository @Inject constructor(
         wearDaySync.request()
         if (toSave.type == DiaryType.MEAL.key || toSave.type == DiaryType.FINGERSTICK.key) healthScheduler.requestSync()
         val saved = dao.getByUuid(toSave.uuid) ?: toSave
-        val changedDose = found != null && !found.deleted && DiaryTreatmentMapper.needsNewIdentifier(found, original)
-        runCatching { aapsSend.get().onSaved(saved, isNew = found == null, replacedUuid = if (changedDose) found!!.uuid else null) }
-        return saved
+        val before = found?.takeIf { !it.deleted }
+        runCatching {
+            aapsSend.get().onSaved(saved, before, doseChanged = before != null && DiaryTreatmentMapper.needsNewIdentifier(before, original))
+        }
+        saved
     }
 
     /** Apaga. O que já foi à nuvem vira "apagado pendente" até a nuvem saber; o resto sai na hora. */

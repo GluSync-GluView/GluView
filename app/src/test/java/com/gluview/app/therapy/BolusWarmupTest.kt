@@ -386,7 +386,7 @@ class BolusWarmupTest {
     /** Só micro-bolus (SMB): nada entra no diário, e mesmo assim a bomba aplicou insulina. */
     @Test fun `AndroidAPS que so mandou micro-bolus trava por 12 h depois de desligar a integracao`() = runBlocking<Unit> {
         val aaps = AapsIntegration(preferences, db.eventLogDao(), XdripBroadcaster(context, preferences, gate, AppLogger(context, db.appLogDao())),
-            glucose, AppLogger(context, db.appLogDao()))
+            glucose, AppLogger(context, db.appLogDao()), { error("nada na fila do AndroidAPS") })
         val hour = 60 * min
         aaps.onTreatments("""[{"insulin":0.3,"isSMB":true,"type":"SMB","date":$now}]""", now)
         assertFalse("integração desligada: nada é ouvido", therapy.snapshot(now).aapsInsulin)

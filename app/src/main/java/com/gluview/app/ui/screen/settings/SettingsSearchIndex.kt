@@ -194,6 +194,7 @@ internal object SettingsSearchIndex {
         // AndroidAPS (a bomba e a alça ficam na aba AAPS, que aparece ao ligar a integração)
         i(R.string.aaps_switch, SearchScreen.AAPS, SearchGate.ALL, R.string.search_kw_ns_pump),
         i(R.string.aaps_pair_title, SearchScreen.AAPS, SearchGate.CLOUD),
+        i(R.string.aaps_queue_notify, SearchScreen.AAPS, SearchGate.CLOUD, R.string.search_kw_aaps_queue),
         // Calibração
         i(R.string.cal_enable, SearchScreen.CALIBRATION, SearchGate.ALL, R.string.search_kw_cal_enable),
         i(R.string.cal_section_sensor, SearchScreen.CALIBRATION),

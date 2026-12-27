@@ -3,6 +3,8 @@ package com.gluview.app.ui.screen.diary
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gluview.app.R
+import com.gluview.app.data.aaps.clientcontrol.AapsOutbox
+import com.gluview.app.data.aaps.clientcontrol.AapsSendCoordinator
 import com.gluview.app.data.diary.DaySummary
 import com.gluview.app.data.diary.DiaryCloudSync
 import com.gluview.app.data.diary.DiaryRepository
@@ -31,8 +33,13 @@ class DiaryViewModel @Inject constructor(
     private val exportHelper: ExportHelper,
     private val cloud: DiaryCloudSync,
     private val healthRecords: com.gluview.app.data.local.dao.HealthRecordDao,
-    private val patterns: com.gluview.app.data.health.HealthPatterns
+    private val patterns: com.gluview.app.data.health.HealthPatterns,
+    private val aapsSend: AapsSendCoordinator
 ) : ViewModel() {
+
+    /** Registros por enviar ao AndroidAPS, ou por conferir nele. */
+    val aapsOutbox: StateFlow<AapsOutbox> = aapsSend.outbox.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AapsOutbox())
+    fun askAboutAaps() = aapsSend.askAgain()
 
     private val _day = MutableStateFlow(LocalDate.now())
     val day: StateFlow<LocalDate> = _day.asStateFlow()

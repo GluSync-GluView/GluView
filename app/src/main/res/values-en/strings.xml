@@ -1854,10 +1854,38 @@
     <string name="aaps_send_failed_title">Did not reach AndroidAPS</string>
     <string name="aaps_send_unknown_title">Check in AndroidAPS</string>
     <string name="aaps_send_commit_unknown">You confirmed, but AndroidAPS did not answer in time. It may have recorded it: check in AAPS before recording it again, so it is not counted twice.</string>
-    <string name="aaps_send_no_answer">AndroidAPS did not answer in time. Nothing was recorded there: record it in AAPS.</string>
-    <string name="aaps_send_refused">AndroidAPS refused (%1$s). Nothing was recorded there: record it in AAPS.</string>
+    <string name="aaps_send_no_answer">AndroidAPS did not answer in time. Nothing was recorded there and the entry stays in the queue: try again from the diary. If you prefer to record it in AAPS, choose “Do not send” here, so it is not counted twice.</string>
+    <string name="aaps_send_refused">AndroidAPS refused (%1$s). Nothing was recorded there and the entry stays in the queue: try again from the diary. If you prefer to record it in AAPS, choose “Do not send” here, so it is not counted twice.</string>
     <string name="aaps_edit_warn_title">Change it in AndroidAPS too</string>
     <string name="aaps_edit_warn_body">This entry was already sent to AAPS. Changes and deletions do not reach it: make the same change in AAPS.</string>
+    <string name="aaps_send_day">Entry date: %1$s.</string>
+    <plurals name="aaps_send_more">
+        <item quantity="one">After this one, %1$d more entry.</item>
+        <item quantity="other">After this one, %1$d more entries.</item>
+    </plurals>
+    <string name="aaps_send_skip">Do not send</string>
+    <string name="aaps_send_later">Later</string>
+    <string name="aaps_send_check_title">Is this entry in AndroidAPS?</string>
+    <string name="aaps_send_check_body">%1$s at %2$s. You confirmed it, but AAPS did not answer. Look at its treatments before answering: sending again what is already there counts the dose twice.</string>
+    <string name="aaps_send_check_yes">It is there</string>
+    <string name="aaps_send_check_no">It is not</string>
+    <string name="aaps_queue_notif_title">Not sent to AndroidAPS yet</string>
+    <plurals name="aaps_queue_notif_body">
+        <item quantity="one">%1$d diary entry has not gone to AndroidAPS yet. Open GluView to decide.</item>
+        <item quantity="other">%1$d diary entries have not gone to AndroidAPS yet. Open GluView to decide.</item>
+    </plurals>
+    <string name="aaps_queue_notify">Tell me when an entry still has to be sent</string>
+    <string name="aaps_queue_notify_desc">Silent notification for a meal or insulin logged with GluView closed, such as from the watch.</string>
+    <plurals name="diary_aaps_outbox">
+        <item quantity="one">%1$d entry is waiting for your decision about AndroidAPS.</item>
+        <item quantity="other">%1$d entries are waiting for your decision about AndroidAPS.</item>
+    </plurals>
+    <string name="diary_aaps_outbox_action">Decide now</string>
+    <string name="diary_aaps_pending">Not sent to AndroidAPS</string>
+    <string name="diary_aaps_unsure">Check in AndroidAPS</string>
+    <string name="aaps_still_feeding">The integration is off, but GluView keeps sending glucose to AndroidAPS.</string>
+    <string name="aaps_stop_feeding">Stop sending</string>
+    <string name="search_kw_aaps_queue">queue, send, meal, insulin, watch</string>
     <!-- Aba AAPS (substitui a antiga aba Bomba de candidatura ao beta) -->
     <string name="nav_aaps">AAPS</string>
     <string name="aaps_tab_title">AndroidAPS</string>

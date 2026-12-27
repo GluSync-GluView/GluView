@@ -1863,10 +1863,38 @@
     <string name="aaps_send_failed_title">Não chegou ao AndroidAPS</string>
     <string name="aaps_send_unknown_title">Confira no AndroidAPS</string>
     <string name="aaps_send_commit_unknown">Você confirmou, mas o AndroidAPS não respondeu a tempo. Ele pode ter registrado: confira no AAPS antes de registrar de novo, para não contar duas vezes.</string>
-    <string name="aaps_send_no_answer">O AndroidAPS não respondeu a tempo. Nada foi registrado nele: registre no AAPS.</string>
-    <string name="aaps_send_refused">O AndroidAPS recusou (%1$s). Nada foi registrado nele: registre no AAPS.</string>
+    <string name="aaps_send_no_answer">O AndroidAPS não respondeu a tempo. Nada foi registrado nele e o registro continua na fila: tente de novo pelo diário. Se preferir registrar no AAPS, escolha “Não enviar” aqui, para não contar duas vezes.</string>
+    <string name="aaps_send_refused">O AndroidAPS recusou (%1$s). Nada foi registrado nele e o registro continua na fila: tente de novo pelo diário. Se preferir registrar no AAPS, escolha “Não enviar” aqui, para não contar duas vezes.</string>
     <string name="aaps_edit_warn_title">Mude também no AndroidAPS</string>
     <string name="aaps_edit_warn_body">Este registro já foi enviado ao AAPS. Mudanças e exclusões não chegam lá: faça a mesma mudança no AAPS.</string>
+    <string name="aaps_send_day">Data do registro: %1$s.</string>
+    <plurals name="aaps_send_more">
+        <item quantity="one">Depois deste falta mais %1$d registro.</item>
+        <item quantity="other">Depois deste faltam mais %1$d registros.</item>
+    </plurals>
+    <string name="aaps_send_skip">Não enviar</string>
+    <string name="aaps_send_later">Depois</string>
+    <string name="aaps_send_check_title">Este registro está no AndroidAPS?</string>
+    <string name="aaps_send_check_body">%1$s às %2$s. Você confirmou o envio, mas o AAPS não respondeu. Olhe os tratamentos dele antes de responder: enviar de novo o que já está lá conta a dose duas vezes.</string>
+    <string name="aaps_send_check_yes">Está lá</string>
+    <string name="aaps_send_check_no">Não está</string>
+    <string name="aaps_queue_notif_title">Falta enviar ao AndroidAPS</string>
+    <plurals name="aaps_queue_notif_body">
+        <item quantity="one">%1$d registro do diário ainda não foi para o AndroidAPS. Abra o GluView para decidir.</item>
+        <item quantity="other">%1$d registros do diário ainda não foram para o AndroidAPS. Abra o GluView para decidir.</item>
+    </plurals>
+    <string name="aaps_queue_notify">Avisar quando faltar enviar um registro</string>
+    <string name="aaps_queue_notify_desc">Notificação sem som para a refeição ou insulina registrada com o GluView fechado, como pelo relógio.</string>
+    <plurals name="diary_aaps_outbox">
+        <item quantity="one">%1$d registro espera a sua decisão sobre o AndroidAPS.</item>
+        <item quantity="other">%1$d registros esperam a sua decisão sobre o AndroidAPS.</item>
+    </plurals>
+    <string name="diary_aaps_outbox_action">Decidir agora</string>
+    <string name="diary_aaps_pending">Falta enviar ao AndroidAPS</string>
+    <string name="diary_aaps_unsure">Confira no AndroidAPS</string>
+    <string name="aaps_still_feeding">A integração está desligada, mas o GluView continua mandando a glicemia para o AndroidAPS.</string>
+    <string name="aaps_stop_feeding">Parar de enviar</string>
+    <string name="search_kw_aaps_queue">fila, enviar, refeição, insulina, relógio</string>
     <!-- Aba AAPS (substitui a antiga aba Bomba de candidatura ao beta) -->
     <string name="nav_aaps">AAPS</string>
     <string name="aaps_tab_title">AndroidAPS</string>

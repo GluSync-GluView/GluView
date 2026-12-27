@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import com.gluview.app.data.aaps.clientcontrol.AapsSendCoordinator
 import com.gluview.app.data.broadcast.XdripBroadcaster
 import com.gluview.app.data.datastore.AppPreferences
 import com.gluview.app.data.local.dao.EventLogDao
@@ -42,7 +43,8 @@ class AapsIntegration @Inject constructor(
     private val dao: EventLogDao,
     private val broadcaster: XdripBroadcaster,
     private val glucose: com.gluview.app.data.repository.GlucoseRepository,
-    private val logger: AppLogger
+    private val logger: AppLogger,
+    private val outbox: javax.inject.Provider<AapsSendCoordinator>
 ) {
     val enabled: Flow<Boolean> = preferences.aapsIntegration
 
@@ -82,10 +84,25 @@ class AapsIntegration @Inject constructor(
             }
         } else {
             preferences.saveAapsLastStatusJson("")
+            // Religada dias depois, perguntaria por doses que a pessoa já pode ter registrado no AAPS à mão.
+            preferences.updateAapsOutbox { it.copy(pending = emptyList()) }
             // Daqui em diante o GluView não ouve mais a bomba: a espera da calculadora conta deste momento.
             if (now - preferences.aapsLastHeardMs.first() < TherapyRepository.WINDOW_MS) preferences.saveAapsLastHeardMs(now)
         }
         logger.usage(LOG, if (on) "Integração com o AndroidAPS ligada" else "Integração com o AndroidAPS desligada")
+    }
+
+    /** Desligada a integração, a glicemia continua indo para o AAPS por "Enviar para outros apps do celular"? */
+    val stillFeeding: Flow<Boolean> = combine(preferences.aapsIntegration, preferences.localBroadcastEnabled, preferences.localBroadcastPackages) { on, send, to ->
+        !on && send && to.any { it.startsWith(AAPS_PACKAGE_PREFIX) }
+    }
+
+    /** Para de mandar a glicemia ao AAPS; os outros apps escolhidos continuam recebendo. */
+    suspend fun stopFeeding() {
+        val others = preferences.localBroadcastPackages.first().filterNot { it.startsWith(AAPS_PACKAGE_PREFIX) }.toSet()
+        preferences.saveLocalBroadcastPackages(others)
+        if (others.isEmpty()) preferences.saveLocalBroadcastEnabled(false)
+        logger.usage(LOG, "Envio da glicemia ao AndroidAPS desligado", mapOf("outros apps" to "${others.size}"))
     }
 
     suspend fun onStatus(extras: Map<String, Any?>, now: Long = System.currentTimeMillis()) {
@@ -125,7 +142,11 @@ class AapsIntegration @Inject constructor(
         for (item in items) {
             val byNsId = item.nsId?.let { dao.getByUuid(it) }
             val nearby = dao.getBetween(owner, item.atMs - 2_000L, item.atMs + 2_000L)
-            if (AapsTreatments.isEchoOfGluView(item, byNsId, nearby)) continue
+            val mine = AapsTreatments.echoOf(item, byNsId, nearby)
+            if (mine != null) {
+                if (item.valid && mine.id in preferences.aapsOutbox.first()) outbox.get().onEcho(mine)
+                continue
+            }
             val local = dao.getByUuid(item.uuid)
             when {
                 !item.valid -> if (local != null && local.source == EventLogEntity.SOURCE_AAPS) { dao.hardDelete(local.id); removed++ }

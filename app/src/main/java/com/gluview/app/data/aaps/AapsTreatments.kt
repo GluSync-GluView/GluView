@@ -90,15 +90,16 @@ object AapsTreatments {
     fun diaryType(kind: Kind): String = if (kind == Kind.BOLUS) DiaryType.INSULIN.key else DiaryType.MEAL.key
 
     /**
-     * É um registro do próprio GluView que foi ao AAPS pela nuvem e voltou? Casa pelo `_id` (o AAPS
-     * guarda o `identifier` do GluView, que é o uuid do registro) ou, sem `_id`, pelo mesmo tipo,
-     * hora (±1 s) e valor.
+     * O registro do próprio GluView que foi ao AAPS e voltou, ou null. Casa pelo `_id` (o AAPS guarda o
+     * `identifier` do GluView, que é o uuid do registro) ou, sem `_id`, pelo mesmo tipo, hora (±1 s) e valor.
      */
-    fun isEchoOfGluView(item: Item, byUuid: EventLogEntity?, nearby: List<EventLogEntity>): Boolean {
-        if (byUuid != null && byUuid.source != EventLogEntity.SOURCE_AAPS) return true
-        return nearby.any {
+    fun echoOf(item: Item, byUuid: EventLogEntity?, nearby: List<EventLogEntity>): EventLogEntity? {
+        if (byUuid != null && byUuid.source != EventLogEntity.SOURCE_AAPS) return byUuid
+        // O AAPS só guarda gramas inteiras: 12,5 g vão como 13 g e voltavam como outra refeição.
+        val slack = if (item.kind == Kind.CARBS) 0.501 else 0.01
+        return nearby.firstOrNull {
             it.source != EventLogEntity.SOURCE_AAPS && it.type == diaryType(item.kind) &&
-                abs(it.occurredAt - item.atMs) <= 1_000L && abs(it.value - item.amount) < 0.01 &&
+                abs(it.occurredAt - item.atMs) <= 1_000L && abs(it.value - item.amount) < slack &&
                 (item.kind == Kind.CARBS || InsulinKind.of(it.subtype) == InsulinKind.RAPID)
         }
     }

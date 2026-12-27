@@ -168,6 +168,9 @@ abstract class AppPreferenceKeys internal constructor() {
     val KEY_AAPS_INTEGRATION            = booleanPreferencesKey("aaps_integration")
     val KEY_AAPS_LAST_STATUS            = stringPreferencesKey("aaps_last_status_json")
     val KEY_AAPS_LAST_HEARD             = longPreferencesKey("aaps_last_heard_ms")
+    // A fila de registros por enviar ao AAPS (AapsOutbox) e o interruptor do aviso dela.
+    val KEY_AAPS_OUTBOX                 = stringPreferencesKey("aaps_outbox")
+    val KEY_AAPS_QUEUE_NOTIFY           = booleanPreferencesKey("aaps_queue_notify")
     // Plano 17, Fase 3 — Health Connect (tudo desligado por padrão; cada tipo liga separado).
     val KEY_HC_WRITE_GLUCOSE            = booleanPreferencesKey("hc_write_glucose")
     val KEY_HC_READ_GLUCOSE             = booleanPreferencesKey("hc_read_glucose")

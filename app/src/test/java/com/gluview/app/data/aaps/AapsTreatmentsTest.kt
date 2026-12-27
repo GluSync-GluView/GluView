@@ -4,6 +4,7 @@ import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.local.entity.EventLogEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -72,15 +73,24 @@ class AapsTreatmentsTest {
     @Test fun echo_of_a_gluview_entry_is_recognized_by_id_or_by_time_and_value() {
         val item = AapsTreatments.parse("[${carbs(30.0, id = "uuid-gluview")}]").single()
         val mine = gluviewMeal("uuid-gluview", 30.0)
-        assertTrue(AapsTreatments.isEchoOfGluView(item, mine, emptyList()))
+        assertEquals(mine, AapsTreatments.echoOf(item, mine, emptyList()))
         val noId = AapsTreatments.parse("[${carbs(30.0)}]").single()
-        assertTrue(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u2", 30.0, t + 500))))
+        assertEquals("u2", AapsTreatments.echoOf(noId, null, listOf(gluviewMeal("u2", 30.0, t + 500)))?.uuid)
         // Valor diferente ou outra hora: é do AAPS mesmo.
-        assertFalse(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u3", 25.0))))
-        assertFalse(AapsTreatments.isEchoOfGluView(noId, null, listOf(gluviewMeal("u4", 30.0, t + 5_000))))
+        assertNull(AapsTreatments.echoOf(noId, null, listOf(gluviewMeal("u3", 25.0))))
+        assertNull(AapsTreatments.echoOf(noId, null, listOf(gluviewMeal("u4", 30.0, t + 5_000))))
         // Um registro que já veio do AAPS não conta como "do GluView".
         val fromAaps = AapsTreatments.toEntry(noId, "eu@example.invalid", t)
-        assertFalse(AapsTreatments.isEchoOfGluView(noId, fromAaps, listOf(fromAaps)))
+        assertNull(AapsTreatments.echoOf(noId, fromAaps, listOf(fromAaps)))
+    }
+
+    @Test fun aaps_keeps_whole_grams_so_the_echo_of_a_fraction_is_still_ours() {
+        fun echo(sent: Double, back: Double) = AapsTreatments.echoOf(AapsTreatments.parse("[${carbs(back)}]").single(), null, listOf(gluviewMeal("u", sent)))
+        assertEquals("u", echo(12.5, 13.0)?.uuid); assertEquals("u", echo(29.6, 30.0)?.uuid); assertEquals("u", echo(12.4, 12.0)?.uuid)
+        assertNull("outra refeição", echo(12.0, 13.0))
+        // Insulina não é arredondada: meia unidade a mais é outra dose.
+        val rapid = EventLogEntity(occurredAt = t, type = DiaryType.INSULIN.key, subtype = "rapid", value = 4.0, uuid = "i")
+        assertNull(AapsTreatments.echoOf(AapsTreatments.parse("[${bolus(4.5)}]").single(), null, listOf(rapid)))
     }
 
     @Test fun entry_is_read_only_kind_and_never_dirty() {

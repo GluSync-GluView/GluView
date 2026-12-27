@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.gluview.app.data.datastore.SecurePrefs
 import com.gluview.app.util.AppLogger
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -92,6 +96,21 @@ class AapsPairingStore @Inject constructor(@ApplicationContext private val conte
     private fun sentUuids(): Set<String> = prefs.getStringSet("sent", emptySet()) ?: emptySet()
 }
 
+/** O caminho até o AAPS pareado: o que a fila de envio ([AapsSendCoordinator]) usa. */
+interface AapsRecordChannel {
+    fun pairing(): AapsPairingStore.Pairing?
+    fun wasSent(uuid: String): Boolean
+    fun markSent(uuid: String)
+    suspend fun prepareRecord(insulin: Double, carbs: Int, atMs: Long, notes: String): AapsClientService.SendResult
+    suspend fun commit(bolusId: Long): AapsClientService.SendResult
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AapsRecordChannelModule {
+    @Binds abstract fun bind(service: AapsClientService): AapsRecordChannel
+}
+
 /**
  * Plano 25, L1.10d/e — o GluView como cliente pareado do AAPS 4.0 ("Assistente de refeição").
  *
@@ -105,7 +124,7 @@ class AapsClientService @Inject constructor(
     retrofit: Retrofit,
     private val store: AapsPairingStore,
     private val logger: AppLogger
-) {
+) : AapsRecordChannel {
     private val api = retrofit.create(AapsClientApi::class.java)
     private val json = "application/json; charset=utf-8".toMediaType()
     private val mutex = Mutex()
@@ -126,10 +145,10 @@ class AapsClientService @Inject constructor(
         data object NoConnection : SendResult
     }
 
-    fun pairing(): AapsPairingStore.Pairing? = store.current()
+    override fun pairing(): AapsPairingStore.Pairing? = store.current()
     fun forget() = store.clear()
-    fun wasSent(uuid: String) = store.wasSent(uuid)
-    fun markSent(uuid: String) = store.markSent(uuid)
+    override fun wasSent(uuid: String) = store.wasSent(uuid)
+    override fun markSent(uuid: String) = store.markSent(uuid)
 
     /** Pareia pelo PIN de 8 dígitos que o AAPS mostra em "Clientes autorizados". */
     suspend fun pair(pin: String, now: Long = System.currentTimeMillis()): PairResult = mutex.withLock {
@@ -178,7 +197,7 @@ class AapsClientService @Inject constructor(
     }
 
     /** Passo 1: o AAPS prepara o registro e devolve as linhas para a pessoa confirmar. */
-    suspend fun prepareRecord(insulin: Double, carbs: Int, atMs: Long, notes: String): SendResult = mutex.withLock {
+    override suspend fun prepareRecord(insulin: Double, carbs: Int, atMs: Long, notes: String): SendResult = mutex.withLock {
         val p = store.current() ?: return SendResult.NotPaired
         val ack = roundTrip(p.secret, p.clientId, AapsClientProtocol.TYPE_BATCH_PREPARE,
             AapsClientProtocol.recordPayload(insulin, carbs, atMs, notes), ACK_WAIT_MS) ?: return SendResult.NoAnswer
@@ -188,7 +207,7 @@ class AapsClientService @Inject constructor(
     }
 
     /** Passo 2: a pessoa confirmou — o AAPS grava o registro preparado (uma vez só). */
-    suspend fun commit(bolusId: Long): SendResult = mutex.withLock {
+    override suspend fun commit(bolusId: Long): SendResult = mutex.withLock {
         val p = store.current() ?: return SendResult.NotPaired
         val ack = roundTrip(p.secret, p.clientId, AapsClientProtocol.TYPE_BOLUS_COMMIT,
             AapsClientProtocol.commitPayload(bolusId), ACK_WAIT_MS) ?: return SendResult.NoAnswer

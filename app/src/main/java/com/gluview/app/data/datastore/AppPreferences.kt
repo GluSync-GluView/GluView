@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import com.gluview.app.alert.AlarmHealth
 import com.gluview.app.alert.AlertType
+import com.gluview.app.data.aaps.clientcontrol.AapsOutbox
 import com.gluview.app.data.sibionics.EcoStartRequest
 import com.gluview.app.data.source.DataSourceType
 import com.gluview.app.domain.model.FollowedPatient
@@ -257,6 +258,14 @@ class AppPreferences @Inject constructor(
     /** Última vez que o AAPS deu sinal (ou a hora em que a integração foi desligada com ele ativo); 0 = nunca. */
     val aapsLastHeardMs: Flow<Long> = dataStore.data.safeMap(0L) { it[KEY_AAPS_LAST_HEARD] ?: 0L }
     suspend fun saveAapsLastHeardMs(ms: Long) = dataStore.edit { it[KEY_AAPS_LAST_HEARD] = ms }
+    /** Registros do diário por enviar ao AAPS. Fora do backup: os ids são deste celular. */
+    val aapsOutbox: Flow<AapsOutbox> = dataStore.data.safeMap(AapsOutbox()) { AapsOutbox.decode(it[KEY_AAPS_OUTBOX]) }
+    suspend fun updateAapsOutbox(change: (AapsOutbox) -> AapsOutbox) = dataStore.edit {
+        it[KEY_AAPS_OUTBOX] = change(AapsOutbox.decode(it[KEY_AAPS_OUTBOX])).encode()
+    }
+    /** Notificação, sem som, de que há registro por enviar ao AAPS com o app fechado. */
+    val aapsQueueNotify: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_AAPS_QUEUE_NOTIFY] ?: true }
+    suspend fun saveAapsQueueNotify(on: Boolean) = dataStore.edit { it[KEY_AAPS_QUEUE_NOTIFY] = on }
     /** Home: linha de mínima/média/máxima das últimas 24 h. */
     val homeShowStats: Flow<Boolean> = dataStore.data.safeMap(true) { it[KEY_HOME_SHOW_STATS] ?: true }
     suspend fun saveHomeShowStats(show: Boolean) = dataStore.edit { it[KEY_HOME_SHOW_STATS] = show }
@@ -1605,6 +1614,7 @@ class AppPreferences @Inject constructor(
         o.put("auto_graph_theme",          p[KEY_AUTO_GRAPH_THEME]      ?: "AUTO")
         o.put("smart_meal_prompt",         p[KEY_SMART_MEAL_PROMPT]     ?: false)
         o.put("notif_quick_add",           p[KEY_NOTIF_QUICK_ADD]       ?: true)
+        o.put("aaps_queue_notify",         p[KEY_AAPS_QUEUE_NOTIFY]     ?: true)
         o.put("notif_live_update",         p[KEY_NOTIF_LIVE_UPDATE]     ?: false)
         o.put("home_show_stats",           p[KEY_HOME_SHOW_STATS]       ?: true)
         o.put("home_show_diary",           p[KEY_HOME_SHOW_DIARY]       ?: true)
@@ -1691,6 +1701,7 @@ class AppPreferences @Inject constructor(
         if (o.has("auto_graph_theme"))          p[KEY_AUTO_GRAPH_THEME]      = o.getString("auto_graph_theme")
         if (o.has("smart_meal_prompt"))         p[KEY_SMART_MEAL_PROMPT]     = o.getBoolean("smart_meal_prompt")
         if (o.has("notif_quick_add"))           p[KEY_NOTIF_QUICK_ADD]       = o.getBoolean("notif_quick_add")
+        if (o.has("aaps_queue_notify"))         p[KEY_AAPS_QUEUE_NOTIFY]     = o.getBoolean("aaps_queue_notify")
         if (o.has("notif_live_update"))         p[KEY_NOTIF_LIVE_UPDATE]     = o.getBoolean("notif_live_update")
         if (o.has("home_show_stats"))           p[KEY_HOME_SHOW_STATS]       = o.getBoolean("home_show_stats")
         if (o.has("home_show_diary"))           p[KEY_HOME_SHOW_DIARY]       = o.getBoolean("home_show_diary")

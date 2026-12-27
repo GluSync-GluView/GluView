@@ -56,12 +56,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gluview.app.R
+import com.gluview.app.data.aaps.clientcontrol.AapsOutbox
 import com.gluview.app.data.diary.DaySummary
 import com.gluview.app.data.diary.DiaryType
 import com.gluview.app.data.diary.KetoneLevel
@@ -75,6 +77,7 @@ import com.gluview.app.ui.components.kit.ConfirmDialog
 import com.gluview.app.ui.components.kit.EmptyState
 import com.gluview.app.ui.components.kit.Fact
 import com.gluview.app.ui.components.kit.FactList
+import com.gluview.app.ui.components.kit.GluCallout
 import com.gluview.app.ui.components.kit.GluCard
 import com.gluview.app.ui.components.kit.ListSkeleton
 import com.gluview.app.ui.components.kit.RowGroup
@@ -155,6 +158,7 @@ fun DiaryScreen(
     val cloudOn by vm.cloudOn.collectAsState()
     val message by vm.message.collectAsState()
     val suggestions by vm.suggestions.collectAsState()
+    val aapsOutbox by vm.aapsOutbox.collectAsState()
     var editing by remember { mutableStateOf<EventLogEntity?>(null) }
     var deleting by remember { mutableStateOf<EventLogEntity?>(null) }
     // Plano 25, L1.5: registro vindo do AndroidAPS só se vê (mudar ou apagar é no AAPS).
@@ -194,7 +198,9 @@ fun DiaryScreen(
         onReminders = onReminders,
         onExport = { d, p -> vm.exportPdf(d, p) },
         suggestions = suggestions,
-        onAddSuggestion = vm::addSuggestion
+        onAddSuggestion = vm::addSuggestion,
+        aapsOutbox = aapsOutbox,
+        onAapsOutbox = vm::askAboutAaps
     )
 
     editing?.let { entry ->
@@ -261,6 +267,8 @@ internal fun DiaryContent(
     onExport: (days: Int, patterns: Boolean) -> Unit,
     suggestions: List<com.gluview.app.data.local.entity.HealthRecordEntity> = emptyList(),
     onAddSuggestion: (com.gluview.app.data.local.entity.HealthRecordEntity) -> Unit = {},
+    aapsOutbox: AapsOutbox = AapsOutbox(),
+    onAapsOutbox: () -> Unit = {},
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     nowMs: Long = System.currentTimeMillis()
 ) {
@@ -311,6 +319,10 @@ internal fun DiaryContent(
                     TextButton(onClick = onToday, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.diary_go_today)) }
                 }
             }
+            if (aapsOutbox.size > 0) item(key = "aaps-outbox") {
+                GluCallout(pluralStringResource(R.plurals.diary_aaps_outbox, aapsOutbox.size, aapsOutbox.size), tone = Tone.Warning,
+                    actionLabel = stringResource(R.string.diary_aaps_outbox_action), onAction = onAapsOutbox)
+            }
             item(key = "summary") { SummaryCard(summary, text, cloudOn) }
             item(key = "add") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -358,7 +370,7 @@ internal fun DiaryContent(
                 }
                 else -> item(key = "list") {
                     GluCard {
-                        RowGroup(entries.map { e -> { EntryRow(e, text, unit, timeFormat, { onOpen(e) }, { onDelete(e) }) } })
+                        RowGroup(entries.map { e -> { EntryRow(e, text, unit, timeFormat, aapsOutbox, { onOpen(e) }, { onDelete(e) }) } })
                     }
                 }
             }
@@ -404,6 +416,7 @@ private fun EntryRow(
     text: DiaryText,
     unit: GlucoseUnit,
     timeFormat: TimeFormat,
+    aapsOutbox: AapsOutbox,
     onOpen: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -429,6 +442,8 @@ private fun EntryRow(
             }
             if (e.notes.isNotBlank()) Text(e.notes, style = MaterialTheme.typography.bodyMedium)
             if (e.source == EventLogEntity.SOURCE_AAPS) StatusBadge(stringResource(R.string.diary_from_aaps), tone = Tone.Info)
+            if (e.id in aapsOutbox) StatusBadge(stringResource(
+                if (e.id in aapsOutbox.unsure) R.string.diary_aaps_unsure else R.string.diary_aaps_pending), tone = Tone.Warning)
             Text(
                 if (type == DiaryType.FINGERSTICK) formatTime(e.occurredAt, timeFormat)
                 else stringResource(R.string.eventlog_time_glucose2, formatTime(e.occurredAt, timeFormat), glucose),
