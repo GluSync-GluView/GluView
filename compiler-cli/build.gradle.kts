@@ -39,6 +39,8 @@ sourceSets {
                 "com/gluview/app/util/GlucoseUnit.kt",
                 "com/gluview/app/util/TimeFormat.kt",
                 "com/gluview/app/domain/model/GlucoseReading.kt",
+                "com/gluview/app/domain/model/ReadingQuality.kt",
+                "com/gluview/app/domain/model/GlucoseThresholds.kt",
                 "com/gluview/app/domain/model/GlucoseZone.kt",
                 "com/gluview/app/domain/model/SensorRangeMark.kt",
                 "com/gluview/app/data/sibionics/SibionicsSensorStatus.kt",
