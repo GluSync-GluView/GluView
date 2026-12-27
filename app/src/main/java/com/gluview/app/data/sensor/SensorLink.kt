@@ -12,30 +12,33 @@ import com.gluview.app.util.AppLogger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Espera que também vence com o celular dormindo: lá o `delay()` para, e quem a solta é [wakeIfDue], chamada na
- * conferência da fonte (`checkLink`), que o despertador do Android faz. Uma espera de cada vez.
+ * conferência da fonte (`checkLink`), que o despertador do Android faz. Cada espera tem a sua hora: a cancelada, que
+ * ainda está acabando, não apaga a da que veio no lugar dela.
  */
 internal class LongWait(private val clock: () -> Long = SystemClock::elapsedRealtime) {
-    private val wake = Channel<Unit>(Channel.CONFLATED)
-    @Volatile private var dueMs = NONE
+    private class Turn(val dueMs: Long) { val wake = Channel<Unit>(Channel.CONFLATED) }
+    private val turns: MutableSet<Turn> = ConcurrentHashMap.newKeySet()
 
     suspend fun wait(ms: Long) {
-        val due = clock() + ms
-        wake.tryReceive() // o que sobrou de uma espera cancelada
-        dueMs = due
-        try { withTimeoutOrNull(ms) { wake.receive() } } finally { if (dueMs == due) dueMs = NONE }
+        val turn = Turn(clock() + ms)
+        turns += turn
+        try { withTimeoutOrNull(ms) { turn.wake.receive() } } finally { turns -= turn }
     }
 
     /** Solta a espera que passou da hora e dá tempo de ela agir: o despertador só segura o celular enquanto isto roda. */
     suspend fun wakeIfDue() {
-        if (clock() < dueMs) return
-        wake.trySend(Unit)
+        val now = clock()
+        val due = turns.filter { it.dueMs <= now }
+        if (due.isEmpty()) return
+        due.forEach { it.wake.trySend(Unit) }
         delay(HANDOVER_MS)
     }
 
-    private companion object { const val NONE = Long.MAX_VALUE; const val HANDOVER_MS = 300L }
+    private companion object { const val HANDOVER_MS = 300L }
 }
 
 /**

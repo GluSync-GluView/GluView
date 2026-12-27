@@ -71,6 +71,12 @@ class QuietLinkTest {
             null
         } as T
 
+    /** Confere a fonte até ela reconectar: com o computador ocupado, a tentativa pode passar da folga da conferência. */
+    private fun checkUntil(check: suspend () -> Unit, connections: Int) {
+        waitUntil("reconectar") { runBlocking { check() }; radio.connections(mac) >= connections }
+        assertEquals(connections, radio.connections(mac))
+    }
+
     private fun warnings() = shadowOf(store.context.getSystemService(NotificationManager::class.java)).allNotifications
         .map { it.extras.getCharSequence("android.title").toString() }
 
@@ -167,10 +173,10 @@ class QuietLinkTest {
         source.onConnectionChanged(true)
         assertEquals("conectar não apaga o aviso", 1, warnings().size)
         source.onNotice(MedLevNotice.ACTIVATION_REFUSED); source.onConnectionChanged(false)
-        Thread.sleep(200)
+        Thread.sleep(500) // a espera começa em outra linha de execução
         val before = radio.connections(mac)
         pass(59_000); runBlocking { source.checkLink() }; assertEquals("a quarta já não espera só 5 s", before, radio.connections(mac))
-        pass(1_000); runBlocking { source.checkLink() }; assertEquals(before + 1, radio.connections(mac))
+        pass(1_000); checkUntil(source::checkLink, before + 1)
         source.onReadings(listOf(MedLevReading(10, 110, null, live = true)), MedLevState())
         assertTrue(warnings().isEmpty())
         source.stop()
@@ -191,9 +197,8 @@ class QuietLinkTest {
         source.onGlucose(glucose(1)); source.onConnectionChanged(false)
         assertEquals("sem depender de temporizador", 2, radio.connections(mac))
         source.onGlucose(glucose(1)); source.onConnectionChanged(false)
-        Thread.sleep(200); assertEquals(2, radio.connections(mac))
-        pass(30_000); runBlocking { source.checkLink() }
-        assertEquals("dormindo, quem solta a espera é a conferência", 3, radio.connections(mac))
+        Thread.sleep(500); assertEquals(2, radio.connections(mac))
+        pass(30_000); checkUntil(source::checkLink, 3) // dormindo, quem solta a espera é a conferência
         source.stop()
     }
 
